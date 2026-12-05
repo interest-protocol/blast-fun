@@ -70,10 +70,10 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
 
 /**
  * One read of a seeded list with its own options. Not `refetchQueries`: it skips a query whose
- * observer has `staleTime: "static"`, which both seeded lists use. A list holding only the replayed
- * seed is cleared first, so it reads as a first visit does: its loading, then rows, or its own error
- * and retry, never old rows shown as current after a failed read. Rows the browser read itself stay
- * on screen while they refresh.
+ * observer has `staleTime: "static"`, which both seeded lists use. The rows stay on screen while
+ * they refresh, so nothing on Home empties or moves on the way back. If the read fails, a list that
+ * still holds only the replayed seed drops it and shows its own error and retry, as a first visit
+ * does, never old rows as current; rows the browser read itself stay, as after any failed refresh.
  */
 function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
   const query = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
@@ -81,8 +81,9 @@ function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
     client.removeQueries({ queryKey: seed.queryKey, exact: true });
     return;
   }
-  if (seedOnly) query.reset();
-  void query.fetch().catch(() => undefined);
+  void query.fetch().catch(() => {
+    if (seedOnly && query.state.dataUpdatedAt === seed.state.dataUpdatedAt) query.setState({ data: undefined, dataUpdatedAt: 0 });
+  });
 }
 
 /**

@@ -164,6 +164,24 @@ test("a replayed page reads the lists on screen again once and drops the rest; a
   assert.equal(client.getQueryData(desktopKey), undefined, "the desktop's old rows are gone, so its next mount reads them");
 });
 
+test("a replayed seed stays on screen while it is read again, never empty, and the fresh rows replace it", async () => {
+  const client = new QueryClient();
+  const reads: unknown[] = [];
+  client.setDefaultOptions({ queries: { retry: false, queryFn: async ({ queryKey }) => { reads.push(queryKey); return posts("new"); } } });
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const shown: unknown[] = [];
+  new InfiniteQueryObserver(client, { queryKey: POSTS_KEY, staleTime: "static", initialPageParam: null, getNextPageParam: () => undefined })
+    .subscribe((result) => shown.push(result.data));
+  // StrictMode runs the mount effect twice: the second run joins the first read.
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  await settled();
+  assert.equal(reads.length, 1);
+  assert.ok(shown.length > 0 && shown.every((data) => data !== undefined), "Posts never empties on the way back");
+  assert.deepEqual(client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")]);
+});
+
 test("a replayed seed whose re-read fails shows the list's own error, not its old rows; the browser's own rows stay", async () => {
   const { client } = browser(true);
   const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
