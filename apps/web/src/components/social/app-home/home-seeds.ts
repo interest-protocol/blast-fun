@@ -1,4 +1,4 @@
-import { dehydrate, hashKey, hydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
+import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -76,8 +76,9 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
  * - the read failed: the seed is dropped, so the list shows its own error and retry, as a first
  *   visit does;
  * - the read was cancelled because the list left the screen (TanStack aborts it and puts the seed
- *   back): off screen, the list is dropped, so its next mount reads it as a first visit does; back
- *   on screen already, it is read again. Otherwise `staleTime: "static"` would show the seed as
+ *   back): off screen, the list is dropped (this query only, never one a new mount built under the
+ *   same key), so its next mount reads it as a first visit does; back on screen already, it is read
+ *   again. Otherwise `staleTime: "static"` would show the seed as
  *   current on the next mount. On desktop the Home search observes the Posts key all the time
  *   (`use-home-search.ts`, disabled until searched), so leaving the Posts tab there never cancels
  *   the read; on phone nothing else observes it. Removing that search read changes nothing here.
@@ -90,17 +91,25 @@ function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
     return;
   }
   const stillSeed = () => seedOnly && query.state.dataUpdatedAt === seed.state.dataUpdatedAt;
+  // A cancelled read, for a list still holding the seed and still this query in the cache (a list
+  // removed meanwhile, and maybe built again under the same key by a new mount, is not ours).
+  const cancelled = () => {
+    if (!stillSeed() || client.getQueryCache().find({ queryKey: seed.queryKey, exact: true }) !== query) return;
+    if (query.getObserversCount() === 0) client.getQueryCache().remove(query);
+    else reread(client, seed, seedOnly);
+  };
   void query.fetch().then(
-    () => {
-      // A read that lands always moves `dataUpdatedAt`; one that resolves with the seed was cancelled.
-      if (!stillSeed()) return;
-      if (query.getObserversCount() === 0) client.removeQueries({ queryKey: seed.queryKey, exact: true });
-      else reread(client, seed, seedOnly);
-    },
-    () => {
-      // Every failure the app can produce dispatches "error" before it rethrows; a removed or
-      // replaced read rejects with the list as it was, and is not a failure. The one hole: a plain
-      // `refetch()` (cancelRefetch) on a seeded list could land a failure with status still
+    // A read that lands always moves `dataUpdatedAt`; the read this call started resolves with the
+    // seed when it was cancelled.
+    cancelled,
+    (error: unknown) => {
+      // A read this call joined rather than started rejects when it is cancelled instead.
+      if (isCancelledError(error)) {
+        cancelled();
+        return;
+      }
+      // Every failure the app can produce dispatches "error" before it rethrows. The one hole: a
+      // plain `refetch()` (cancelRefetch) on a seeded list could land a failure with status still
       // "success". Today the only such callers are the lists' Retry controls, which render only
       // when the list has no data, so the seed can never be under them.
       if (query.state.status === "error" && stillSeed()) query.setState({ data: undefined, dataUpdatedAt: 0 });

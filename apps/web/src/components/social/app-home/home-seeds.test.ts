@@ -72,6 +72,13 @@ test("Posts is seeded as the feed's first page; nothing read seeds nothing", () 
   assert.equal(homeSeedState({ trending: null, posts: null }, AT), null);
 });
 
+/**
+ * More reads than any test expects: past it a read never settles, so a re-read loop stops and its test
+ * fails on the read count instead of spinning on microtasks (which no test timeout interrupts).
+ */
+const READ_CAP = 5;
+const never = () => new Promise<never>(() => undefined);
+
 /** A browser cache; `reads` counts every list read its screens send, and `fail` makes them fail. */
 function browser(fail = false): { client: QueryClient; reads: unknown[] } {
   const client = new QueryClient();
@@ -81,6 +88,7 @@ function browser(fail = false): { client: QueryClient; reads: unknown[] } {
       retry: false,
       queryFn: async ({ queryKey }) => {
         reads.push(queryKey);
+        if (reads.length > READ_CAP) return never();
         if (fail) throw new Error("read failed");
         return null;
       },
@@ -167,7 +175,9 @@ test("a replayed page reads the lists on screen again once and drops the rest; a
 test("a replayed seed stays on screen while it is read again, never empty, and the fresh rows replace it", async () => {
   const client = new QueryClient();
   const reads: unknown[] = [];
-  client.setDefaultOptions({ queries: { retry: false, queryFn: async ({ queryKey }) => { reads.push(queryKey); return posts("new"); } } });
+  client.setDefaultOptions({
+    queries: { retry: false, queryFn: async ({ queryKey }) => { reads.push(queryKey); return reads.length > READ_CAP ? never() : posts("new"); } },
+  });
   const seed = seedState({ trending: null, posts: posts("old") }, AT);
   fillSeeds(client, seed, "render");
   const shown: unknown[] = [];
@@ -235,6 +245,7 @@ function hanging(): { client: QueryClient; reads: unknown[]; answer: (now: boole
       retry: false,
       queryFn: ({ queryKey, signal }) => {
         reads.push(queryKey);
+        if (reads.length > READ_CAP) return never();
         if (answers) return Promise.resolve(posts("new"));
         return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
       },
@@ -289,6 +300,36 @@ test("a re-read cancelled because its list was removed is not a failure: the row
   client.removeQueries({ queryKey: POSTS_KEY, exact: true });
   await settled();
   assert.notEqual(observer.getCurrentResult().data, undefined);
+});
+
+test("a cancelled re-read that joined a read already out still drops the list off screen", async () => {
+  const { client } = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const leave = postsObserver(client).subscribe(() => undefined);
+  // A read of the list is already out (its own mount, say): the replay joins it rather than starting one.
+  void client.getQueryCache().find({ queryKey: POSTS_KEY, exact: true })!.fetch().catch(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  leave();
+  await settled();
+  assert.equal(client.getQueryState(POSTS_KEY), undefined);
+});
+
+test("a list removed and built again by a new mount during the gap is never removed in its place", async () => {
+  const { client, answer } = hanging();
+  const seed = seedState({ trending: null, posts: posts("old") }, AT);
+  fillSeeds(client, seed, "render");
+  const leave = postsObserver(client).subscribe(() => undefined);
+  followSeeds(client, seed, AT, AT + SEED_REPLAY_MS + 1);
+  leave();
+  // Before the cancelled read settles, the list is removed and a new mount builds and reads it again.
+  client.removeQueries({ queryKey: POSTS_KEY, exact: true });
+  answer(true);
+  const mount = postsObserver(client);
+  mount.subscribe(() => undefined);
+  await settled();
+  await settled();
+  assert.deepEqual(client.getQueryData<{ pages: SocialFeedPage[] }>(POSTS_KEY)?.pages, [posts("new")], "the new mount's read lands");
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {
