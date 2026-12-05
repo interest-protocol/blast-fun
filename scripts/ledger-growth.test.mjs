@@ -275,6 +275,11 @@ function scratchRepo(build) {
  * sets both, so it was fine there — but with only `GITHUB_EVENT_NAME` set, which is how a
  * CI run gets simulated, BOTH skipped and the base guard asserted nothing. A pair that is
  * meant to cover each other's gap has to agree on where the gap is.
+ *
+ * One setting still skips both halves: `LEDGER_BASE` set outside CI, which is how a base
+ * is named by hand. That is covered elsewhere rather than here — `baseRef` THROWS on an
+ * override that does not resolve, and "a base that cannot be read is refused rather than
+ * quietly skipped" asserts that in every setting.
  */
 const inCI = () => Boolean(process.env.CI || process.env.GITHUB_EVENT_NAME);
 

@@ -428,12 +428,17 @@ test('a class map is one level of string values, not a tree of data', () => {
 });
 
 test('a class map\u2019s slots keep the contract whatever a copy prop calls them', () => {
-  // A class MAP's slots are named with exactly the words a copy prop uses: eight of the
-  // nine slot names these components take are in COPY_KEY, so making a reader key end the
-  // walk reported every one of them as copy. Base UI's contract is that every value in
-  // this object is a class list, whatever the slot is called — and the object key form
-  // deliberately does NOT get that, which is what keeps the `classes: [{ title }]` case
-  // above reported.
+  // A class MAP's slots are named with exactly the words a copy prop uses. Eight of the
+  // nine names in the loop below are in COPY_KEY — that is a count of this fixture, not a
+  // survey of the tree — so making a reader key end the walk reported every one of them
+  // as copy. In the tree itself the overlap is narrower. Our own class maps hold seven
+  // slot names — `panel`, `heading` and `terms` in the presale rail's loading route,
+  // `list` and `row` in BackedPresales, `content` and `title` in Toasts — and three of
+  // those seven are copy keys. (The day picker in ScheduleField adds about twenty more,
+  // none of them a copy key.) The rule the loop
+  // pins is OURS, not a library's: every value in a class map is a class list whatever the
+  // slot is called. The object key form deliberately does NOT get that, which is what
+  // keeps the `classes: [{ title }]` case above reported.
   for (const slot of ['heading', 'title', 'label', 'summary', 'content', 'caption',
     'legend', 'footer', 'root']) {
     const code = `const x = <Accordion classes={{ ${slot}: "flex cursor-pointer" }} />;`;
