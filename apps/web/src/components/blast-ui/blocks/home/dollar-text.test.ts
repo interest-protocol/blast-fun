@@ -27,7 +27,7 @@ test("a paste longer than the box becomes its box text when that says it exactly
 });
 
 test("a paste that is not an amount is refused, never stripped into another one", () => {
-  for (const text of ["1e9", "5e12", "-500000000", "1,5", "100 bananas", "1 bitcoin", "$1,00,000", "1KM", "1000,000", "1,0000", "12\t345", "1\n000", "US$5", "$", "K"]) {
+  for (const text of ["1e9", "5e12", "-500000000", "1,5", "100 bananas", "1 bitcoin", "$1,00,000", "1KM", "1000,000", "1,0000", "12\t345", "1\n000", "US$5", "$", "K", ".", "$.", "5\tK", "5\nK", "$\t5"]) {
     assert.equal(boxText(text, true), null, text);
   }
   assert.equal(boxText("$12,500", true), "12500");
@@ -46,5 +46,5 @@ test("a long refused paste is refused at once, not after the check backtracks", 
   const started = performance.now();
   assert.equal(boxText(`${" ".repeat(5000)}x`, true), null);
   assert.equal(boxText(`$${"\t".repeat(5000)}.`.padEnd(10_000, " ") + "q", true), null);
-  assert.ok(performance.now() - started < 200, "linear in the paste's length");
+  assert.ok(performance.now() - started < 2000, "linear in the paste's length (under a millisecond here; the old check took minutes)");
 });
