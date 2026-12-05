@@ -19,7 +19,7 @@ import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reserva
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { createBluefinOptions, createCetusTiers, createNode } from "@blast/server/modules/social/create/runtime.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import { expiredWalletPlan, readPublishedLaunch, replacedWalletGas, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { readPublishedLaunch, replacedWalletGas, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
@@ -84,7 +84,7 @@ async function missingPublicationStatus(client: ClientWithCoreApi, saved: Launch
     const expired = await withTransaction(primaryPool(), (transaction) => expireUnsubmittedCreation(transaction.forModule("presale-sponsor"), { reservationId: sponsorship.reservation_id, privyDid: accountKey, sender: creator }, revokeUnsubmitted ? null : new Date()), { label: "social.launch_expire" });
     if (expired) return "failed";
   }
-  if (!sponsorship && (await replacedWalletGas(client, saved) || await expiredWalletPlan(client, saved))) return "failed";
+  if (!sponsorship && await replacedWalletGas(client, saved)) return "failed";
   return "pending";
 }
 

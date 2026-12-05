@@ -59,31 +59,13 @@ export async function replacedWalletGas(client: ClientWithCoreApi, saved: Launch
   return false;
 }
 
-/**
- * The last epoch a saved plan can execute in, or null when it never expires.
- * The node pins a creator-paid plan to a validity window when it selects the
- * gas from the sender's address balance, so those bytes die with the epoch.
+/*
+ * A creator-paid plan is NOT retired when its validity window closes. The
+ * window says the bytes can no longer execute, but not that they never did: a
+ * node that has pruned its history answers `notFound` for a transaction that
+ * landed, so a creator who paid for the coin and came back weeks later would be
+ * handed fresh bytes and charged a second time. Retiring such a plan safely
+ * needs the node's retained range (`lowestAvailableCheckpoint`) to cover the
+ * window, which is left for a follow-up; until then these plans stay `pending`,
+ * which strands the draft but never spends the creator's SUI twice.
  */
-export function planMaxEpoch(saved: LaunchStepPlan): bigint | null {
-  const { expiration } = Transaction.from(saved.plan.steps[0].transaction).getData();
-  if (!expiration) return null;
-  if (expiration.$kind === "Epoch") return BigInt(expiration.Epoch);
-  const window = expiration.$kind === "ValidDuring" ? expiration.ValidDuring : expiration.$kind === "Validity" ? expiration.Validity : null;
-  return window?.maxEpoch == null ? null : BigInt(window.maxEpoch);
-}
-
-/**
- * Bytes the chain will not accept again, so retrying them can only fail and a
- * retry must build fresh ones. Safe to call a failure, unlike a missing read:
- * we reach it only because the node answered `notFound` for this digest, which
- * it answers from a finalized view and never from a transport fault, and only
- * once a whole epoch has passed since the window closed. Without it a creator
- * who pays for the coin and returns a day later is handed the same dead bytes
- * for ever and can neither launch nor edit the draft.
- */
-export async function expiredWalletPlan(client: ClientWithCoreApi, saved: LaunchStepPlan): Promise<boolean> {
-  const maxEpoch = planMaxEpoch(saved);
-  if (maxEpoch === null) return false;
-  const { systemState } = await client.core.getCurrentSystemState();
-  return BigInt(systemState.epoch) > maxEpoch;
-}

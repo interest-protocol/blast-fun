@@ -105,27 +105,36 @@ test("a resolved publish transaction survives the server's JSON round trip byte 
 });
 
 /**
- * The shape mainnet actually returned on 2026-12-05 for a wallet holding its
- * SUI as an address balance: the node takes the gas from the balance, so there
- * are no payment refs and it pins a validity window instead. That is the common
- * case (most senders hold SUI this way), and it must round trip too.
+ * The shape the node pins when it selects the gas itself: a `Validity` window
+ * with an `allowedProposers` set. A review probing mainnet at epoch 1332 saw
+ * this for every funded sender it tried, address-balance and coin-held alike,
+ * and saw payment refs pinned alongside the window rather than omitted. Both
+ * must round trip, window included, or the browser and the server disagree
+ * about which bytes were signed.
  */
-test("so does the address-balance shape the node returns: no payment refs, a validity window", async () => {
-  const transaction = new Transaction();
-  transaction.setSender(CREATOR);
-  transaction.setGasPrice(1_000);
-  transaction.setGasBudget(1_099_526_800n);
-  transaction.setGasPayment([]);
-  transaction.setExpiration({ ValidDuring: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", nonce: 7 } });
-  const [cap] = transaction.publish({ modules: [toBase64(new Uint8Array([1, 2, 3, 4, 5]))], dependencies: [`0x${"0".repeat(63)}1`] });
-  transaction.moveCall({ target: "0x2::package::make_immutable", arguments: [cap!] });
+test("so does the node-selected shape: a Validity window with allowed proposers", async () => {
+  const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const roundTrips = async (payment: { objectId: string; version: string; digest: string }[]) => {
+    const transaction = new Transaction();
+    transaction.setSender(CREATOR);
+    transaction.setGasPrice(1_000);
+    transaction.setGasBudget(1_099_526_800n);
+    transaction.setGasPayment(payment);
+    transaction.setExpiration({ Validity: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 7, allowedProposers: { epoch: "1332", proposers: [4, 8, 73] } } });
+    const [cap] = transaction.publish({ modules: [toBase64(new Uint8Array([1, 2, 3, 4, 5]))], dependencies: [`0x${"0".repeat(63)}1`] });
+    transaction.moveCall({ target: "0x2::package::make_immutable", arguments: [cap!] });
 
-  const bytes = await transaction.build();
-  const json = await Transaction.from(bytes).toJSON();
-  const rebuilt = await Transaction.from(json).build();
+    const bytes = await transaction.build();
+    const json = await Transaction.from(bytes).toJSON();
+    const rebuilt = await Transaction.from(json).build();
 
-  assert.equal(toBase64(rebuilt), toBase64(bytes));
-  assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
-  // The window survives, so the server can still tell when these bytes died.
-  assert.deepEqual(Transaction.from(json).getData().expiration, transaction.getData().expiration);
+    assert.equal(toBase64(rebuilt), toBase64(bytes));
+    assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
+    // The window and its proposer set survive, so nothing about who may execute
+    // these bytes is quietly dropped between the server and the wallet.
+    assert.deepEqual(Transaction.from(json).getData().expiration, transaction.getData().expiration);
+  };
+
+  await roundTrips([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: DIGEST }]);
+  await roundTrips([]);
 });
