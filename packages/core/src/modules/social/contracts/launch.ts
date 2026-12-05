@@ -25,6 +25,14 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * - `POST /api/social/me/launches/{id}/publish` `{ version, step, creator,
  *   coin?, fee? }`: one transaction of the plan, built by the server from the
  *   stored draft (sponsored for a Blast wallet), or `409 publish_unavailable`.
+ *   A creating wallet that cannot cover what the launch spends is refused with
+ *   `409 insufficient_gas` for its SUI, and `409 insufficient_first_buy` for
+ *   the coin the first buy is made in. Normally before the step is built, from
+ *   one balance read per coin; where a balance cannot be read, or the wallet
+ *   empties between the read and the build, the build's own refusal answers
+ *   the same two codes. A step already saved for this version is answered
+ *   from the draft before either check, so a retry never refuses bytes the
+ *   creator can still submit.
  * - `POST /api/social/me/launches/{id}/published` `{ launch_id }`: records
  *   the launch the draft became; once only.
  * - `GET /api/social/launch-context` (server render only): the rules and the

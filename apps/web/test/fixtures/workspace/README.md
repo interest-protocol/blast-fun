@@ -588,3 +588,34 @@ Buy/Sell geometry, inline search, duplicate identities/copy, saved-panel bounds
 and keyboard focus, layout/draft preservation, and five widths in both themes.
 The `sparse`, `unpriced`, and `coin-error` scenarios exercise observation age,
 missing USD prices, and failed metadata reads. Sending remains disabled.
+
+## Launch's right column, step by step
+
+`/launch` mounts the real page frame (`LaunchPageFrame`, `StepBody`) and the
+real right column (`LaunchRail`) in `AppShell`, with a filled draft and no
+wallet, API or database. `globalThis.launchFixture.store` drives the steps the
+way a creator walks them, so a visited step stays mounted and hidden, as it
+does in the app.
+
+Start the server from this fixture directory (about 1.5 GiB of Node heap):
+
+```bash
+NODE_OPTIONS=--max-old-space-size=4096 NEXT_TELEMETRY_DISABLED=1 \
+../../../../../node_modules/.bin/next dev --hostname 127.0.0.1 --port 42863 --webpack
+```
+
+Then, from the repo root:
+
+```bash
+agent-browser --session launch-review open about:blank
+LAUNCH_REVIEW_CDP_URL="$(agent-browser --session launch-review get cdp-url | sed -n '/^[[:space:]]*ws:\/\//p')" \
+LAUNCH_REVIEW_EVIDENCE_DIR=/absolute/task-owned/evidence \
+npm run test:launch-review -w @blast/web
+agent-browser --session launch-review close
+```
+
+The runner checks, at 1440px and 1280px and on all four steps, that the
+column's first card clears the step bar and starts level with the step's own
+first card. Without the shell skipping hidden surfaces the last two steps fail:
+the card lands at the top of the page and the step bar is drawn across it.
+`LAUNCH_REVIEW_FIXTURE_URL` points it at another port.

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
 import { isWalletRejection } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
-import { executeSponsored } from "#web/components/social/sponsored-transaction.ts";
+import { executeOnFullnode, executeSponsored } from "#web/components/social/sponsored-transaction.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 /**
@@ -16,33 +16,37 @@ import { PublicError } from "#web/lib/errors.ts";
  * finds it by digest, so a closed tab or a lost answer never sends a step
  * twice. Create and launch publishing share them.
  *
- * Blast pays every step's gas, for an embedded wallet and a wallet session
- * alike (owner ruling 2026-11-20). They do not use `signExactly` and
- * `sendSponsored`: publishing reads a wallet's refusal with
- * `isWalletRejection`, compares the signed bytes itself, and keeps the
- * sponsor's code and reference on its error.
+ * Who pays a step's gas follows its saved transaction. A sponsor reservation
+ * means Blast pays it, as Create's presale steps do (owner ruling
+ * 2026-11-20); none means the creator pays, as launching does (owner ruling
+ * 2026-12-05), and the browser submits its own signed bytes. Either way these
+ * steps do not use `signExactly` and `sendSponsored`: publishing reads a
+ * wallet's refusal with `isWalletRejection`, compares the signed bytes itself,
+ * and keeps the sponsor's code and reference on its error.
  */
 
 const PUBLISH_TRANSACTION_DETAILS = { effects: true, objectTypes: true } as const;
 export type ConfirmedTransaction = SuiClientTypes.Transaction<typeof PUBLISH_TRANSACTION_DETAILS>;
 export type TransactionResult = SuiClientTypes.TransactionResult<typeof PUBLISH_TRANSACTION_DETAILS>;
 
-/** The creator's wallet; Blast pays its gas. */
+/** The creator's wallet, and who pays its gas. */
 export type PublishSigner = Readonly<{
   address: string;
-  fee: "sponsored";
+  fee: "sponsored" | "wallet";
   /** Signs `bytes`; answers the bytes it signed with the signature. */
   sign(bytes: Uint8Array): Promise<Readonly<{ bytes: string; signature: string }>>;
 }>;
 
-/** A step's transaction as saved before it is signed; `reservationId` is the sponsor's (absent only in progress saved before every step was sponsored). */
+/** A step's transaction as saved before it is signed; `reservationId` is the sponsor's, absent when the creator pays this step's gas. */
 export const savedTransactionFields = {
   bytes: z.string().min(1),
   digest: z.string().min(1),
   reservationId: z.string().uuid().optional(),
+  /** Carried from a version the draft moved past: read where one failed. */
+  carried: z.boolean().optional(),
 } as const;
 
-type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?: string }>;
+type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?: string; carried?: boolean }>;
 type SavedProgress = Readonly<{ version: number; transactions: Readonly<Record<string, SavedTransaction | undefined>> }>;
 
 /** The errors for saved progress that cannot be read, and for a draft that changed since. */
@@ -51,12 +55,19 @@ type ProgressWords = Readonly<{ invalid: string; changed: string }>;
 type PublishSendOptions = Readonly<{
   /** The error when the wallet refused to sign. */
   cancelled: string;
-  /** The error when the sponsor could not confirm the send. */
+  /** The error when the send could not be confirmed. */
   unconfirmed: string;
   /** Saves the transaction to the checkpoint once its signature is exact. */
   keep(): void;
   /** Drops it from the checkpoint when its reservation expired. */
   drop(): void;
+  /**
+   * Who the flow expects to pay this step. A flow that is sponsored by decision
+   * refuses a saved step carrying no reservation rather than charging the
+   * creator for it: Create's presale publishing is Blast's to pay (owner ruling
+   * 2026-11-20), and only launching was moved to the creator (2026-12-05).
+   */
+  fee: PublishSigner["fee"];
 }>;
 
 /** The flow's client, API and signer. */
@@ -72,6 +83,18 @@ export function readPublishProgress<Progress extends SavedProgress>(
   schema: z.ZodType<Progress>,
   version: number,
   words: ProgressWords,
+  /**
+   * Steps to carry across a version the draft moved on to, by name. Progress
+   * saved for an older version is otherwise refused, because the plans it
+   * holds were built for the draft as it was.
+   *
+   * A carried step is marked `carried` and is only ever looked up on chain: a
+   * transaction that landed is the one that counts, whatever version asked for
+   * it, and one that did not is replaced by a plan for the draft as it is now.
+   * That is what lets a creator who lowered their first buy still record a
+   * launch their earlier bytes made.
+   */
+  carryOver: readonly string[] = [],
 ): Progress {
   let progress: Progress;
   try {
@@ -85,7 +108,12 @@ export function readPublishProgress<Progress extends SavedProgress>(
     throw new PublicError(words.invalid, { code: "publish_progress_invalid" });
   }
   if (progress.version !== version) {
-    throw new PublicError(words.changed);
+    if (carryOver.length === 0) throw new PublicError(words.changed);
+    const carried = Object.fromEntries(carryOver.flatMap((step) => {
+      const saved = progress.transactions[step];
+      return saved ? [[step, { ...saved, carried: true }] as const] : [];
+    }));
+    return { ...progress, version, transactions: carried };
   }
 
   return progress;
@@ -122,11 +150,16 @@ export async function findPublishedCurrency(
 
 /**
  * Signs the saved transaction and, once the wallet signed exactly its bytes,
- * keeps it and sends it through the sponsor, then waits for Sui. An expired reservation
- * drops it, so the next try asks for a fresh one.
+ * keeps it and sends it: through the sponsor when the step has a reservation,
+ * straight to Sui when the creator pays its gas. Then waits for Sui. An
+ * expired reservation drops the step, so the next try asks for a fresh one.
  */
 export async function sendPublishTransaction(input: PublishSend, prepared: SavedTransaction, options: PublishSendOptions): Promise<TransactionResult> {
-  const reservationId = requireReservation(prepared);
+  // Before the wallet opens: a sponsored flow must never fall through to the
+  // creator's own gas because a saved step lost its reservation.
+  if (prepared.reservationId === undefined && options.fee === "sponsored") {
+    throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.", { code: "publish_progress_invalid" });
+  }
   const signed = await input.sign(fromBase64(prepared.bytes)).catch((error: unknown) => {
     const rejected = isWalletRejection(error);
     throw new PublicError(rejected ? options.cancelled : "Your wallet could not sign. Reconnect it and retry.", { code: rejected ? "wallet_rejected" : "sign_failed" });
@@ -138,8 +171,36 @@ export async function sendPublishTransaction(input: PublishSend, prepared: Saved
   input.api.signal?.throwIfAborted();
   options.keep();
 
-  // The sponsor route owns its deadline. A page closing cannot cancel a submitted step.
-  const executed = await executeSponsored({ ...input.api, signal: undefined }, reservationId, signed.signature);
+  const reservationId = prepared.reservationId;
+  const reconciled = reservationId === undefined
+    ? await submitSigned(input, prepared, signed.signature, options)
+    : await submitThroughSponsor(input, prepared, reservationId, signed.signature, options);
+
+  return reconciled ?? input.client.core.waitForTransaction({ digest: prepared.digest, include: PUBLISH_TRANSACTION_DETAILS });
+}
+
+/**
+ * The creator pays this step, so the browser sends its own signed bytes. A
+ * send that answered nothing readable is reconciled by digest, never by
+ * sending again: these bytes may already be on Sui.
+ */
+async function submitSigned(input: PublishSend, prepared: SavedTransaction, signature: string, options: PublishSendOptions): Promise<TransactionResult | null> {
+  const sent = await executeOnFullnode(input.client, fromBase64(prepared.bytes), signature);
+  if (sent.executed !== "unknown") return null;
+  const receipt = await findTransaction(input.client, prepared.digest).catch(() => null);
+  // Success or failure, a receipt for these exact bytes is the chain's finalized
+  // answer, so hand it back instead of reporting "not confirmed". A step the
+  // chain refused has to reach the caller's failure handling, as it does when
+  // the reply arrives and `waitForTransaction` returns the same refusal.
+  const found = receipt?.$kind === "Transaction" ? receipt.Transaction.digest : receipt?.$kind === "FailedTransaction" ? receipt.FailedTransaction.digest : null;
+  if (receipt && found === prepared.digest) return receipt;
+  input.api.signal?.throwIfAborted();
+  throw new PublicError(options.unconfirmed, { code: "execution_unconfirmed" });
+}
+
+/** Blast pays this step: the sponsor route owns its deadline, so a page closing cannot cancel a submitted step. */
+async function submitThroughSponsor(input: PublishSend, prepared: SavedTransaction, reservationId: string, signature: string, options: PublishSendOptions): Promise<TransactionResult | null> {
+  const executed = await executeSponsored({ ...input.api, signal: undefined }, reservationId, signature);
   if (executed.status !== "ok") {
     if (executed.status === "refused" && executed.code === "reservation_expired") {
       options.drop();
@@ -157,13 +218,5 @@ export async function sendPublishTransaction(input: PublishSend, prepared: Saved
   if (executed.body.digest !== prepared.digest) {
     throw new PublicError("The sponsor returned a different transaction digest. Keep this draft and contact support.");
   }
-
-  return input.client.core.waitForTransaction({ digest: prepared.digest, include: PUBLISH_TRANSACTION_DETAILS });
-}
-
-function requireReservation(prepared: SavedTransaction): string {
-  if (!prepared.reservationId) {
-    throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.");
-  }
-  return prepared.reservationId;
+  return null;
 }

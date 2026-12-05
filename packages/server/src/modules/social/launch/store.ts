@@ -160,6 +160,54 @@ export async function saveLaunchDraft(
   return stored ? { kind: "conflict", stored } : { kind: "not_found" };
 }
 
+/**
+ * The one field a publishing draft may still change (owner ruling
+ * 2026-12-05): the creator's own first buy. The name, ticker and decimals are
+ * on chain and the saved publication is pinned to them, so everything else
+ * stays frozen.
+ *
+ * Three things happen in this one statement, so none of them can be seen
+ * apart. The saved `create_launch` plan goes, because it is built around the
+ * old amount: a changed first buy must never be paired with it or with its
+ * digest. It must be the plan the caller judged — `$5`, the one it read and
+ * found spent — or a plan saved since is being thrown away unseen. And the
+ * steps that stay are restamped to the new version, because a plan carries the
+ * version it was built for and the browser refuses one that does not match the
+ * draft it is resuming; their bytes and digests are untouched, so the coin is
+ * never published twice.
+ */
+const FIRST_BUY_SQL = `UPDATE ${TABLE}
+  SET body = jsonb_set(body, '{first_buy}', $4::jsonb),
+    publication = jsonb_set(
+      publication #- '{steps,create_launch}',
+      '{steps}',
+      (SELECT COALESCE(jsonb_object_agg(step, jsonb_set(saved, '{plan,version}', to_jsonb(version + 1))), '{}'::jsonb)
+         FROM jsonb_each((publication #- '{steps,create_launch}') -> 'steps') AS kept(step, saved))
+    ),
+    version = version + 1, updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2 AND version = $3
+    AND publication IS NOT NULL AND published_launch_id IS NULL
+    AND publication #> '{steps,create_launch}' IS NOT DISTINCT FROM $5::jsonb
+  RETURNING ${COLUMNS}`;
+
+/**
+ * Changes a publishing draft's first buy, under the row's lock, and answers
+ * the new row; null when the draft is not the account's, moved on, has no
+ * publication to rescue, or holds a creation plan other than `creation`, the
+ * one the caller judged (null when it read none).
+ */
+export async function changeLaunchFirstBuy(
+  social: ModuleTransaction<"social">,
+  accountId: string,
+  draftId: string,
+  version: number,
+  firstBuy: number,
+  creation: LaunchStepPlan | null,
+): Promise<LaunchDraftRow | null> {
+  const { rows } = await social.write<RawRow>(TABLE, FIRST_BUY_SQL, [draftId, accountId, version, JSON.stringify(firstBuy), creation === null ? null : JSON.stringify(creation)]);
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
 

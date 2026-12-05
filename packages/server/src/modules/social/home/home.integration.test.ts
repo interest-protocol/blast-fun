@@ -307,7 +307,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       accounts,
       primary: () => webPool,
     });
-    // The traders' P&L reads the profile's ledger on the primary with every linked wallet's indexed trades.
+    // The traders' P&L reads the indexed ledger on the replica, with every
+    // linked wallet's trades; who shares a portfolio is read on the primary.
     const readNow = () => now + (options.elapsedMs?.() ?? 0);
     const caches = options.cached ? {
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),

@@ -18,7 +18,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
   const root = createRoot(container);
   const router = { push() {}, replace() {}, prefetch() {} };
   t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
-    const top = this.matches("#main, #aside") ? 64 : this.matches("[data-page-surface]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
+    const top = this.matches("#main, #aside") ? 64 : this.matches("[data-expected-measure]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
     return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
   });
   t.after(async () => {
@@ -40,7 +40,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
           >
             <div data-sale-page={presale ? "" : undefined}>
               <div data-page-head="" />
-              <div className="card" data-page-surface="" />
+              <div className="card" data-expected-measure="" />
             </div>
           </AppShell>
         </PathnameContext>
@@ -70,6 +70,54 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
   await act(async () => window.dispatchEvent(testEvent("resize")));
   assert.equal(aside.style.marginTop, "856px", "other pages retain their surface alignment after leaving a presale");
 });
+
+/**
+ * What the right column's first card lines up with: the page's first surface
+ * that is actually drawn. Create and Launch keep a step the creator has visited
+ * mounted and `hidden`, so its state survives, and a hidden element has no box.
+ * The column used to line up with it, and the page's own step bar was then
+ * drawn across the card. Each shape below pins one line of the walk.
+ */
+for (const [name, body] of [
+  ["a card is measured whole, not by a control inside it", () => <div><div data-page-head="" /><div className="card" data-expected-measure=""><div className="seg" /></div></div>],
+  ["a hidden wrapper holding the earlier step's cards never stands in for the open step", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-expected-measure="" /></div></div>],
+  ["an undrawn block after the header is walked past", () => <div><div data-page-head="" /><div className="card" hidden /><div className="card" data-expected-measure="" /></div>],
+  ["a drawn block that is no surface is itself the measure", () => <div><div data-page-head="" /><p data-expected-measure="" /><div className="card" /></div>],
+] as const) {
+  test(name, async (t) => {
+    const container = document.createElement("div");
+    container.setAttribute("data-blast-ui", "");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const router = { push() {}, replace() {}, prefetch() {} };
+    t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", function (this: HTMLElement) {
+      if (this.closest("[hidden]")) return new window.DOMRect(0, 0, 0, 0);
+      const top = this.matches("#main, #aside") ? 64 : this.matches("[data-expected-measure]") ? 1000 : this.matches("[data-aside-card]") ? 144 : 0;
+      return new window.DOMRect(0, top, 44, this.matches("[data-shell-topbar]") ? 64 : 44);
+    });
+    t.after(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+    });
+    await act(async () => root.render(
+      <AppRouterContext value={router as never}>
+        <PathnameContext value="/launch">
+          <AppShell
+            aside={<div className="card" data-aside-card="" />}
+            portfolio={{ status: "unavailable" }}
+            signInHref="/sign-in"
+            signedIn={false}
+            viewer={null}
+          >
+            {body()}
+          </AppShell>
+        </PathnameContext>
+      </AppRouterContext>,
+    ));
+    const aside = document.getElementById("aside")!;
+    assert.equal(aside.style.marginTop, "856px", "the column lines up with the surface the trader can see");
+  });
+}
 
 test("sticky offsets follow header growth and shrinkage, then stop observing on unmount", async (t) => {
   let height = 104;

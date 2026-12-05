@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -45,6 +45,12 @@ export type LaunchState = Readonly<{
   amountsFor: string | null;
   /** Edited since the last save went out. */
   dirty: boolean;
+  /**
+   * The shown draft is an edit the server refused and could not be replaced
+   * with what it holds: no launch may sign these amounts, and only a fresh
+   * read clears it.
+   */
+  staleDraft: boolean;
   logoUrl: string | null;
   logoPreview: string | null;
   cover: SocialSaleCover | null;
@@ -85,6 +91,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     raiseMinimum: null,
     amountsFor: quote,
     dirty: false,
+    staleDraft: false,
     logoUrl: null,
     logoPreview: null,
     cover: null,
@@ -140,8 +147,16 @@ export const launchStore = Object.freeze({
     emit();
   },
   edit(change: (draft: LaunchDraft) => LaunchDraft): void {
-    if (state.publishing) return;
-    state = { ...state, draft: change(state.draft), dirty: true };
+    if (state.publishedLaunchId !== null) return;
+    const draft = change(state.draft);
+    // A publishing draft's coin is on chain: only the creator's own first buy
+    // can still change (owner ruling 2026-12-05), which is how a creator who
+    // cannot fund the one they picked still finishes launching.
+    if (state.publishing && !sameLaunchDraft({ ...state.draft, first_buy: draft.first_buy }, draft)) return;
+    // Typing the stored value again is not an edit: a save it would queue
+    // writes nothing, and on a publishing draft it is refused and retried.
+    if (sameLaunchDraft(state.draft, draft)) return;
+    state = { ...state, draft, dirty: true };
     emit();
   },
   touch(path: string): void {
@@ -225,6 +240,17 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
     return;
   }
   launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+}
+
+/**
+ * Whether the step's fields are closed to editing. Launching freezes the
+ * draft, because its coin is on chain — except on Review, which holds the one
+ * field a publishing draft keeps: the creator's own first buy, which a creator
+ * who cannot fund the amount they picked lowers there to finish launching.
+ * Review's own fieldset closes that field once the launch exists.
+ */
+export function launchFieldsLocked(state: Pick<LaunchState, "publishing" | "step">): boolean {
+  return state.publishing && state.step !== "review";
 }
 
 /** What is left to fix before publishing from the form. */

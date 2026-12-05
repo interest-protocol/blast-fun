@@ -76,7 +76,10 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  return !ready || state.phase !== "ready" || state.publishing || state.logoPreview !== null || state.coverPreview !== null;
+  // Launching again is how a publishing draft resumes, which is what a creator
+  // who just lowered their first buy presses: `runLaunch` resumes from the
+  // steps already on chain. Only a launch that exists ends the action.
+  return !ready || state.phase !== "ready" || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -213,7 +216,9 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
   const form: LaunchForm = { state, issues, rules };
   return (
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
-      <fieldset className={lcx("lc-fields")} disabled={state.publishing}>
+      {/* The one field a publishing draft keeps: a creator who cannot fund the
+          buy they picked lowers it here instead of being stuck. */}
+      <fieldset className={lcx("lc-fields")} disabled={state.publishedLaunchId !== null}>
         <CrField error={<CrErr message={shownIssue(state, issues, "first_buy")} path="first_buy" />} htmlFor={`${id}-buy`} label="Amount">
           <LaunchField form={form} id={`${id}-buy`} label="First buy amount" path="first_buy" suf={unit} type="money" />
         </CrField>
@@ -288,10 +293,15 @@ function launchCostSentence(state: LaunchState): string | null {
   if (!rules || issuesOf(state).length > 0) return null;
   const feeMist = BigInt(rules.creation_fee);
   const fee = amountWith(coinQuantity(atomsValue(feeMist, 9) ?? 0), "SUI");
-  if (draft.first_buy <= 0) return feeMist === 0n ? LAUNCH_LOCK : `You pay a ${fee} creation fee. ${LAUNCH_LOCK}`;
+  // A wallet fee goes in the money sentence, never only in a fold: the creator
+  // pays launching's network fees (owner ruling 2026-12-05), and with no
+  // creation fee and no first buy this line is the only place they are named
+  // before Launch. The amount is not known until the server builds each step.
+  const gas = state.networkFees === "wallet" ? "Network fees come from your wallet. " : "";
+  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} creation fee. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
   const buy = amountWith(launchAmount(draft.first_buy, draft.quote_type), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${LAUNCH_LOCK}`;
+  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
 /**

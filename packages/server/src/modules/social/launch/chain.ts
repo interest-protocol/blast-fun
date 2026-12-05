@@ -6,6 +6,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import type { LaunchPublishCoin, LaunchPublishStepKind } from "@blast/core/modules/social/contracts/launch.ts";
 import { firstBuyMemeOut, launchArguments, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { registerCurrencyTransaction } from "@blast/server/modules/social/create/chain.ts";
+import { LaunchStepError } from "@blast/server/modules/social/launch/errors.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 
 /**
@@ -55,7 +56,7 @@ export type LaunchStepInput = Readonly<{
 export async function launchStepTransaction(input: LaunchStepInput): Promise<Transaction> {
   const { deployment, draft, rules } = input;
   if (input.step === "publish_coin") {
-    if (input.creatorRecipient === null) throw new Error("Publication needs a creator fee recipient.");
+    if (input.creatorRecipient === null) throw new LaunchStepError("launch_step_recipient_missing");
     const launchpad = launchpadDeployment(deployment);
     const module = await input.template.bytecode({
       decimals: draft.decimals,
@@ -76,16 +77,16 @@ export async function launchStepTransaction(input: LaunchStepInput): Promise<Tra
     return tx;
   }
   const coin = input.coin;
-  if (!coin) throw new Error("The step needs the published coin");
+  if (!coin) throw new LaunchStepError("launch_step_coin_missing");
   if (input.step === "register_currency") {
     const currency = coin.currency;
-    if (!("version" in currency)) throw new Error("Registration needs the currency's receiving reference");
+    if (!("version" in currency)) throw new LaunchStepError("launch_step_currency_ref_missing");
     const tx = registerCurrencyTransaction({ coinType: coin.coin_type, currency: { objectId: currency.object_id, version: currency.version, digest: currency.digest } });
     tx.setSenderIfNotSet(input.creator);
     return tx;
   }
   const currency = coin.currency;
-  if (!coin.ticket || !coin.sealed_treasury_cap || !("initial_shared_version" in currency)) throw new Error("Creation needs the ticket and the shared currency");
+  if (!coin.ticket || !coin.sealed_treasury_cap || !("initial_shared_version" in currency)) throw new LaunchStepError("launch_step_creation_refs_missing");
   const args = launchArguments(draft, rules);
   const builder = new LaunchpadTransactions(launchpadDeployment(deployment), { useGasCoin: !input.sponsored });
   const memeOut = firstBuyMemeOut(draft, rules);

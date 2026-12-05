@@ -130,3 +130,32 @@ test("amount errors stay hidden while their defaults are on the way", () => {
 test("the raise floor converts at the coin's places", () => {
   assert.equal(minimumQuoteTarget("0.63", "56600", 4), 0.0056);
 });
+
+test("a publishing draft keeps only its first buy editable, so a stranded creator can lower it", () => {
+  launchStore.reset(fresh({ version: 3, publishing: true, draft: { ...launchStore.get().draft, name: "Pip", symbol: "PIP", first_buy: 100 } }));
+
+  // The coin is on chain: its name, ticker and everything else are fixed.
+  launchStore.edit((draft) => ({ ...draft, name: "Pop" }));
+  launchStore.edit((draft) => ({ ...draft, symbol: "POP", first_buy: 1 }));
+  assert.deepEqual([launchStore.get().draft.name, launchStore.get().draft.symbol, launchStore.get().draft.first_buy], ["Pip", "PIP", 100]);
+  assert.equal(launchStore.get().dirty, false);
+
+  // The creator's own first buy still moves, down to none, which is how a
+  // creator who cannot fund the buy they picked finishes launching.
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().draft.first_buy, 0);
+  assert.equal(launchStore.get().dirty, true);
+
+  // Retyping the stored amount is not an edit, so nothing is queued to save:
+  // that write would change nothing and a publishing draft refuses it.
+  launchStore.set({ dirty: false });
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().dirty, false);
+
+  // Once the launch exists, nothing changes at all.
+  launchStore.reset(fresh({ version: 4, publishing: true, publishedLaunchId: "0x1", draft: { ...launchStore.get().draft, first_buy: 100 } }));
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().draft.first_buy, 100);
+  assert.equal(launchStore.get().dirty, false);
+});
+
