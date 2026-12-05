@@ -954,3 +954,67 @@ test("a creation plan that can still execute is never dropped under its creator"
     });
     await refusal(answer, 409, "draft_conflict");
   }));
+
+/**
+ * Lowering a first buy on a draft that already holds wallet-fee creation bytes
+ * leaves the creator holding two signable launches, and nothing can take the
+ * old bytes back. On chain only one can ever land: both spend the same launch
+ * ticket and sealed treasury cap, so the loser dies on an object version
+ * conflict. This is the server's side of that — whichever one lands, in either
+ * order, the draft records the launch that exists.
+ */
+test("whichever of the two signable launches lands, the draft records the one that exists", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const launchId = OBJECT("1a");
+    const other = OBJECT("1b");
+    const dropped = make({ publicationStatus: async () => "pending", launchMemeType: async () => COIN });
+
+    /** A wallet-fee draft whose coin and creation bytes are both stored, then its first buy lowered. */
+    async function twoSignable(tag: number): Promise<Readonly<{ id: string; version: number; creation: string }>> {
+      const id = uuid(tag);
+      const draft = await finishedDraft(dropped, png, id);
+      await ok<LaunchPublishPlan>(await dropped.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
+      const first = await ok<LaunchPublishPlan>(await dropped.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+        version: draft.version, step: "create_launch", creator: KAI.wallet, coin: CREATION_COIN,
+      } }), testClient()));
+      // Nothing was reserved for it, so no budget or charge outlives the drop.
+      assert.equal(first.steps[0]!.sponsorship, undefined);
+      const lowered = await ok<LaunchDraftResponse>(await dropped.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { version: draft.version, draft: named({ first_buy: 1 }) } }), testClient()));
+      const { rows } = await admin.query<{ steps: Record<string, unknown> }>("SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [id]);
+      assert.deepEqual(Object.keys(rows[0]!.steps), ["publish_coin"], "the old creation plan is no longer the draft's");
+      return { id, version: lowered.version, creation: first.steps[0]!.transaction };
+    }
+
+    const record = (id: string, launch: string) =>
+      dropped.published.POST(request(KAI.did, path(id, "/published"), { method: "POST", json: { launch_id: launch } }), testClient());
+
+    // The new bytes land: the draft is recorded against that launch, once.
+    const fresh = await twoSignable(0x118);
+    const rebuilt = await ok<LaunchPublishPlan>(await dropped.publish.POST(request(KAI.did, path(fresh.id, "/publish"), { method: "POST", json: {
+      version: fresh.version, step: "create_launch", creator: KAI.wallet, coin: CREATION_COIN,
+    } }), testClient()));
+    assert.notEqual(rebuilt.steps[0]!.transaction, fresh.creation, "the new amount is a different transaction");
+    const recorded = await ok<LaunchDraftResponse>(await record(fresh.id, launchId));
+    assert.equal(recorded.published_launch_id, launchId);
+    assert.equal((await ok<LaunchDraftResponse>(await record(fresh.id, launchId))).published_launch_id, launchId);
+    await refusal(await record(fresh.id, other), 409, "draft_published");
+
+    // The old bytes land instead, with no new plan ever requested: the launch
+    // is proved from the coin's own publication, not from a creation digest,
+    // so the draft still records it and is not stranded.
+    // A launch of its own: one launch is never recorded for two drafts.
+    const staleLaunch = OBJECT("1c");
+    const stale = await twoSignable(0x119);
+    assert.equal((await ok<LaunchDraftResponse>(await record(stale.id, staleLaunch))).published_launch_id, staleLaunch);
+
+    // And the same with a new plan stored that will now never confirm: the
+    // digest the row holds does not decide which launch the draft became.
+    const both = await twoSignable(0x11a);
+    await ok<LaunchPublishPlan>(await dropped.publish.POST(request(KAI.did, path(both.id, "/publish"), { method: "POST", json: {
+      version: both.version, step: "create_launch", creator: KAI.wallet, coin: CREATION_COIN,
+    } }), testClient()));
+    const bothLaunch = OBJECT("1d");
+    const healed = await ok<LaunchDraftResponse>(await record(both.id, bothLaunch));
+    assert.equal(healed.published_launch_id, bothLaunch);
+    assert.equal(healed.publishing, true);
+  }));
