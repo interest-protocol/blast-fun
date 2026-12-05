@@ -492,11 +492,82 @@ test("cancelling a fresh launch reservation prevents submit and leaves an alread
     assert.equal(await revoke(cancelled), true);
     assert.equal(await executions.submit(cancelled, KAI.did, at), false);
     assert.equal((await executions.find(cancelled, KAI.did))?.state, "expired");
+    // A revoked plan still inside its window reads as expired to a later
+    // check that does not itself revoke, so a retry never gets back bytes the
+    // sponsor will not pay for.
+    const readOnly = () => withTransaction(admin, (tx) =>
+      expireUnsubmittedCreation(tx.forModule("presale-sponsor"), { reservationId: cancelled, privyDid: KAI.did, sender: KAI.wallet }, at));
+    assert.equal(await readOnly(), true);
+
+    const live = await reserve();
+    assert.equal(await withTransaction(admin, (tx) =>
+      expireUnsubmittedCreation(tx.forModule("presale-sponsor"), { reservationId: live, privyDid: KAI.did, sender: KAI.wallet }, at)), false);
+    assert.equal((await executions.find(live, KAI.did))?.state, "reserved");
 
     const submitted = await reserve();
     assert.equal(await executions.submit(submitted, KAI.did, at), true);
     assert.equal(await revoke(submitted), false);
     assert.equal((await executions.find(submitted, KAI.did))?.state, "submitted");
+  }));
+
+test("a publish retry is never handed back a step whose sponsor reservation was revoked", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const at = new Date();
+    const store = new PostgresSponsorReservations(admin);
+    // A real reservation behind the handed-out bytes, so the route's own
+    // status check reads the state the sponsor stored rather than a stub.
+    const reserve = async () => {
+      const claim = await store.claim({
+        privyDid: KAI.did, sender: KAI.wallet, presaleId: null, intent: "create",
+        gasBudget: 1_000_000n, ...sponsorClaimWindow(at),
+      }, at);
+      if (claim.status !== "claimed") assert.fail("The fresh reservation was refused");
+      await store.complete(claim.id, { txBytes: new Uint8Array([1]), digest: DIGEST, expiresAt: new Date(at.getTime() + 60_000) }, at);
+      return claim.id;
+    };
+    const routes = make({
+      async sponsorCreation({ sender }) {
+        const cosigned = new Transaction();
+        cosigned.setSender(sender);
+        cosigned.setGasOwner(MIRA.wallet);
+        cosigned.setGasPrice(1_000);
+        cosigned.setGasBudget(1_000_000n);
+        cosigned.setGasPayment([{ objectId: OBJECT("f1"), version: "7", digest: DIGEST }]);
+        return { reservation_id: await reserve(), transaction_bytes: toBase64(await cosigned.build()) };
+      },
+      // The production mapping: an unpublished coin whose reservation expired
+      // is a failed step, and any other one is still pending.
+      publicationStatus: async (saved, creator, accountKey, revokeUnsubmitted = false) =>
+        (await withTransaction(admin, (tx) => expireUnsubmittedCreation(
+          tx.forModule("presale-sponsor"),
+          { reservationId: saved.plan.steps[0].sponsorship!.reservation_id, privyDid: accountKey!, sender: creator },
+          revokeUnsubmitted ? null : new Date(),
+        ))) ? "failed" : "pending",
+    });
+    const id = uuid(0x114);
+    const draft = await finishedDraft(routes, png, id, named({ creator_fee_recipient: MIRA.wallet }));
+    const publish = () => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, fee: "sponsored" },
+    }), testClient());
+
+    // While the reservation stands, the stored step is the answer every time.
+    const first = await ok<LaunchPublishPlan>(await publish());
+    const reservationId = first.steps[0].sponsorship!.reservation_id;
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish()), first);
+
+    // The creator's own first-buy change revokes it, and the draft keeps the
+    // plan: the sponsor will not pay for those bytes any more.
+    assert.equal(await withTransaction(admin, (tx) => expireUnsubmittedCreation(
+      tx.forModule("presale-sponsor"), { reservationId, privyDid: KAI.did, sender: KAI.wallet }, null)), true);
+
+    // So the retry is given fresh bytes instead of the revoked ones.
+    const retried = await ok<LaunchPublishPlan>(await publish());
+    const fresh = retried.steps[0].sponsorship?.reservation_id;
+    assert.notEqual(fresh, reservationId);
+    // And the draft now holds that plan, so the revoked one is gone for good.
+    const stored = await admin.query<{ steps: Record<string, { plan: LaunchPublishPlan }> }>(
+      "SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [id]);
+    assert.equal(stored.rows[0]!.steps.publish_coin!.plan.steps[0].sponsorship?.reservation_id, fresh);
   }));
 
 test("the existing deployment builds the coin, registration and launch with a 0xdead remainder", { skip }, () =>
