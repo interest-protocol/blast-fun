@@ -143,6 +143,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
     unconfirmed: "Blast could not confirm this step.",
+    fee: "wallet",
     keep: () => {
       checkpoint.transactions[step] = prepared;
       saveProgress(input, checkpoint);

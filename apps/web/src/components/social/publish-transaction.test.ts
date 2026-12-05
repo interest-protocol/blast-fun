@@ -40,6 +40,7 @@ function fixture(sponsorAnswer: () => Response, execute: () => Promise<unknown> 
     unconfirmed: "Not confirmed.",
     keep: () => calls.push("keep"),
     drop: () => calls.push("drop"),
+    fee: "wallet" as const,
   };
   const send = () => ({
     api: { getAccessToken: async () => "token", fetch },
@@ -125,6 +126,19 @@ test("a creator-paid send that answered nothing readable is reconciled by digest
   // Nothing is dropped: the step keeps its saved bytes, and only the server
   // deciding this plan failed swaps them, so nothing can be sent twice.
   assert.deepEqual(unseen.calls, ["sign", "keep", `execute ${toBase64(BYTES)} signature`, `read ${DIGEST}`]);
+});
+
+test("a sponsored flow refuses a saved step that lost its reservation, before the wallet opens", async () => {
+  // Create's presale publishing is Blast's to pay. A checkpoint with no
+  // reservation must not quietly fall through to the creator's own gas, so it
+  // never reaches the wallet: nothing is signed, kept or sent.
+  const flow = fixture(() => Response.json({}));
+
+  await assert.rejects(
+    sendPublishTransaction(flow.send(), { bytes: toBase64(BYTES), digest: DIGEST }, { ...flow.options, fee: "sponsored" }),
+    { message: "Saved progress uses wallet gas. Keep this draft and contact support. Code: publish_progress_invalid." },
+  );
+  assert.deepEqual(flow.calls, []);
 });
 
 test("a publish cancelled while the wallet signs is neither kept nor sent", async () => {

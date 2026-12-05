@@ -59,6 +59,13 @@ type PublishSendOptions = Readonly<{
   keep(): void;
   /** Drops it from the checkpoint when its reservation expired. */
   drop(): void;
+  /**
+   * Who the flow expects to pay this step. A flow that is sponsored by decision
+   * refuses a saved step carrying no reservation rather than charging the
+   * creator for it: Create's presale publishing is Blast's to pay (owner ruling
+   * 2026-11-20), and only launching was moved to the creator (2026-12-05).
+   */
+  fee: PublishSigner["fee"];
 }>;
 
 /** The flow's client, API and signer. */
@@ -129,6 +136,11 @@ export async function findPublishedCurrency(
  * expired reservation drops the step, so the next try asks for a fresh one.
  */
 export async function sendPublishTransaction(input: PublishSend, prepared: SavedTransaction, options: PublishSendOptions): Promise<TransactionResult> {
+  // Before the wallet opens: a sponsored flow must never fall through to the
+  // creator's own gas because a saved step lost its reservation.
+  if (prepared.reservationId === undefined && options.fee === "sponsored") {
+    throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.", { code: "publish_progress_invalid" });
+  }
   const signed = await input.sign(fromBase64(prepared.bytes)).catch((error: unknown) => {
     const rejected = isWalletRejection(error);
     throw new PublicError(rejected ? options.cancelled : "Your wallet could not sign. Reconnect it and retry.", { code: rejected ? "wallet_rejected" : "sign_failed" });
