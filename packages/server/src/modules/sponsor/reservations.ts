@@ -148,9 +148,10 @@ async function expireUnsubmittedReservation(
      WHERE id = $1::uuid AND privy_did = $2 AND sender = $3 AND presale_id IS NULL AND intent = $4 FOR UPDATE`,
     [request.reservationId, request.privyDid, request.sender, intent]);
   const row = result.rows[0];
-  if (!row || row.submitted_at !== null || (at !== null && row.expires_at > at)) return false;
+  if (!row || row.submitted_at !== null) return false;
+  // Already revoked or expired: it is expired whatever its stored window says.
   if (row.state === "expired") return true;
-  if (row.state !== "reserved") return false;
+  if (row.state !== "reserved" || (at !== null && row.expires_at > at)) return false;
   const expired = await sponsor.write("presale_sponsor_reservations",
     `UPDATE presale_sponsor_reservations SET state = 'expired', updated_at = now()
      WHERE id = $1::uuid AND state = 'reserved' AND submitted_at IS NULL${at === null ? "" : " AND expires_at <= $2"}`,
