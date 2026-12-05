@@ -48,3 +48,27 @@ test("recovery finds an earlier consumer after subsequent spends or merging the 
   assert.equal(await replacedWalletGas(node([[], [effect("5")]]), saved), true, "scan-limited empty pages are followed");
   assert.equal(await replacedWalletGas(node([]), saved), false, "no proof never authorizes another mint");
 });
+
+/**
+ * A creator-paid plan whose gas the node took from the sender's address
+ * balance: no pinned coin to prove spent, and a validity window instead.
+ */
+async function addressBalancePlan(): Promise<LaunchStepPlan> {
+  const transaction = new Transaction();
+  transaction.setSender(ID);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(1_099_526_800n);
+  transaction.setGasPayment([]);
+  transaction.setExpiration({ ValidDuring: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 7 } });
+  return { digest: DIGEST, plan: { draft_id: "draft", version: 1, launchpad_original_package_id: ID, steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] } };
+}
+
+test("an expired validity window alone never retires a creator-paid plan", async () => {
+  // These bytes cannot execute after epoch 1333, but an expired window is not
+  // proof the step never landed: a node that has pruned its history answers
+  // `notFound` for a transaction that did land. Retiring the plan on the window
+  // alone would hand the creator fresh bytes and charge them a second time for
+  // the same coin, so only proof that the pinned gas was consumed may retire a
+  // plan - and this one, gas taken from the sender's balance, pins none.
+  assert.equal(await replacedWalletGas(node([]), await addressBalancePlan()), false);
+});

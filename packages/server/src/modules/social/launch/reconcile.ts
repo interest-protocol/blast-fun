@@ -58,3 +58,14 @@ export async function replacedWalletGas(client: ClientWithCoreApi, saved: Launch
   }
   return false;
 }
+
+/*
+ * A creator-paid plan is NOT retired when its validity window closes. The
+ * window says the bytes can no longer execute, but not that they never did: a
+ * node that has pruned its history answers `notFound` for a transaction that
+ * landed, so a creator who paid for the coin and came back weeks later would be
+ * handed fresh bytes and charged a second time. Retiring such a plan safely
+ * needs the node's retained range (`lowestAvailableCheckpoint`) to cover the
+ * window, which is left for a follow-up; until then these plans stay `pending`,
+ * which strands the draft but never spends the creator's SUI twice.
+ */

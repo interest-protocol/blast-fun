@@ -2,10 +2,11 @@ import { readCurrencyRegistration } from "@interest-protocol/blast-sdk";
 import { readLaunchCreation, readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { toBase64 } from "@mysten/sui/utils";
+import { MIST_PER_SUI, fromBase64, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 import { z } from "zod";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchSigningPublishPlanSchema, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
@@ -133,10 +134,16 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
   saveProgress(input, checkpoint);
   const confirmed = await findTransaction(input.client, prepared.digest);
   if (confirmed) return confirmed;
+  // Only now: a step that already landed has been paid for, so its budget says
+  // nothing about the wallet that has to cover the next one.
+  if (prepared.reservationId === undefined) {
+    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)));
+  }
 
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
     unconfirmed: "Blast could not confirm this step.",
+    fee: "wallet",
     keep: () => {
       checkpoint.transactions[step] = prepared;
       saveProgress(input, checkpoint);
@@ -149,19 +156,51 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
 }
 
 /** The refusal's words for the creator. The draft and finished steps are always kept; the paused sheet's note says so, once. */
-function refusalMessage(code: string, error: Readonly<Record<string, unknown>>): string {
+export function refusalMessage(code: string, error: Readonly<Record<string, unknown>>): string {
   if (code === "draft_incomplete") return "Finish the highlighted fields first.";
   if (code === "draft_published") return "This coin was already created, from this draft on another device. Finish there, or start a new launch.";
   if (code === "draft_conflict") return "This draft changed in another tab. Reload to see the latest version.";
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
+  if (code === "insufficient_gas") return "Add SUI to your wallet, then launch again.";
+  if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
-      ? "You’ve reached today’s limit for Blast-paid network fees. Try again after 00:00 UTC."
-      : "Blast-paid network fees are limited right now. Try again shortly.";
+      ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
+      : "Launching is limited right now. Try again shortly.";
   }
   if (code === "service_unavailable") return "Launching is temporarily unavailable. Retry in a few minutes.";
   return "Launching was refused.";
+}
+
+/**
+ * A SUI amount a trader reads at a glance: `1.08`, `12.4`, `150`, `0.0001`.
+ * Always rounded up, so the amount shown covers the shortfall, and never to
+ * nothing.
+ */
+export function shortfallInSui(mist: bigint): string {
+  const digits = mist >= 100n * MIST_PER_SUI ? 0 : mist >= 10n * MIST_PER_SUI ? 1 : mist >= MIST_PER_SUI ? 2 : 4;
+  const scale = 10n ** BigInt(digits);
+  const unit = MIST_PER_SUI / scale;
+  const units = mist / unit + (mist % unit === 0n ? 0n : 1n);
+  const fraction = String(units % scale).padStart(digits, "0").replace(/0+$/, "");
+  return fraction ? `${units / scale}.${fraction}` : String(units / scale);
+}
+
+/**
+ * The creator pays launch gas (owner ruling 2026-12-05), so a wallet that
+ * cannot cover the built transaction is told the amount before it signs. A
+ * balance that cannot be read does not stop the launch: the server already
+ * built this transaction against the wallet's own coins.
+ */
+export async function assertGasCovered(client: ClientWithCoreApi, creator: string, transaction: Transaction): Promise<void> {
+  const budget = transaction.getData().gasData.budget;
+  if (budget === null) return;
+  const owned = await client.core.getBalance({ owner: creator, coinType: SUI_COIN_TYPE })
+    .then((read) => BigInt(read.balance.balance))
+    .catch(() => null);
+  if (owned === null || owned >= BigInt(budget)) return;
+  throw new PublicError(`Add ${shortfallInSui(BigInt(budget) - owned)} SUI to your wallet, then launch again.`, { code: "insufficient_gas" });
 }
 
 async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Saved> {
@@ -186,11 +225,18 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
   }
   const transaction = Transaction.from(planned.transaction);
   if (transaction.getData().sender !== input.creator) throw new PublicError("The launching wallet changed. Sign in with the original wallet.");
-  if (!planned.sponsorship) throw new PublicError("Blast did not sponsor this step. Nothing was signed.");
+  const packages = { package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id };
+  if (!planned.sponsorship) {
+    // The creator pays this step, and the server returned a fully resolved
+    // transaction, so its own bytes are what the wallet signs. A draft part-published
+    // while Blast still paid keeps its sponsorship, so this follows the plan, not `input.fee`.
+    const own = await transaction.build({ client: input.client });
+    return { bytes: toBase64(own), digest: TransactionDataBuilder.getDigestFromBytes(own), ...packages };
+  }
   const kind = await transaction.build({ client: input.client, onlyTransactionKind: true });
   const bytes = readSponsoredBytes(planned.sponsorship.transaction_bytes, kind, input.creator);
   if (!bytes) throw new PublicError("The sponsor changed the launch transaction. Nothing was signed.");
-  return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id };
+  return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, ...packages };
 }
 
 function loadProgress(input: LaunchPublishInput): Checkpoint {

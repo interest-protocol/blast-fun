@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
+
+import { assertGasCovered, refusalMessage, shortfallInSui } from "./launch-publish-flow.ts";
+
+const CREATOR = `0x${"c1".repeat(32)}`;
+
+/** A transaction already resolved by the server: only its gas budget matters here. */
+function planned(budget: bigint | null): Transaction {
+  const transaction = new Transaction();
+  transaction.setSender(CREATOR);
+  if (budget !== null) transaction.setGasBudget(budget);
+  return transaction;
+}
+
+function wallet(balance: bigint | Error): ClientWithCoreApi {
+  return {
+    core: {
+      async getBalance({ owner, coinType }: { owner: string; coinType: string }) {
+        assert.equal(owner, CREATOR);
+        assert.equal(coinType, "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI");
+        if (balance instanceof Error) throw balance;
+        return { balance: { balance: String(balance) } };
+      },
+    },
+  } as unknown as ClientWithCoreApi;
+}
+
+test("a SUI shortfall reads at a glance, is rounded up, and never shows as nothing", () => {
+  assert.equal(shortfallInSui(1_080_000_000n), "1.08");
+  assert.equal(shortfallInSui(12_400_000_000n), "12.4");
+  assert.equal(shortfallInSui(150_000_000_000n), "150");
+  assert.equal(shortfallInSui(MIST_PER_SUI), "1");
+  // Rounded up, so adding the amount shown always covers the shortfall.
+  assert.equal(shortfallInSui(1_085_000_000n), "1.09");
+  assert.equal(shortfallInSui(12_410_000_000n), "12.5");
+  // A single MIST is still an amount, never "0".
+  assert.equal(shortfallInSui(1n), "0.0001");
+});
+
+test("a wallet short of the launch's network fee is told the amount before anything is signed", async () => {
+  const budget = 1_080_000_000n;
+
+  await assert.rejects(
+    assertGasCovered(wallet(0n), CREATOR, planned(budget)),
+    { message: "Add 1.08 SUI to your wallet, then launch again. Code: insufficient_gas." },
+  );
+  await assert.rejects(
+    assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget)),
+    { message: "Add 0.08 SUI to your wallet, then launch again. Code: insufficient_gas." },
+  );
+
+  // Enough, exactly enough, no budget to check, and a balance that cannot be
+  // read all let the launch go on: the server built this against the same coins.
+  await assertGasCovered(wallet(2_000_000_000n), CREATOR, planned(budget));
+  await assertGasCovered(wallet(budget), CREATOR, planned(budget));
+  await assertGasCovered(wallet(0n), CREATOR, planned(null));
+  await assertGasCovered(wallet(new Error("fullnode unavailable")), CREATOR, planned(budget));
+});
+
+test("a refused launch step says what happened and what to do, and never credits Blast with the fee", () => {
+  assert.equal(refusalMessage("insufficient_gas", {}), "Add SUI to your wallet, then launch again.");
+  assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
+  assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
+  assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");
+  // The creator pays launch gas (owner ruling 2026-12-05), so no launch copy offers a Blast-paid fee.
+  for (const code of ["insufficient_gas", "dry_run_failed", "rate_limited", "budget_exceeded", "service_unavailable", "anything_else"]) {
+    assert.doesNotMatch(refusalMessage(code, {}), /Blast-paid|Blast pays|we pay/i);
+  }
+  // A refusal the creator must act on never promises that waiting fixes it.
+  for (const code of ["insufficient_gas", "dry_run_failed"]) {
+    assert.doesNotMatch(refusalMessage(code, {}), /in a moment|shortly|try again later/i);
+  }
+});
+
+/**
+ * Our own check on the SDK (@mysten/sui 3.0.1), because a creator-paid step
+ * signs bytes rebuilt in the browser while the server saved the digest of its
+ * own: the JSON round trip has to be byte-exact or the two disagree about which
+ * transaction this step is. A dependency bump that breaks it fails here.
+ */
+test("a resolved publish transaction survives the server's JSON round trip byte for byte", async () => {
+  const transaction = new Transaction();
+  transaction.setSender(CREATOR);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(1_080_000_000n);
+  transaction.setGasPayment([{ objectId: `0x${"a1".repeat(32)}`, version: "12", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  const [cap] = transaction.publish({ modules: [toBase64(new Uint8Array([1, 2, 3, 4, 5]))], dependencies: [`0x${"0".repeat(63)}1`, `0x${"0".repeat(63)}2`] });
+  transaction.moveCall({ target: "0x2::package::make_immutable", arguments: [cap!] });
+
+  // What the server pins and saves (`preparePublication`).
+  const bytes = await transaction.build();
+  const json = await Transaction.from(bytes).toJSON();
+  // What the browser signs and submits from that plan.
+  const rebuilt = await Transaction.from(json).build();
+
+  assert.equal(toBase64(rebuilt), toBase64(bytes));
+  assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
+  // And the budget the shortfall is measured against survives it too.
+  assert.equal(Transaction.from(json).getData().gasData.budget, "1080000000");
+});
+
+/**
+ * The shape the node pins when it selects the gas itself: a `Validity` window
+ * with an `allowedProposers` set. A review probing mainnet at epoch 1332 saw
+ * this for every funded sender it tried, address-balance and coin-held alike,
+ * and saw payment refs pinned alongside the window rather than omitted. Both
+ * must round trip, window included, or the browser and the server disagree
+ * about which bytes were signed.
+ */
+test("so does the node-selected shape: a Validity window with allowed proposers", async () => {
+  const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  const roundTrips = async (payment: { objectId: string; version: string; digest: string }[]) => {
+    const transaction = new Transaction();
+    transaction.setSender(CREATOR);
+    transaction.setGasPrice(1_000);
+    transaction.setGasBudget(1_099_526_800n);
+    transaction.setGasPayment(payment);
+    transaction.setExpiration({ Validity: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 7, allowedProposers: { epoch: "1332", proposers: [4, 8, 73] } } });
+    const [cap] = transaction.publish({ modules: [toBase64(new Uint8Array([1, 2, 3, 4, 5]))], dependencies: [`0x${"0".repeat(63)}1`] });
+    transaction.moveCall({ target: "0x2::package::make_immutable", arguments: [cap!] });
+
+    const bytes = await transaction.build();
+    const json = await Transaction.from(bytes).toJSON();
+    const rebuilt = await Transaction.from(json).build();
+
+    assert.equal(toBase64(rebuilt), toBase64(bytes));
+    assert.equal(TransactionDataBuilder.getDigestFromBytes(rebuilt), TransactionDataBuilder.getDigestFromBytes(bytes));
+    // The window and its proposer set survive, so nothing about who may execute
+    // these bytes is quietly dropped between the server and the wallet.
+    assert.deepEqual(Transaction.from(json).getData().expiration, transaction.getData().expiration);
+  };
+
+  await roundTrips([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: DIGEST }]);
+  await roundTrips([]);
+});
