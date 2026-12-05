@@ -30,8 +30,9 @@ export type AppHomeScreenProps = Readonly<{
  * both trees paint the first frame as the reader left it.
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
-  useHomeSeeds(seeds, nowMs);
   const [prefs, update] = useHomePrefs(initialPrefs);
+  // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
+  useHomeSeeds(seeds, nowMs, prefs);
   const home = useHomeController(prefs, update);
   const onPhone = useOnPhone();
   return <>
