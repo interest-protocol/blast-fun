@@ -512,11 +512,12 @@ test("cancelling a fresh launch reservation prevents submit and leaves an alread
 
 test("a publish retry is never handed back a step whose sponsor reservation was revoked", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
-    const at = new Date();
     const store = new PostgresSponsorReservations(admin);
     // A real reservation behind the handed-out bytes, so the route's own
-    // status check reads the state the sponsor stored rather than a stub.
+    // status check reads the state the sponsor stored rather than a stub. Each
+    // one times itself, so a starved runner cannot age the first one out.
     const reserve = async () => {
+      const at = new Date();
       const claim = await store.claim({
         privyDid: KAI.did, sender: KAI.wallet, presaleId: null, intent: "create",
         gasBudget: 1_000_000n, ...sponsorClaimWindow(at),
@@ -555,14 +556,17 @@ test("a publish retry is never handed back a step whose sponsor reservation was 
     const reservationId = first.steps[0].sponsorship!.reservation_id;
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish()), first);
 
-    // The creator's own first-buy change revokes it, and the draft keeps the
-    // plan: the sponsor will not pay for those bytes any more.
+    // A creator-side revoke expires it while the draft keeps the plan: for
+    // this step that is edit-after-failure losing its reopen, and the
+    // first-buy change does the same to a `create_launch` plan. Either way the
+    // sponsor will not pay for those bytes any more.
     assert.equal(await withTransaction(admin, (tx) => expireUnsubmittedCreation(
       tx.forModule("presale-sponsor"), { reservationId, privyDid: KAI.did, sender: KAI.wallet }, null)), true);
 
     // So the retry is given fresh bytes instead of the revoked ones.
     const retried = await ok<LaunchPublishPlan>(await publish());
     const fresh = retried.steps[0].sponsorship?.reservation_id;
+    assert.ok(fresh, "the retry is still sponsored");
     assert.notEqual(fresh, reservationId);
     // And the draft now holds that plan, so the revoked one is gone for good.
     const stored = await admin.query<{ steps: Record<string, { plan: LaunchPublishPlan }> }>(
