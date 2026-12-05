@@ -72,16 +72,19 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
 });
 
 /**
- * Create and Launch keep a step the creator has visited mounted and `hidden`,
- * so its state survives. A hidden element has no box, and the column used to
- * line up with it: the page's own step bar was then drawn across the card.
+ * What the right column's first card lines up with: the page's first surface
+ * that is actually drawn. Create and Launch keep a step the creator has visited
+ * mounted and `hidden`, so its state survives, and a hidden element has no box.
+ * The column used to line up with it, and the page's own step bar was then
+ * drawn across the card. Each shape below pins one line of the walk.
  */
 for (const [name, body] of [
-  ["a hidden card before the open one", () => <div><div data-page-head="" /><div><div className="card" hidden /><div className="card" data-page-surface="" /></div></div>],
-  ["a hidden wrapper holding the earlier step's cards", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-page-surface="" /></div></div>],
-  ["a whole hidden step before the open one", () => <div><div data-page-head="" /><fieldset hidden><div className="card" /></fieldset><div className="card" data-page-surface="" /></div>],
+  ["a card is measured whole, not by a control inside it", () => <div><div data-page-head="" /><div className="card" data-page-surface=""><div className="seg" /></div></div>],
+  ["a hidden wrapper holding the earlier step's cards never stands in for the open step", () => <div><div data-page-head="" /><div><fieldset hidden><div className="card" /><div className="card" /></fieldset><div className="card" data-page-surface="" /></div></div>],
+  ["a whole hidden step before the open one never stands in for it", () => <div><div data-page-head="" /><fieldset hidden><div className="card" /></fieldset><div className="card" data-page-surface="" /></div>],
+  ["a drawn block that is no surface is itself the measure", () => <div><div data-page-head="" /><p data-page-surface="" /><div className="card" /></div>],
 ] as const) {
-  test(`${name} never stands in for the page's first card`, async (t) => {
+  test(name, async (t) => {
     const container = document.createElement("div");
     container.setAttribute("data-blast-ui", "");
     document.body.appendChild(container);
