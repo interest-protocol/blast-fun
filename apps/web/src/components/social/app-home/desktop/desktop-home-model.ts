@@ -77,18 +77,18 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
 }
 
 /**
- * A lane's saved choice after a change in its desktop popover. A market cap box the trader did not
- * edit keeps its saved bound: the box can show it rounded (`capText`), and that text is not written
- * back. Every text the box takes reads back exactly, so only a bound saved another way (an older
- * cookie, or past 9999999B) shows rounded; for anything else the kept bound and the text are the same.
+ * A lane's saved choice after a change in its desktop popover (`changed` names the fields the trader
+ * changed). A market cap box the trader did not change keeps its saved bound: the box can show it
+ * rounded (`capText`), and that text is not written back. Every text the box takes reads back exactly,
+ * so only a bound saved another way (an older cookie, or past 9999999B) shows rounded; for anything
+ * else the kept bound and the text are the same.
  */
-export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: DesktopLaneFilter): LaneChoice {
-  const shown = laneFilterOf(column, saved);
+export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]): LaneChoice {
   const chosen = laneChoiceOf(column, next);
   const rows = { ...chosen.rows };
   for (const box of ["mcMin", "mcMax"] as const) {
     const bound = saved.rows[box];
-    if (bound !== undefined && next[box] === shown[box]) rows[box] = bound;
+    if (bound !== undefined && !changed.includes(box)) rows[box] = bound;
   }
   return { ...chosen, rows };
 }

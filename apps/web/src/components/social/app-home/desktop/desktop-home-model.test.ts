@@ -102,12 +102,13 @@ test("a change to one filter keeps a market cap bound the trader did not edit", 
   const saved = { rows: { mcMax: "995001001", hold: "10" }, known: false };
   const shown = laneFilterOf("new", saved);
   assert.equal(shown.mcMax, "995M");
-  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, holders: 50 }).rows, { mcMax: "995001001", hold: "50" });
+  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, holders: 50 }, ["holders"]).rows, { mcMax: "995001001", hold: "50" });
   // The other box changes: still kept.
-  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, mcMin: "5K" }).rows, { mcMin: "5000", mcMax: "995001001", hold: "10" });
-  // The box itself is edited or cleared: the new text wins.
-  assert.equal(nextLaneChoice("new", saved, { ...shown, mcMax: "996M" }).rows.mcMax, "996000000");
-  assert.equal(nextLaneChoice("new", saved, { holders: 10 }).rows.mcMax, undefined);
+  assert.deepEqual(nextLaneChoice("new", saved, { ...shown, mcMin: "5K" }, ["mcMin"]).rows, { mcMin: "5000", mcMax: "995001001", hold: "10" });
+  // The box itself is edited or cleared: the new text wins, even when it reads the same as the old label.
+  assert.equal(nextLaneChoice("new", saved, { ...shown, mcMax: "996M" }, ["mcMax"]).rows.mcMax, "996000000");
+  assert.equal(nextLaneChoice("new", saved, { ...shown, mcMax: "995M" }, ["mcMax"]).rows.mcMax, "995000000");
+  assert.equal(nextLaneChoice("new", saved, { holders: 10 }, ["mcMax"]).rows.mcMax, undefined);
 });
 
 test("a lane's desktop filter and the phone's saved choice are the same filter", () => {

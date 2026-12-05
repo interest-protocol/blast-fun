@@ -81,7 +81,8 @@ export type DesktopLaneProps = Readonly<{
   /** The lane's one-word title: "New", "Graduating", "Graduated". */
   title: string;
   filter: DesktopLaneFilter;
-  onFilterChange: (next: DesktopLaneFilter) => void;
+  /** The lane's whole filter after a change, and which of its fields the trader changed. */
+  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
   /** The Filters popover, when the screen controls it (one lane popover open at a time). */
   filtersOpen?: boolean;
   onFiltersOpenChange?: (open: boolean) => void;
@@ -144,7 +145,7 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: (next: DesktopLaneFilter) => void }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: DesktopLaneProps["onFilterChange"] }>;
 
 /** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
 function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
@@ -152,14 +153,15 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
   // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
   const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
-  const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }));
+  const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }), Object.keys(patch) as (keyof DesktopLaneFilter)[]);
   const capBox = (box: CapBox) => ({
     value: typing[box] ?? filter[box] ?? "",
     onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
       const input = event.target;
       const before = typing[box] ?? filter[box] ?? "";
-      const text = boxText(input.value, before);
+      const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
+      const text = boxText(input.value, inputType.startsWith("insertFrom"));
       const shown = text ?? before;
       if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
       if (text === null) return;
@@ -210,7 +212,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>
-          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => { setTyping({}); onChange({}); }}>Reset</KitButton>
+          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
         </div>
       ) : null}
     </>

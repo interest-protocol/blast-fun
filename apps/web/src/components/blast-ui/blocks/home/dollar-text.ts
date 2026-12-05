@@ -30,11 +30,17 @@ export function compactNumber(n: number): string {
 const DOLLAR_TEXT = /^(\d{1,12}(?:\.\d{0,6})?|\.\d{1,6})([KMB])?$/i;
 const DOLLAR_SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
 
-/** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
-export function capNumber(text: string | undefined): number | null {
+/** A dollar box's text as dollars, before rounding to whole ones; null when it does not read. */
+function dollarAmount(text: string | undefined): number | null {
   const match = text ? DOLLAR_TEXT.exec(text.trim()) : null;
   if (!match) return null;
-  return Math.round(Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1));
+  return Number(match[1]) * (match[2] ? DOLLAR_SCALE[match[2].toUpperCase()]! : 1);
+}
+
+/** A dollar box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
+export function capNumber(text: string | undefined): number | null {
+  const amount = dollarAmount(text);
+  return amount === null ? null : Math.round(amount);
 }
 
 /** The largest whole-billion text a market cap box holds. */
@@ -63,18 +69,19 @@ const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
 
 /**
- * A market cap box's text after a change from `before`: digits, a dot and K/M/B, with full-width
- * characters read as plain ones. Null refuses it, so the box and its bound stay: text that cannot
- * become a bound ("1K4", "1..5"), a keystroke past `CAP_BOX_CHARS`, or a longer paste the box cannot
- * say exactly, which cutting or rounding would turn into another amount. A longer paste the box can
- * say exactly ("$1,000,000.00") becomes that text ("1M").
+ * A market cap box's text after a keystroke, or a paste or drop (`pasted`): digits, a dot and K/M/B,
+ * with full-width characters read as plain ones. Null refuses it, so the box and its bound stay: text
+ * that cannot become a bound ("1K4", "1..5"), typing past `CAP_BOX_CHARS`, or a longer paste the box
+ * cannot say exactly, which cutting or rounding would turn into another amount ("$1,000,000.49"). A
+ * longer paste the box can say exactly ("$1,000,000.00") becomes that text ("1M").
  */
-export function boxText(raw: string, before = ""): string | null {
+export function boxText(raw: string, pasted = false): string | null {
   const clean = halfWidth(raw).replace(/[^0-9.kmbKMB]/g, "");
   if (clean.length <= CAP_BOX_CHARS) return BOX_TYPING.test(clean) ? clean : null;
-  if (clean.length - before.length <= 1) return null;
-  const value = capNumber(clean);
-  if (value === null) return null;
+  if (!pasted) return null;
+  const amount = dollarAmount(clean);
+  if (amount === null || Math.abs(amount - Math.round(amount)) > 1e-6) return null;
+  const value = Math.round(amount);
   const text = capText(value);
   return capNumber(text) === value ? text : null;
 }

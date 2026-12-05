@@ -31,7 +31,7 @@ function Lane() {
   };
   return (
     <DesktopLane filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
-      onFilterChange={(next) => choose(nextLaneChoice("new", choice, next))} onFiltersOpenChange={() => undefined}>
+      onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onFiltersOpenChange={() => undefined}>
       {null}
     </DesktopLane>
   );
@@ -39,12 +39,12 @@ function Lane() {
 
 const box = () => window.document.querySelector<HTMLInputElement>('input[aria-label="Market cap at least, dollars"]')!;
 
-/** One keystroke's worth of text in the box, as the browser reports it to React. */
-async function key(text: string) {
+/** One keystroke's worth of text in the box (or a paste, by `inputType`), as the browser reports it to React. */
+async function key(text: string, inputType = "insertText") {
   const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
   await act(async () => {
     setValue.call(box(), text);
-    box().dispatchEvent(new window.Event("input", { bubbles: true }));
+    box().dispatchEvent(new window.InputEvent("input", { bubbles: true, inputType }));
   });
 }
 
@@ -103,7 +103,7 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   assert.equal(box().selectionStart, 1);
 
   // A paste that reads but is longer than the box becomes its short text.
-  await key("$1,000,000.00");
+  await key("$1,000,000.00", "insertFromPaste");
   assert.equal(box().value, "1M");
   assert.equal(saved.choice.rows.mcMin, "1000000");
 

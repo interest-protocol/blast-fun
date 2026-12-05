@@ -12,12 +12,13 @@ test("a market cap box takes text on its way to a bound and refuses the rest", (
 });
 
 test("a paste longer than the box becomes its box text when that says it exactly, and is refused when not", () => {
-  assert.equal(boxText("$1,000,000.00"), "1M");
-  assert.equal(boxText("1000000000"), "1B");
-  assert.equal(boxText("10000012K"), null, "a ninth character the box cannot say exactly is refused, not rounded to 10B");
-  // A ninth typed character is refused even when its amount has a short text: the box never rewrites a keystroke.
-  assert.equal(boxText("100000000", "10000000"), null);
-  assert.equal(boxText("100000000", ""), "100M");
-  assert.equal(boxText("1234567890123"), null, "13 digits do not read");
-  assert.equal(boxText("1K4K4K4K4"), null);
+  assert.equal(boxText("$1,000,000.00", true), "1M");
+  assert.equal(boxText("1000000000", true), "1B");
+  assert.equal(boxText("$1,000,000.49", true), null, "cents the box would round away are refused");
+  assert.equal(boxText("10000012K", true), null, "a paste the box cannot say exactly is refused, not rounded to 10B");
+  // Typing past the box is refused even when the amount has a short text: the box never rewrites a keystroke.
+  assert.equal(boxText("100000000"), null);
+  assert.equal(boxText("100000000", true), "100M");
+  assert.equal(boxText("1234567890123", true), null, "13 digits do not read");
+  assert.equal(boxText("1K4K4K4K4", true), null);
 });
