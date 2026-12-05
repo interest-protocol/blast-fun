@@ -178,8 +178,8 @@ test("a replayed seed whose re-read fails shows the list's own error, not its ol
   const postsState = client.getQueryState(POSTS_KEY);
   assert.equal(postsState?.status, "error");
   assert.equal(postsState?.data, undefined, "no old posts shown as current");
-  // Trending took the newer seed through its merge, then its refresh failed: its rows stay, as before the PR.
-  assert.equal(client.getQueryData<HomeCoinsPage>(phoneKey)?.coins[0]?.coin_type, "0x1::c::C");
+  // Trending keeps the rows the browser read itself: the replayed seed never replaces them, and its refresh failed.
+  assert.equal(client.getQueryData<HomeCoinsPage>(phoneKey)?.coins[0]?.coin_type, "0x9::c::C");
 });
 
 test("render fills only lists the cache never built; mount fills one built without data", () => {

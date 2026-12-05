@@ -46,7 +46,7 @@ export function fillSeeds(client: QueryClient, state: DehydratedState, during: "
 /**
  * After mount, what the seeds do to lists the cache held:
  * - a Trending page older than the seed takes it through `setQueryData`, so the list's own merge
- *   keeps a figure the newer read lacks;
+ *   keeps a figure the newer read lacks; never from a replayed page, whose seed is old itself;
  * - Posts is never replaced, so a reader's loaded pages and place stay;
  * - on a replayed page, a list whose rows are the page's own (or older, for Trending) is read again
  *   once if it is on screen, and dropped if not, so its next mount reads it: Back never leaves old
@@ -59,13 +59,11 @@ export function followSeeds(client: QueryClient, state: DehydratedState, rendere
     const posts = seed.queryHash === POSTS_HASH;
     const before = client.getQueryState(seed.queryKey);
     if (!before) continue;
-    if (!posts && before.dataUpdatedAt < seed.state.dataUpdatedAt) {
+    if (!posts && !replayed && before.dataUpdatedAt < seed.state.dataUpdatedAt) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
     const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
     const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    // Whether the list held only the seed is read before the update: after it, rows the browser
-    // read itself carry the seed's time too.
     if (replayed && pageRows) reread(client, seed, before.dataUpdatedAt === seed.state.dataUpdatedAt);
   }
 }
