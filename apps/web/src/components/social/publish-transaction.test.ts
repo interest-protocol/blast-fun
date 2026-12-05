@@ -126,6 +126,16 @@ test("a creator-paid send that answered nothing readable is reconciled by digest
   // Nothing is dropped: the step keeps its saved bytes, and only the server
   // deciding this plan failed swaps them, so nothing can be sent twice.
   assert.deepEqual(unseen.calls, ["sign", "keep", `execute ${toBase64(BYTES)} signature`, `read ${DIGEST}`]);
+
+  // A lost reply for a step the chain refused reconciles to that refusal, not to
+  // "not confirmed": losing the reply must not hide an answer Sui already has.
+  const FAILED = { $kind: "FailedTransaction", FailedTransaction: { digest: DIGEST } };
+  const refused = fixture(() => Response.json({}), async () => {
+    throw new Error("socket hung up");
+  }, async () => FAILED);
+
+  assert.deepEqual(await sendPublishTransaction(refused.send(), { bytes: toBase64(BYTES), digest: DIGEST }, refused.options), FAILED);
+  assert.deepEqual(refused.calls, ["sign", "keep", `execute ${toBase64(BYTES)} signature`, `read ${DIGEST}`]);
 });
 
 test("a sponsored flow refuses a saved step that lost its reservation, before the wallet opens", async () => {

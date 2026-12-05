@@ -169,7 +169,12 @@ async function submitSigned(input: PublishSend, prepared: SavedTransaction, sign
   const sent = await executeOnFullnode(input.client, fromBase64(prepared.bytes), signature);
   if (sent.executed !== "unknown") return null;
   const receipt = await findTransaction(input.client, prepared.digest).catch(() => null);
-  if (receipt?.$kind === "Transaction" && receipt.Transaction.digest === prepared.digest) return receipt;
+  // Success or failure, a receipt for these exact bytes is the chain's finalized
+  // answer, so hand it back instead of reporting "not confirmed". A step the
+  // chain refused has to reach the caller's failure handling, as it does when
+  // the reply arrives and `waitForTransaction` returns the same refusal.
+  const found = receipt?.$kind === "Transaction" ? receipt.Transaction.digest : receipt?.$kind === "FailedTransaction" ? receipt.FailedTransaction.digest : null;
+  if (receipt && found === prepared.digest) return receipt;
   input.api.signal?.throwIfAborted();
   throw new PublicError(options.unconfirmed, { code: "execution_unconfirmed" });
 }
