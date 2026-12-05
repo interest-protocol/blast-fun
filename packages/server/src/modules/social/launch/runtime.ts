@@ -1,11 +1,12 @@
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
-import { deploymentFingerprint, evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
-import { getLaunch, LAUNCHPAD_PAUSE_BITS, readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
+import { evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
+import { getLaunch, LAUNCHPAD_PAUSE_BITS } from "@interest-protocol/blast-sdk/launchpad";
 import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { nameSuiError, withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import type { LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
@@ -14,6 +15,8 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
+import { LaunchStepError } from "@blast/server/modules/social/launch/errors.ts";
+import { publicationCoinOf } from "@blast/server/modules/social/launch/publication.ts";
 import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reservations.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
@@ -38,7 +41,7 @@ export function launchRules(): Promise<LaunchRules> {
   if (cache.pending) return cache.pending;
   const client = createNode();
   const deployment = launchDeployment();
-  if (!client || !deployment) return Promise.reject(new Error("The launchpad is not reachable."));
+  if (!client || !deployment) return Promise.reject(new LaunchStepError("launch_launchpad_unreachable"));
   cache.pending = readLaunchRules({ client, deployment, cetusTiers: createCetusTiers, bluefinOptions: createBluefinOptions })
     .then((rules) => {
       cache.rules = rules;
@@ -74,8 +77,8 @@ export async function launchPageContext(): Promise<LaunchPageContext> {
 
 export const confirmedLaunchPublication: ReadPublishedLaunch = (saved, signal) => {
   const client = createNode();
-  if (!client) throw new Error("The creation node is not configured.");
-  return readPublishedLaunch(client, saved, signal);
+  if (!client) throw new LaunchStepError("launch_node_unconfigured");
+  return withNamedSuiErrors(readPublishedLaunch(client, saved, signal));
 };
 
 async function missingPublicationStatus(client: ClientWithCoreApi, saved: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted: boolean): Promise<"failed" | "pending"> {
@@ -131,7 +134,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       async launchMemeType(launchId) {
         const client = createNode();
         const deployment = launchDeployment();
-        if (!client || !deployment) throw new Error("The launchpad is not reachable.");
+        if (!client || !deployment) throw new LaunchStepError("launch_launchpad_unreachable");
         try {
           return (await getLaunch(client, launchId, launchpadDeployment(deployment).originalPackageId)).memeType;
         } catch (error) {
@@ -141,47 +144,34 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       },
       async preparePublication(transaction) {
         const client = createNode();
-        if (!client) throw new Error("The creation node is not configured.");
-        const bytes = await transaction.build({ client });
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        const bytes = await withNamedSuiErrors(transaction.build({ client }));
         return { transaction: await Transaction.from(bytes).toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
       },
       async publicationStatus(saved, creator, accountKey, revokeUnsubmitted = false) {
         const client = createNode();
-        if (!client) throw new Error("The creation node is not configured.");
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
         try {
           const result = await client.core.getTransaction({ digest: saved.digest });
           return result.$kind === "FailedTransaction" ? "failed" : "confirmed";
         } catch (error) {
-          if (!(error instanceof TransactionError && error.reason === "notFound")) throw error;
+          if (!(error instanceof TransactionError && error.reason === "notFound")) throw nameSuiError(error);
           return missingPublicationStatus(client, saved, creator, accountKey, revokeUnsubmitted);
         }
       },
       async publicationCoin(publication) {
         const client = createNode();
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
         const saved = publication.steps.publish_coin;
-        if (!client || !saved) throw new Error("The coin publication is unavailable.");
-        const result = await client.core.getTransaction({ digest: saved.digest, include: { effects: true, objectTypes: true } });
-        if (result.$kind !== "Transaction") throw new Error("The coin publication did not succeed.");
-        const deployment = launchDeployment();
-        if (!deployment || saved.plan.deployment_fingerprint !== deploymentFingerprint(deployment) ||
-          saved.plan.launchpad_original_package_id !== deployment.packages.launchpad.originalPackageId ||
-          saved.plan.core_original_package_id !== deployment.packages.core.originalPackageId) {
-          throw new Error("The coin publication belongs to another deployment.");
-        }
-        const coin = readMemePublication(result.Transaction, launchpadDeployment(deployment));
-        if (coin.ticket.owner !== publication.creator) throw new Error("The publication did not deliver the launch ticket to the creator.");
-        return {
-          coin_type: coin.memeType,
-          sealed_treasury_cap: { object_id: coin.sealedTreasuryCap.objectId, version: coin.sealedTreasuryCap.version, digest: coin.sealedTreasuryCap.digest },
-          ticket: { object_id: coin.ticket.objectId, version: coin.ticket.version, digest: coin.ticket.digest },
-          currency: { object_id: coin.pendingCurrency.objectId, version: coin.pendingCurrency.version, digest: coin.pendingCurrency.digest },
-        };
+        if (!saved) throw new LaunchStepError("launch_publication_missing");
+        const result = await withNamedSuiErrors(client.core.getTransaction({ digest: saved.digest, include: { effects: true, objectTypes: true } }));
+        return publicationCoinOf({ result, saved, deployment: launchDeployment(), creator: publication.creator });
       },
       findBlockedTerm,
       async sponsorCreation({ transaction, ...request }) {
         const client = createNode();
-        if (!client) throw new Error("The creation node is not configured.");
-        const kindBytes = await transaction.build({ client, onlyTransactionKind: true });
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        const kindBytes = await withNamedSuiErrors(transaction.build({ client, onlyTransactionKind: true }));
         const sponsored = await sponsorService().sponsor({ ...request, kindBytes, intent: "create", presaleId: null });
         return { reservation_id: sponsored.reservation_id, transaction_bytes: sponsored.transaction_bytes };
       },

@@ -667,3 +667,66 @@ test("a fixed-supply legacy coin resumes after its publication without changing 
       coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } },
     } }), testClient()));
   }));
+
+/**
+ * The SDK's own wording for a wallet that cannot cover what the transaction
+ * spends (`@mysten/sui` 3.0.1, `transactions/intents/CoinWithBalance.ts`). It
+ * is a plain `Error`: no code, and `SuiClientError` sets no name either, so
+ * without naming it the route answered 503 and logged `cause: "Error"`.
+ */
+const shortOfSui = () =>
+  new Error(`Insufficient balance of ${CREATE_SUI_QUOTE_TYPE} for owner ${KAI.wallet}. Required: 100000000000, Available: 0`);
+
+test("a creator short of the SUI their launch spends is told so, and an outage still reads as one", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    /** Bytes a sponsor could have answered: the route only parses and pins them. */
+    async function sponsoredBytes(): Promise<string> {
+      const transaction = new Transaction();
+      transaction.setSender(KAI.wallet);
+      transaction.setGasBudget(1_000_000n);
+      transaction.setGasPrice(1_000n);
+      transaction.setGasPayment([{ objectId: OBJECT("ab"), version: "1", digest: DIGEST }]);
+      return toBase64(await transaction.build());
+    }
+
+    /**
+     * A draft of its own whose coin is published, ready for its remaining steps.
+     * A draft keeps the fee it started with, so the first step declares it too.
+     */
+    async function stranded(tag: number, fee: "wallet" | "sponsored", overrides: Partial<SocialLaunchRoutesDependencies>): Promise<Readonly<{ routes: Routes; id: string; version: number }>> {
+      const id = uuid(tag);
+      const draft = await finishedDraft(make(), png, id);
+      // The coin's own step goes through: only the step after it is the subject.
+      const publishing = make({ sponsorCreation: async () => ({ reservation_id: uuid(tag + 0x10), transaction_bytes: await sponsoredBytes() }) });
+      await ok<LaunchPublishPlan>(await publishing.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, fee } }), testClient()));
+      return { routes: make(overrides), id, version: draft.version };
+    }
+
+    const laterStep = (draft: Readonly<{ routes: Routes; id: string; version: number }>, fee: "wallet" | "sponsored") =>
+      draft.routes.publish.POST(request(KAI.did, path(draft.id, "/publish"), { method: "POST", json: {
+        version: draft.version, step: "register_currency", creator: KAI.wallet, fee,
+        coin: { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } },
+      } }), testClient());
+
+    // The creator pays the launch's own amounts from their own coins, whoever
+    // pays the gas, so the shortfall is theirs to fix on either fee.
+    const wallet = await stranded(0x109, "wallet", { preparePublication: () => Promise.reject(shortOfSui()) });
+    const refused = await refusal(await laterStep(wallet, "wallet"), 409, "insufficient_launch_balance");
+    assert.match(String(refused.message), /Add SUI/);
+    // No cause, amount or owner from the node reaches the body.
+    assert.deepEqual(Object.keys(refused).sort(), ["code", "message"]);
+    assert.doesNotMatch(JSON.stringify(refused), /Insufficient balance of|Required:|Available:|0x/);
+
+    const sponsored = await stranded(0x10a, "sponsored", {
+      preparePublication: () => Promise.reject(new Error("preparePublication must not run for a sponsored step")),
+      sponsorCreation: () => Promise.reject(shortOfSui()),
+    });
+    await refusal(await laterStep(sponsored, "sponsored"), 409, "insufficient_launch_balance");
+
+    // An unreachable node is an outage, not the creator's to fix: it stays 503
+    // with a Retry-After, so reclassifying the shortfall is not a blanket change.
+    const down = await stranded(0x10b, "wallet", { preparePublication: () => Promise.reject(new Error("fullnode unavailable")) });
+    const outage = await laterStep(down, "wallet");
+    await refusal(outage, 503, "service_unavailable");
+    assert.ok(outage.headers.get("retry-after"));
+  }));

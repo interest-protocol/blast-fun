@@ -15,6 +15,7 @@ import { fromBase64, isValidStructTag, isValidSuiObjectId, normalizeStructTag, n
 import { z } from "zod";
 
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
+import { shortOfOwnCoins } from "@blast/core/lib/sui/errors.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
@@ -192,6 +193,20 @@ const storedCoinType = (coinType: string): string => {
 };
 
 /**
+ * Why a launch step could not be built, when it is the creator's to fix. The
+ * step's own amounts, its first buy and the creation fee, are spent from the
+ * creating wallet's coins whoever pays the gas, so a wallet that cannot cover
+ * them is `insufficient_launch_balance`, not an outage. Everything else is
+ * ours or the node's and still answers 503 with a `Retry-After`
+ * ([errors](../../../../../../docs/errors.md#backend-convention)). No cause
+ * reaches the body.
+ */
+function stepBuildRefusal(error: unknown): never {
+  if (shortOfOwnCoins(error)) throw new SocialRouteError("insufficient_launch_balance");
+  throw error;
+}
+
+/**
  * The Launch routes (contract in `contracts/launch.ts`): the signed-in
  * account's own drafts only, keyed by the account the kit resolved, every
  * answer `Cache-Control: private, no-store`. Issues are computed from the
@@ -352,7 +367,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     if (fee === "wallet") {
-      const pinned = await dependencies.preparePublication(transaction);
+      const pinned = await dependencies.preparePublication(transaction).catch(stepBuildRefusal);
       return { step: { kind: step, transaction: pinned.transaction }, digest: pinned.digest };
     }
     // A Privy account and an outside wallet's session alike (owner ruling 2026-11-20).
@@ -362,7 +377,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
         throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
       }
-      throw error;
+      stepBuildRefusal(error);
     });
     const bytes = fromBase64(sponsorship.transaction_bytes);
     return { step: { kind: step, transaction: await Transaction.from(bytes).toJSON(), sponsorship }, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
