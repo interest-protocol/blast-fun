@@ -219,9 +219,11 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.match(html, /<dt>Blast’s share<\/dt><dd class="num"><span>15% of SUI · 50% of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   assert.match(html, /<dt>Curve trading fee<\/dt><dd class="num"><span>You get [^<]+<\/span><span class="[^"]*cr-detail[^"]*">[^<]+ of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   for (const cell of html.match(/<dd[^>]*>.*?<\/dd>/g)!.filter((dd) => dd.includes('class="ticker"'))) assert.match(cell, /^<dd[^>]*>(?:<span[^>]*>(?:[^<]|<span class="ticker">[^<]*<\/span>)*<\/span>)+<\/dd>$/, cell);
-  // The signatures fold names the coin by its ticker, and says who pays the network fees.
-  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "blast" }} />);
-  assert.match(signed, /<span>Network fees<\/span><b>Paid by Blast<\/b>/);
+  // The signatures fold names the coin by its ticker, and says who pays the
+  // network fees: the creator, for every launching wallet (owner ruling 2026-12-05).
+  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  assert.match(signed, /<span>Network fees<\/span><b>Paid from your wallet<\/b>/);
+  assert.doesNotMatch(signed, /Paid by Blast/);
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
   assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Other shares Holders \d+(?:\.\d+)?%/);
   const aside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review" }} />);
