@@ -399,6 +399,8 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const { figuresOf, pops } = useRowFigures(rows, window);
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
+  // Live refresh is off while there is no data, so a failed read recovers only through Retry.
+  const failed = read.isError && !read.data;
   return <PhoneScreen
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
@@ -411,13 +413,14 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   >
     <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <ListCard
-      empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
+      empty={failed ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
       more={read.data && limit < HOME_PAGE_MAX && read.data.total > limit
         ? <MoreButton busy={growing} className="tr-more" onClick={() => growing || setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })} />
         : null}
     />
+    {failed ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
   </PhoneScreen>;
 }
 
