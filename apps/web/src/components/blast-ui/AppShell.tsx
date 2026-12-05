@@ -127,6 +127,29 @@ function pageIdentity(pathname: string | null): string {
 /** A page's first surface: the right column's first card lines up with it. */
 const SURFACE = "[data-surface], .card, .sbox, .seg";
 
+/** Only a drawn element can be measured: a step a page keeps mounted but hides reports an empty box at the page's origin. */
+function drawn(node: Element | null | undefined): node is HTMLElement {
+  if (!(node instanceof HTMLElement)) return false;
+  const box = node.getBoundingClientRect();
+  return box.width > 0 || box.height > 0;
+}
+
+/**
+ * The page's first drawn surface, the one the column's first card lines up
+ * with. A hidden one is skipped: Create and Launch keep a visited step mounted
+ * and hidden, and measuring that would put the column at the top of the page,
+ * under the step bar.
+ */
+function firstSurface(head: Element | null | undefined): HTMLElement | null {
+  const token = document.getElementById("cr-token")?.querySelector<HTMLElement>(".sbox");
+  if (drawn(token)) return token;
+  const next = head?.nextElementSibling;
+  if (!drawn(next)) return null;
+  if (next.matches(SURFACE)) return next;
+  for (const surface of next.querySelectorAll<HTMLElement>(SURFACE)) if (drawn(surface)) return surface;
+  return next;
+}
+
 function isEditable(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement;
 }
@@ -596,8 +619,7 @@ function ShellAside({
       if (getComputedStyle(aside).display === "none") return;
       const shell = aside.parentElement;
       const head = document.getElementById("view")?.querySelector<HTMLElement>("[data-page-head]");
-      const next = head?.nextElementSibling;
-      const surface = document.getElementById("cr-token")?.querySelector(".sbox") ?? (next?.matches(SURFACE) ? next : (next?.querySelector(SURFACE) ?? next));
+      const surface = firstSurface(head);
       const card = fullRef.current?.querySelector<HTMLElement>("[data-aside-card], .card");
       const headerHeight = shell?.querySelector("[data-shell-topbar]")?.getBoundingClientRect().height ?? 0;
       if (!head?.closest("[data-sale-page]") && !collapsed && shell && surface && card) {
