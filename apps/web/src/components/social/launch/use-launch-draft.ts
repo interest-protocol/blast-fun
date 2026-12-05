@@ -17,6 +17,8 @@ import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaun
 import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
+/** The draft on screen is an edit the server refused, and what it holds is unknown. */
+const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
@@ -206,7 +208,7 @@ async function runLaunch(
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
   const current = launchStore.get();
-  if (current.staleDraft) throw new PublicError("Your draft couldn’t be reloaded. Reload this page, then launch again.", { code: "draft_stale" });
+  if (current.staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Resuming before a publication exists still starts a new launch.
   const issue = current.publishing ? undefined : issuesOf(current)[0];
@@ -232,6 +234,10 @@ async function runLaunch(
       fee: signer.fee,
       sign: (bytes) => {
         if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        // Every step signs through here, and a draft can go stale while an
+        // earlier one is still with the wallet: no step is signed against a
+        // draft whose stored version could not be read.
+        if (launchStore.get().staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
         return signer.sign(bytes);
       },
       onConfirmed: (step, digest) => {
