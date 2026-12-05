@@ -40,6 +40,7 @@ test("a paste that is not an amount is refused, never stripped into another one"
   assert.equal(boxText("1\u00A0000\u202F000", true), "1000000", "no-break and narrow no-break spaces group thousands");
   assert.equal(boxText("+500", true), "500");
   assert.equal(boxText("1,000,", true), "1000", "a trailing comma from a sentence");
+  assert.equal(boxText("000001000000", true), "1M", "leading zeros read");
 });
 
 test("a long refused paste is refused at once, not after the check backtracks", () => {

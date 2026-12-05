@@ -3,7 +3,7 @@
  * desktop's market cap boxes read and write the same text.
  */
 
-import { wholeNumberAt } from "@blast/core/modules/social/items/decimal.ts";
+import { wholeNumberAt } from "@blast/core/lib/exact-amount.ts";
 
 export const SCALES = [["K", 1e3], ["M", 1e6], ["B", 1e9]] as const;
 
@@ -48,7 +48,7 @@ export function capNumber(text: string | undefined): number | null {
 function exactDollars(text: string): number | null {
   const match = DOLLAR_TEXT.exec(text);
   if (!match) return null;
-  const number = match[1]!.replace(/^\./, "0.").replace(/\.$/, "");
+  const number = match[1]!.replace(/^0+(?=\d)/, "").replace(/^\./, "0.").replace(/\.$/, "");
   return wholeNumberAt(number, SCALE_DIGITS[(match[2] ?? "").toUpperCase()]!);
 }
 

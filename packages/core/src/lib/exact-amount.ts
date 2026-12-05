@@ -97,6 +97,24 @@ export function shiftExact(value: Exact, k: number): Exact {
   return { n: value.n, scale: value.scale + k };
 }
 
+/**
+ * `value` (a plain decimal) times `10^places` as a number, when that is whole and a number holds it
+ * exactly; null when a fraction is left, it is past `Number.MAX_SAFE_INTEGER`, or `value` does not
+ * read: ("4103.43", 9) is 4103430000000, ("100.000001", 0) is null. Reads a typed amount with a K/M/B
+ * suffix exactly, with no float.
+ */
+export function wholeNumberAt(value: string, places: number): number | null {
+  if (!Number.isInteger(places) || places < 0) throw new TypeError(`Not a count of places: ${places}.`);
+  const exact = exactDecimal(value);
+  if (!exact) return null;
+  // At least 10^16 once shifted: past a safe integer, and not worth building as a BigInt.
+  if (exact.n !== 0n && exact.n.toString().length - exact.scale + places > 16) return null;
+  const shifted = shiftExact(exact, -places);
+  const whole = unitsAt(shifted, 0, "floor");
+  if (compareExact(shifted, { n: whole, scale: 0 }) !== 0 || whole > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(whole);
+}
+
 /** Whether `value` is at least `10^k`. */
 export function atLeastPow10(value: Exact, k: number): boolean {
   return compareExact(value, { n: pow10(Math.max(0, k)), scale: Math.max(0, -k) }) >= 0;

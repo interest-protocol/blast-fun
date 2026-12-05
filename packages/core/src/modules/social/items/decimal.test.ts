@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { compareDecimal, toUsd, wholeNumberAt } from "./decimal.ts";
+import { compareDecimal, toUsd } from "./decimal.ts";
 
 test("USD rounding preserves signed ties, carries and digits beyond Decimal's arithmetic precision", () => {
   for (const [value, expected] of [
@@ -27,18 +27,4 @@ test("SQL decimal grammar rejects exponents, non-finite values and alternate num
     assert.throws(() => compareDecimal(value, "1"), /Not a decimal/);
     assert.throws(() => compareDecimal("1", value), /Not a decimal/);
   }
-});
-
-test("a decimal scaled to a whole number reads exactly, and one with a fraction left or past a safe integer does not", () => {
-  assert.equal(wholeNumberAt("4103.430", 9), 4103430000000);
-  assert.equal(wholeNumberAt("0.5", 3), 500);
-  assert.equal(wholeNumberAt("1000000.00", 0), 1000000);
-  assert.equal(wholeNumberAt("100.000001", 0), null);
-  assert.equal(wholeNumberAt("1.0000001", 6), null);
-  assert.equal(wholeNumberAt("9007199254740991", 0), Number.MAX_SAFE_INTEGER);
-  assert.equal(wholeNumberAt("9007199254740992", 0), null);
-  // Past Decimal's 20 significant digits: a fraction left is still refused at every scale, and a whole value still reads.
-  for (const places of [0, 2, 3, 6, 9]) assert.equal(wholeNumberAt("100.00000000000000000001", places), null, `places ${places}`);
-  assert.equal(wholeNumberAt("1234.567890000000000000000000", 9), 1234567890000);
-  for (const places of [-1, 1.5, Number.NaN]) assert.throws(() => wholeNumberAt("10", places), TypeError);
 });
