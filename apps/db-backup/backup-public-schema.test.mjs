@@ -90,8 +90,11 @@ function withFreshCluster(run) {
     "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
     "-p", "127.0.0.1::5432", image,
   ], { encoding: "utf8" });
-  assert.equal(started.status, 0, `could not start the restore cluster: ${started.stderr}`);
   const id = started.stdout.trim();
+  if (started.status !== 0) {
+    if (/^[0-9a-f]{12,}$/.test(id)) spawnSync("docker", ["rm", "-f", id], { encoding: "utf8" });
+    assert.fail(`could not start the restore cluster: ${started.stderr}`);
+  }
   assert.match(id, /^[0-9a-f]{12,}$/, `docker did not return a container id: ${started.stdout}`);
   try {
     assert.ok(waitForPostgres(id), "the restore cluster never became ready");
@@ -264,8 +267,16 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       "-e", "POSTGRES_PASSWORD=testonly", "-e", "POSTGRES_DB=testdb",
       "-p", publish, image,
     ], { encoding: "utf8" });
-    assert.equal(started.status, 0, `could not start the disposable database: ${started.stderr}`);
+    // Read the id BEFORE judging the status: a failed `docker run -d` can still
+    // have created the container and printed its id, and a container nobody
+    // removes then blocks every later run under the same name.
     containerId = started.stdout.trim();
+    if (started.status !== 0) {
+      if (/^[0-9a-f]{12,}$/.test(containerId)) {
+        spawnSync("docker", ["rm", "-f", containerId], { encoding: "utf8" });
+      }
+      assert.fail(`could not start the disposable database: ${started.stderr}`);
+    }
     assert.match(containerId, /^[0-9a-f]{12,}$/, `docker did not return a container id: ${started.stdout}`);
     if (!port) {
       const mapped = execFileSync("docker", ["port", containerId, "5432/tcp"], { encoding: "utf8" });

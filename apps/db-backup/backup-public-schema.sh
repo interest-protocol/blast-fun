@@ -192,7 +192,7 @@ cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
    SELECT to_json(coalesce(string_agg(DISTINCT c.relname, ',' ORDER BY c.relname), ''))
      FROM flagged JOIN pg_class c ON c.oid = flagged.oid;") \
   || fail 'could not list the views depending on another schema'
-log "views depending on another schema: ${cross_schema_views:-none}"
+log "views depending on another schema: $cross_schema_views"
 
 # Every role the archive refers to. A restore that keeps owners and grants dies
 # on the first role that does not exist and rolls everything back, so the
@@ -244,7 +244,7 @@ grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
    SELECT to_json(coalesce(string_agg(role, ',' ORDER BY role), ''))
      FROM referenced;") \
   || fail 'could not list the roles the archive refers to'
-log "roles the archive refers to: ${grant_roles:-none}"
+log "roles the archive refers to: $grant_roles"
 
 # ------------------------------------------------------------- 2. the dump
 # Owners and grants stay in the archive on purpose: a disaster restore wants
