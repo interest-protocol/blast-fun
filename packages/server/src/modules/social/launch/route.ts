@@ -16,6 +16,7 @@ import { fromBase64, isValidStructTag, isValidSuiObjectId, normalizeStructTag, n
 import { z } from "zod";
 
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
+import { shortOfOwnCoin } from "@blast/core/lib/sui/errors.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
@@ -39,7 +40,7 @@ import {
   type LaunchPublishPlan,
   type LaunchPublishStep,
 } from "@blast/core/modules/social/contracts/launch.ts";
-import { launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
+import { launchArguments, launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
@@ -52,6 +53,7 @@ import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/re
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
+  changeLaunchFirstBuy,
   deleteLaunchDraft,
   listLaunchDrafts,
   readLaunchDraft,
@@ -71,6 +73,7 @@ import type { StoredCover } from "@blast/server/modules/social/sales/contracts.t
 import { SALE_COVER_IMAGE, draftCoverFolder, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 export type SocialLaunchRoutesDependencies = Readonly<{
@@ -100,6 +103,13 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** Effect-derived coin of the stored, successful publication. Never client assertions. */
   publicationCoin: (publication: LaunchPublication) => Promise<LaunchPublishCoin>;
   findBlockedTerm: BlockedTermFinder;
+  /**
+   * The creating wallet's balance of `coinType`, in atomic units, or null when
+   * it cannot be read. Without it the launch's own funds are not checked before
+   * the coin is published, and a creator can still only learn of a shortfall
+   * when a later step is built.
+   */
+  ownedBalance?: (owner: string, coinType: string, signal: AbortSignal) => Promise<bigint | null>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<LaunchPublishStep["sponsorship"]>>;
   database?: () => ReadableDatabase;
@@ -193,6 +203,70 @@ const storedCoinType = (coinType: string): string => {
 };
 
 /**
+ * What the launch itself spends from the creating wallet, and the refusal for
+ * each, in the order they are checked: the creation fee, always in SUI, then
+ * the creator's first buy on top of it, in the draft's quote coin. The network
+ * fee is not here — a step's gas is not known until the transaction is built —
+ * but it is SUI too, so a wallet short of it is refused with the fee's code.
+ *
+ * Two codes, because the two have different answers. A wallet that cannot
+ * cover the fee can only be funded; one that cannot cover the first buy can
+ * lower it instead, and the coin that buy is made in is USDC or WAL as often
+ * as SUI, so its wording names no coin.
+ */
+function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readonly<{ coinType: string; amount: bigint; code: "insufficient_gas" | "insufficient_first_buy" }>[] {
+  const quote = normalizeStructTag(draft.quote_type);
+  const sui = normalizeStructTag(SUI_COIN_TYPE);
+  const firstBuy = launchArguments(draft, rules).firstBuy;
+  const fee = BigInt(rules.creation_fee);
+  const gas = { coinType: sui, amount: fee, code: "insufficient_gas" } as const;
+  if (firstBuy === 0n) return [gas];
+  // The same coin, so the first buy is checked on top of the fee, not instead.
+  return [gas, { coinType: quote, amount: quote === sui ? fee + firstBuy : firstBuy, code: "insufficient_first_buy" }];
+}
+
+/** The steps from this one on, whose network fee the same wallet pays. */
+const stepsLeft = (step: (typeof LAUNCH_PUBLISH_STEPS)[number]): bigint =>
+  BigInt(LAUNCH_PUBLISH_STEPS.length - LAUNCH_PUBLISH_STEPS.indexOf(step));
+
+/**
+ * What the launch itself spends in SUI. The needs above are cumulative in one
+ * coin — the first buy's entry already carries the fee — so this is the last
+ * SUI entry, not the sum of them.
+ */
+function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
+  const sui = normalizeStructTag(SUI_COIN_TYPE);
+  return launchOwnNeeds(draft, rules).findLast((need) => need.coinType === sui)?.amount ?? 0n;
+}
+
+/**
+ * Refuses a wallet-funded step whose own network fee would leave the steps
+ * after it short. Without this a wallet holding just the launch's amounts
+ * passes every check, pays for the publication, and is refused at
+ * `create_launch` — a published coin that cannot launch, which is the whole
+ * failure this route is meant to prevent.
+ *
+ * The only gas figure we have is the one the node priced for the step in hand,
+ * so the steps after it are reserved at that same figure. We expect that to
+ * overestimate them — publishing the coin package is the dearest of the three
+ * — but the three budgets are unmeasured, so treat it as an assumption, not a
+ * fact. Erring high is the safe direction either way: the answer is "add SUI",
+ * which a creator can act on, while erring low costs them a coin they cannot
+ * launch. A budget the step did not carry, and a balance the node would not
+ * give us, never block a launch.
+ */
+function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: string, held: ReadonlyMap<string, bigint | null>, draft: LaunchDraft, rules: LaunchRules): void {
+  const balance = held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null;
+  const budget = Transaction.from(pinned).getData().gasData.budget;
+  if (balance === null || !budget) return;
+  if (balance >= launchOwnSui(draft, rules) + BigInt(budget) * stepsLeft(step)) return;
+  // Its own outcome, because this one is the deliberate overestimate: an
+  // operator can see how often it fires without reading it as the fee check.
+  recordMetric("social.launch", { operation: "publish", outcome: "insufficient_gas_reserve" });
+  throw new SocialRouteError("insufficient_gas");
+}
+
+/**
  * Our own reading of the one error the node's resolver raises, because it
  * covers both the creator's fault and the node's. `createNode()` is a
  * `SuiGrpcClient`, so building goes through its own resolver, which wraps
@@ -236,6 +310,42 @@ function walletBuildRefusal(error: unknown): never {
     if (shortOfSui && rpcStatusCode(error) === GRPC_CALLER_FAULT) throw new SocialRouteError("insufficient_gas");
   }
   throw error;
+}
+
+/**
+ * Why a launch step could not be built, when it is the creator's to fix. The
+ * launch's own amounts above are spent from the creating wallet's coins, as
+ * the network fee now is, so a wallet that cannot cover one of them is the
+ * creator's to fund, not an outage. The balance check before the step is what
+ * normally reports this; this is the backstop for a wallet that empties
+ * between the two. Only the creating wallet's own shortfall, in a coin this
+ * launch spends, is theirs. Anything else, a refusal that names no coin
+ * included, goes to `walletBuildRefusal` above, which answers the node's own
+ * verdict on the creating wallet's gas and rethrows the rest — so an outage
+ * still answers 503 with a `Retry-After`
+ * ([errors](../../../../../../docs/errors.md#backend-convention)). No cause
+ * reaches the body.
+ */
+function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, error: unknown): never {
+  const short = shortOfOwnCoin(error);
+  if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) walletBuildRefusal(error);
+  const coinType = normalizeStructTag(short.coinType);
+  const inCoin = launchOwnNeeds(draft, rules).filter((candidate) => candidate.coinType === coinType && candidate.amount > 0n);
+  // The smallest amount the wallet cannot cover, when the SDK said what it
+  // holds: a wallet short of the creation fee alone is told to add SUI, not to
+  // lower a first buy that would not be enough either way. Without a figure,
+  // the last need in this coin is the one that includes the first buy, so a
+  // creator who could lower it is told that rather than only to add funds.
+  const { available } = short;
+  const need = available === null ? inCoin.at(-1) : inCoin.find(({ amount }) => amount > available);
+  // SUI with nothing of the launch's own left to blame is the network fee,
+  // which the creator now pays and can only fund. That includes a wallet that
+  // covers every amount the launch models: the transaction asked for more than
+  // we know of, so there is nothing to tell the creator to lower.
+  const code = need?.code ?? (coinType === normalizeStructTag(SUI_COIN_TYPE) ? "insufficient_gas" : null);
+  if (!code) walletBuildRefusal(error);
+  recordMetric("social.launch", { operation: "publish", outcome: code });
+  throw new SocialRouteError(code);
 }
 
 /**
@@ -334,6 +444,67 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return respond(reopened);
   }
 
+  /**
+   * A published coin's draft may still change the creator's own first buy, and
+   * nothing else (owner ruling 2026-12-05): the rest is on chain. Answers the
+   * new draft, or null when this save changes more than the first buy.
+   *
+   * A stored `create_launch` plan is built around the old amount, so it goes
+   * with the change when it can (`creationSpent`), and the creator builds the
+   * next one. The steps that stay are restamped to the new version by the same
+   * statement, so the coin's own step still resumes.
+   */
+  async function changedFirstBuy(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft): Promise<LaunchDraftResponse | null> {
+    const rulesNow = await rules();
+    const current = storedDraftOf(stored.body, rulesNow);
+    if (!stored.publication || stored.publishedLaunchId !== null) return null;
+    if (stored.version !== version || draft.first_buy === current.first_buy) return null;
+    if (!sameLaunchDraft({ ...current, first_buy: draft.first_buy }, draft)) return null;
+    // An amount the rules refuse is stored and answered with its issue, the
+    // way every other save is; publishing is what refuses to build on it.
+    const creation = stored.publication.steps.create_launch ?? null;
+    if (creation && !(await creationSpent(context, stored, creation))) return null;
+    const changed = await context.transaction(
+      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation),
+      { label: "social.launch_first_buy" },
+    );
+    if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
+    recordMetric("social.launch", { operation: "save", outcome: "first_buy_changed" });
+    return respond(changed, rulesNow);
+  }
+
+  /**
+   * Whether a stored creation plan can be dropped with the amount it was built
+   * around. The creator's own action, so an unsubmitted sponsored plan is
+   * revoked here rather than waited out, the way `editAfterFailure` revokes the
+   * first step.
+   *
+   * A plan the node reports failed is spent. A sponsored plan that is still
+   * live is not: the sponsor may yet submit it. A wallet-fee plan cannot be
+   * revoked at all — the creator holds bytes only they can send, and nothing
+   * expires them — so refusing would hold them with no end date, and the guard
+   * is the launchpad instead: `create_launch` consumes the coin's ticket, so
+   * whichever transaction lands first is the only one that can.
+   *
+   * A draft with an X fee assignment keeps a plan that is only live, because
+   * recording its launch and its claim both read the creation plan's own
+   * digest: dropping one the sponsor may still submit would leave that creator
+   * unable to claim. One the node reports failed holds no claim either, so it
+   * goes like any other, and only such a draft's unsubmitted plan is left
+   * alone rather than revoked.
+   */
+  async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
+    const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+    const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, stored.creatorX === null);
+    if (status === "failed") return true;
+    if (stored.creatorX !== null) return false;
+    return status === "pending" && stored.publication!.fee === "wallet";
+  }
+
+  /**
+   * The step this draft already holds, if it is still good: bytes the creator
+   * can sign again instead of a second plan for the same step.
+   */
   async function savedPlan(context: Context, row: LaunchDraftRow, creator: string, step: (typeof LAUNCH_PUBLISH_STEPS)[number]) {
     if (!row.publication) return { saved: null, replaces: null };
     if (row.publication.creator !== creator) throw new SocialRouteError("draft_published");
@@ -342,6 +513,116 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
     if (await dependencies.publicationStatus(saved, creator, accountKey) !== "failed") return { saved: saved.plan, replaces: null };
     return { saved: null, replaces: saved.digest };
+  }
+
+  /**
+   * Refuses a step when the creating wallet cannot cover what the launch
+   * spends, naming the coin that is short. Checked before every step, the
+   * first one above all: a creator who learns of this at `create_launch` has
+   * already paid to publish a coin they cannot launch.
+   *
+   * One balance read per coin per committed step, the discipline the commit
+   * and curve-buy routes use. A balance that cannot be read never blocks a
+   * launch — the build's own refusal still classifies it. Answers what was
+   * read, so `assertGasReserved` weighs the step's own gas against the same
+   * balance without reading it again.
+   */
+  async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored"): Promise<ReadonlyMap<string, bigint | null>> {
+    const read = dependencies.ownedBalance;
+    if (!read) return new Map();
+    const needs = launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
+    // SUI is read for a creator-paid step whatever the launch's own amounts
+    // are, because the network fee is SUI and `assertGasReserved` weighs the
+    // step's own budget against this balance. With no creation fee — the rule
+    // on mainnet today — that is the only reason to read it.
+    const coins = [...new Set([...needs.map(({ coinType }) => coinType), ...(fee === "wallet" ? [normalizeStructTag(SUI_COIN_TYPE)] : [])])];
+    const held = new Map(await Promise.all(coins.map(async (coinType) =>
+      [coinType, await read(creator, coinType, context.request.signal).catch(() => null)] as const)));
+    for (const { coinType, amount, code } of needs) {
+      const balance = held.get(coinType) ?? null;
+      if (balance === null || balance >= amount) continue;
+      recordMetric("social.launch", { operation: "publish", outcome: code });
+      throw new SocialRouteError(code);
+    }
+    return held;
+  }
+
+  /** Refuses a step this deployment cannot build: a venue or fee tier it does not admit, or launching switched off. */
+  async function assertDeployable(deployment: BlastDeployment, draft: LaunchDraft, rules: LaunchRules): Promise<void> {
+    const tier = launchVenueTiers(rules, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee);
+    const route = deployment.routes.find((candidate) => candidate.venue === draft.venue);
+    if (!tier || !route?.tiers.some(({ tickSpacing, feeRate }) => tickSpacing === tier[0] && feeRate === String(tier[1]))) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["venue_not_admitted"] } });
+    }
+    if (!(await dependencies.canPublish(deployment, draft.venue))) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launch_config"] } });
+    }
+  }
+
+  /**
+   * The plan the draft already holds for this step, when the creator can still
+   * use it: built for this deployment it was built against.
+   *
+   * What the launch costs is weighed where a plan is built, never where a
+   * stored one is handed back. Handing bytes back commits the creator to
+   * nothing they have not already agreed to, and a plan that never executed
+   * is refused by Sui, which costs them gas they can recover from. Refusing
+   * to hand them back is permanent: a plan that reads as unsent may in fact
+   * have landed — a node that has pruned its history answers `notFound` for a
+   * transaction that did execute (`reconcile.ts`) — so a wallet short of the
+   * amounts now would never see the bytes for the coin it has already paid
+   * for. A recoverable loss over a stranded launch (owner ruling 2026-12-05).
+   */
+  function reusablePlan(retained: Awaited<ReturnType<typeof savedPlan>>, deployment: BlastDeployment, fingerprint: string): LaunchPublishPlan | null {
+    if (!retained.saved) return null;
+    if (retained.saved.deployment_fingerprint !== fingerprint ||
+      retained.saved.core_original_package_id !== deployment.packages.core.originalPackageId ||
+      retained.saved.launchpad_original_package_id !== deployment.packages.launchpad.originalPackageId) {
+      throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
+    }
+    return retained.saved;
+  }
+
+  /**
+   * Whether the draft holds these exact bytes for this step, as the row reads
+   * after a store that threw. A draft that is gone holds nothing; any other
+   * row that cannot be read counts as holding it, because an unspent
+   * reservation costs the day's budget until it expires while bytes whose
+   * reservation was dropped cost the creator the launch.
+   */
+  async function stepPersisted(context: Context, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<boolean> {
+    return ownedDraft(context).then(
+      (row) => row.publication?.steps[step]?.digest === proposed.digest,
+      (error: unknown) => !(error instanceof SocialRouteError && error.code === "not_found"));
+  }
+
+  /**
+   * Stores a built step and answers the plan the draft holds, which is this one
+   * unless another request stored the step first.
+   *
+   * A plan that never becomes the draft's — one the version check rejects, one
+   * that lost that race — gives its sponsor reservation back here, rather than
+   * holding the day's budget until it expires. A store that threw is the one
+   * case where that is not known from the error: a connection lost after the
+   * commit reads the same as a rollback, so the row is read back first and
+   * only a step it does not hold is released. A release that fails is counted
+   * and nothing more: what the creator gets is the refusal, or the plan that
+   * won, not this.
+   */
+  async function storeStep(context: Context, store: () => Promise<LaunchStepPlan>, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number], creator: string, fee: "wallet" | "sponsored"): Promise<LaunchStepPlan> {
+    const release = async (): Promise<void> => {
+      if (fee !== "sponsored") return;
+      const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+      await dependencies.publicationStatus(proposed, creator, accountKey, true).catch(() => {
+        recordMetric("social.launch", { operation: "publish", outcome: "reservation_held" });
+      });
+    };
+    const persisted = await store().catch(async (error: unknown) => {
+      if (fee === "sponsored" && !(await stepPersisted(context, proposed, step))) await release();
+      throw error;
+    });
+    if (persisted.digest !== proposed.digest) await release();
+    return persisted;
   }
 
   async function verifiedCoin(context: Context, row: LaunchDraftRow, step: (typeof LAUNCH_PUBLISH_STEPS)[number], value: unknown): Promise<LaunchPublishCoin | null> {
@@ -397,9 +678,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return { creatorX, selection: { kind: "account", accountCommitment: creatorX.commitment } };
   }
 
-  async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
+  async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
+    const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, error);
     if (fee === "wallet") {
-      const pinned = await dependencies.preparePublication(transaction).catch(walletBuildRefusal);
+      const pinned = await dependencies.preparePublication(transaction).catch(refusal);
+      assertGasReserved(step, pinned.transaction, held, draft, rules);
       return { step: { kind: step, transaction: pinned.transaction }, digest: pinned.digest };
     }
     // A Privy account and an outside wallet's session alike (owner ruling 2026-11-20).
@@ -413,7 +696,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         // A refused simulation is the transaction's own answer, not an outage: keep its reason instead of flattening it to 503.
         if (error.code === "dry_run_failed") throw new SocialRouteError("dry_run_failed", { extra: error.extra });
       }
-      throw error;
+      return refusal(error);
     });
     const bytes = fromBase64(sponsorship.transaction_bytes);
     return { step: { kind: step, transaction: await Transaction.from(bytes).toJSON(), sponsorship }, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
@@ -453,14 +736,27 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
           if (outcome.kind === "conflict") {
-            if ((outcome.stored.coinType !== null || outcome.stored.publication !== null)) throw new SocialRouteError("draft_published");
-            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, row: outcome.stored };
+            // The stored draft is already what was asked for, whether it is
+            // publishing or not: answering it keeps a retry or a second tab
+            // from asking again for a write that would change nothing.
+            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, body: await respond(outcome.stored) };
+            if (outcome.stored.coinType !== null || outcome.stored.publication !== null) {
+              const rescued = await changedFirstBuy(context, outcome.stored, version, draft);
+              if (rescued) return { status: 200, body: rescued };
+              // A draft that moved on is a conflict, so the tab adopts it
+              // rather than asking for the same stale version again.
+              if (outcome.stored.version !== version && outcome.stored.publishedLaunchId === null) {
+                recordMetric("social.launch", { operation: "save", outcome: "conflict" });
+                throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
+              }
+              throw new SocialRouteError("draft_published");
+            }
             recordMetric("social.launch", { operation: "save", outcome: "conflict" });
             throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
           }
-          return { status: version === 0 ? 201 : 200, row: outcome.row };
+          return { status: version === 0 ? 201 : 200, body: await respond(outcome.row) };
         }, { operation: version === 0 ? "create" : "save" });
-        return context.json(await respond(answer.row), answer.status);
+        return context.json(answer.body, answer.status);
       }),
 
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
@@ -562,37 +858,26 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (!(await dependencies.wallets(accountId)).map((wallet) => normalizeSuiAddress(wallet)).includes(creator)) throw new SocialRouteError("invalid_request", { extra: { field: "creator" } });
         const current = await rules();
         const draft = storedDraftOf(row.body, current);
-        const tier = launchVenueTiers(current, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee);
-        const route = deployment.routes.find((candidate) => candidate.venue === draft.venue);
-        if (!tier || !route?.tiers.some(({ tickSpacing, feeRate }) => tickSpacing === tier[0] && feeRate === String(tier[1]))) {
-          throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["venue_not_admitted"] } });
-        }
-        if (!(await dependencies.canPublish(deployment, draft.venue))) {
-          throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launch_config"] } });
-        }
+        await assertDeployable(deployment, draft, current);
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const retained = await savedPlan(context, row, creator, step);
-        if (retained.saved) {
-          if (retained.saved.deployment_fingerprint !== fingerprint ||
-            retained.saved.core_original_package_id !== deployment.packages.core.originalPackageId ||
-            retained.saved.launchpad_original_package_id !== deployment.packages.launchpad.originalPackageId) {
-            throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
-          }
-          return context.json(retained.saved);
-        }
+        const reusable = reusablePlan(retained, deployment, fingerprint);
+        if (reusable) return context.json(reusable);
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
+        const held = await assertLaunchAffordable(context, draft, current, creator, fee);
         const coin = await verifiedCoin(context, row, step, body.coin);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
           creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored" });
-        const executable = await executablePlan(context, transaction, step, fee, creator);
+        const executable = await executablePlan(context, transaction, step, fee, creator, draft, current, held);
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
           core_original_package_id: deployment.packages.core.originalPackageId, steps: [executable.step] };
-        const persisted = await context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, { digest: executable.digest, plan }, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" });
+        const proposed = { digest: executable.digest, plan };
+        const persisted = await storeStep(context, () => context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, proposed, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" }), proposed, step, creator, fee);
         if (persisted.plan.deployment_fingerprint !== fingerprint) {
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
         }

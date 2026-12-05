@@ -17,6 +17,8 @@ import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaun
 import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
+/** The draft on screen is an edit the server refused, and what it holds is unknown. */
+const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
@@ -31,6 +33,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean)
   const replaced = !(keepTyping && current.dirty);
   launchStore.set({
     phase: "ready",
+    staleDraft: false,
     draftId: body.draft_id,
     version: body.version,
     rules: body.rules,
@@ -93,7 +96,10 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Draft versions share one save queue; each caller must wait for the current write before reading its version.
     while (saving.current) await saving.current;
     const current = launchStore.get();
-    if (current.publishing || !current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
+    if (!current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
+    // A publishing draft sends only the first buy it was allowed to change, and
+    // never an unchanged draft: the server refuses anything else as published.
+    if (current.publishing && (current.publishedLaunchId !== null || !current.dirty)) return;
     saving.current = (async () => {
       launchStore.set({ dirty: false });
       const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);
@@ -104,11 +110,28 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
         if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
         return adoptLaunchDraft(answer.body, true);
       }
+      // A refused edit is kept for the next try, except one the stored draft
+      // refused outright: retried every pause it would only keep the page
+      // waiting for a save that cannot land, and block launching with it. The
+      // stored draft goes back on screen, so nothing shows an amount the
+      // server does not hold.
+      if (answer.status === "refused" && answer.code === "draft_published") {
+        const stored = await fetchLaunchDraft(api(), current.draftId!);
+        if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
+        // Until the stored amounts are back on screen the page shows an amount
+        // the server refused, so launching is held rather than left to sign it.
+        if (stored.status === "ok") adoptLaunchDraft(stored.body, false);
+        else launchStore.set({ staleDraft: true });
+        toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
+        throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
+      }
       launchStore.set({ dirty: true });
       if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
         adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);
         toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
-        return;
+        // The shown draft is the server's, not what was typed: a launch waiting on
+        // this save stops here rather than signing amounts nobody confirmed.
+        throw new PublicError("This draft changed in another tab. Check it, then launch again.", { code: "draft_conflict" });
       }
       throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
     })().finally(() => {
@@ -185,6 +208,7 @@ async function runLaunch(
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
   const current = launchStore.get();
+  if (current.staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
   // Resuming before a publication exists still starts a new launch.
   const issue = current.publishing ? undefined : issuesOf(current)[0];
@@ -210,6 +234,10 @@ async function runLaunch(
       fee: signer.fee,
       sign: (bytes) => {
         if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        // Every step signs through here, and a draft can go stale while an
+        // earlier one is still with the wallet: no step is signed against a
+        // draft whose stored version could not be read.
+        if (launchStore.get().staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
         return signer.sign(bytes);
       },
       onConfirmed: (step, digest) => {

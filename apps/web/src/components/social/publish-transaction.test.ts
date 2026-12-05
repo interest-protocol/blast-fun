@@ -4,7 +4,9 @@ import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { findTransaction, sendPublishTransaction } from "./publish-transaction.ts";
+import { z } from "zod";
+
+import { findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction } from "./publish-transaction.ts";
 
 const BYTES = new Uint8Array([1, 2, 3, 4]);
 const DIGEST = TransactionDataBuilder.getDigestFromBytes(BYTES);
@@ -207,4 +209,38 @@ test("a transaction Sui has not seen is absent, and any other read failure stops
 
   assert.equal(await findTransaction(unseen, DIGEST), null);
   await assert.rejects(findTransaction(unavailable, DIGEST), { message: "fullnode unavailable" });
+});
+
+test("progress saved before a lowered first buy carries its steps to the new version", () => {
+  const schema = z.object({
+    version: z.number(),
+    transactions: z.record(z.string(), z.object(savedTransactionFields).optional()),
+  });
+  const words = { invalid: "Saved progress is invalid.", changed: "This draft changed." };
+  const saved = { bytes: toBase64(BYTES), digest: DIGEST, reservationId: RESERVATION };
+  const raw = JSON.stringify({ version: 3, transactions: { publish_coin: saved, register_currency: saved, create_launch: saved } });
+
+  // Named steps carry over to the version the draft moved on to, marked as
+  // carried, and an unnamed one is dropped. A carried step is only ever looked
+  // up on chain: one that landed is the transaction that counts, whatever
+  // version asked for it, and one that did not is rebuilt for the draft now.
+  const carried = { ...saved, carried: true };
+  assert.deepEqual(
+    readPublishProgress(raw, schema, 4, words, ["publish_coin", "register_currency", "create_launch"]),
+    { version: 4, transactions: { publish_coin: carried, register_currency: carried, create_launch: carried } },
+  );
+  assert.deepEqual(
+    readPublishProgress(raw, schema, 4, words, ["publish_coin"]),
+    { version: 4, transactions: { publish_coin: carried } },
+  );
+
+  // Without that allowance an older version is still refused outright, which
+  // is what every other flow does.
+  assert.throws(() => readPublishProgress(raw, schema, 4, words), { message: `${words.changed} Code: request_failed.` });
+
+  // The same version is read whole, and bytes that do not match their digest
+  // are still invalid.
+  assert.deepEqual(readPublishProgress(raw, schema, 3, words, ["publish_coin"]).transactions.create_launch, saved);
+  const tampered = JSON.stringify({ version: 3, transactions: { publish_coin: { ...saved, digest: "0xdead" } } });
+  assert.throws(() => readPublishProgress(tampered, schema, 4, words, ["publish_coin"]), { message: `${words.invalid} Code: publish_progress_invalid.` });
 });

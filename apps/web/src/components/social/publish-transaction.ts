@@ -42,9 +42,11 @@ export const savedTransactionFields = {
   bytes: z.string().min(1),
   digest: z.string().min(1),
   reservationId: z.string().uuid().optional(),
+  /** Carried from a version the draft moved past: read where one failed. */
+  carried: z.boolean().optional(),
 } as const;
 
-type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?: string }>;
+type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?: string; carried?: boolean }>;
 type SavedProgress = Readonly<{ version: number; transactions: Readonly<Record<string, SavedTransaction | undefined>> }>;
 
 /** The errors for saved progress that cannot be read, and for a draft that changed since. */
@@ -81,6 +83,18 @@ export function readPublishProgress<Progress extends SavedProgress>(
   schema: z.ZodType<Progress>,
   version: number,
   words: ProgressWords,
+  /**
+   * Steps to carry across a version the draft moved on to, by name. Progress
+   * saved for an older version is otherwise refused, because the plans it
+   * holds were built for the draft as it was.
+   *
+   * A carried step is marked `carried` and is only ever looked up on chain: a
+   * transaction that landed is the one that counts, whatever version asked for
+   * it, and one that did not is replaced by a plan for the draft as it is now.
+   * That is what lets a creator who lowered their first buy still record a
+   * launch their earlier bytes made.
+   */
+  carryOver: readonly string[] = [],
 ): Progress {
   let progress: Progress;
   try {
@@ -94,7 +108,12 @@ export function readPublishProgress<Progress extends SavedProgress>(
     throw new PublicError(words.invalid, { code: "publish_progress_invalid" });
   }
   if (progress.version !== version) {
-    throw new PublicError(words.changed);
+    if (carryOver.length === 0) throw new PublicError(words.changed);
+    const carried = Object.fromEntries(carryOver.flatMap((step) => {
+      const saved = progress.transactions[step];
+      return saved ? [[step, { ...saved, carried: true }] as const] : [];
+    }));
+    return { ...progress, version, transactions: carried };
   }
 
   return progress;

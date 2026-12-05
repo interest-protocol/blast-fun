@@ -119,9 +119,14 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
       input.onConfirmed?.(step, transaction.digest);
       return transaction;
     })
-    .with({ $kind: "FailedTransaction" }, () => {
+    .with({ $kind: "FailedTransaction" }, async () => {
       delete checkpoint.transactions[step];
       saveProgress(input, checkpoint);
+      // Bytes from a version the draft moved past, found already failed on
+      // chain: that is not news for this attempt, which builds its own step and
+      // goes on. A step this attempt signed and lost is the creator's news,
+      // carried or not.
+      if (existing && saved?.carried) return confirmStep(input, checkpoint, step, coin);
       throw new PublicError(`${signLabelText(launchSignLabel(step, ""))} failed on-chain.`);
     })
     .exhaustive();
@@ -163,6 +168,7 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
   if (code === "insufficient_gas") return "Add SUI to your wallet, then launch again.";
+  if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
   if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
@@ -245,7 +251,10 @@ function loadProgress(input: LaunchPublishInput): Checkpoint {
   return readPublishProgress(raw, checkpointSchema, input.version, {
     invalid: "Saved launch progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after launching started. Resume the original saved settings.",
-  });
+  // Every step: one that landed is the launch, the coin or the registration
+  // that exists, whichever version asked for it, and one that did not is
+  // rebuilt for the draft as it is now.
+  }, ["publish_coin", "register_currency", "create_launch"]);
 }
 
 function saveProgress(input: LaunchPublishInput, checkpoint: Checkpoint): void {
