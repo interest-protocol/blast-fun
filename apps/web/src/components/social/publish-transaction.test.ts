@@ -12,13 +12,13 @@ const RESERVATION = "5b0c2a52-8d4b-4c3e-9a51-0b1f4f0b8d11";
 const DETAILS = { effects: true, objectTypes: true };
 const CONFIRMED = { $kind: "Transaction", Transaction: { digest: DIGEST } };
 
-function fixture(sponsorAnswer: () => Response, execute: () => Promise<unknown> = async () => CONFIRMED, getTransaction?: () => Promise<unknown>) {
+function fixture(sponsorAnswer: () => Response, execute: () => Promise<unknown> = async () => CONFIRMED, getTransaction?: () => Promise<unknown>, waited: unknown = CONFIRMED) {
   const calls: string[] = [];
   const client = {
     core: {
       async waitForTransaction(request: unknown) {
         calls.push(`wait ${JSON.stringify(request)}`);
-        return CONFIRMED;
+        return waited;
       },
       async executeTransaction(request: { transaction: Uint8Array; signatures: string[] }) {
         calls.push(`execute ${toBase64(request.transaction)} ${request.signatures.join(",")}`);
@@ -88,7 +88,8 @@ test("a step the creator pays for is submitted by the browser, with no sponsor c
 });
 
 test("a creator-paid step the chain rejected is waited for, so its failure is read from Sui", async () => {
-  const flow = fixture(() => Response.json({}), async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest: DIGEST } }));
+  const rejected = async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest: DIGEST } });
+  const flow = fixture(() => Response.json({}), rejected);
 
   assert.deepEqual(await sendPublishTransaction(flow.send(), { bytes: toBase64(BYTES), digest: DIGEST }, flow.options), CONFIRMED);
   assert.deepEqual(flow.calls, [
@@ -97,6 +98,12 @@ test("a creator-paid step the chain rejected is waited for, so its failure is re
     `execute ${toBase64(BYTES)} signature`,
     `wait {"digest":"${DIGEST}","include":{"effects":true,"objectTypes":true}}`,
   ]);
+
+  // Whatever the wait reports is what the caller gets: a step the chain refused
+  // must not come back as a success because the send was discarded.
+  const FAILED = { $kind: "FailedTransaction", FailedTransaction: { digest: DIGEST } };
+  const failed = fixture(() => Response.json({}), rejected, undefined, FAILED);
+  assert.deepEqual(await sendPublishTransaction(failed.send(), { bytes: toBase64(BYTES), digest: DIGEST }, failed.options), FAILED);
 });
 
 test("a creator-paid send that answered nothing readable is reconciled by digest, never sent again", async () => {
