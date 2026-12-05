@@ -240,11 +240,18 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   const short = shortOfOwnCoin(error);
   if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) throw error;
   const coinType = normalizeStructTag(short.coinType);
-  // The last need in this coin is the one that includes the first buy, so a
+  const inCoin = launchOwnNeeds(draft, rules).filter((candidate) => candidate.coinType === coinType && candidate.amount > 0n);
+  // The smallest amount the wallet cannot cover, when the SDK said what it
+  // holds: a wallet short of the creation fee alone is told to add SUI, not to
+  // lower a first buy that would not be enough either way. Without a figure,
+  // the last need in this coin is the one that includes the first buy, so a
   // creator who could lower it is told that rather than only to add funds.
-  const need = launchOwnNeeds(draft, rules).filter((candidate) => candidate.coinType === coinType && candidate.amount > 0n).at(-1);
+  const { available } = short;
+  const need = available === null ? inCoin.at(-1) : inCoin.find(({ amount }) => amount > available);
   // SUI with nothing of the launch's own left to blame is the network fee,
-  // which the creator now pays and can only fund.
+  // which the creator now pays and can only fund. That includes a wallet that
+  // covers every amount the launch models: the transaction asked for more than
+  // we know of, so there is nothing to tell the creator to lower.
   const code = need?.code ?? (coinType === normalizeStructTag(SUI_COIN_TYPE) ? "insufficient_gas" : null);
   if (!code) throw error;
   recordMetric("social.launch", { operation: "publish", outcome: code });
@@ -389,16 +396,18 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * is the launchpad instead: `create_launch` consumes the coin's ticket, so
    * whichever transaction lands first is the only one that can.
    *
-   * A draft with an X fee assignment is the exception, because recording its
-   * launch and its claim both read the creation plan's own digest: dropping a
-   * live one would leave that creator unable to claim. They keep the plan, and
-   * fund the wallet instead.
+   * A draft with an X fee assignment keeps a plan that is only live, because
+   * recording its launch and its claim both read the creation plan's own
+   * digest: dropping one the sponsor may still submit would leave that creator
+   * unable to claim. One the node reports failed holds no claim either, so it
+   * goes like any other, and only such a draft's unsubmitted plan is left
+   * alone rather than revoked.
    */
   async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
-    if (stored.creatorX !== null) return false;
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, true);
+    const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, stored.creatorX === null);
     if (status === "failed") return true;
+    if (stored.creatorX !== null) return false;
     return status === "pending" && stored.publication!.fee === "wallet";
   }
 
@@ -435,6 +444,32 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       recordMetric("social.launch", { operation: "publish", outcome: code });
       throw new SocialRouteError(code);
     }
+  }
+
+  /**
+   * Stores a built step and answers the plan the draft holds, which is this one
+   * unless another request stored the step first.
+   *
+   * A plan that never becomes the draft's — one the version check rejects, one
+   * that lost that race — gives its sponsor reservation back here, rather than
+   * holding the day's budget until it expires. A release that fails is counted
+   * and nothing more: what the creator gets is the refusal, or the plan that
+   * won, not this.
+   */
+  async function storeStep(context: Context, store: () => Promise<LaunchStepPlan>, proposed: LaunchStepPlan, creator: string, fee: "wallet" | "sponsored"): Promise<LaunchStepPlan> {
+    const release = async (): Promise<void> => {
+      if (fee !== "sponsored") return;
+      const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+      await dependencies.publicationStatus(proposed, creator, accountKey, true).catch(() => {
+        recordMetric("social.launch", { operation: "publish", outcome: "reservation_held" });
+      });
+    };
+    const persisted = await store().catch(async (error: unknown) => {
+      await release();
+      throw error;
+    });
+    if (persisted.digest !== proposed.digest) await release();
+    return persisted;
   }
 
   async function verifiedCoin(context: Context, row: LaunchDraftRow, step: (typeof LAUNCH_PUBLISH_STEPS)[number], value: unknown): Promise<LaunchPublishCoin | null> {
@@ -693,7 +728,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
           core_original_package_id: deployment.packages.core.originalPackageId, steps: [executable.step] };
-        const persisted = await context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, { digest: executable.digest, plan }, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" });
+        const proposed = { digest: executable.digest, plan };
+        const persisted = await storeStep(context, () => context.transaction((social) => saveLaunchPublication(social, accountId, row.draftId, row.version, creator, fee, step, proposed, retained.replaces, recipient?.creatorX ?? null), { label: "social.launch_publication" }), proposed, creator, fee);
         if (persisted.plan.deployment_fingerprint !== fingerprint) {
           throw new SocialRouteError("publish_unavailable", { extra: { reasons: ["launchpad_not_deployed"] } });
         }

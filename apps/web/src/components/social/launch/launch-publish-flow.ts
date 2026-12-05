@@ -118,9 +118,12 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
       input.onConfirmed?.(step, transaction.digest);
       return transaction;
     })
-    .with({ $kind: "FailedTransaction" }, () => {
+    .with({ $kind: "FailedTransaction" }, async () => {
       delete checkpoint.transactions[step];
       saveProgress(input, checkpoint);
+      // Bytes from a version the draft moved past: that they failed is not news
+      // for this attempt, which builds its own step and goes on.
+      if (saved?.carried) return confirmStep(input, checkpoint, step, coin);
       throw new PublicError(`${signLabelText(launchSignLabel(step, ""))} failed on-chain.`);
     })
     .exhaustive();
@@ -201,9 +204,10 @@ function loadProgress(input: LaunchPublishInput): Checkpoint {
   return readPublishProgress(raw, checkpointSchema, input.version, {
     invalid: "Saved launch progress is invalid. Keep this draft and contact support.",
     changed: "This draft changed after launching started. Resume the original saved settings.",
-  // A lowered first buy only rebuilds the launch itself; the coin and its
-  // currency are on chain and are found again by their saved digests.
-  }, ["publish_coin", "register_currency"]);
+  // Every step: one that landed is the launch, the coin or the registration
+  // that exists, whichever version asked for it, and one that did not is
+  // rebuilt for the draft as it is now.
+  }, ["publish_coin", "register_currency", "create_launch"]);
 }
 
 function saveProgress(input: LaunchPublishInput, checkpoint: Checkpoint): void {

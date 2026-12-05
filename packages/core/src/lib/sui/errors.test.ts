@@ -70,11 +70,16 @@ test("naming reaches a wrapped cause, keeps a name or code the error already has
 });
 
 test("only a wallet short of its own coins is the creator's to fix, and the short coin is named", () => {
-  assert.deepEqual(shortOfOwnCoin(shortfall()), { coinType: SUI, owner: OWNER });
-  assert.deepEqual(shortOfOwnCoin(new Error("launching failed", { cause: shortfall() })), { coinType: SUI, owner: OWNER });
+  assert.deepEqual(shortOfOwnCoin(shortfall()), { coinType: SUI, owner: OWNER, available: 0n });
+  assert.deepEqual(shortOfOwnCoin(new Error("launching failed", { cause: shortfall() })), { coinType: SUI, owner: OWNER, available: 0n });
+
+  // What the wallet does hold, for a caller naming which amount it fell short of.
+  assert.deepEqual(shortOfOwnCoin(new Error(`Insufficient balance of ${SUI} for owner ${OWNER}. Required: 100, Available: 40`)), { coinType: SUI, owner: OWNER, available: 40n });
+  // A wording with no figures leaves the caller to its own needs, not a guess.
+  assert.deepEqual(shortOfOwnCoin(new Error(`Insufficient balance of ${SUI} for owner ${OWNER}.`)), { coinType: SUI, owner: OWNER, available: null });
 
   // The withdrawal wording names no coin, so no caller may assume one from it.
-  assert.deepEqual(shortOfOwnCoin(new Error("Insufficient address balance for existing withdrawals. Required: 5, Available: 1")), { coinType: null, owner: null });
+  assert.deepEqual(shortOfOwnCoin(new Error("Insufficient address balance for existing withdrawals. Required: 5, Available: 1")), { coinType: null, owner: null, available: null });
 
   // Gas, an unreachable object, a refused simulation and an outage are not.
   assert.equal(shortOfOwnCoin(new Error("No valid gas coins found for the transaction.")), null);
@@ -104,6 +109,6 @@ test("the SDK's own resolver refuses a wallet short of the coin a first buy is m
   // and recognised by the coin it names.
   assert.ok(refusal instanceof Error, String(refusal));
   assert.equal(errorLabel(refusal), "Error");
-  assert.deepEqual(shortOfOwnCoin(refusal), { coinType: USDC, owner: OWNER });
+  assert.deepEqual(shortOfOwnCoin(refusal), { coinType: USDC, owner: OWNER, available: 0n });
   assert.equal(errorLabel(refusal), "SuiInsufficientBalance");
 });

@@ -675,8 +675,8 @@ test("a fixed-supply legacy coin resumes after its publication without changing 
  * without naming it the route answered 503 and logged `cause: "Error"`.
  * `core/lib/sui/errors.test.ts` drives the real resolver to this wording.
  */
-const shortOf = (coinType: string, owner: string) =>
-  new Error(`Insufficient balance of ${coinType} for owner ${owner}. Required: 100000000000, Available: 0`);
+const shortOf = (coinType: string, owner: string, available = 0n) =>
+  new Error(`Insufficient balance of ${coinType} for owner ${owner}. Required: 100000000000, Available: ${available}`);
 
 test("a creator who cannot cover their first buy is told which shortfall it is, before the coin is published", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
@@ -782,7 +782,7 @@ test("a wallet that empties mid-launch is told so, and an outage still reads as 
       // The coin's own step goes through: only the step after it is the subject.
       const publishing = make({ sponsorCreation: async () => ({ reservation_id: uuid(tag + 0x10), transaction_bytes: await sponsoredBytes() }) });
       await ok<LaunchPublishPlan>(await publishing.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, fee: "sponsored" } }), testClient()));
-      return { routes: make({ ...overrides, ownedBalance: async () => 100_000_000_000n }), id, version: draft.version };
+      return { routes: make({ ownedBalance: async () => 100_000_000_000n, ...overrides }), id, version: draft.version };
     }
 
     /** The step that spends the first buy, the one a stranded draft is stuck on. */
@@ -809,6 +809,16 @@ test("a wallet that empties mid-launch is told so, and an outage still reads as 
     // funds: the same shortfall then reads as the gas one.
     const feesOnly = await stranded(0x117, { sponsorCreation: () => Promise.reject(shortOf(CREATE_SUI_QUOTE_TYPE, KAI.wallet)) }, 0);
     await refusal(await creation(feesOnly), 409, "insufficient_gas");
+
+    // What the wallet holds says which amount it fell short of: below the
+    // creation fee, which cannot be lowered, the answer is the fee's own even
+    // though there is a first buy on top of it.
+    const underFee = await stranded(0x118, {
+      rules: async () => ({ ...RULES, creation_fee: "50000000000" }),
+      ownedBalance: async () => 10_000_000_000_000n,
+      sponsorCreation: () => Promise.reject(shortOf(CREATE_SUI_QUOTE_TYPE, KAI.wallet, 10_000_000_000n)),
+    });
+    await refusal(await creation(underFee), 409, "insufficient_gas");
 
     // A coin the launch does not spend, and another wallet's shortfall, are
     // not the creator's to fix: neither is reclassified.
@@ -952,6 +962,14 @@ test("a creation plan that can still execute is never dropped under its creator"
       409, "draft_published",
     );
 
+    // A plan the node reports failed holds no claim either, so that draft can
+    // lower like any other rather than waiting for a verdict already in.
+    const failedX = make({ canAssignCreatorX: async () => true, resolveCreatorX: async () => "1893456789012345679", publicationStatus: async () => "failed" });
+    const loweredX = await ok<LaunchDraftResponse>(
+      await failedX.draft.PUT(request(KAI.did, path(assigned), { method: "PUT", json: { version: xDraft.version, draft: named({ creator_fee_recipient: "@Mira", x_handle: "PipCoin", first_buy: 1 }) } }), testClient()),
+    );
+    assert.equal(loweredX.draft.first_buy, 1);
+
     // A creation plan saved between the status read and the change is not
     // thrown away unseen: the change is refused as a conflict instead.
     const raced = await stranded(0x116, "wallet");
@@ -1027,4 +1045,72 @@ test("whichever of the two signable launches lands, the draft records the one th
     const healed = await ok<LaunchDraftResponse>(await record(both.id, bothLaunch));
     assert.equal(healed.published_launch_id, bothLaunch);
     assert.equal(healed.publishing, true);
+  }));
+
+test("a step that cannot be stored gives its sponsor reservation back", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const id = uuid(0x119);
+    const draft = await finishedDraft(make(), png, id);
+    const revoked: Readonly<{ digest: string; revoke: boolean }>[] = [];
+
+    /** Bytes a sponsor could have answered, for a draft that moves meanwhile. */
+    const routes = make({
+      sponsorCreation: async () => {
+        // Another tab lowers the first buy while this step is with the sponsor,
+        // so the version this plan was built for is gone before it is stored.
+        await admin.query("UPDATE social_launch_drafts SET version = version + 1 WHERE draft_id=$1", [id]);
+        const transaction = new Transaction();
+        transaction.setSender(KAI.wallet);
+        transaction.setGasBudget(1_000_000n);
+        transaction.setGasPrice(1_000n);
+        transaction.setGasPayment([{ objectId: OBJECT("ab"), version: "1", digest: DIGEST }]);
+        return { reservation_id: uuid(0x11a), transaction_bytes: toBase64(await transaction.build()) };
+      },
+      publicationStatus: async (plan, _creator, _key, revokeUnsubmitted = false) => {
+        revoked.push({ digest: plan.digest, revoke: revokeUnsubmitted });
+        return "pending";
+      },
+    });
+
+    const response = await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet, fee: "sponsored" } }), testClient());
+    await refusal(response, 409, "draft_conflict");
+
+    // Nothing was stored, and the reservation those bytes held is released on
+    // the spot rather than holding the day's sponsor budget until it expires.
+    assert.deepEqual(revoked.map(({ revoke }) => revoke), [true]);
+    const { rows } = await admin.query<{ publication: unknown }>("SELECT publication FROM social_launch_drafts WHERE draft_id=$1", [id]);
+    assert.deepEqual(rows.map((row) => row.publication), [null]);
+
+    // The same for a step that loses a race: another device stored this step
+    // first, so these bytes are nobody's plan and their reservation goes back.
+    const raced = uuid(0x11b);
+    const racedDraft = await finishedDraft(make(), png, raced);
+    const sponsor = (tag: number) => async () => {
+      const transaction = new Transaction();
+      transaction.setSender(KAI.wallet);
+      transaction.setGasBudget(BigInt(2_000_000 + tag));
+      transaction.setGasPrice(1_000n);
+      transaction.setGasPayment([{ objectId: OBJECT("ab"), version: "1", digest: DIGEST }]);
+      return { reservation_id: uuid(tag), transaction_bytes: toBase64(await transaction.build()) };
+    };
+    const step = (routes: Routes) => routes.publish.POST(request(KAI.did, path(raced, "/publish"), { method: "POST", json: { version: racedDraft.version, step: "publish_coin", creator: KAI.wallet, fee: "sponsored" } }), testClient());
+    const released: Readonly<{ digest: string; revoke: boolean }>[] = [];
+    let winner: LaunchPublishPlan | null = null;
+    const loser = make({
+      sponsorCreation: async () => {
+        winner = await ok<LaunchPublishPlan>(await step(make({ sponsorCreation: sponsor(0x11c) })));
+        return sponsor(0x11d)();
+      },
+      publicationStatus: async (plan, _creator, _key, revokeUnsubmitted = false) => {
+        released.push({ digest: plan.digest, revoke: revokeUnsubmitted });
+        return "pending";
+      },
+    });
+
+    // The answer is the plan the draft holds, which is the one that was stored.
+    const answer = await ok<LaunchPublishPlan>(await step(loser));
+    assert.deepEqual(answer.steps[0].sponsorship?.reservation_id, winner!.steps[0].sponsorship?.reservation_id);
+    assert.deepEqual(released.map(({ revoke }) => revoke), [true]);
+    const stored = await admin.query<{ steps: Record<string, { digest: string }> }>("SELECT publication->'steps' AS steps FROM social_launch_drafts WHERE draft_id=$1", [raced]);
+    assert.notEqual(released[0]!.digest, stored.rows[0]!.steps.publish_coin!.digest, "the released reservation is the losing one");
   }));

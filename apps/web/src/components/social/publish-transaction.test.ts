@@ -134,7 +134,7 @@ test("a transaction Sui has not seen is absent, and any other read failure stops
   await assert.rejects(findTransaction(unavailable, DIGEST), { message: "fullnode unavailable" });
 });
 
-test("progress saved before a lowered first buy keeps the steps already on chain", () => {
+test("progress saved before a lowered first buy carries its steps to the new version", () => {
   const schema = z.object({
     version: z.number(),
     transactions: z.record(z.string(), z.object(savedTransactionFields).optional()),
@@ -143,11 +143,18 @@ test("progress saved before a lowered first buy keeps the steps already on chain
   const saved = { bytes: toBase64(BYTES), digest: DIGEST, reservationId: RESERVATION };
   const raw = JSON.stringify({ version: 3, transactions: { publish_coin: saved, register_currency: saved, create_launch: saved } });
 
-  // Named steps carry over to the version the draft moved on to; the step the
-  // new amount rebuilds does not, and the rest is unchanged.
+  // Named steps carry over to the version the draft moved on to, marked as
+  // carried, and an unnamed one is dropped. A carried step is only ever looked
+  // up on chain: one that landed is the transaction that counts, whatever
+  // version asked for it, and one that did not is rebuilt for the draft now.
+  const carried = { ...saved, carried: true };
   assert.deepEqual(
-    readPublishProgress(raw, schema, 4, words, ["publish_coin", "register_currency"]),
-    { version: 4, transactions: { publish_coin: saved, register_currency: saved } },
+    readPublishProgress(raw, schema, 4, words, ["publish_coin", "register_currency", "create_launch"]),
+    { version: 4, transactions: { publish_coin: carried, register_currency: carried, create_launch: carried } },
+  );
+  assert.deepEqual(
+    readPublishProgress(raw, schema, 4, words, ["publish_coin"]),
+    { version: 4, transactions: { publish_coin: carried } },
   );
 
   // Without that allowance an older version is still refused outright, which

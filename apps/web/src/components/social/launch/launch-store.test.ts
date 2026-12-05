@@ -158,3 +158,4 @@ test("a publishing draft keeps only its first buy editable, so a stranded creato
   assert.equal(launchStore.get().draft.first_buy, 100);
   assert.equal(launchStore.get().dirty, false);
 });
+

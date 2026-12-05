@@ -107,11 +107,25 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
         if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
         return adoptLaunchDraft(answer.body, true);
       }
+      // A refused edit is kept for the next try, except one the stored draft
+      // refused outright: retried every pause it would only keep the page
+      // waiting for a save that cannot land, and block launching with it. The
+      // stored draft goes back on screen, so nothing shows an amount the
+      // server does not hold.
+      if (answer.status === "refused" && answer.code === "draft_published") {
+        const stored = await fetchLaunchDraft(api(), current.draftId!);
+        if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
+        if (stored.status === "ok") adoptLaunchDraft(stored.body, false);
+        toast("Your draft can’t change now", { tone: "error", sub: "Its coin is already on chain. Add funds to the launching wallet instead." });
+        throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
+      }
       launchStore.set({ dirty: true });
       if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
         adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);
         toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
-        return;
+        // The shown draft is the server's, not what was typed: a launch waiting on
+        // this save stops here rather than signing amounts nobody confirmed.
+        throw new PublicError("This draft changed in another tab. Check it, then launch again.", { code: "draft_conflict" });
       }
       throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
     })().finally(() => {

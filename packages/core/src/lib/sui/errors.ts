@@ -81,25 +81,27 @@ export function withNamedSuiErrors<T>(work: Promise<T>): Promise<T> {
   });
 }
 
-/** The coin and wallet in the SDK's balance wording, when it names them. */
-const SHORT_COIN = /^Insufficient balance of (?<coinType>[^ ]+) for owner (?<owner>0x[0-9a-fA-F]+)\./;
+/** The coin, wallet and held amount in the SDK's balance wording, when it names them. */
+const SHORT_COIN = /^Insufficient balance of (?<coinType>[^ ]+) for owner (?<owner>0x[0-9a-fA-F]+)\.(?: Required: \d+, Available: (?<available>\d+))?/;
 
 /**
  * The sender's own coins the SDK says cannot cover an amount the transaction
  * spends, or null when that is not what failed. `coinType` and `owner` are the
  * coin and wallet named in the refusal, and null when the SDK named neither,
  * so a caller that reports one wallet's shortfall checks them rather than
- * assuming whose and which coin it was.
+ * assuming whose and which coin it was. `available` is what the wallet does
+ * hold, in that coin's smallest unit, for a caller that names which of several
+ * amounts it fell short of; null when the wording carried no figures.
  *
  * Names `error` first, so a caller that rethrows or logs it after asking has
  * a traceable name on it rather than `"Error"`.
  */
-export function shortOfOwnCoin(error: unknown): Readonly<{ coinType: string | null; owner: string | null }> | null {
+export function shortOfOwnCoin(error: unknown): Readonly<{ coinType: string | null; owner: string | null; available: bigint | null }> | null {
   let current: unknown = nameSuiError(error);
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1, current = current.cause) {
     if (current.name !== "SuiInsufficientBalance") continue;
     const named = SHORT_COIN.exec(current.message)?.groups;
-    return { coinType: named?.coinType ?? null, owner: named?.owner ?? null };
+    return { coinType: named?.coinType ?? null, owner: named?.owner ?? null, available: named?.available === undefined ? null : BigInt(named.available) };
   }
   return null;
 }

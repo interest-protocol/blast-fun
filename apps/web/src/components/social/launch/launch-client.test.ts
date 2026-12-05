@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { toBase64 } from "@mysten/sui/utils";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
@@ -72,5 +73,34 @@ test("launch verifies the wallet before sponsorship, then refuses altered bytes 
       sign: async () => { signed = true; throw new Error("unexpected signing"); },
     }), wrongSender ? /The launching wallet changed/ : /The sponsor changed the launch transaction. Nothing was signed/);
     assert.equal(signed, false);
+  }
+});
+
+test("saved bytes carried past a first-buy change are looked up, and a failed one is rebuilt in the same attempt", async () => {
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${address}::example::call` });
+  const built = await transaction.build();
+  const saved = { bytes: toBase64(built), digest: TransactionDataBuilder.getDigestFromBytes(built), reservationId: id, package: address, corePackage: address };
+  const progress = (carried: boolean) => JSON.stringify({ version: 1, transactions: { publish_coin: { ...saved, ...(carried ? { carried: true } : {}) } } });
+  // The lookup says those bytes failed on chain.
+  const client = { core: { getTransaction: async () => ({ $kind: "FailedTransaction" }) } } as unknown as ClientWithCoreApi;
+
+  // Carried bytes failed for a version the draft moved past: that is not this
+  // attempt's news, so the step is built again. The server's answer here is
+  // malformed, which is where this attempt stops — after asking for the step.
+  for (const [carried, message] of [[true, /invalid launch step/], [false, /failed on-chain/]] as const) {
+    const written: string[] = [];
+    await assert.rejects(publishLaunch({
+      api: api({}), client,
+      storage: { getItem: () => progress(carried), setItem: (_key, value) => written.push(value), removeItem: () => {} },
+      draftId: id, version: 1, creator: address, fee: "sponsored", progress: () => {},
+      sign: async () => { throw new Error("unexpected signing"); },
+    }), message, String(carried));
+    // Either way the failed step is dropped, so nothing resends those bytes.
+    assert.deepEqual(JSON.parse(written.at(-1)!).transactions, {});
   }
 });
