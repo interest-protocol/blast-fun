@@ -86,13 +86,20 @@ const CLASS_ATTRIBUTE = /class(?:es|name|names)?$/i;
 // neither is a bare `class`: as a KEY that is an asset class or a school class, since React
 // spells the attribute `className` — so only the attribute test keeps that spelling.
 //
-// Two residuals, named rather than left to be discovered. `{ itemClass: 'flex
-// cursor-pointer' }` reports while `itemClass="flex cursor-pointer"` does not, because one
-// is a contract and the other is a word; `TrendingCoinStrip` is the only component with
-// that prop and no string sits under its key form. And `{ classNames: { title: 'flex
-// cursor-pointer' } }` reports, because a class map reached through a plain object key does
-// not get the attribute's contract. Both are the shouting direction, the one to be wrong
-// in: a false alarm is answered by the ledger, and a silence is answered by nobody.
+// Two residuals, named rather than left to be discovered, and the second one is LIVE.
+//
+//   - `{ itemClass: 'flex cursor-pointer' }` reports while `itemClass="flex cursor-pointer"`
+//     does not, because one is a contract and the other is a word. `TrendingCoinStrip` is
+//     the only component with that prop and no string sits under its key form.
+//   - `{ classNames: { title: 'flex cursor-pointer' } }` reports, because a class map
+//     reached through a plain object KEY does not get the attribute's contract. This shape
+//     is in the tree: sonner's map is built as a value and passed by key,
+//     `toastOptions={{ classNames: TOAST_CLASSES }}` in `blast-ui/Toasts.tsx`, with slots
+//     `content` and `title`. Its values are `styles.*` today, so nothing reports; an
+//     inlined two-token class string there would.
+//
+// Both are the shouting direction, which is the one to be wrong in: a false alarm is
+// answered by the ledger, and a silence is answered by nobody.
 const CLASS_KEY = /^classes$|class(?:name|names)$/i;
 
 // `{ className: … }` and `{ ['className']: … }` both promise their value is a class list.
@@ -166,23 +173,28 @@ function keySays(node) {
  *
  * A COPY key means someone reads this value, so `{ firstClass: { title: 'Replaying your
  * trades' } }` is a title inside a variant map that happens to be called `firstClass`. But
- * it does NOT end the walk, because a class map's slots are named with exactly those words:
- * `classes={{ heading: 'flex cursor-pointer' }}` is Base UI's contract, and eight of the
- * nine slot names in this tree's components are in COPY_KEY. So a reader key is remembered
- * and the walk carries on; an ATTRIBUTE that says class map still wins, and an outer class
- * KEY does not, which is what keeps `{ classes: [{ title: 'Indexing 101' }] }` reported.
+ * it does NOT end the walk, because a class map's slots are named with exactly those words.
+ * Counted in this tree rather than assumed: of the slot names its own class maps use,
+ * `heading`, `content` and `title` are in COPY_KEY, while `panel`, `terms`, `list` and
+ * `row` are not. So a reader key is remembered and the walk carries on; an ATTRIBUTE that
+ * says class map still wins, and an outer class KEY does not — which is what keeps
+ * `{ classes: { title: 'The indexer is behind the chain' } }` reported. (The array rule
+ * below, not this one, is what keeps `{ classes: [{ title: 'Indexing 101' }] }` reported;
+ * they were conflated here until a review separated them.)
  *
  * And an object on the way up changes which test the attribute gets, because a class map is
  * named exactly (`classes`, `classNames`) while a class list prop is named by its ending
  * (`itemClass`): without that, `<Card subclass={{ … }} />` excused everything under it.
  */
 function insideClassList(node) {
-  const seen = { object: false, array: false, reader: false };
+  const seen = { hops: 0, array: false, reader: false };
   for (let at = node.parent; at; at = at.parent) {
     if (joinsClasses(at)) return true;
     // An attribute is the end of the question either way: `label` is not a class list, and
     // nothing above a JSX attribute can make it one.
-    if (at.type === 'JSXAttribute') return !seen.array && attributeSays(at, seen.object);
+    if (at.type === 'JSXAttribute') {
+      return !seen.array && seen.hops <= 1 && attributeSays(at, seen.hops > 0);
+    }
     if (at.type === 'ArrayExpression') seen.array = true;
     const says = keyVerdict(at, seen);
     if (says !== null) return says;
@@ -194,17 +206,26 @@ function insideClassList(node) {
 /**
  * Notes what this node is for the walk, and answers only where its KEY settles the question.
  *
- * A class map is `{ slot: string }`. An array on the way up says this is a list of data
- * instead, so `{ classes: ['Indexed funds', 'Stable coins'] }` and
- * `<Picker classes={[{ name: 'Indexed funds' }]} />` hold asset classes rather than class
- * lists — both were silent while the name alone decided. A joiner's array argument is
- * unaffected, because a joiner answers before this runs.
+ * A class map is `{ slot: string }`: ONE level, values that are strings. Two things say
+ * this is data instead, and the second follows from the first by the same argument.
+ *
+ *   - An ARRAY on the way up. `{ classes: ['Indexed funds', 'Stable coins'] }` and
+ *     `<Picker classes={[{ name: 'Indexed funds' }]} />` were silent while the name alone
+ *     decided. A joiner's array argument is unaffected, because a joiner answers first.
+ *   - A SECOND object level. `<Picker classes={{ stable: { label: 'Indexed funds' } }} />`
+ *     is not a slot map either, and giving the attribute its say at any depth silenced it.
+ *     `{ classes: { a: { b: … } } }` had been silent since before any of this.
+ *
+ * The hops are counted rather than merely noticed, because the count is also what tells a
+ * class list prop (`itemClass="…"`, no hops) from a class MAP (`classes={{ row: '…' }}`,
+ * one), which are named by different rules.
  */
 function keyVerdict(node, seen) {
   if (node.type !== 'Property') return null;
   const says = keySays(node);
-  seen.object = true;
-  if (says === true) return !seen.reader && !seen.array;
+  const nested = seen.hops > 1;
+  seen.hops += 1;
+  if (says === true) return !seen.reader && !seen.array && !nested;
   seen.reader ||= says === false;
   return null;
 }

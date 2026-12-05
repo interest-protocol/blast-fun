@@ -366,6 +366,9 @@ test('a class list is read by the style sheet, not by a trader', () => {
     'const x = <Row classroom="Replaying your trades" />;',
   ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
 
+});
+
+test('a key ending in `class` is our own word for a variant, not a class list', () => {
   // A KEY ending in those letters is how our own code names a variant or a severity, and
   // reading the end of it hid every one of these. Each reported before the walk existed
   // and reported nothing after it: the widening was silent, which is the direction that
@@ -394,6 +397,9 @@ test('a class list is read by the style sheet, not by a trader', () => {
     'const r = { triggerClassNames: "flex cursor-pointer" };',
   ]) assert.deepEqual(said(code), [], `false positive: ${code}`);
 
+});
+
+test('a class map is one level of string values, not a tree of data', () => {
   // The leftover of the key narrowing, in the two spellings that really ARE class-list
   // names. A class map is `{ slot: string }`, so an ARRAY on the way up says this is a list
   // of data and the name above it is a word again. Without that, the name alone decided and
@@ -419,6 +425,9 @@ test('a class list is read by the style sheet, not by a trader', () => {
   assert.deepEqual(said('const m = { [title]: "indexing" };'), []);
   assert.ok(lint('const m = { [title]: "The indexer is behind the chain" };').length > 0);
 
+});
+
+test('a class map\u2019s slots keep the contract whatever a copy prop calls them', () => {
   // A class MAP's slots are named with exactly the words a copy prop uses: eight of the
   // nine slot names these components take are in COPY_KEY, so making a reader key end the
   // walk reported every one of them as copy. Base UI's contract is that every value in
@@ -439,6 +448,34 @@ test('a class list is read by the style sheet, not by a trader', () => {
   // than left in a comment: the same map reached through a plain object key reports.
   assert.ok(lint('const slots = { classNames: { title: "flex cursor-pointer" } };').length > 0);
 
+  // A class map is ONE level with string values, so a second object level is data by the
+  // same argument the array rule rests on. Giving the attribute its say at any depth
+  // silenced the first two of these, and the third and fourth had been silent for longer.
+  for (const code of [
+    'const x = <Picker classes={{ stable: { label: "Indexed funds" } }} />;',
+    'const x = <Picker classNames={{ a: { b: { title: "The indexer is behind the chain" } } }} />;',
+    'const r = { classes: { a: { b: "The indexer is behind the chain" } } };',
+    // The sticky `||=` on the remembered reader used to be the only thing holding this
+    // one, and counting the hops makes it moot rather than doubly held.
+    'const r = { classNames: { title: { base: "The indexer is behind the chain" } } };',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // The `^` anchor on the key pattern, which the singular fixtures above leave free: a
+  // name merely ENDING in `classes` is no more a class map than one ending in `class`.
+  for (const code of [
+    'const r = { assetClasses: { name: "Indexed funds" } };',
+    'const r = { subclasses: { row: "The indexer is behind the chain" } };',
+    'const x = <Picker subclasses={{ row: "The indexer is behind the chain" }} />;',
+  ]) assert.ok(lint(code).length > 0, `missed: ${code}`);
+
+  // And what the remembered reader REALLY keeps reported. This had no fixture of its own,
+  // and the comment claimed the `classes: [{ title }]` case above instead — which the
+  // array rule holds, not this one. A review separated them.
+  assert.ok(lint('const r = { classes: { title: "The indexer is behind the chain" } };').length > 0);
+
+});
+
+test('the same word is a class list or copy by its POSITION, not its spelling', () => {
   // THE RULE, not the cases. What broke twice here was never a particular name: it was
   // that the same word means different things in different POSITIONS. A class map's slot
   // and a copy prop are spelt identically, so a narrowing by name went wrong in one
@@ -466,6 +503,9 @@ test('a class list is read by the style sheet, not by a trader', () => {
   assert.deepEqual(said('const s = "indexing";'), [],
     'a bare "indexing" must be silent, or the position pins above prove nothing');
 
+});
+
+test('every container the walk crosses carries class names through it', () => {
   // Nine of the thirteen container types were unpinned, because the two fixtures that
   // covered them held ONE-TOKEN strings: `"cursor-wait"` has no whitespace, so the
   // sentence test could never report it and the fixture passed with the whole exemption

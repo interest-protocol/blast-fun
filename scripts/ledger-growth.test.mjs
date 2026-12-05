@@ -143,7 +143,7 @@ test('the base is the branch we merge into, not this branch\u2019s own last comm
   // the output said which. `baseRef` is still called before the skip, so a throw still
   // fails the test wherever it runs.
   const base = baseRef(ROOT);
-  if (process.env.LEDGER_BASE || process.env.GITHUB_EVENT_NAME) {
+  if (process.env.LEDGER_BASE || inCI()) {
     return t.skip('local-only: in CI HEAD^1 legitimately IS the base, and LEDGER_BASE overrides both');
   }
   assert.notEqual(base, 'HEAD^1', 'a local run must not compare against its own last commit');
@@ -161,7 +161,7 @@ test('a base to compare against is always found in CI', (t) => {
   const base = baseRef(ROOT);
   // The mirror of the skip above, and the worse half of the pair: a test named for what CI
   // guarantees reported a PASS on every local run, having asserted nothing at all.
-  if (!process.env.CI) return t.skip('CI-only: outside CI there is no fetch-depth to rely on');
+  if (!inCI()) return t.skip('CI-only: outside CI there is no fetch-depth to rely on');
   assert.ok(base, 'no base ref: every comparison below would have skipped, which is not a pass');
   // Nonempty is not the same as readable. A base that does not resolve makes every
   // `git show <base>:<ledger>` fail, which reads as "the base has no such ledger", so all
@@ -267,6 +267,16 @@ function scratchRepo(build) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/**
+ * Whether this run is in CI, asked the SAME way by both halves of the pair below.
+ *
+ * They used to disagree: one keyed on `GITHUB_EVENT_NAME` and the other on `CI`. Real CI
+ * sets both, so it was fine there — but with only `GITHUB_EVENT_NAME` set, which is how a
+ * CI run gets simulated, BOTH skipped and the base guard asserted nothing. A pair that is
+ * meant to cover each other's gap has to agree on where the gap is.
+ */
+const inCI = () => Boolean(process.env.CI || process.env.GITHUB_EVENT_NAME);
 
 /** Runs `body` with these environment variables unset, then puts them back. */
 function without(names, body) {
