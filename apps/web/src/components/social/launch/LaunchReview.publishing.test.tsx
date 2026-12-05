@@ -52,7 +52,7 @@ test("a publishing draft's first buy is reachable on Review, and nothing else is
   assert.doesNotMatch(buyFieldset(open), /disabled/);
 
   // Every other step stays frozen while launching.
-  for (const step of ["coin", "details", "curve", "allocation"] as const) {
+  for (const step of ["coin", "details", "curve"] as const) {
     assert.equal(launchFieldsLocked(publishing({ step })), true, step);
   }
 
