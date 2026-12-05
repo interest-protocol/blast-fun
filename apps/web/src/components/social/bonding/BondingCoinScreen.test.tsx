@@ -147,7 +147,7 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   const doc = render({ ...graduated, curve: lagging.curve, source: lagging.source, conflict: { indexed: "live", fresh: "migrated" } });
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
   assert.equal(doc.querySelector("progress"), null);
-  assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
+  assert.match(doc.body.textContent!, /Graduated.*Live data is catching up/);
 });
 
 test("graduated reading order groups market stats above the chart and recent trades", () => {
@@ -213,7 +213,7 @@ test("last-good data during a market outage keeps launch facts and only one dela
   });
   assert.match(doc.querySelector('[aria-label="Market overview"]')!.textContent!, /Holders/);
   assert.equal(doc.body.textContent!.split("Market data is catching up").length - 1, 1);
-  assert.doesNotMatch(doc.body.textContent!, /Market data is delayed|index is catching up|Complete migration|Chart fixture|Recent trades fixture/);
+  assert.doesNotMatch(doc.body.textContent!, /Market data is delayed|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
 });
 
 test("missing optional price/FDV are omitted", () => {

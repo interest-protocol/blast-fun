@@ -83,8 +83,8 @@ function Backers({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
         {sale.participants.toLocaleString("en-US")} {sale.participants === 1 ? "backer" : "backers"}
       </h3>
       <p className="sr" id={about}>
-        Bounded sample: the top {top?.length ?? 0} returned backers, with what each committed. Shares use the
-        indexed raise; this is not a complete wallet list.
+        Bounded sample: the top {top?.length ?? 0} returned backers, with what each committed. Shares use the raise
+        so far; this is not a complete wallet list.
       </p>
       {!top ? (
         <p>Backers unavailable in this read.</p>

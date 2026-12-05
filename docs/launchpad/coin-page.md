@@ -196,7 +196,7 @@ loaded rows or inferred from trades.
   has none.
 - Amounts (held supply, top-holder amounts, balances) are cut to two decimal
   places, as the page says; shares are floored to 0.01%.
-- The header's and overview's "Indexed holders" is the coin summary's
+- The header's and overview's "Holders" is the coin summary's
   `holders` (addresses with a balance, no completeness or checkpoint stated);
   only this destination's count is checkpointed and complete.
 

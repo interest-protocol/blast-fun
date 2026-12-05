@@ -56,7 +56,7 @@ test("a first page becomes the view's facts with readable provenance", () => {
 });
 
 test("an outage before any facts is Unavailable with a readable reason; after facts it keeps them as Stale", () => {
-  assert.deepEqual(afterFirstPage({ status: "loading" }, down), { status: "unavailable", reason: "the indexer is starting" });
+  assert.deepEqual(afterFirstPage({ status: "loading" }, down), { status: "unavailable", reason: "live data is starting" });
   assert.deepEqual(afterFirstPage({ status: "loading" }, null), { status: "unavailable", reason: "the request did not complete" });
   const shown = afterFirstPage({ status: "loading" }, available([row("01")]));
   const refreshed = afterFirstPage(shown, down);
@@ -64,10 +64,10 @@ test("an outage before any facts is Unavailable with a readable reason; after fa
   if (refreshed.status !== "stale" || shown.status !== "ready") return;
   assert.deepEqual(refreshed.value, shown.value);
   assert.deepEqual(refreshed.provenance, shown.provenance);
-  assert.equal(refreshed.reason, "Refresh failed: the indexer is starting");
+  assert.equal(refreshed.reason, "Refresh failed: live data is starting");
 });
 
-test("a lagging page is Stale with the indexer's own lag", () => {
+test("a lagging page is Stale with live data's own lag", () => {
   const lagging = provenanceFixture({ lagMs: 45_000, reason: "lagging" });
   const state = afterFirstPage({ status: "loading" }, {
     view: "new",
@@ -75,7 +75,7 @@ test("a lagging page is Stale with the indexer's own lag", () => {
   });
   assert.equal(state.status, "stale");
   if (state.status !== "stale") return;
-  assert.equal(state.reason, "The indexer is behind the chain");
+  assert.equal(state.reason, "Live data is behind the chain");
   assert.equal(state.provenance.lagMs, 45_000);
 });
 
@@ -104,7 +104,7 @@ test("a failed next page keeps the listed rows Stale and the cursor to retry", (
   assert.equal(failed.status, "stale");
   if (failed.status !== "stale") return;
   assert.deepEqual(failed.value, { rows: [row("01")], nextCursor: "next-1" } satisfies DiscoveryPageData);
-  assert.equal(failed.reason, "More launches could not be loaded: the indexer is starting");
+  assert.equal(failed.reason, "More launches could not be loaded: live data is starting");
 });
 
 test("amounts are exact decimals of atomic units; unknown decimals never guess a scale", () => {

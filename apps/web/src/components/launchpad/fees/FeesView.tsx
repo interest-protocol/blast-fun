@@ -227,7 +227,7 @@ export function FeesView({ launchId, state, units, pending, onRefresh }: FeesVie
       <DataState
         state={sectionOf(state)}
         subject="fees"
-        loading="Reading the launch's fees from blast-infra…"
+        loading="Reading the launch's fees…"
         recovery="Use Refresh fees to try again."
       >
         {(view) => (

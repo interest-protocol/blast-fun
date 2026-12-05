@@ -101,7 +101,7 @@ test("a draft with problems asks nothing of any signer; signer failures and refu
   }
   assert.equal(sent.length, 0);
 
-  const refused = publisher({ status: "refused", message: "This launch is not indexed by Blast right now, so it cannot take posts. Nothing was posted." });
+  const refused = publisher({ status: "refused", message: "Blast does not have this launch yet, so it cannot take posts. Nothing was posted." });
   const attempt = await postThesis({ draft: DRAFT, launchId: FIXTURE_LAUNCH_ALPHA, signer: "privy", signers: idle, publish: refused.publish });
-  assert.deepEqual(attempt.result, { tone: "problem", message: "This launch is not indexed by Blast right now, so it cannot take posts. Nothing was posted." });
+  assert.deepEqual(attempt.result, { tone: "problem", message: "Blast does not have this launch yet, so it cannot take posts. Nothing was posted." });
 });

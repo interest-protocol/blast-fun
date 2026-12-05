@@ -285,10 +285,10 @@ function ActivityRows({
   return (
     <>
     <p className={rowStyles.visuallyHidden} id={coverageId}>
-      Trades on every venue and indexed presale commitments.
+      Trades on every venue and presale commitments.
     </p>
     <ol
-      aria-label="Indexed activity"
+      aria-label="Activity"
       aria-describedby={coverageId}
       aria-busy={busy}
       className={rowStyles.list}

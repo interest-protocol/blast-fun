@@ -9,6 +9,6 @@ export function holderRows(holders: readonly HomeHolderPosition[], { follows, wi
   const followed = follows ? holders.filter(holder => holder.actor?.type === "account" && follows(holder.actor.callsign)) : holders;
   const rows = withThesis ? followed.filter(holder => !!holder.why) : followed;
   if (rows.length > 0) return { rows, empty: null };
-  if (followed.length === 0) return { rows, empty: follows ? "No one you follow holds this coin" : "No indexed holders" };
+  if (followed.length === 0) return { rows, empty: follows ? "No one you follow holds this coin" : "No holders yet" };
   return { rows, empty: follows ? "None of the holders you follow has a thesis" : "No holders with a thesis" };
 }

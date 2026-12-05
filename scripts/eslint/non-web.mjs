@@ -6,16 +6,29 @@ import sonarjs from "eslint-plugin-sonarjs";
 import { backendLayout } from "./backend-layout.mjs";
 import { sharedControls } from "./shared-controls.mjs";
 import { sharedPatterns } from "./shared-patterns.mjs";
+import { uiLanguage } from "./ui-language.mjs";
 import sleepsAllowed from "./fixed-sleeps-allowed.json" with { type: "json" };
 
 // Shared rules are identical for full-repository and scoped worker/core lint.
 
 // `eslint --cache` keys on each plugin's meta name and version. An inline plugin without them is keyed by
 // its namespace alone, so editing a rule or its legacy allowlist would keep every cached pass. Hash their sources.
-const blastUiVersion = createHash("sha256")
-  .update(["shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json"]
-    .map((file) => readFileSync(new URL(file, import.meta.url))).join("\0"))
+//
+// Every file a plugin's rules READ belongs in its own list, ledgers included, and a plugin
+// gets its own hash rather than borrowing another's: `blast-text` first shipped reusing
+// `blastUiVersion`, which hashes none of its files, so dropping an entry from its ledger
+// left every cached pass valid and the rule silently did not re-run — proved by warming the
+// cache, removing an entry and watching the run stay green while the uncached run reported
+// it. `scripts/eslint-cache.test.mjs` is what stops the next rule repeating it.
+export const PLUGIN_SOURCES = {
+  "blast-ui": ["shared-controls.mjs", "shared-controls-legacy.json", "shared-patterns.mjs", "shared-patterns-legacy.json"],
+  "blast-text": ["ui-language.mjs", "ui-language-legacy.json"],
+};
+const pluginVersion = (plugin) => createHash("sha256")
+  .update(PLUGIN_SOURCES[plugin].map((file) => readFileSync(new URL(file, import.meta.url))).join("\0"))
   .digest("hex");
+const blastUiVersion = pluginVersion("blast-ui");
+const blastTextVersion = pluginVersion("blast-text");
 
 // Package boundaries. Flat config replaces a rule's options instead of merging
 // them, so each package gets exactly one no-restricted-imports block.
@@ -131,6 +144,42 @@ export const fixedSleepSyntax = [
   { selector: "ImportExpression[source.value=/^(node:)?timers\\/promises$/]", message: sleepMessage },
   { selector: "ImportDeclaration[source.value=/^(node:)?timers\\/promises$/]", message: sleepMessage },
 ];
+// Git takes its repository from the environment before it takes it from `cwd`, so every
+// scan under `scripts/` asks Git through `eslint/git-env.mjs`, which strips those variables
+// and requires a `cwd`. A scan pointed at another checkout does not fail: it returns a
+// shorter list, which is how a check passes by reading the wrong tree.
+//
+// Asked of the parser rather than of the text, because the text version of this rule was
+// written first and a review walked six everyday shapes past it: `execSync('git ls-files')`,
+// a backtick `` `git` ``, `spawn('sh', ['-c', 'git ls-files'])`, a `const GIT = 'git'`, a
+// comment between the paren and the argument, and `/usr/bin/git`. Naming Git as a command
+// means writing its name as a string, so the string is what this matches, wherever it sits.
+// Prose that opens with "git " is matched too — the two tests below this rule had to be
+// retitled — and that is the trade: the alternative is deciding from the syntax around a
+// string whether it is a command, which is the guessing this rule exists to replace.
+// Reword the prose.
+//
+// What it misses, so nobody re-derives it: git when git is not the string's first word —
+// `sh -c 'cd apps && git ls-files'`, `'GIT_DIR=x git status'`, a leading space,
+// `'env git status'` — and a name built at run time, `` `${tool} ls-files` `` or
+// `'g' + 'it'`. Each needs a shell string or an assembled command, and a scan here has no
+// reason to write one. The four `.sh` files under `scripts/` are outside ESLint; none names
+// git today. `scripts/git-env.test.mjs` pins the wiring, since flat config lets a later
+// block replace a rule's options outright.
+const gitMessage = "Ask Git through { git } from scripts/eslint/git-env.mjs, which strips GIT_DIR and its relatives and requires a cwd. A raw git reads whichever repository the environment points at, and a scan pointed elsewhere returns a shorter list instead of failing.";
+const GIT_COMMAND = String.raw`/^(?:\S*\/)?git(?:\s|$)/`;
+export const gitCommandSyntax = [
+  { selector: `Literal[value=${GIT_COMMAND}]`, message: gitMessage },
+  { selector: `TemplateElement[value.cooked=${GIT_COMMAND}]`, message: gitMessage },
+];
+const gitThroughHelper = {
+  files: ["scripts/**/*.{js,mjs,cjs,ts}"],
+  // The helper itself, and the one script that builds its environment from nothing rather
+  // than inheriting one: PATH, LC_ALL and the GIT_CONFIG pins, so GIT_DIR cannot reach it.
+  ignores: ["scripts/eslint/git-env.mjs", "scripts/export-public-snapshot.mjs"],
+  rules: { "no-restricted-syntax": ["error", ...gitCommandSyntax] },
+};
+
 // Flat config replaces a rule's options, so web tests repeat the web boundary's syntax entries.
 const fixedSleeps = {
   files: ["apps/web/**/*.test.tsx"],
@@ -172,6 +221,19 @@ export default defineConfig([
     ignores: ["**/*.test.tsx"],
     plugins: { "blast-ui": { meta: { name: "blast-ui", version: blastUiVersion }, rules: { "shared-controls": sharedControls, "shared-patterns": sharedPatterns } } },
     rules: { "blast-ui/shared-controls": "error", "blast-ui/shared-patterns": "error" },
+  },
+  {
+    // Keep implementation detail out of the interface. An ESLint rule rather than a text
+    // scan, because only the parser can tell JSX copy from the code beside it; four
+    // rounds of a regex version each closed the shapes a review cited and opened others.
+    // `.ts` as well as `.tsx`: the error maps that build a screen's copy are plain modules.
+    files: ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx",
+      "packages/core/src/lib/public-error-messages.ts",
+      "packages/core/src/modules/social/contracts/errors.ts",
+      "packages/core/src/modules/presale/contracts/errors.ts"],
+    ignores: ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/tests/**", "**/*fixture*"],
+    plugins: { "blast-text": { meta: { name: "blast-text", version: blastTextVersion }, rules: { "ui-language": uiLanguage } } },
+    rules: { "blast-text/ui-language": "error" },
   },
   { settings: { next: { rootDir: "apps/web/" } } },
   {
@@ -231,6 +293,7 @@ export default defineConfig([
   ...boundaries,
   ...backendLayout,
   fixedSleeps,
+  gitThroughHelper,
   globalIgnores([
     "**/.next/**",
     "**/.vercel/**",

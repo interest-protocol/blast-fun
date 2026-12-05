@@ -329,7 +329,7 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
   const terminal = terminalOf<Record<string, ReactElement<Record<string, unknown>>>>(element);
   // The header's indexed facts came from the keyed fixture (it refuses a request without the key).
   const header = renderToStaticMarkup(terminal.props.market).replace(/<[^>]+>/g, " ");
-  assert.match(header, /Indexed holders\s+\d/, header.slice(0, 400));
+  assert.match(header, /Holders\s+\d/, header.slice(0, 400));
   for (const slot of ["chart", "holders", "activity"] as const) {
     const props = JSON.stringify(terminal.props[slot].props, (_, value) => (typeof value === "bigint" ? String(value) : value));
     assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);

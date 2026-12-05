@@ -263,9 +263,9 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
     <LegacyCoinScreen {...coin} chart={<ChartTrades />} trade={null} legacy={false} />,
   )));
   assert.match(container.textContent ?? "", /Reading trades/);
-  assert.doesNotMatch(container.textContent ?? "", /No swaps indexed yet|Holders|Launch activity/);
+  assert.doesNotMatch(container.textContent ?? "", /No swaps yet|Holders|Launch activity/);
   await act(async () => { pending.resolve(); await settleQueries(client); });
-  assert.match(container.textContent ?? "", /No swaps indexed yet/);
+  assert.match(container.textContent ?? "", /No swaps yet/);
 
   const refresh = () => act(async () => { await client.invalidateQueries(); await settleQueries(client); });
   reply = Response.json({ trades: [{ ...swap, pool_key: BLAST_V1_COINS[0].poolKey }], provenance });
@@ -297,7 +297,7 @@ test("a tracked coin shows completed pool swaps with exact coin and SUI amounts 
   assert.equal(document.activeElement, link);
   assert.equal(container.querySelector('[aria-label="Chart trades"]')?.textContent, "", "holding the tape does not freeze chart trades");
   await act(async () => link.blur());
-  assert.match(container.textContent ?? "", /No swaps indexed yet/);
+  assert.match(container.textContent ?? "", /No swaps yet/);
 });
 
 test("the SUI page renders its chart, trades from both pools priced in USDC, and the swap", async (t) => {
