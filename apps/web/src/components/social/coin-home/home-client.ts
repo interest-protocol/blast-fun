@@ -28,7 +28,7 @@ import {
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, marketReadPolicy, retainMarketValues } from "./market-refresh";
+import { keepSaleProgress, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -105,7 +105,9 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
     queryFn: async ({ signal, client, queryKey }): Promise<HomeCoinsPage> => {
       // Adopt the first server read while the other stages can paint independently.
       const seed = pendingSeed && client.getQueryData(queryKey) === undefined ? await pendingSeed : null;
-      return seed ?? withoutTestCoins(await fetchHomePage(query, null, signal, marketDetails));
+      if (seed) return seed;
+      const entry = client.getQueryCache().find({ queryKey, exact: true });
+      return readMarketWithCooldown(entry, async () => withoutTestCoins(await fetchHomePage(query, null, signal, marketDetails)));
     },
     placeholderData: keepPreviousData,
     staleTime: "static",

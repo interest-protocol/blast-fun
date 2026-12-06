@@ -1,10 +1,11 @@
-import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type QueryKey } from "@tanstack/react-query";
+import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type Query, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
 import { discoverQuery } from "../coin-home/home-client";
+import { marketReadCoolingDown } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
@@ -32,13 +33,14 @@ export const SEED_REPLAY_MS = 60_000;
 /**
  * Reopening an old Trending key (a window, sort or page size) starts a read even
  * with no socket hint. Fresh seeds and recent keys stay cached. The live loop
- * still owns ongoing refreshes.
+ * still owns ongoing refreshes. An outstanding failed-read cooldown takes
+ * precedence over the age of retained rows.
  */
 export function trendingReadOptions(query: HomeQuery, visible: boolean) {
   return {
     ...discoverQuery(query, true),
     enabled: visible,
-    staleTime: SEED_REPLAY_MS,
+    staleTime: (query: Pick<Query, "state">) => marketReadCoolingDown(query, Date.now()) ? "static" : SEED_REPLAY_MS,
     refetchOnReconnect: false,
   };
 }
@@ -118,14 +120,18 @@ function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt
   const done = new Set<string>();
   if (!isOld(renderedAt, nowMs)) return done;
   for (const seed of state.queries) {
-    const before = client.getQueryState(seed.queryKey);
-    if (!before) continue;
+    const cached = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
+    if (!cached) continue;
+    const before = cached.state;
     const at = before.dataUpdatedAt;
     const pageRows = seed.queryHash === POSTS_HASH ? at === seed.state.dataUpdatedAt : at <= renderedAt;
     if (!pageRows) continue;
     done.add(seed.queryHash);
-    if (hidden && sameKey(hidden, seed.queryKey)) client.removeQueries({ queryKey: seed.queryKey, exact: true });
-    else reread(client, seed.queryKey, before.dataUpdatedAt, before.dataUpdatedAt === seed.state.dataUpdatedAt);
+    if (hidden && sameKey(hidden, seed.queryKey)) {
+      if (!marketReadCoolingDown(cached, nowMs)) client.removeQueries({ queryKey: seed.queryKey, exact: true });
+    } else {
+      reread(client, seed.queryKey, before.dataUpdatedAt, before.dataUpdatedAt === seed.state.dataUpdatedAt);
+    }
   }
   return done;
 }
@@ -133,7 +139,9 @@ function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt
 /** The other tree's old copy, unobserved after a return: dropped, so a later resize reads it. */
 function dropOldUnobserved(client: QueryClient, queryKey: QueryKey, nowMs: number): void {
   const query = client.getQueryCache().find({ queryKey, exact: true });
-  if (query && !query.isActive() && isOld(query.state.dataUpdatedAt, nowMs)) client.getQueryCache().remove(query);
+  if (query && !query.isActive() && isOld(query.state.dataUpdatedAt, nowMs) && !marketReadCoolingDown(query, nowMs)) {
+    client.getQueryCache().remove(query);
+  }
 }
 
 /** The reopened list on screen, holding one old page: read again. A Posts list the reader paged stays theirs. */
@@ -162,6 +170,7 @@ function readAgainIfOld(client: QueryClient, queryKey: QueryKey, nowMs: number):
  */
 function reread(client: QueryClient, queryKey: QueryKey, heldAt: number, seedOnly: boolean): void {
   const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (query && query.queryHash !== POSTS_HASH && marketReadCoolingDown(query, Date.now())) return;
   if (!query?.isActive()) {
     client.removeQueries({ queryKey, exact: true });
     return;

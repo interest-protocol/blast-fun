@@ -1,0 +1,28 @@
+/* Reserve the ring's space in both states, so a quick retry never moves the label. */
+:global([data-blast-ui]) .delayedSpinner:global(.k-btn) {
+  padding-inline-start: calc(var(--px) + var(--ic) + 8px);
+}
+
+:global([data-blast-ui]) .delayedSpinner:global(.k-btn) > :global(.k-spin) {
+  position: absolute;
+  inset-inline-start: var(--px);
+}
+
+/* The button is busy immediately. Only the decorative ring waits for a slow read. */
+:global([data-blast-ui]) .delayedSpinner:is(:global(.k-btn), :global(.k-more))[aria-busy="true"] > :global(.k-spin) {
+  animation: rotateRetrySpinner .7s linear infinite, showRetrySpinner var(--loading-delay) step-end;
+}
+
+@keyframes rotateRetrySpinner {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes showRetrySpinner {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delayedSpinner[aria-busy="true"] > :global(.k-spin) {
+    animation: showRetrySpinner var(--loading-delay) step-end !important;
+  }
+}
