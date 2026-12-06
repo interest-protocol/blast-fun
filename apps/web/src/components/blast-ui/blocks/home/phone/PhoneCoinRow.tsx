@@ -173,11 +173,12 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
+  const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
   const tail = [showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
-      {coin.change ? <>, <span>{spokenChange(coin.change)}</span></> : null}
+      {change ? <>, <span>{change}</span></> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
   );

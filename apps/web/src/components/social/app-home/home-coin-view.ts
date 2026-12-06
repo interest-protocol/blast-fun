@@ -60,18 +60,19 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
 }
 
 /**
- * A dollar move can be SUI repricing, not coin trading. Confirm trading from the selected
- * window’s buy/sell counts, DEX volume, or the live trade stream. A rank volume that contains
- * commitments or claims is not evidence. Another window and a followed-account slice cannot
- * establish that nobody traded.
+ * A dollar move can be SUI repricing, not coin trading. Positive evidence in a shorter window
+ * also establishes activity in a longer window. Only full-pool counts from the exact period can
+ * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
 export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow">, window: HomeWindow): boolean | null {
-  if (figures.liveTradeWindow === window) return true;
+  const duration = WINDOW_MS[window];
+  if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
-  if (activity.window !== window) return null;
+  if (row.last_trade_ms !== null && row.last_trade_ms >= activity.to_ms - duration) return true;
+  if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.buyers > 0 || activity.sellers > 0 || Number(row.dex_volume?.usd ?? 0) > 0) return true;
   if (activity.backers === 0 && activity.claimers === 0 && Number(row.volume_usd) > 0) return true;
-  return activity.scope === "pool" ? false : null;
+  return activity.window === window && activity.scope === "pool" ? false : null;
 }
 
 /**

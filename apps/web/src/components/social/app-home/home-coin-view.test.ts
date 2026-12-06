@@ -44,7 +44,7 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
 });
 
 test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
-  const still = (over: Record<string, unknown> = {}) => coin("c", { activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [] }, ...over });
+  const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [] }, ...over });
   const quiet = still();
   assert.equal(homeCoinView(quiet, liveFigures(quiet), { column: "new", hot: false, nowMs: NOW }).change, null,
     "the server quotes the move in dollars, so an untraded curve reads as SUI's day, not its own");
@@ -81,6 +81,28 @@ test("an older traded coin with no baseline reports a missing comparison, not no
   assert.equal(trendingChange(traded, figures, "24h", NOW).note, "Price comparison over the last 24 hours unavailable");
   assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable",
     "a 24-hour activity read must not claim nobody traded in the other window");
+});
+
+test("confirmed one-hour buying supports a named day fallback without inventing a one-hour baseline", () => {
+  const ordinary = coin("active");
+  const traded = coin("hour", {
+    launched_ms: NOW - 2 * 86_400_000, last_trade_ms: null,
+    activity: { ...ordinary.activity, window: "1h", from_ms: NOW - 3_600_000 },
+  });
+  const figures = liveFigures(traded, { window: "1h" });
+  const view = homeCoinView(traded, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.changePeriod, "24 hours");
+  assert.deepEqual(view.change, { text: "+1.8%", dir: "up" });
+  assert.equal(trendingChange(traded, figures, "24h", NOW).text, "+1.8%");
+  assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable");
+});
+
+test("a day row uses its actual last buy or sell to verify a shorter price comparison", () => {
+  const base = coin("day", { launched_ms: NOW - 2 * 86_400_000, live_inputs: { open_1h_usd: "0.00001" } });
+  const short = liveFigures(base, { window: "1h" });
+  assert.notEqual(trendingChange(base, short, "1h", NOW).text, "—");
+  const fourHoursAgo = { ...base, last_trade_ms: NOW - 4 * 3_600_000 };
+  assert.equal(trendingChange(fourHoursAgo, short, "1h", NOW).text, "—", "day counts alone cannot verify the hour");
 });
 
 test("filters: each lane applies only its own chips on the shown figures; Any keeps every row", () => {

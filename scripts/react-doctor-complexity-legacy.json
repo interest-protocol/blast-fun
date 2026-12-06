@@ -1,8 +1,8 @@
 {
   "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx": {
     "TrendingRow": {
-      "cyclomatic": 17,
-      "cognitive": 17,
+      "cyclomatic": 16,
+      "cognitive": 16,
       "nesting": 2
     }
   },

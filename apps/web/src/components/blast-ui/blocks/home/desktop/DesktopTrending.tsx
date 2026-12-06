@@ -95,6 +95,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort
     { key: "tx", label: "Trades", cls: " tr-tx" },
   ];
   return (
+    // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
     <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>

@@ -25,7 +25,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
 import { HOME_FEED_ENDPOINT } from "../../feed-client";
-import { feedItems, feedQuery, type FeedPages } from "../../feed-query";
+import { feedItems, feedQuery, restartFeed } from "../../feed-query";
 import { useFeedOverlays } from "../../feed-ui/shell-bridge";
 import { liveFreshness } from "../../home/activity-hints";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS } from "../../home/feed-freshness";
@@ -158,6 +158,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
   const [shared, setShared] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [generation, setGeneration] = useState(0);
+  const refreshingTop = useRef(false);
 
   // The viewer's rockets on the posts shown: one batched read for all of them.
   const entryIds = useMemo(() => items.map((item) => item.entry_id), [items]);
@@ -214,13 +215,14 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
   const showNew = useCallback(() => {
+    if (refreshingTop.current) return;
+    refreshingTop.current = true;
     const before = new Set(entryIds);
     setGeneration((current) => current + 1);
     // The first page again, newest first: the pages after it are read again as the reader scrolls.
-    client.setQueryData<FeedPages>(options.queryKey, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
-    void refetch({ cancelRefetch: false }).then((answer) => {
-      setFresh(new Set((answer.data ?? []).map((item) => item.entry_id).filter((id) => !before.has(id))));
-    });
+    void restartFeed(client, options.queryKey, refetch).then((answer) => {
+      if (answer.isSuccess) setFresh(new Set((answer.data ?? []).map((item) => item.entry_id).filter((id) => !before.has(id))));
+    }).finally(() => { refreshingTop.current = false; });
   }, [client, options.queryKey, refetch, entryIds]);
 
   const router = useRouter();

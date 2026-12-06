@@ -54,6 +54,7 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
+const { InfiniteQueryObserver } = await import("@tanstack/react-query");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
@@ -62,7 +63,7 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
 const { ProfileTabs } = await import("./profile/ProfileTabs");
-const { feedItems } = await import("./feed-query");
+const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
 const ENDPOINT = "/api/social/feed?tab=for_you";
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -168,6 +169,33 @@ test("paging: one request per page however often the end comes near or Show more
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, `${ENDPOINT}&cursor=cursor-2`], "then the page after it, by the new cursor");
   } finally {
     await unmount();
+  }
+});
+
+test("showing new posts replaces an in-flight older page and reads from the newest cursor", async () => {
+  requests.length = 0;
+  reads = [];
+  const queryClient = createTestQueryClient();
+  const options = feedQuery(ENDPOINT, feedPage());
+  const observer = new InfiniteQueryObserver(queryClient, { ...options, select: feedItems });
+  const off = observer.subscribe(() => {});
+  try {
+    const older = observer.fetchNextPage({ cancelRefetch: false });
+    const oldRequest = reads.find((read) => /cursor=cursor-1$/.test(read.url));
+    assert.ok(oldRequest?.signal, "the older page is still pending when Show new is pressed");
+    const fresh = restartFeed(queryClient, options.queryKey, observer.refetch);
+    assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, ENDPOINT]);
+    assert.equal(oldRequest.signal.aborted, true);
+    await answer(/feed\?tab=for_you$/, json(feedPage({
+      items: [feedItem({ entry_id: "a:5001:1:0:0" })], next_cursor: "new-cursor",
+    })));
+    assert.deepEqual((await fresh).data?.map((item) => item.entry_id), ["a:5001:1:0:0"]);
+    oldRequest.resolve(json(PAGE_2));
+    await older;
+    assert.deepEqual(feedItems(queryClient.getQueryData(options.queryKey)).map((item) => item.entry_id), ["a:5001:1:0:0"]);
+  } finally {
+    off();
+    queryClient.clear();
   }
 });
 

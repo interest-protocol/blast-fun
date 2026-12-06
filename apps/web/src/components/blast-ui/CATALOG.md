@@ -520,8 +520,6 @@ Home's search field (`hm-srch`): a combobox over coins, people and posts with th
 
 [blocks/home/desktop/DesktopTabs.tsx](blocks/home/desktop/DesktopTabs.tsx) · examples [blocks/home/desktop/DesktopTabs.example.tsx](blocks/home/desktop/DesktopTabs.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTabs`
 
-Home's list row on desktop: the four lists with their keys, the search field, then the list or grid switch, the filters and the Tabs button that reorders the lists and changes their keys.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |

@@ -18,7 +18,7 @@ export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { 
 
 /** A price comparison may be missing even when this coin traded during the displayed window. */
 function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow): number | null {
-  return figures.changeWindow === window && windowHasTrades(row, figures, window) !== false ? figures.changeBps : null;
+  return figures.changeWindow === window && windowHasTrades(row, figures, window) === true ? figures.changeBps : null;
 }
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {
