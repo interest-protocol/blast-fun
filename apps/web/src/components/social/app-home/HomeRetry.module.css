@@ -1,11 +1,11 @@
 /* Reserve the ring's space in both states, so a quick retry never moves the label. */
 :global([data-blast-ui]) .delayedSpinner:global(.k-btn) {
-  padding-inline-start: calc(var(--px) + var(--ic) + 0.5rem);
+  padding-inline-start: calc(var(--px, 1rem) + var(--ic, 1rem) + 0.5rem);
 }
 
 :global([data-blast-ui]) .delayedSpinner:global(.k-btn) > :global(.k-spin) {
   position: absolute;
-  inset-inline-start: var(--px);
+  inset-inline-start: var(--px, 1rem);
 }
 
 /* The button is busy immediately. Only the decorative ring waits for a slow read. */
