@@ -199,6 +199,11 @@ test("a row with no gain shows a dash and says why, never a blank cell", () => {
   const noBasis = portfolioCoinOf({ ...COIN, basis_usd: null, pnl_usd: null, pnl_multiple: null }, false);
   assert.equal(noBasis.gain, null);
   assert.deepEqual(noBasis.gainMissing, { text: "\u2014", note: "What you paid for this isn\u2019t known yet, so there is no gain." });
+  const unclassified = portfolioCoinOf({
+    ...COIN, basis_usd: null, basis_complete: false, basis_unavailable_reason: "missing_trade_classification", pnl_usd: null, pnl_multiple: null,
+  }, false);
+  assert.equal(unclassified.cost, null);
+  assert.equal(unclassified.gainMissing?.note, "Some past transactions couldn’t be identified as trades, so gain isn’t available.");
   assert.equal(portfolioCoinOf({ ...COIN, basis_complete: false, pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
     "Part of what you paid for this isn\u2019t known yet, so there is no gain.");
   assert.equal(portfolioCoinOf({ ...COIN, value_usd: null, pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,

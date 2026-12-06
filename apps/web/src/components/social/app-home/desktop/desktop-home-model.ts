@@ -261,7 +261,11 @@ function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
  */
 function gainNote(coin: PortfolioCoin): string {
   if (coin.value_usd === null) return "No price for this coin yet, so there is no gain.";
-  if (coin.basis_usd === null) return "What you paid for this isn’t known yet, so there is no gain.";
+  if (coin.basis_usd === null) {
+    return coin.basis_unavailable_reason === "missing_trade_classification"
+      ? "Some past transactions couldn’t be identified as trades, so gain isn’t available."
+      : "What you paid for this isn’t known yet, so there is no gain.";
+  }
   if (coin.basis_complete !== true) return "Part of what you paid for this isn’t known yet, so there is no gain.";
   if (Number(coin.basis_usd) === 0) return "You paid nothing for this, so there is no gain to measure.";
   return "There is no gain to show for this coin yet.";
