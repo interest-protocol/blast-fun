@@ -134,22 +134,23 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
           </KitPopover>
         </div>
       </div>
-      {empty && !loading ? (
-        dancing ? (
-          <div className={styles.danceBody}>
-            <span className="sr-only">No graduating coins yet.</span>
-            <BlastGirlDance />
-          </div>
-        ) : (
-          <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
-        )
-      ) : null}
+      {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on} line={emptyLine} /> : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
           next page, and two rows are enough to say more is coming. */}
       {loading ? <SkeletonRows count={empty ? 4 : 2} label={`Loading ${title}`} /> : null}
     </div>
   );
+}
+
+function LaneEmpty({ dancing, filtered, line }: Readonly<{ dancing: boolean; filtered: boolean; line: string }>) {
+  if (dancing) {
+    return <div className={styles.danceBody}>
+      <p className="sr-only">{line}</p>
+      <BlastGirlDance />
+    </div>;
+  }
+  return <p className={`k-row-sub ${styles.empty}`}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
 }
 
 /** Any filter set. */
@@ -223,7 +224,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       {lane === "new" ? (
-        <Checkbox checked={filter.knownDev ?? false} className={styles.knownDev} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
+        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>

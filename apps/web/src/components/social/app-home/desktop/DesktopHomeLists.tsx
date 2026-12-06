@@ -26,7 +26,7 @@ import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-cli
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
-import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
+import { discoverRows, followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
@@ -128,6 +128,12 @@ function useLanes(board: Board["board"], choices: HomeController["choices"], now
   [board, nowMs, figuresOf, choices, filter]);
 }
 
+function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows" | "empty" | "failed" | "loading" {
+  if (hasCards) return "rows";
+  if (current) return "empty";
+  return failed ? "failed" : "loading";
+}
+
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
 export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onViewed, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
   read: Board["read"];
@@ -172,19 +178,17 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   if (view === "grid") {
     const lane = home.lane;
     const cards = rowsOf(lane, "grid");
-    const current = hasCurrentHomeLane(read, live, lane);
-    const gridFailed = read.isError && cards.length === 0 && (!board || !current);
+    const state = gridState(cards.length > 0, board !== null && hasCurrentHomeLane(read, live, lane), read.isError);
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
-      {cards.length > 0 ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
-      {board && cards.length === 0 && current
-        ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
+      {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
+      {state === "empty" ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
-      {cards.length === 0 && (board === null || !current) && !gridFailed ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
-      {gridFailed ? <>
+      {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
+      {state === "failed" ? <>
         <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p>
         <Retry onRetry={() => void read.refetch()} />
       </> : null}
@@ -339,8 +343,7 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
   const fetchMore = data !== undefined && followingNeedsMore(kept.length, want, data.pages, idle);
   const { fetchNextPage } = read;
   useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
-  const last = data?.pages.at(-1);
-  const unread = last !== undefined && last.page < last.pages && data!.pages.length < FOLLOWING_PAGE_CAP;
+  const unread = followingHasMore(data?.pages ?? []);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const failed = read.isError && all.length === 0;
   const waiting = enabled && !read.isError && (data === undefined || (kept.length === 0 && (fetchMore || read.isFetchingNextPage)));
