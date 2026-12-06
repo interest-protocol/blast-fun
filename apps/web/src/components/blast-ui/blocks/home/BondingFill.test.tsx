@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
@@ -47,4 +48,12 @@ test("only a curve that has actually filled reads as finished, and it does", asy
   }
   const complete = await cardAt(100);
   assert.deepEqual(complete, { drawn: 100, said: 100 }, "a filled curve reads filled, bar and figure together");
+});
+
+
+test("every bonding fill step used by the card maps to its painted percentage", () => {
+  const css = readFileSync(new URL("./desktop/DesktopCoinCard.module.css", import.meta.url), "utf8");
+  for (let fill = 0; fill <= 100; fill += 5) {
+    assert.ok(css.includes(`.fill[data-p="${fill}"] { --p: ${fill}%; }`), `missing drawn step for ${fill}%`);
+  }
 });

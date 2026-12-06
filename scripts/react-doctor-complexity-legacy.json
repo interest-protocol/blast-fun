@@ -1,15 +1,15 @@
 {
   "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx": {
     "TrendingRow": {
-      "cyclomatic": 19,
-      "cognitive": 19,
+      "cyclomatic": 17,
+      "cognitive": 17,
       "nesting": 2
     }
   },
   "src/components/blast-ui/blocks/home/desktop/example-row.tsx": {
     "TabsRowExample": {
-      "cyclomatic": 17,
-      "cognitive": 19,
+      "cyclomatic": 16,
+      "cognitive": 18,
       "nesting": 2
     }
   },
@@ -55,8 +55,8 @@
   },
   "src/components/social/app-home/desktop/DesktopHomeLists.tsx": {
     "FollowingPanel": {
-      "cyclomatic": 25,
-      "cognitive": 20,
+      "cyclomatic": 21,
+      "cognitive": 18,
       "nesting": 1
     }
   },
