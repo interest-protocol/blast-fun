@@ -626,6 +626,8 @@ test("Reset starts saving immediately and guards reload until the images and fie
   assert.equal(calls[0]?.draft.name, "");
   const wouldUnload = () => window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
   assert.equal(wouldUnload(), false);
+  await page.unmount();
+  assert.equal(wouldUnload(), false, "closing the new page could still interrupt the reset");
   await act(async () => { reply.resolve(draftResponse(initial, calls[0]!.draft, 3)); });
   assert.equal(wouldUnload(), true);
   assert.equal(launchStore.get().pendingReset, null);

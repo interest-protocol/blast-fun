@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, saveWithReloadWarning, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -174,10 +174,8 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
       };
       // Route navigation no longer cancels the debounce before Undo can write.
       // Reloading or closing the tab can still interrupt the request itself.
-      const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-      window.addEventListener("beforeunload", warnBeforeUnload);
       toast("Saving restored draft", { id: UNDO_SAVE_TOAST, tone: "pending" });
-      void save(() => stillCurrent() && launchStore.get().editRevision === editRevision).then(() => {
+      void saveWithReloadWarning(() => save(() => stillCurrent() && launchStore.get().editRevision === editRevision)).then(() => {
         if (!stillCurrent()) throw new PublicError("The original draft is no longer open.", { code: "draft_undo_unavailable" });
         dismissToast(UNDO_ERROR_TOAST);
         toast("Restored draft saved", { id: UNDO_SAVE_TOAST });
@@ -190,7 +188,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
             sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
           });
         }
-      }).finally(() => window.removeEventListener("beforeunload", warnBeforeUnload));
+      });
     };
     toast("Draft reset", {
       id: START_AGAIN_TOAST,

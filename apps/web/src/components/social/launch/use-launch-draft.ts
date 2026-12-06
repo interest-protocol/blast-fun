@@ -239,6 +239,17 @@ export function pendingLaunchWrites(owner: string | null): Promise<void> | null 
   return owner === null ? null : pendingWrites.get(owner) ?? null;
 }
 
+/** An explicit save can outlive the editor when the creator navigates away. */
+export async function saveWithReloadWarning(save: () => Promise<void>): Promise<void> {
+  const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+  window.addEventListener("beforeunload", warnBeforeUnload);
+  try {
+    await save();
+  } finally {
+    window.removeEventListener("beforeunload", warnBeforeUnload);
+  }
+}
+
 type WriteResponse = Awaited<ReturnType<typeof saveLaunchDraft>>;
 const writeIsUncertain = (answer: WriteResponse) => answer.status !== "ok"
   && (answer.code === "network_unavailable" || answer.code === "invalid_response" || (answer.httpStatus ?? 0) >= 500);
@@ -435,17 +446,13 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     const inReset = () => sameDraftSession(session) && launchStore.get().pendingReset === pendingReset;
     // Reset is an explicit action. Do not lose it to the typing debounce or
     // let a tab reload before the same save confirms the fields and images.
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warnBeforeUnload);
-    void save().catch((error: unknown) => {
+    void saveWithReloadWarning(save).catch((error: unknown) => {
       if (inReset()) toast("Draft reset couldn’t be confirmed", {
         tone: "error", sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
       });
     }).finally(() => {
-      window.removeEventListener("beforeunload", warnBeforeUnload);
       if (inReset()) launchStore.set({ pendingReset: null });
     });
-    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
   }, [dirty, phase, saveConflict, pendingReset, save, toast]);
 
   useEffect(() => {
