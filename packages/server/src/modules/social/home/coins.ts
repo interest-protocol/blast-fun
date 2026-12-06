@@ -226,8 +226,9 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   ) sv ON TRUE`,
   } : { columns: "", join: "" };
   const recentlyTraded = scope.kind === "discover" && scope.almost ? ", p.recently_traded" : "";
+  const earliest = `greatest(${cutoff}, ${trackingStart} - 1)`;
   const projectedAt = `CASE WHEN pr.usd_price IS NOT NULL AND pr.as_of_ms <= ${clock}
-    THEN greatest(${cutoff}, pr.as_of_ms) ELSE ${cutoff} END`;
+    THEN greatest(${earliest}, pr.as_of_ms) ELSE ${earliest} END`;
   const lastPrice = options.includeRollingChange ? `LEFT JOIN LATERAL (
     SELECT last.usd_price, last.as_of_ms
     FROM LATERAL (
@@ -267,7 +268,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   LEFT JOIN chain_read_v1.pools lp ON p.presale_id IS NULL AND lp.coin_type = p.sale_token AND lp.venue = 'blast_curve'
   LEFT JOIN chain_read_v1.coins cs ON p.presale_id IS NULL AND cs.coin_type = p.sale_token
   LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token
-  LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON TRUE
+  LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON pr.as_of_ms >= ${trackingStart}
   LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
   LEFT JOIN LATERAL (${rollingPriceAtSql("p.sale_token", cutoff, shorter, trackingStart)}) open_24h ON TRUE
   ${lastPrice}
@@ -891,19 +892,25 @@ export type HomeReadContext = Readonly<{
   includePresales?: boolean;
 }>;
 
+function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
+  const price = market?.price;
+  return price && price.asOfMs >= (TRACKING_STARTS.get(coinType) ?? 0) ? price : undefined;
+}
+
 function withTrackedPoolMarket(
   coin: HomeCoin,
   market: TrackedPoolMarket | undefined,
   indexedTotal: string | null,
   indexedCirculating: string | null,
 ): HomeCoin {
-  const priceUsd = coin.price_usd ?? market?.price?.priceUsd ?? null;
+  const price = trackedPoolPrice(coin.coin_type, market);
+  const priceUsd = coin.price_usd ?? price?.priceUsd ?? null;
   const total = indexedTotal ?? market?.totalSupplyAtoms ?? null;
   const circulating = indexedCirculating ?? market?.circulatingSupplyAtoms ?? null;
   return {
     ...coin,
     price_usd: priceUsd,
-    price_as_of_ms: coin.price_as_of_ms ?? market?.price?.asOfMs ?? null,
+    price_as_of_ms: coin.price_as_of_ms ?? price?.asOfMs ?? null,
     fdv_usd: fdvOf(priceUsd, total, coin.decimals),
     ...(coin.mobile_market && {
       mobile_market: {
@@ -1072,7 +1079,7 @@ async function withTrackedMarket(candidates: readonly Candidate[], context: Home
     const market = lacks(candidate) ? markets[candidate.coinType] : undefined;
     if (!market) return candidate;
     const { facts } = candidate;
-    const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)?.price ?? market.price?.priceUsd ?? null;
+    const price = observedHomePrice(facts.price_usd, facts.price_as_of_ms, context.nowMs)?.price ?? trackedPoolPrice(candidate.coinType, market)?.priceUsd ?? null;
     return {
       ...candidate,
       fdvUsd: candidate.fdvUsd ?? fdvNumber(price, facts.total_supply ?? market.totalSupplyAtoms ?? null, facts.sale_decimals),

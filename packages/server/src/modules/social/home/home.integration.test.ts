@@ -1744,19 +1744,23 @@ test("Hashi BTC uses its USDC pool identity and starts its Home history at regis
   const clock = start + 15 * MINUTE;
   const step = 5 * MINUTE;
   return withFixture(async ({ admin, coins }) => {
+    const history = (points: readonly (readonly [number, string])[]) => points.map(([at, price]) => ({
+      coin_type: hashi.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
+      usd_price: price, as_of_ms: at, source: "pyth" as const,
+    }));
+    const byId = `?presale=${encodeURIComponent(hashi.coinType)}&mobile_market=1`;
     await seedChainRead(admin, {
-      prices: [{ coin_type: hashi.coinType, usd_price: "44000", as_of_ms: clock, source: "pyth" }],
-      price_history: [
-        [clock - DAY - MINUTE, "30000"],
-        [start - MINUTE, "35000"],
-        [firstPrice, "40000"],
-        [clock, "44000"],
-      ].map(([at, price]) => ({
-        coin_type: hashi.coinType, resolution: "5m" as const, bucket_ms: Math.floor(Number(at) / step) * step,
-        usd_price: String(price), as_of_ms: Number(at), source: "pyth",
-      })),
+      prices: [{ coin_type: hashi.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
+      price_history: history([[clock - DAY - MINUTE, "30000"], [start - MINUTE, "35000"]]),
     });
-    const page = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(hashi.coinType)}&rolling_change=1&mobile_market=1`), "home-coins-page");
+    for (const suffix of ["", "&rolling_change=1"]) {
+      const before = await ok<HomeCoinsByIds>(await coins(byId + suffix), "home-coins-page");
+      assert.deepEqual([before.coins[0]?.price_usd, before.coins[0]?.price_as_of_ms, before.coins[0]?.spark], [null, null, []]);
+    }
+
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [hashi.coinType, clock]);
+    await seedChainRead(admin, { price_history: history([[firstPrice, "40000"], [clock, "44000"]]) });
+    const page = await ok<HomeCoinsByIds>(await coins(byId + "&rolling_change=1"), "home-coins-page");
     const coin = page.coins[0];
     assert.ok(coin);
     assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
