@@ -34,6 +34,8 @@ export type PortfolioWalletProps = Readonly<{
    * after it and reads this sentence out. Absent when the total is complete.
    */
   partial?: string;
+  /** Presale funds counted in the total but not in available wallet coins. */
+  presaleFunds?: string;
   balances: readonly PortfolioWalletBalance[];
   /** Your profile, where the whole portfolio lives. */
   profileHref: string;
@@ -46,7 +48,7 @@ export type PortfolioWalletProps = Readonly<{
  * today's move, every coin you hold, and the way to the full portfolio. The sheet itself and its
  * funding row belong to the wallet; this fills it.
  */
-export function PortfolioWallet({ total, today, partial, balances, profileHref, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, today, partial, presaleFunds, balances, profileHref, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -59,6 +61,7 @@ export function PortfolioWallet({ total, today, partial, balances, profileHref, 
         {partial ? <span className="vh">{partial}</span> : null}
         {today ? <Delta dir={today.dir} num text={`${today.text} today`} /> : null}
       </div>
+      {presaleFunds ? <p className="k-row-sub">{presaleFunds}</p> : null}
       <div className="wl-bals">
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>

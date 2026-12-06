@@ -270,6 +270,21 @@ export function nextTicks(seen: Ticks, figures: Readonly<Record<string, number |
  */
 const WALLET_COIN_ROWS = 5;
 
+/** Presale funds count toward the headline, but are not coins available in the wallet. */
+export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean): string | undefined {
+  if (state.status !== "ready") return undefined;
+  const { breakdown, known_breakdown: known } = state.summary;
+  const committed = breakdown?.committed ?? known?.committed ?? 0;
+  const claimable = breakdown?.claimable ?? known?.claimable ?? 0;
+  if (committed <= 0 && claimable <= 0) return undefined;
+  if (hidden) return "Total includes presale funds not listed as coins.";
+  const parts = [
+    ...(committed > 0 ? [`${cents(committed)} committed`] : []),
+    ...(claimable > 0 ? [`${cents(claimable)} claimable`] : []),
+  ];
+  return `Includes ${parts.join(" and ")} in presales, not listed below.`;
+}
+
 /** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
 function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);

@@ -42,6 +42,12 @@ export function countText(value: number): string {
   return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
 }
 
+/** The wire count includes commits and claims; the Trades column must not label those as swaps. */
+function tradesCount(row: AppHomeCoin): number | null {
+  const { events, backers, claimers } = row.activity;
+  return backers > 0 || claimers > 0 ? null : events;
+}
+
 export type TrendingRowInput = Readonly<{
   row: AppHomeCoin;
   coin: DesktopCoin;
@@ -60,23 +66,24 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
   const day = timeframe === "24h" ? figures : other;
   const dayChange = day.changeWindow === "24h" ? changeView(day.changeBps) : null;
   const price = figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null;
-  const { events, buyers, sellers } = row.activity;
+  const { buyers, sellers } = row.activity;
+  const trades = tradesCount(row);
   const people = buyers + sellers;
   return {
     coin,
     rank,
     sub: coin.age ? `${coin.symbol} · ${coin.age}` : coin.symbol,
-    blast: true,
+    blast: row.launch_id !== null || row.presale_id !== null,
     price: price ? { text: price, say: priceParts(price).plain } : null,
     c1: trendingChange(figures, timeframe, row.launched_ms, nowMs),
     c2: trendingChange(other, OTHER_WINDOW[timeframe], row.launched_ms, nowMs),
     chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",
     volume: figures.volumeUsd === null ? null : readableUsd(figures.volumeUsd),
     holders: figures.holders === null ? null : countText(figures.holders),
-    trades: {
-      text: countText(events),
-      buyPct: people > 0 ? (buyers / people) * 100 : 50,
-      say: `${countText(events)} trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers`,
+    trades: trades === null ? null : {
+      text: countText(trades),
+      buyPct: people > 0 ? (buyers / people) * 100 : null,
+      say: `${countText(trades)} trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers`,
     },
     quickBuy,
     busy,
@@ -93,7 +100,7 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "vol": return number(figures.volumeUsd);
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
-    case "tx": return row.activity.events;
+    case "tx": return tradesCount(row);
     default: return null;
   }
 }

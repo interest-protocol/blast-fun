@@ -88,6 +88,8 @@ export type DesktopPortfolioProps = Readonly<{
    * " · Partial" after it and read this sentence out. Absent when the total is complete.
    */
   partial?: string;
+  /** Presale funds counted in the total but not in the coin rows. */
+  presaleFunds?: string;
   /** The key that opens the sheet ("P"). */
   hotkey: string;
   /** Your coins, biggest first; null while they load (one loading row), empty for the empty line. */
@@ -245,6 +247,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
       <div className="pf-hd">
         <Dialog.Title className="pf-h" render={<h2 />}>Portfolio</Dialog.Title>
         <SheetTotal portfolio={portfolio} />
+        {portfolio.presaleFunds ? <p className="k-row-sub">{portfolio.presaleFunds}</p> : null}
         <span className={`pf-n num ${styles.count}`}>{coins ? coinCount(coins.length) : ""}</span>
         <Link className="pf-all" href={portfolio.profileHref}>
           Profile

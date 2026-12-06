@@ -4,6 +4,7 @@ import test from "node:test";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { NO_CHOICE, liveFigures, type LaneChoice } from "./app-home-model.ts";
+import { trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, phoneFilter } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
@@ -12,7 +13,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
   return {
     presale_id: null, coin_type: `0x${key}::c::C`, symbol: key.toUpperCase(), name: `${key} coin`, decimals: 9, icon_url: null,
     market_cap_usd: "20000.00", volume_usd: "0.00", holders: 20, holders_as_of_ms: NOW - 60_000,
-    progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 120_000, last_trade_ms: NOW - 60_000,
+    curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 120_000, last_trade_ms: NOW - 60_000,
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 180, spark: [], verified_team: false,
     links: { x: "https://x.com/a", website: null, telegram: "https://t.me/a" },
     live_inputs: { circulating_supply: "1000000000000000000" },
@@ -65,4 +66,27 @@ test("filters: each lane applies only its own chips on the shown figures; Any ke
   assert.deepEqual(pick({ rows: { mcMin: "5000", mcMax: "10000" }, known: false }), ["YOUNG"], "an unpriced coin never passes a cap bound");
   assert.deepEqual(pick({ rows: { hold: "10" }, known: true }), [], "known deployer and holders combine");
   assert.deepEqual(pick({ rows: { prog: "90" }, known: false }), ["YOUNG", "OLD", "UNPRICED"], "New has no progress chip: ignored");
+});
+
+
+test("Trending distinguishes an external pool, a Blast presale and an actual curve", () => {
+  const curve = coin("a", { launch_id: "curve" });
+  const tracked = coin("b", { launch_id: null, presale_id: null, curve: null, progress_bps: null });
+  const presale = coin("c", {
+    launch_id: null, presale_id: "sale", curve: null, progress_bps: null,
+    activity: { ...curve.activity, events: 5, buyers: 0, sellers: 0, backers: 5 },
+  });
+  const toTable = (row: AppHomeCoin) => {
+    const figures = liveFigures(row);
+    const card = homeCoinView(row, figures, { column: "new", hot: false, nowMs: NOW });
+    return trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
+  };
+  const [curveRow, trackedRow, presaleRow] = [toTable(curve), toTable(tracked), toTable(presale)];
+  assert.deepEqual([curveRow.blast, trackedRow.blast, presaleRow.blast], [true, false, true]);
+  assert.deepEqual([curveRow.coin.progress, trackedRow.coin.progress, presaleRow.coin.progress], [50, null, null]);
+  assert.equal(curveRow.trades?.text, "7");
+  assert.equal(trackedRow.trades?.text, "7");
+  assert.equal(presaleRow.trades, null, "commitments are not trades");
+  const figures = liveFigures(presale);
+  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx"), null, "sort uses the same trade count as the table");
 });

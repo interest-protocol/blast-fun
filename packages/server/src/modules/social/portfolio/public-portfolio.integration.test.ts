@@ -263,6 +263,28 @@ test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, 
     assert.deepEqual(shared.positions, mine.positions);
   }));
 
+test("the full portfolio does not price gain when a same-transaction buy and sell lack chain order", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    const row = {
+      checkpoint: 80_002, tx_slot: 0, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+      product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: P.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: USDC, quote_amount: "100000000", coin_amount: "200000000000", quote_refund: null,
+      usd_value: "100", usd_price_as_of_ms: NOW - 30_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+    } as const;
+    await seedChainRead(admin, {
+      activity: [
+        { ...row, event_slot: 1, kind: "trade_buy" },
+        { ...row, event_slot: 4294967295, kind: "trade_sell" },
+      ],
+    });
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.equal(aged.balance, "1000000000000", "the two trades leave the same number of coins");
+    assert.equal(aged.value_usd, "500.00", "the known market value is still useful");
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
+  }));
+
 test("OA-30 (amending R3-32-AC-7): the opted-in portfolio is shared 10 s and never stale; /me/portfolio stays private, no-store; a refusal is never cached", { skip }, () =>
   withFixture(async ({ read, own, settings }) => {
     const closed = await read("kai");

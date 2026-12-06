@@ -110,9 +110,13 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
  * whatever each row names. A sale with no coin deployed yet keys by the sale.
  */
 // A stable wallet-array estimate lets prepared reads reuse the bounded per-wallet plan.
+// Use chain PnL's completeness flag for trades, without taking its opening rows or trimming the
+// raw history to its period. A synthetic trade without a classification cannot establish basis.
 const LEDGER_SQL = `
   SELECT r.kind, coalesce(launch.coin_type, r.coin_type, r.presale_id) AS asset_id, r.presale_id, r.actor,
     r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+    coalesce(flow.accounting_complete,
+      r.kind <> 'trade_unresolved' AND r.event_slot <> 4294967295) AS accounting_complete,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -130,6 +134,10 @@ const LEDGER_SQL = `
   ) r
   LEFT JOIN (SELECT c.presale_id, c.coin_type FROM ${BLAST_LAUNCH_COINS} c WHERE c.presale_id IS NOT NULL) launch
     ON launch.presale_id = r.presale_id
+  LEFT JOIN chain_read_v1.blast_pnl_activity flow
+    ON r.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved')
+    AND flow.checkpoint = r.checkpoint AND flow.tx_slot = r.tx_slot
+    AND flow.event_slot = r.event_slot AND flow.part = r.part
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 
 export const COST_BASIS_STATEMENTS = Object.freeze({ ledger: LEDGER_SQL });
@@ -494,6 +502,7 @@ export function costBasisFiguresOf(
 ): (key: string) => CostBasisFigures {
   if (ledger === null || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
+  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
   const held = new Map<string, CostBasisHolding>();
   for (const holding of holdings) {
     held.set(holding.coin_type, holding);
@@ -502,6 +511,7 @@ export function costBasisFiguresOf(
   }
   const figures = new Map<string, CostBasisFigures>();
   return (key) => {
+    if (unaccounted.has(book.saleCoins.get(key) ?? key)) return UNKNOWN_BASIS;
     let answer = figures.get(key);
     if (!answer) figures.set(key, (answer = coinBasisFigures(book, key, held.get(key) ?? null, nowMs)));
     return answer;

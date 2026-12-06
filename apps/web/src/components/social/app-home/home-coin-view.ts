@@ -98,6 +98,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const live = trail?.map(([, value]) => value);
   const spark = [read, live].find(hasSpark);
   const links = row.links;
+  const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -106,7 +107,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     address: row.coin_type,
     logo: row.icon_url,
     kind: KIND[column],
-    progress: column === "graduated" ? null : Math.max(0, Math.min(100, (figures.progressBps ?? 0) / 100)),
+    progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,
     marketCap: shownCap === "—" ? null : shownCap,
     change: tradedIn(row, figures) ? changeView(figures.changeBps) : null,

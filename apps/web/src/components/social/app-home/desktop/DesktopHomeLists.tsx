@@ -4,11 +4,11 @@
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards), Trending and
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -22,20 +22,20 @@ import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/D
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
-import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-client";
+import { followingCoinPagesQuery } from "../../coin-home/home-client";
 import { homeCoinKey } from "../../coin-home/home-model";
-import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
-import { discoverRows, followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
+import { followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
-import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
+import { useTrendingPage } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import styles from "./DesktopHome.module.css";
 
@@ -267,13 +267,10 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
 }>) {
-  const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
-  const query = trendingQuery(window, sort, limit);
-  const read = useQuery(discoverQuery(query, true), client);
-  useListLive(query, read.data !== undefined);
-  const rows = useMemo(() => read.data ? discoverRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
+  const page = useTrendingPage(window, sort, limit);
+  const { rows } = page;
   const { figuresOf, pops } = useRowFigures(rows, window);
   // A header sort holds for the order it was picked in; a sort chip starts over.
   const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });
@@ -282,8 +279,6 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const kept = rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true));
   const ordered = sortByFigure(trendingRows(kept, sort, (row) => figuresOf(row).changeBps), tableSort,
     (row, key) => trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key));
-  const failed = read.isError && !read.data;
-  const more = read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit;
   const table = () => {
     const buys = new Map<string, RowBuy>();
     const tableRows = ordered.map((row, index) => {
@@ -307,12 +302,11 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
         items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
-      <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
+      <CoinList ctx={ctx} empty={page.failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
+        loading={page.loading} pops={pops} rows={ordered} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
-    <ListEnd key={JSON.stringify([window, filter])} label="Loading more coins" more={more} onMore={onMore} pending={read.isFetching}
-      retry={read.isError && read.data !== undefined ? () => void read.refetch() : undefined} shown={limit} />
-    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
+      retry={page.retry} shown={limit} />
   </div>;
 }
 

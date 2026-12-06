@@ -40,7 +40,7 @@ export type DesktopTrendingRow = Readonly<{
   liquidity?: string | null;
   holders: string | null;
   /** Trades in the window, with the buy share (0 to 100) for the bar. */
-  trades: Readonly<{ text: string; buyPct: number; say: string }> | null;
+  trades: Readonly<{ text: string; buyPct: number | null; say: string }> | null;
   /** The bolt's amount; null leaves it out (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   busy?: boolean;
@@ -153,9 +153,9 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
         {row.trades ? (
           <>
             <span><span aria-hidden="true"><RollText text={row.trades.text} tick={tick} /></span><span className="vh">{row.trades.say}</span></span>
-            <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(row.trades.buyPct, 0), 100))} /></span>
+            {row.trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(row.trades.buyPct, 0), 100))} /></span>}
           </>
-        ) : <NoFigure note="No trades in this window" />}
+        ) : <NoFigure note="No separate trade count in this window" />}
       </span>
     </div>
   );

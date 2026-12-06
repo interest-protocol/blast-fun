@@ -54,6 +54,7 @@ import {
   spend,
   unsold,
   walletBalances,
+  presaleFundsNote,
   type LivePrices,
   type SellPlan,
   type Spent,
@@ -358,6 +359,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     total: figures.total,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     ...partialNote(figures),
+    presaleFunds: presaleFundsNote(state, hidden),
     ...sheetCoins(coins ? coins.map(coinView) : null, state, hidden, group, setGroup),
     profileHref,
     ...funds,
@@ -391,6 +393,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     total: figures?.total ?? wallet.value,
     today: wallet.today,
     ...partialNote(figures),
+    presaleFunds: presaleFundsNote(state, hidden),
     balances: walletBalances(state.summary, coins, hidden),
     profileHref,
   };

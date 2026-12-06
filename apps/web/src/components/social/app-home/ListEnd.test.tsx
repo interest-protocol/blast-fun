@@ -22,7 +22,7 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   assert.match(container.textContent ?? "", /Loading more coins/, "and says so where only a reader of screens can hear it");
 
   let asked = 0;
-  await act(async () => root.render(<ListEnd failed label="Loading more coins" more onMore={() => { asked++; }} shown={10} />));
+  await act(async () => root.render(<ListEnd label="Loading more coins" more onMore={() => assert.fail("retry should not grow the page")} retry={() => { asked++; }} shown={10} />));
   const button = container.querySelector("button");
   assert.equal(button?.textContent?.trim(), "Try again", "a read that failed hands the reader the button back");
   await act(async () => { button!.click(); });

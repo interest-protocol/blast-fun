@@ -15,6 +15,7 @@ import {
   nextTicks,
   NO_TICKS,
   portfolioGrouping,
+  presaleFundsNote,
   sellAtoms,
   sellCopy,
   spend,
@@ -160,4 +161,16 @@ test("the sheet's chips count each group, cash leads the list, and a pick that e
   // One group needs no chips, and a group that holds nothing now shows everything instead.
   assert.equal(portfolioGrouping([{ key: STONE }], "memes").chips, null);
   assert.equal(portfolioGrouping(rows, "legacy").group, "all");
+});
+
+
+test("the holdings list explains presale funds included in the headline, preserving privacy mode", () => {
+  const { summary } = READY;
+  const state = { ...READY, summary: { ...summary, breakdown: { coins: 3_530.34, committed: 850, claimable: 250 } } };
+  assert.match(presaleFundsNote(state, false) ?? "", /850.00 committed and \$250.00 claimable/);
+  assert.equal(presaleFundsNote(state, true), "Total includes presale funds not listed as coins.");
+  assert.equal(presaleFundsNote(READY, false), undefined);
+  const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
+  const priced = liveCoin(unknown, 1.1);
+  assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);
 });
