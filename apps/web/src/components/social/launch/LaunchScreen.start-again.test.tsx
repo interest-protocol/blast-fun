@@ -615,6 +615,24 @@ test("Cover removal reconciles an unconfirmed text save before advancing the ser
   assert.equal(launchStore.get().saveConflict, false);
 });
 
+test("A refused save prevents cover removal and keeps the diagnostic visible", async (t) => {
+  const page = await mountPage(t, typed({ dirty: true }), { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      assert.equal(init?.method, "PUT");
+      return Response.json({ error: { code: "draft_limit" } }, { status: 422, headers: { "x-request-id": "cover-save-42" } });
+    },
+  }) });
+  await act(async () => { await page.removeCover(); });
+  const toast = sonner.getToasts().at(-1)?.jsx;
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<>{toast}</>));
+  assert.match(host.textContent ?? "", /The cover couldn’t be removed/);
+  assert.match(host.textContent ?? "", /Code: draft_limit\. Reference: cover-save-42\./);
+});
+
 test("Confirmed media can update the preview but not the version of unconfirmed text", async (t) => {
   const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
   const initial = typed({ cover });

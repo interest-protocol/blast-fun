@@ -437,7 +437,8 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
 
 function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
   const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-  toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
+  const sub = diagnosticMessage(invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment.", answer);
+  toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
 }
 
 function canUpdateMedia(inSession: () => boolean): boolean {
@@ -453,7 +454,8 @@ function holdUnconfirmedMedia(answer: WriteResponse): void {
 
 async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boolean, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
   if (file.size > (kind === "logo" ? CREATE_LOGO_MAX_BYTES : SALE_COVER_MAX_BYTES)) {
-    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error" });
+    const sub = diagnosticMessage("Choose a smaller file.", { code: kind === "logo" ? "invalid_logo" : "invalid_cover" });
+    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error", sub });
     return;
   }
   const session = launchStore.get();
@@ -500,8 +502,8 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     return queueLaunchWrite(session.accountId, async () => {
       try {
         await saved;
-      } catch {
-        if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: "Save your draft, then try again." });
+      } catch (error) {
+        if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: publicErrorMessage(error, "Save your draft, then try again.", "draft_save_failed") });
         return;
       }
       if (!canUpdateMedia(inSession) || launchStore.get().version === 0) return;
@@ -509,7 +511,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       if (!inSession()) return;
       holdUnconfirmedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
-      else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
+      else toast("The cover couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
     });
   }, [api, captureScope, save, toast]);
   return { upload, removeCover };
@@ -593,7 +595,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     const canReportFailure = () => {
       if (!sameEditor()) return false;
       if (sameDraft()) return true;
-      launchStore.set({ publishError: "The saved draft changed. Review it before launching." });
+      launchStore.set({ publishError: diagnosticMessage("The saved draft changed. Review it before launching.", { code: "draft_stale" }) });
       return false;
     };
     let saveFailedBeforeLaunch = false;
