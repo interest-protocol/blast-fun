@@ -9,6 +9,7 @@ import { shownTrendingPage, trendingPageOptions } from "./use-trending-page.ts";
 const retryPolicy = (read: QueryObserverResult<HomeCoinsPage>) => ({
   failed: read.isError && read.data === undefined,
   waiting: false,
+  recovering: false,
   retry: async () => { await read.refetch({ cancelRefetch: false }); },
 });
 
@@ -99,7 +100,7 @@ test("a cooling-down larger Trending read retains rows and uses the same guarded
   assert.equal(read.status, "pending", "an aborted first read on this key forgets the previous error");
   assert.equal(read.fetchStatus, "idle");
   let calls = 0;
-  const policy = { failed: true, waiting: true, retry: async () => { calls++; } };
+  const policy = { failed: true, waiting: true, recovering: false, retry: async () => { calls++; } };
   const page = shownTrendingPage(account, "1h", "trending", 20, read, policy);
   assert.equal(page.data, prior);
   assert.equal(page.failed, false, "show the previous rows while keeping the page-end retry");

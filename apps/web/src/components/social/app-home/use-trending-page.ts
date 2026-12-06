@@ -17,7 +17,7 @@ export function trendingPageOptions(window: TrendingWindow, sort: string, limit:
   return { ...trendingReadOptions(trendingQuery(window, sort, limit), visible), placeholderData: undefined };
 }
 
-type TrendingRetry = Pick<ReturnType<typeof useTrendingRead>, "failed" | "waiting" | "retry">;
+type TrendingRetry = Pick<ReturnType<typeof useTrendingRead>, "failed" | "waiting" | "recovering" | "retry">;
 
 export function shownTrendingPage(
   client: QueryClient, window: TrendingWindow, sort: string, limit: number,
@@ -32,7 +32,7 @@ export function shownTrendingPage(
   const pending = read.fetchStatus !== "idle";
   const retrying = pending && read.errorUpdatedAt > 0 && read.errorUpdatedAt >= read.dataUpdatedAt;
   const { waiting } = policy;
-  const needsRetry = read.isError || retrying || waiting || policy.failed;
+  const needsRetry = read.isError || retrying || waiting || policy.failed || policy.recovering;
   return {
     data,
     loading: data === undefined && !needsRetry,
