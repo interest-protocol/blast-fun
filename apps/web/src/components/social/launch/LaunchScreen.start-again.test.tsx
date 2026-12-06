@@ -522,6 +522,29 @@ test("A same-version publish freeze never replaces local text while recovering U
   assert.equal(launchStore.get().saveConflict, true);
 });
 
+for (const lostReply of [false, true]) {
+  test(`A published save refusal keeps mismatching Undo text available to copy (${lostReply})`, async (t) => {
+    const initial = typed();
+    const server = await draftResponse(initial, { ...initial.draft, description: "Published from another tab" }, 2).json() as LaunchDraftResponse;
+    const calls: string[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        calls.push(init?.method ?? "GET");
+        if (init?.method === "GET") return Response.json({ ...server, publishing: !lostReply || calls.length > 2 });
+        if (lostReply && calls.length === 1) throw new Error("lost Undo reply");
+        return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+      },
+    }) });
+    await page.press();
+    await (await page.offer())!.press();
+    await waitFor(refusal, "the publishing draft cannot accept Undo");
+    assert.deepEqual(calls, lostReply ? ["PUT", "GET", "PUT", "GET"] : ["PUT", "GET"]);
+    assert.equal(launchStore.get().draft, initial.draft);
+    assert.equal(launchStore.get().saveConflict, true);
+  });
+}
+
 test("A reset conflict cannot overwrite a creator's queued restoration", async (t) => {
   const initial = typed();
   const reply = Promise.withResolvers<Response>();

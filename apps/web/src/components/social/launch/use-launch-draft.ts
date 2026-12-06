@@ -273,11 +273,16 @@ async function recoverLostUndo(api: Api, first: SaveAttempt, recovery: UndoRecov
   return await confirmLostUndo(api, retry.write, recovery) ?? retry;
 }
 
-async function reloadPublishedDraft(api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>): Promise<never> {
+async function reloadPublishedDraft(
+  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
+): Promise<never> {
   launchStore.set({ staleDraft: true });
   const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
   if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
-  if (stored.status === "ok" && !launchStore.get().saveConflict) adoptLaunchDraft(stored.body, "read");
+  const local = launchStore.get();
+  if (local.saveConflict || ((preserveLocal || local.draft !== current.draft)
+    && (stored.status !== "ok" || !matchesStoredDraft(stored.body.draft, local.draft)))) holdDraftSave();
+  if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
   toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
   throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
 }
@@ -294,12 +299,12 @@ function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): bo
 
 function rejectSupersededUndo(answer: WriteResponse): void {
   if (answer.status === "ok") return;
-  if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave();
+  if (answer.status === "refused" && (answer.code === "draft_conflict" || answer.code === "draft_published")) holdDraftSave();
   throw undoUnavailable();
 }
 
 async function applySaveAnswer(
-  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>,
+  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
 ): Promise<void> {
   if (answer.status === "ok") {
     // Adopting and clearing dirty is one update. A stale answer may not do either.
@@ -309,7 +314,7 @@ async function applySaveAnswer(
   }
   // An edit refused for a published coin cannot be retried.
   if (answer.status === "refused" && answer.code === "draft_published") {
-    return reloadPublishedDraft(api, current, answer, toast);
+    return reloadPublishedDraft(api, current, answer, toast, preserveLocal);
   }
   launchStore.set({ dirty: true });
   if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave();
@@ -395,7 +400,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (!inSession()) return missedDraftSave(guarded);
       if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
       if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
-      await applySaveAnswer(api, attempt.write, attempt.answer, toast);
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
     })().finally(() => {
       saving.current = null;
     });
