@@ -225,6 +225,28 @@ function runBackup(parent, { database, user = "postgres", extraEnv = {}, stubs =
   return { ...result, root, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
 }
 
+function addCheckpoint(database) {
+  sql(database, "CREATE SCHEMA IF NOT EXISTS chain_read_v1");
+  sql(database, "CREATE TABLE chain_read_v1.checkpoint_headers (checkpoint bigint, timestamp_ms bigint)");
+  sql(database, "INSERT INTO chain_read_v1.checkpoint_headers VALUES (42, extract(epoch FROM clock_timestamp()) * 1000)");
+}
+
+function splitArchive(run) {
+  const archive = join(run.root, "uploaded.dump");
+  for (const [file, args] of [["all.txt", []], ["dependencies.txt", ["--verbose"]]]) {
+    const listing = execFileSync("docker", [
+      "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
+      "pg_restore", "--list", ...args, "/restore.dump",
+    ]);
+    writeFileSync(join(run.root, file), listing);
+  }
+  execFileSync("python3", [
+    fileURLToPath(new URL("./split-restore-list.py", import.meta.url)),
+    "uploaded-manifest.json", "all.txt", "dependencies.txt",
+  ], { cwd: run.root });
+  return { toc: join(run.root, "toc.txt"), views: join(run.root, "views.txt") };
+}
+
 describe("public schema backup", { skip: dockerAvailable() ? false : "docker is not available" }, () => {
   const root = mkdtempSync(join(tmpdir(), "blast-backup-test-"));
 
@@ -271,9 +293,12 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // Production has `public.social_feed_entries` selecting from
     // `chain_read_v1`. A --schema=public archive cannot recreate that, so the
     // fixture reproduces the shape and the restore test has to cope with it.
-    sql("backup_ok", "CREATE SCHEMA IF NOT EXISTS chain_read_v1");
+    addCheckpoint("backup_ok");
     sql("backup_ok", "CREATE TABLE chain_read_v1.activity (id bigserial primary key, kind text)");
     sql("backup_ok", "CREATE VIEW social_feed_entries AS SELECT id, kind FROM chain_read_v1.activity");
+    sql("backup_ok", "CREATE MATERIALIZED VIEW feed_copy AS SELECT * FROM social_feed_entries");
+    sql("backup_ok", "CREATE INDEX feed_copy_id_idx ON feed_copy (id)");
+    sql("backup_ok", "COMMENT ON COLUMN social_feed_entries.kind IS 'recovered column'");
     sql("backup_ok", "CREATE SEQUENCE social_why_seq");
     sql("backup_ok", "CREATE EXTENSION IF NOT EXISTS pg_trgm");
     // A real trigram index, so the restore test proves why the extension has
@@ -289,6 +314,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // hold this privilege. backup_reader has pg_read_all_data and would pass
     // whether or not the grant came back.
     ensureRole("backup_ok", "feed_viewer");
+    sql("backup_ok", "GRANT SELECT (kind) ON social_feed_entries TO feed_viewer");
     sql("backup_ok", "GRANT SELECT ON mission_control_profiles TO feed_viewer");
 
     // A role that reaches public ONLY through ALTER DEFAULT PRIVILEGES: it
@@ -326,6 +352,10 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     assert.ok(expected >= 5, "fixture should have the tables it created");
     assert.match(run.stdout, new RegExp(`archive carries data for ${expected} tables`));
     assert.match(run.stdout, /upload verified/);
+    const manifest = JSON.parse(readFileSync(join(run.root, "uploaded-manifest.json"), "utf8"));
+    assert.equal(manifest.sourceCheckpointBeforeDump.sequence, 42);
+    assert.ok(manifest.sourceCheckpointBeforeDump.timestampMs > 0);
+    assert.match(manifest.key, new RegExp(`-${manifest.stamp}-[0-9a-f-]{36}-${manifest.sha256}\\.dump$`));
     assert.match(run.stdout, /backup complete/);
 
     // The archive, the manifest and nothing else.
@@ -394,19 +424,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
         if (schema === "public") sql("backup_restored", `CREATE EXTENSION IF NOT EXISTS ${name} WITH SCHEMA public`);
       }
 
-      const skipped = manifest.crossSchemaViews ? manifest.crossSchemaViews.split(",") : [];
-      const toc = join(run.root, "toc.txt");
-      const listing = execFileSync("docker", [
-        "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
-        "pg_restore", "--list", "/restore.dump",
-      ], { encoding: "utf8" });
-      assert.match(listing, / SCHEMA - public /, "the archive should contain the schema entry");
-      assert.match(listing, / VIEW public social_feed_entries /, "the cross-schema view should be in the archive");
-      const keep = listing.split("\n").filter((line) => {
-        if (/ SCHEMA - public /.test(line)) return false;
-        return !skipped.some((view) => line.includes(` VIEW public ${view} `));
-      });
-      writeFileSync(toc, keep.join("\n"));
+      const { toc } = splitArchive(run);
 
       execFileSync("docker", [
         "run", "--rm", "--network", "host",
@@ -464,21 +482,10 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       for (const role of roles) ensureRole("backup_owned", role, name);
       sql("backup_owned", "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public", name);
 
-      const listing = execFileSync("docker", [
-        "run", "--rm", "-v", `${archive}:/restore.dump:ro`, image,
-        "pg_restore", "--list", "/restore.dump",
-      ], { encoding: "utf8" });
-      assert.match(listing, /ACL public TABLE social_feed_entries/);
-
-      // The runbook's own rule: grep -w over the whole line.
-      const skipped = manifest.crossSchemaViews.split(",");
-      const matchesSkipped = (line) =>
-        skipped.some((view) => new RegExp(`\\b${view}\\b`).test(line));
-      const lines = listing.split("\n").filter((line) => !/ SCHEMA - public /.test(line));
-      const toc = join(run.root, "toc-owned.txt");
-      const views = join(run.root, "views-owned.txt");
-      writeFileSync(toc, lines.filter((line) => !matchesSkipped(line)).join("\n"));
-      writeFileSync(views, lines.filter(matchesSkipped).join("\n"));
+      const { toc, views } = splitArchive(run);
+      assert.match(readFileSync(views, "utf8"), /ACL public COLUMN social_feed_entries.kind/);
+      assert.match(readFileSync(views, "utf8"), /COMMENT public COLUMN social_feed_entries.kind/);
+      assert.match(readFileSync(views, "utf8"), /INDEX public feed_copy_id_idx/);
 
       const restore = (list) => execFileSync("docker", [
         "run", "--rm", "--network", "host",
@@ -517,7 +524,33 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       sql("backup_owned", "CREATE TABLE chain_read_v1.activity (id bigserial primary key, kind text)", name);
       restore(views);
       assert.equal(sql("backup_owned", "SELECT count(*) FROM social_feed_entries", name), "0");
+      assert.equal(sql("backup_owned", "SELECT has_column_privilege('feed_viewer','social_feed_entries','kind','SELECT')", name), "t");
+      assert.equal(sql("backup_owned", "SELECT col_description('social_feed_entries'::regclass,2)", name), "recovered column");
+      assert.equal(sql("backup_owned", "SELECT to_regclass('feed_copy_id_idx') IS NOT NULL", name), "t");
     });
+  });
+
+  it("stops the restore split for an ambiguous legacy view name", () => {
+    sql("backup_ok", 'CREATE VIEW "feed,history" AS SELECT id FROM chain_read_v1.activity');
+    try {
+      const run = runBackup(root, { database: "backup_ok" });
+      assert.equal(run.status, 0);
+      assert.throws(() => splitArchive(run), /Inspect quoted view names/);
+    } finally {
+      sql("backup_ok", 'DROP VIEW "feed,history"');
+    }
+  });
+
+  it("refuses to publish a stale source", () => {
+    sql("backup_ok", "UPDATE chain_read_v1.checkpoint_headers SET timestamp_ms = timestamp_ms - 3600000");
+    try {
+      const run = runBackup(root, { database: "backup_ok" });
+      assert.notEqual(run.status, 0);
+      assert.match(run.stdout, /no checkpoint from the last five minutes/);
+      assert.doesNotMatch(run.calls, /s3 cp/);
+    } finally {
+      sql("backup_ok", "UPDATE chain_read_v1.checkpoint_headers SET timestamp_ms = extract(epoch FROM clock_timestamp()) * 1000");
+    }
   });
 
   it("refuses the run when the backup role cannot read every table", () => {
@@ -536,6 +569,9 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       sql("backup_partial", "CREATE TABLE social_whys (id bigserial primary key, body text)");
       sql("backup_partial", "INSERT INTO social_whys (body) SELECT md5(g::text) FROM generate_series(1, 50) g");
       ensureRole("backup_partial", "partial_reader");
+      addCheckpoint("backup_partial");
+      sql("backup_partial", "GRANT USAGE ON SCHEMA chain_read_v1 TO partial_reader");
+      sql("backup_partial", "GRANT SELECT ON chain_read_v1.checkpoint_headers TO partial_reader");
       sql("backup_partial", "GRANT USAGE ON SCHEMA public TO partial_reader");
       for (const table of [...required, "social_accounts"]) {
         sql("backup_partial", `GRANT SELECT ON ${table} TO partial_reader`);

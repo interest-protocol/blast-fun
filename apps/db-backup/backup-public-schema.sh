@@ -110,9 +110,9 @@ stamp=$(date -u '+%Y%m%dT%H%M%SZ')
 day=$(date -u '+%Y-%m-%d')
 dow=$(date -u '+%u')
 key_prefix="daily/$(date -u '+%Y/%m')"
-object="blast-public-${stamp}.dump"
+run_id=$(cat /proc/sys/kernel/random/uuid)
 workdir=$(mktemp -d)
-archive="$workdir/$object"
+archive="$workdir/archive.dump"
 
 log "starting backup $stamp (day $day)"
 
@@ -241,6 +241,16 @@ roles_before=$(read_grant_roles) \
 # --no-privileges. (pg_dump's own --no-owner does nothing for archive output,
 # so it is not passed here.) --schema=public excludes the 39 GB blast_infra
 # schema, which replays from the checkpoint bucket.
+# The newest chain checkpoint visible here is a lower bound on how current
+# the source was immediately before pg_dump opened its own snapshot.
+source_checkpoint=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align --quiet --command "
+  SELECT json_build_object('sequence', checkpoint, 'timestampMs', timestamp_ms)
+  FROM (SELECT checkpoint, timestamp_ms FROM chain_read_v1.checkpoint_headers
+        ORDER BY checkpoint DESC LIMIT 1) latest
+  WHERE to_timestamp(timestamp_ms / 1000.0) BETWEEN statement_timestamp() - interval '5 minutes'
+                                               AND statement_timestamp()") \
+  || fail 'could not check source checkpoint freshness'
+[ -n "$source_checkpoint" ] || fail 'source has no checkpoint from the last five minutes'
 log 'running pg_dump'
 pg_dump "$BACKUP_DATABASE_URL" \
   --format=custom \
@@ -401,6 +411,7 @@ esac
 log "sha256 $sha"
 
 # ------------------------------------------------------------- 4. upload
+object="blast-public-$stamp-$run_id-$sha.dump"
 target="s3://$BACKUP_R2_BUCKET/$key_prefix/$object"
 log "uploading to $key_prefix/$object"
 # shellcheck disable=SC2086
@@ -446,9 +457,9 @@ fi
 # break the file. Every other field is built here from dates, digits and a hex
 # digest, so those are quoted with "%s".
 manifest="$workdir/manifest.json"
-printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":%s,"crossSchemaViews":%s,"liveRowCountsAfterDump":"%s","roles":%s,"schema":"public"}\n' \
+printf '{"day":"%s","stamp":"%s","key":"%s","bytes":%s,"sha256":"%s","tables":%s,"extensions":%s,"crossSchemaViews":%s,"liveRowCountsAfterDump":"%s","roles":%s,"sourceCheckpointBeforeDump":%s,"schema":"public"}\n' \
   "$day" "$stamp" "$key_prefix/$object" "$size" "$sha" "$actual_tables" \
-  "$extensions" "$cross_schema_views" "$live_row_counts" "$grant_roles" \
+  "$extensions" "$cross_schema_views" "$live_row_counts" "$grant_roles" "$source_checkpoint" \
   > "$manifest"
 
 # The completion marker, written once every other step has passed, and before

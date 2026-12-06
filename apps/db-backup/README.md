@@ -13,7 +13,8 @@ that inserts the row, so those 39 GB replay from R2.
 | | |
 | --- | --- |
 | What | `pg_dump --format=custom --schema=public` of the production database |
-| Where | `s3://blast-public-backups-use/daily/YYYY/MM/blast-public-<stamp>.dump` |
+| Source freshness | Immediately before the dump, the newest chain checkpoint must be from the past five minutes. A missing, old or future checkpoint fails the run and alerts the team. The marker records the observed sequence and timestamp in `sourceCheckpointBeforeDump`. |
+| Where | `s3://blast-public-backups-use/daily/YYYY/MM/blast-public-<stamp>-<run UUID>-<sha256>.dump` |
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 342 MiB compressed (358,525,519 bytes on 2026-12-06), measured, from 827 MB of live tables |
@@ -333,40 +334,14 @@ psql "$TARGET_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHE
 ```
 
 Split the table of contents into the objects to restore now and the dependent
-views and grants to restore after the indexer schema is available.
+views and grants to restore after the indexer schema is available. Set
+`BLAST_FUN_CHECKOUT` to the checked-out repository. Its helper follows the
+archive's dependency IDs, including column grants, comments and indexes.
 
 ```bash
-pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
-```
-
-The current archive uses single-token view names. Match the complete TOC field
-so a table such as `social_feed_entries-history` stays in the first pass.
-For a dependent materialized view, use `pg_restore --verbose --list` and
-move its dependent entries (including indexes) into the second pass by TOC ID.
-Inspect view-specific rules or triggers if the schema adds them. Run the split
-in a shell with `set -e` and continue only after it succeeds.
-
-```bash
-: > ./toc.txt
-: > ./views.txt
-awk -v views="$(jq -er '.crossSchemaViews' ./manifest.json)" '
-  BEGIN {
-    n = split(views, names, ",")
-    for (i = 1; i <= n; i++) {
-      if (names[i] ~ /[[:space:]]/) { print "Inspect quoted view names in the TOC" > "/dev/stderr"; exit 1 }
-      deferred[names[i]] = 1
-    }
-  }
-  $4 == "MATERIALIZED" && $5 == "VIEW" && $6 == "public" && $7 in deferred {
-    print "Split materialized view dependencies by TOC ID before restoring" > "/dev/stderr"; exit 1
-  }
-  {
-    view = ($4 == "VIEW" && $5 == "public" && $6 in deferred)
-    detail = (($4 == "ACL" || $4 == "COMMENT") && $5 == "public" &&
-              ($6 == "TABLE" || $6 == "VIEW") && $7 in deferred)
-    print > ((view || detail) ? "./views.txt" : "./toc.txt")
-  }
-' ./all.txt
+pg_restore --list ./restore.dump > ./all.txt
+pg_restore --verbose --list ./restore.dump > ./dependencies.txt
+python3 "$BLAST_FUN_CHECKOUT/apps/db-backup/split-restore-list.py" ./manifest.json ./all.txt ./dependencies.txt
 ```
 
 ### Into a scratch database, to read the data
