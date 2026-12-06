@@ -1,6 +1,6 @@
 [data-blast-ui] .explain {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   pointer-events: auto;
   padding: 0;
   border: 0;
