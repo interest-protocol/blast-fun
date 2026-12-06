@@ -25,15 +25,21 @@ project. The analytics file does not restore the retired application.
    database roles for the intended release. A hosting move changes none of them.
 2. Rehearse application migrations on an isolated database, then apply pending
    migrations to the selected release database before schema-dependent code.
-3. Deploy the frontend through its existing partner API release gate. Keep its
+3. If the frontend depends on a new API contract, first deploy the compatible
+   Render API and verify the pinned commit is live on every instance. For Reset
+   draft, apply migrations 0176–0178 before Render, then deploy Vercel only once
+   Render supports `draft_generation=1`, `show_images`, and reset receipts.
+   The older frontend still works with the updated API.
+4. Deploy the frontend through its existing partner API release gate. Keep its
    server-only backend credentials out of browser bundles.
    Before the deploy, run `DISABLE_TELEMETRY=1 npx -y modern-web-guidance@1.0.0 legacy-scan apps/web/src --json`
    once from the repo root. It changes no files in the repo. Handle hits by the
    root `AGENTS.md` rule for issues found during a task.
-4. Deploy Render services explicitly from reviewed, pinned source commits.
+5. Deploy any remaining Render services explicitly from reviewed, pinned source
+   commits.
    Auto-deploy is disabled; pushing `main` alone changes no service.
    Preserve each service's existing database credentials and signer identity.
-5. Verify ordinary authenticated data reads, provenance, freshness and worker
+6. Verify ordinary authenticated data reads, provenance, freshness and worker
    progress. Liveness alone does not establish readiness or launch acceptance.
    Financial execution and any test transactions need their own authorization.
 
@@ -113,9 +119,15 @@ Cleanup has its own after-response slots per API process, separate from
 sponsorship. The default is two. Set `BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS` to
 an integer from one to four to override it.
 
-On code rollback, keep migration 0178 installed. The old API still reads and
-writes drafts, and its publication writes still journal detached launch-only
-media. Do not remove the journal or the accepted cover path while either is in use.
+If the API must roll back past the Reset contract, roll the frontend back first.
+Keep migrations 0176–0178 installed. The old API can still read and write drafts,
+and its publication writes still queue detached launch-only media. A full API
+rollback stops the consumer, so those Blob URLs can stay reachable until the
+cleanup-capable API is live again. Track the pending queue during rollback and
+verify it drains on roll-forward. Keep the current API if only the frontend
+needs rollback so cleanup keeps running.
+
+Do not remove the journal or the accepted cover path while either is in use.
 Keep the reset-media schema while an unpublished draft holds detached images.
 Restore the images to the draft or let publication retire them before removing
 that schema.
