@@ -43,15 +43,6 @@ export type ToastOptions = Readonly<{
 export type ShowToast = (title: string, options?: ToastOptions) => void;
 
 /**
- * Closes the toast with this `id`, for a screen taking back an offer it can no
- * longer keep: the launch page's undo edits a draft only that page saves, so
- * leaving the page closes it.
- */
-export function dismissToast(id: string): void {
-  sonner.dismiss(id);
-}
-
-/**
  * Hands one toast to the shell's `<Toaster>`. `dismissible: false` turns off
  * sonner's swipe to dismiss, which the gate does not have; the dismiss button
  * and the timer still close it.

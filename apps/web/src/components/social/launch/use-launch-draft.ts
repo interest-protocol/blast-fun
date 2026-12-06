@@ -44,7 +44,10 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean)
     // A swapped coin is saved back, so the stored draft stops holding it.
     ...(replaced ? { draft, dirty: draft !== body.draft } : {}),
     // A loaded draft keeps its own amounts. One stored before its price arrived gets them now, and saves them.
-    ...(keepTyping ? {} : { amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
+    // It is also somebody else's work — the first load, or another tab's draft —
+    // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
+    // is this page's own draft coming back, and keeps the mark.
+    ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
   });
 }
 

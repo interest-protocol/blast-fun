@@ -12,6 +12,7 @@ const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame } = await import("./LaunchScreen");
+const { adoptLaunchDraft } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -158,6 +159,32 @@ test("Leaving a raise amount is not typing one", async (t) => {
   const target = launchStore.get().draft.graduation_target;
   await act(async () => typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: target + 100 })));
   assert.ok(page.action(), "changing the number is");
+});
+
+test("A draft that arrives from somewhere else brings no typing with it", async (t) => {
+  const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000104" }));
+  const base = launchStore.get().draft;
+  await act(async () => typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: 9_999 })));
+  assert.ok(page.action(), "the creator wrote a raise target of their own");
+
+  // Another tab saved over this draft, so the page takes the stored one whole.
+  const elsewhere = { draft: { ...base, graduation_target: 7_777 }, rules: RULES, draft_id: "00000000-0000-4000-8000-000000000104", version: 9, logo_url: null, cover: null, publishing: false, published_launch_id: null };
+  await act(async () => adoptLaunchDraft(elsewhere as Parameters<typeof adoptLaunchDraft>[0], false));
+  assert.equal(launchStore.get().amountsTyped, false, "its amounts are not this page's keystrokes");
+  assert.equal(page.action(), null, "so there is nothing of the creator's here to start again from");
+});
+
+test("Clearing a raise amount is the creator's own work, whatever the number reads", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  assert.equal(sonner.getToasts().length, 1, "the undo is showing over the fresh coin");
+
+  // The amounts are waiting on a price. Typing 0 leaves them reading 0 and
+  // stops the price from filling them, which the page would otherwise do.
+  await act(async () => typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: 0 })));
+  assert.equal(launchStore.get().draft.graduation_target, 0);
+  assert.ok(page.action(), "the emptied field is theirs, so a fresh coin is offered again");
+  assert.equal(sonner.getToasts().length, 0, "and the old undo goes, because it would throw that away");
 });
 
 test("A picture on its own is not something the form can start again from", async (t) => {

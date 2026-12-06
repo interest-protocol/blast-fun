@@ -122,7 +122,7 @@ test("390px with touch: New coin keeps its 44px target without growing the share
     assert.equal(measured.middle, true, "a touch at the button's centre reaches the button");
     const [buttonBand, linkBand] = measured.band;
     assert.ok(buttonBand >= linkBand, `New coin answers over ${buttonBand}px of its height, the Home link beside it over ${linkBand}px`);
-    assert.ok(buttonBand >= 36, `only ${buttonBand}px of the button answers a touch`);
+    assert.ok(buttonBand >= 40, `only ${buttonBand}px of the button answers a touch`);
   } finally {
     await context.close();
   }

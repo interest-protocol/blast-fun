@@ -378,11 +378,12 @@ type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped">;
  * picture has nothing in the form to start again from.
  */
 export function launchDraftStarted(current: LaunchDraftMarks): boolean {
+  // A typed amount counts even where the number matches the default, because
+  // typing one — or clearing it — is what stops the price from filling that
+  // field again. The page's own fill never sets this.
+  if (current.amountsTyped) return true;
   const defaults = defaultLaunchDraft(current.rules);
-  const typed = current.amountsTyped
-    ? current.draft
-    : { ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target };
-  return !sameLaunchDraft(typed, defaults);
+  return !sameLaunchDraft({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }, defaults);
 }
 
 /**
