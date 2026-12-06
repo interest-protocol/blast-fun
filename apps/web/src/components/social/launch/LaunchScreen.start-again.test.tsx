@@ -13,7 +13,7 @@ type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame } = await import("./LaunchScreen");
 const { adoptLaunchDraft } = await import("./use-launch-draft");
-const { fillLaunchAmounts, initialLaunchState, launchStore, typeLaunchField, useLaunchState } = await import("./launch-store");
+const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 /**
@@ -194,6 +194,45 @@ test("Clearing a raise amount is the creator's own work, whatever the number rea
   assert.equal(after.amountsFor, after.draft.quote_type, "and asks for it");
   assert.equal(page.action(), null, "with nothing of the creator's left, the control stands down");
   assert.equal(sonner.getToasts().length, 1, "and the press offers its own undo");
+});
+
+test("A coin on the chain is left alone, whatever asks", async () => {
+  // The screen hides the control in both states, so these call the store
+  // directly: a draft that already reads as the defaults would otherwise pass
+  // the landing check without the store having changed anything.
+  for (const [name, change] of [
+    ["launching", { publishing: true }],
+    ["launched", { publishedLaunchId: "00000000-0000-4000-8000-0000000002aa" }],
+  ] as const) {
+    launchStore.reset({ ...fresh({ draftId: "00000000-0000-4000-8000-000000000105", amountsTyped: true, step: "review", reviewed: true }), ...change });
+    const before = launchStore.get();
+    assert.equal(startLaunchAgain(), null, `a ${name} coin offers nothing to put back`);
+    const after = launchStore.get();
+    assert.deepEqual(
+      [after.draft, after.amountsTyped, after.amountsFor, after.reviewed, after.step],
+      [before.draft, true, before.amountsFor, true, "review"],
+      `and a ${name} coin keeps its marks and its step`,
+    );
+  }
+
+  // An undo offered before the launch started is refused once it has. The
+  // first buy is the one field a launching draft still takes, so the coin here
+  // differs from the offer by that alone: without the undo's own guard the
+  // store would write the old coin's buy back under the launch.
+  launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000106" }));
+  const offered = startLaunchAgain();
+  assert.ok(offered, "the reset landed while the coin was still the creator's");
+  assert.equal(offered.draft.first_buy, 25, "the coin it put aside had a first buy of its own");
+
+  launchStore.set({ draft: { ...offered.draft, first_buy: 1 }, publishing: true });
+  assert.equal(restoreLaunchDraft(offered), false, "the undo takes no edit on a coin heading for the chain");
+  assert.equal(launchStore.get().draft.first_buy, 1, "so it launches with the buy it is launching with");
+
+  // A launched draft needs no clause: the store refuses the edit, and the undo
+  // reads that refusal rather than trusting its own flags.
+  launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab", draft: launchStore.get().draft });
+  assert.equal(restoreLaunchDraft(offered), false, "and a coin already on the chain takes none either");
+  assert.equal(launchStore.get().draft.first_buy, 1, "and keeps what it launched with");
 });
 
 test("A picture on its own is not something the form can start again from", async (t) => {

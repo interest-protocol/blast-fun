@@ -398,6 +398,11 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
  * edit.
  */
 export function startLaunchAgain(): LaunchDraftBefore | null {
+  // A coin on its way to the chain, or already on it, keeps everything: the
+  // screen hides the control there, and this says so itself, because a draft
+  // that already reads as the defaults would otherwise pass the landing check
+  // below without the store having changed a thing.
+  if (state.publishing || state.publishedLaunchId !== null) return null;
   if (!launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
     draft: state.draft, draftId: state.draftId, accountId: state.accountId,
@@ -418,7 +423,10 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
 /**
  * Puts back everything a fresh coin replaced, the step included, so a
  * mis-press costs nothing. False when it could not: the offer belongs to the
- * draft and the account it was made on, and a launching draft takes no edit.
+ * draft and the account it was made on, and a launching draft keeps what it is
+ * launching — the store would otherwise let the one field a launch still
+ * allows, the creator's first buy, be written back under it. A launched draft
+ * needs no clause of its own: the store refuses its edits outright.
  */
 export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing) return false;
