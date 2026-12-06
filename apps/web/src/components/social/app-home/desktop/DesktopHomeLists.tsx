@@ -4,7 +4,7 @@
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards), Trending and
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";

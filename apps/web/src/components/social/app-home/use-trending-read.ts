@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -17,14 +17,18 @@ export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>)
   const { queryKey } = options;
   const cached = client.getQueryCache().find({ queryKey, exact: true });
   const retryAt = marketRetryAfterAt(cached);
-  const waiting = options.enabled && retryAt > Date.now();
-  const [wake, setWake] = useState(0);
-  useEffect(() => {
-    if (!waiting) return;
-    const remaining = Math.min(MAX_TIMEOUT_MS, Math.max(1, retryAt - Date.now()));
-    const timer = window.setTimeout(() => setWake((count) => count + 1), remaining);
+  const subscribe = useCallback((notify: () => void) => {
+    if (!options.enabled || retryAt === 0) return () => undefined;
+    let timer: number | undefined;
+    const checkDeadline = () => {
+      const remaining = retryAt - Date.now();
+      if (remaining <= 0) notify();
+      else timer = window.setTimeout(checkDeadline, Math.min(MAX_TIMEOUT_MS, remaining));
+    };
+    checkDeadline();
     return () => window.clearTimeout(timer);
-  }, [retryAt, waiting, wake]);
+  }, [options.enabled, retryAt]);
+  const waiting = useSyncExternalStore(subscribe, () => options.enabled && retryAt > Date.now(), () => false);
 
   // A different key's rows cannot stand in for the missing page while it waits or recovers.
   const throttledEmpty = retryAt > 0 && cached?.state.data === undefined;
