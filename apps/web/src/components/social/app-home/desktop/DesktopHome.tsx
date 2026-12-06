@@ -42,7 +42,6 @@ import { openBuy } from "../buy-dialog";
 import { tickerBuy } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
-import { useUnreadPosts } from "../posts/use-unread-posts.ts";
 import { focusHomeSearch, HomeSearch, isHomeSearchOpen } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { useHomeBoard } from "../use-home-board";
@@ -77,6 +76,7 @@ export type DesktopHomeProps = Readonly<{
   /** The display clock's start (the server time on first paint). */
   nowMs: number;
   trading: boolean;
+  unreadPosts: boolean;
   /** False until the width is known to be a desktop's: the lane stream waits for it. */
   live: boolean;
 }>;
@@ -93,7 +93,7 @@ function keysQuiet(target: EventTarget | null): boolean {
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming }: DesktopHomeProps) {
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const router = useRouter();
   const run = useShellActions();
@@ -109,7 +109,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;
-  const unreadPosts = useUnreadPosts(tab === "posts");
   const launches = tab === "launches";
   // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
