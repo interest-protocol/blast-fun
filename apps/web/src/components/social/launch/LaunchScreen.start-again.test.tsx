@@ -506,6 +506,41 @@ test("An ordinary stalled save times out, and the next save reads the row before
   assert.equal(launchStore.get().version, 3);
 });
 
+test("Cover removal leaves a matching lost save for Retry to confirm", async (t) => {
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ dirty: true, cover });
+  const accepted = await draftResponse(initial, { ...initial.draft, name: "Original" }, 2).json() as LaunchDraftResponse;
+  const pendingWrite = Promise.withResolvers<Response>();
+  const deleteReplied = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const page = await mountPage(t, { ...initial, stored: { ...accepted, cover } }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "PUT") return pendingWrite.promise;
+      if (init?.method === "DELETE") deleteReplied.resolve();
+      return Promise.resolve(draftResponse(initial, initial.draft, 4));
+    },
+  }) });
+  let lost!: Promise<void>;
+  await act(async () => { lost = assert.rejects(page.flush(), /couldn’t save/); });
+  await waitFor(() => calls.length, "the text save started");
+  await act(async () => {
+    const removing = page.removeCover();
+    await deleteReplied.promise;
+    pendingWrite.reject(new Error("lost acknowledgement"));
+    await Promise.all([lost, removing]);
+  });
+  assert.equal(launchStore.get().version, 2, "the media result cannot rebase the form");
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().saveConflict, false);
+  await act(async () => { await page.flush(); });
+  assert.deepEqual(calls, ["PUT", "DELETE", "GET"]);
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().cover, null);
+  assert.equal(launchStore.get().dirty, false);
+});
+
 for (const externalText of [false, true]) {
   test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
     const initial = typed();

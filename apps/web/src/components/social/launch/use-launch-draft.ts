@@ -325,7 +325,7 @@ async function applySaveAnswer(
   throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
 }
 
-function activeDraftWrite(guarded: boolean): DraftWrite | null {
+function activeDraftWrite(guarded: boolean, predecessorVersion?: number): DraftWrite | null {
   const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft } = launchStore.get();
   if (!draftId || phase !== "ready" || (!dirty && version > 0) || publishedLaunchId !== null) return null;
   if (guarded && version === 0) {
@@ -334,6 +334,7 @@ function activeDraftWrite(guarded: boolean): DraftWrite | null {
     throw undoUnavailable("Your draft is back on screen. Keep this page open while it autosaves.");
   }
   if (publishing && !dirty) return null;
+  if (predecessorVersion !== undefined && version !== predecessorVersion) holdDraftSave();
   return { accountId, draftId, draftEpoch, version, draft, publishing };
 }
 
@@ -404,9 +405,8 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
         if (confirmed) return;
       }
       if (!admit()) throw undoUnavailable();
-      const write = activeDraftWrite(guarded);
+      const write = activeDraftWrite(guarded, previous?.version);
       if (!write) return;
-      if (previous && write.version !== previous.version) holdDraftSave();
       const signal = write.version === 0 ? editor.current?.signal ?? AbortSignal.abort() : undefined;
       if (signal?.aborted) return;
       const remember = (pending: DraftWrite) => {
@@ -451,8 +451,9 @@ async function adoptMediaResponse(body: LaunchDraftResponse, session: DraftSessi
   if (current.saveConflict || body.draft_id !== current.draftId || body.version < current.version) return;
   const sameText = current.stored !== null && matchesStoredDraft(body.draft, current.stored.draft);
   if (current.dirty && !sameText) {
-    // This media response did not authorize rebasing the local text.
-    launchStore.set({ saveConflict: true, dirty: true });
+    // Matching local text might be a lost confirmation. Leave the version and
+    // the local form alone so the save queue can verify it directly.
+    if (!matchesStoredDraft(body.draft, current.draft)) launchStore.set({ saveConflict: true });
     return;
   }
   adoptLaunchDraft(body, sameText ? "save" : "conflict");
