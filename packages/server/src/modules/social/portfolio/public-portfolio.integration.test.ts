@@ -280,9 +280,24 @@ test("the full portfolio does not price gain when a same-transaction buy and sel
     const mine = await portfolio(await own(KAI), "private, no-store");
     const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
     assert.ok(aged);
+    assert.equal(aged.basis_unavailable_reason, undefined);
     assert.equal(aged.balance, "1000000000000", "the two trades leave the same number of coins");
     assert.equal(aged.value_usd, "500.00", "the known market value is still useful");
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
+  }));
+
+test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await admin.query(`
+      UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
+    `);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.equal(aged.value_usd, "500.00");
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
+    assert.equal(aged.basis_unavailable_reason, "missing_trade_classification");
   }));
 
 test("PnL opening rows never multiply a real trade with the same chain coordinates", { skip }, () =>

@@ -97,7 +97,7 @@ export async function assemblePortfolio(
   const asOf = [priced?.pricesAsOfMs ?? null, coinsAsOf, valued.pricesAsOfMs].filter((value): value is number => value !== null);
   // Every coin with decimals, not only a presale's: a bonding curve's coin has a basis too (R3-32).
   const basisHoldings = holdings?.flatMap((coin) => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals }]) ?? null;
-  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt);
+  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, true);
   const coins = holdings?.map((coin) => ({
     coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,

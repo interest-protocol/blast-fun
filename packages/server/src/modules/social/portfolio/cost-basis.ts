@@ -69,8 +69,8 @@ export const COST_BASIS_ROWS_PER_WALLET = 10_000;
 
 /** One activity row as the basis reads it: amounts are atoms and USD as `numeric` text. */
 export type CostBasisRow = Readonly<{
-  /** False when indexed transaction flows cannot be ordered exactly. */
-  accounting_complete?: boolean;
+  /** False for a known incomplete flow, null for a raw synthetic trade with no classification. */
+  accounting_complete?: boolean | null;
   kind: CostBasisKind;
   /**
    * The position the row belongs to, and the book's key: the coin on this
@@ -117,7 +117,7 @@ const LEDGER_SQL = `
     r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
     CASE WHEN r.kind = 'trade_unresolved' THEN false
       WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
-        THEN coalesce(flow.accounting_complete, false)
+        THEN flow.accounting_complete
       ELSE true END AS accounting_complete,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
@@ -504,10 +504,18 @@ export function costBasisFiguresOf(
   ledger: CostBasisLedger | null,
   holdings: readonly CostBasisHolding[] | null,
   nowMs: number,
+  includeUnavailableReason = false,
 ): (key: string) => CostBasisFigures {
-  if (ledger === null || holdings === null) return () => UNKNOWN_BASIS;
+  if (ledger === null || ledger.truncated || holdings === null) return () => UNKNOWN_BASIS;
   const book = costBasisBook(ledger);
-  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
+  const unaccounted = new Map<string, CostBasisFigures>();
+  for (const row of ledger.rows) {
+    if (row.accounting_complete === null && includeUnavailableReason) {
+      unaccounted.set(row.asset_id, { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
+    } else if ((row.accounting_complete === false || row.accounting_complete === null) && !unaccounted.has(row.asset_id)) {
+      unaccounted.set(row.asset_id, UNKNOWN_BASIS);
+    }
+  }
   const held = new Map<string, CostBasisHolding>();
   for (const holding of holdings) {
     held.set(holding.coin_type, holding);
@@ -516,7 +524,8 @@ export function costBasisFiguresOf(
   }
   const figures = new Map<string, CostBasisFigures>();
   return (key) => {
-    if (unaccounted.has(book.saleCoins.get(key) ?? key)) return UNKNOWN_BASIS;
+    const unavailable = unaccounted.get(book.saleCoins.get(key) ?? key);
+    if (unavailable) return unavailable;
     let answer = figures.get(key);
     if (!answer) figures.set(key, (answer = coinBasisFigures(book, key, held.get(key) ?? null, nowMs)));
     return answer;

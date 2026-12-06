@@ -86,7 +86,7 @@ export type PortfolioPositionStatus = (typeof PORTFOLIO_POSITION_STATUSES)[numbe
 export type CostBasisFigures = Readonly<
   Pick<
     z.infer<typeof portfolioPositionSchema>,
-    "basis_usd" | "basis_complete" | "pnl_usd" | "pnl_multiple"
+    "basis_usd" | "basis_complete" | "basis_unavailable_reason" | "pnl_usd" | "pnl_multiple"
   >
 >;
 
@@ -287,6 +287,8 @@ export const portfolioAmountSchema = z
   })
   .register(portfolioSchemaMetadata, { id: "amount" });
 
+const basisUnavailableReason = z.literal("missing_trade_classification").optional();
+
 export const portfolioPositionSchema = z
   .strictObject({
     presale_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
@@ -310,6 +312,7 @@ export const portfolioPositionSchema = z
       .register(portfolioSchemaMetadata, { type: "integer" }),
     basis_usd: portfolioBasisUsdSchema,
     basis_complete: portfolioBasisCompleteSchema,
+    basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
     pnl_multiple: portfolioPnlMultipleSchema,
   })
@@ -345,6 +348,7 @@ export const portfolioCoinSchema = z
       .optional(),
     basis_usd: portfolioBasisUsdSchema,
     basis_complete: portfolioBasisCompleteSchema,
+    basis_unavailable_reason: basisUnavailableReason,
     pnl_usd: portfolioPnlUsdSchema,
     pnl_multiple: portfolioPnlMultipleSchema,
   })
@@ -526,6 +530,7 @@ export const socialPortfolioHistorySchema = z
 export const portfolioCoinPageRowSchema = portfolioCoinSchema.omit({
   basis_usd: true,
   basis_complete: true,
+  basis_unavailable_reason: true,
   pnl_usd: true,
   pnl_multiple: true,
 }).extend({ balance: portfolioAtomsSchema, launch_id: z.string().nullable().optional() });

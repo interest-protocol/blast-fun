@@ -226,6 +226,21 @@ test("R3-32: costBasisFiguresOf answers every coin from the ledger and the holdi
   assert.deepEqual(costBasisFiguresOf(book, null, NOW)(SALE), UNKNOWN_BASIS);
 });
 
+test("missing synthetic classification is reported per asset only when the ledger and holdings are complete", () => {
+  const unknown = buy("1", "3", { accounting_complete: null });
+  const classified = sell("1", "3", { accounting_complete: false });
+  for (const rows of [[unknown, classified], [classified, unknown]]) {
+    const all = ledger(...rows);
+    const of = costBasisFiguresOf(all, [], NOW, true);
+    assert.deepEqual(of(COIN), { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
+    assert.deepEqual(of(SALE), of(COIN));
+    assert.deepEqual(of(OTHER), NO_COST_BASIS);
+    assert.deepEqual(costBasisFiguresOf(all, [], NOW)(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf({ ...all, truncated: true }, [], NOW, true)(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf(all, null, NOW, true)(SALE), UNKNOWN_BASIS);
+  }
+});
+
 test("R3-32: a bonding-curve coin has a basis too: the ledger keys it by the coin, with no presale anywhere", () => {
   const curveBuy = (tokens: string, usd: string) => buy(tokens, usd, { asset_id: CURVE, presale_id: null });
   const bought = ledger(curveBuy("1000000000000", "200"), curveBuy("1000000000000", "400"));
