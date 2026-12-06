@@ -61,6 +61,13 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .row:has(> .rowLink:active) {
+    transform: none;
+    opacity: .7;
+  }
+}
+
 @media (pointer: coarse) {
   [data-blast-ui] .row [data-figure-explanation] {
     min-inline-size: 2.75rem;
