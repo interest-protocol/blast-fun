@@ -67,7 +67,7 @@ test("cold Trending waits through Retry-After even after a cancelled read, then 
   const client = createTestQueryClient({ queries: { gcTime: 120_000 } });
   const hour = trendingReadOptions(trendingQuery("1h", "trending", 10), true);
   const day = trendingReadOptions(trendingQuery("24h", "trending", 10), true);
-  const empty = { coins: [], total: 0, page: 1, pages: 1, next_cursor: null, window: "24h", clock_ms: 0,
+  const empty = { coins: [], total: 0, page: 1, pages: 1, next_cursor: null, window: "24h" as const, clock_ms: 0,
     as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } };
   client.setQueryData(day.queryKey, { ...empty, total: 7 });
   const recovered = Promise.withResolvers<Response>();
