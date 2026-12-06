@@ -9,7 +9,7 @@
   "scripts": {
     "lint": "eslint . --max-warnings=0 --cache --cache-location node_modules/.cache/eslint/",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts' && npm test --workspaces --if-present",
+    "test": "node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts' 'apps/db-backup/*.test.mjs' && npm test --workspaces --if-present",
     "test:partner-live": "npm run test:partner-live --workspaces --if-present",
     "test:integration": "BLAST_INTEGRATION_OWNED_ONLY=1 npm run test:integration --workspaces --if-present",
     "gate": "npm run lint && npm run typecheck && npm test && npm run test:partner-live && npm run test:integration",
