@@ -630,3 +630,8 @@ Both controls are 44px tall on a 28px row, so each overhangs it and the sticky
 header takes the top of that overhang; the case holds the row at 28px, because
 growing it moves every phone layout below, and requires the new button to
 answer over at least as much of its height as the link that was already there.
+
+The first navigation of a run compiles the page, and so does the first one in
+that 390px context, so both get a two-minute budget: on a cold dev server the
+default fails the whole run with a timeout in place of an answer. Warm, the
+nine cases take about a minute together.

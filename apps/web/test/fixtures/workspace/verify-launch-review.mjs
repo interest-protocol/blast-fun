@@ -20,7 +20,11 @@ before(async () => {
   browser = await chromium.connectOverCDP(process.env.LAUNCH_REVIEW_CDP_URL);
   page = await browser.contexts()[0].newPage();
   page.setDefaultTimeout(20_000);
-  await page.goto(origin.href, { waitUntil: "domcontentloaded" });
+  // The fixture page compiles on its first request, and a cold dev server
+  // takes most of a minute to serve every chunk the document blocks on. The
+  // default would fail the whole run on that, with a timeout in place of an
+  // answer, so the first navigation gets its own budget.
+  await page.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.waitForFunction(() => Boolean(globalThis.launchFixture));
 });
 
@@ -83,8 +87,9 @@ test("390px with touch: New coin keeps its 44px target without growing the share
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false });
   try {
     const phone = await context.newPage();
-    phone.setDefaultTimeout(60_000);
-    await phone.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    // A fresh context compiles the page again, so it gets the same budget.
+    phone.setDefaultTimeout(120_000);
+    await phone.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
     await phone.waitForFunction(() => Boolean(globalThis.launchFixture));
     await phone.evaluate(() => globalThis.launchFixture.store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" })));
     await phone.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.includes("New coin")));
@@ -123,6 +128,7 @@ test("390px with touch: New coin keeps its 44px target without growing the share
     const [buttonBand, linkBand] = measured.band;
     assert.ok(buttonBand >= linkBand, `New coin answers over ${buttonBand}px of its height, the Home link beside it over ${linkBand}px`);
     assert.ok(buttonBand >= 40, `only ${buttonBand}px of the button answers a touch`);
+    await phone.screenshot({ path: `${output}/launch-new-coin-390.png` });
   } finally {
     await context.close();
   }
