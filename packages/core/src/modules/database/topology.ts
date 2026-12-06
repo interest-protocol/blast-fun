@@ -111,15 +111,42 @@ export function databaseEndpoint(name: string, raw: string | undefined, environm
   return endpoint;
 }
 
+const serviceCredentials = [
+  "DATABASE_URL", "DATABASE_REPLICA_URL", "DATABASE_MIGRATION_URL",
+  "WATCHER_DATABASE_URL", "PARTNER_VERIFIER_DATABASE_URL",
+] as const;
+
+function assertDistinctRenderLogin(name: string, login: string, environment: Environment): void {
+  if (!serviceCredentials.some((key) => key === name)) return;
+  for (const other of serviceCredentials) {
+    const value = environment[other];
+    if (other === name || !value) continue;
+    let otherLogin: string;
+    try {
+      otherLogin = decodeURIComponent(new URL(value).username);
+    } catch {
+      throw new Error(`${other} must be a PostgreSQL URL.`);
+    }
+    if (otherLogin === login) {
+      throw new Error(`${name} and ${other} must use different logins.`);
+    }
+  }
+}
+
 function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment: Environment): void {
   const neon = endpoint.neon;
   if (environment.BLAST_RENDER_POSTGRES_HOST !== undefined) {
     if (!endpoint.render || endpoint.host !== environment.BLAST_RENDER_POSTGRES_HOST) {
       throw new Error(`${name} must name the configured Render database host.`);
     }
-    if (name === "DATABASE_URL" && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
-      throw new Error("DATABASE_URL must use the write login.");
+    if (name === "DATABASE_REPLICA_URL" && endpoint.login !== environment.BLAST_RENDER_READER_LOGIN) {
+      throw new Error("DATABASE_REPLICA_URL must use the dedicated Render read login.");
     }
+    if (serviceCredentials.some((key) => key === name && key !== "DATABASE_REPLICA_URL")
+        && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
+      throw new Error(`${name} must use a different login from the dedicated Render reader.`);
+    }
+    assertDistinctRenderLogin(name, endpoint.login, environment);
     const reporting = name === "DEFILLAMA_READ_DATABASE_URL" || name === "DEFILLAMA_WRITE_DATABASE_URL";
     const database = reporting ? environment.BLAST_RENDER_REPORTING_DATABASE : environment.BLAST_RENDER_APP_DATABASE;
     if (!database || endpoint.database !== database ||
@@ -162,10 +189,24 @@ export function databaseConnectionUrl(
 ): string {
   const endpoint = databaseEndpoint(name, value, environment.BLAST_RENDER_POSTGRES_HOST === undefined ? {} : environment);
   if (!endpoint) throw new Error("Database URL is required.");
-  if (endpoint.render && environment.BLAST_RENDER_POSTGRES_HOST === undefined && isProduction(environment)) {
+  if (endpoint.host.endsWith("-postgres.render.com") && environment.BLAST_RENDER_POSTGRES_HOST === undefined && isProduction(environment)) {
     throw new Error(`${name} requires BLAST_RENDER_POSTGRES_HOST in production.`);
   }
   return endpoint.url;
+}
+
+/** Standalone reporting credentials retain their deployment's connection options outside Render. */
+export function reportingConnectionUrl(value: string, name: string, environment: Environment = process.env): string {
+  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined) {
+    let host: string;
+    try {
+      host = new URL(value).hostname;
+    } catch {
+      throw new Error(`${name} must be a PostgreSQL URL.`);
+    }
+    if (!host.endsWith("-postgres.render.com")) return value;
+  }
+  return databaseConnectionUrl(value, name, environment);
 }
 
 export function requirePooled(name: string, endpoint: Endpoint): void {

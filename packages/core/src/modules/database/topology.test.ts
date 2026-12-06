@@ -5,6 +5,7 @@ import { createPool } from "./pool.ts";
 
 import {
   databaseConnectionUrl,
+  reportingConnectionUrl,
   isNeonUrl,
   migrationDatabaseUrl,
   primaryPooledUrl,
@@ -284,11 +285,25 @@ test("production Render connections require the configured host, database and ve
 });
 
 test("Render rejects reused privileged credentials and a missing dedicated reader", () => {
-  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_URL }), /read login/);
-  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_MIGRATION_URL }), /read login/);
-  assert.throws(() => replicaPooledUrl({ ...managed, BLAST_RENDER_READER_LOGIN: undefined }), /read login/);
-  assert.throws(() => primaryPooledUrl({ ...managed, DATABASE_URL: managed.DATABASE_REPLICA_URL }), /write login/);
+  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_URL }), /login/);
+  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_MIGRATION_URL }), /login/);
+  assert.throws(() => replicaPooledUrl({ ...managed, BLAST_RENDER_READER_LOGIN: undefined }), /login/);
+  assert.throws(() => primaryPooledUrl({ ...managed, DATABASE_URL: managed.DATABASE_REPLICA_URL }), /login/);
   assert.throws(() => migrationDatabaseUrl({ ...managed, DATABASE_MIGRATION_URL: undefined }), /is required/);
-  assert.throws(() => migrationDatabaseUrl({ ...managed, DATABASE_MIGRATION_URL: managed.DATABASE_URL }), /different login/);
-  assert.throws(() => watcherPooledUrl({ ...managed, WATCHER_DATABASE_URL: managed.DATABASE_URL }), /own login/);
+  assert.throws(() => migrationDatabaseUrl({ ...managed, DATABASE_MIGRATION_URL: managed.DATABASE_URL }), /login/);
+  assert.throws(() => watcherPooledUrl({ ...managed, WATCHER_DATABASE_URL: managed.DATABASE_URL }), /login/);
+});
+
+test("Render refuses a migration login shared by the reader or verifier", () => {
+  const migrate = managed.DATABASE_MIGRATION_URL;
+  assert.throws(() => replicaPooledUrl({ ...managed, BLAST_RENDER_READER_LOGIN: "schema_owner",
+    DATABASE_REPLICA_URL: migrate }), /different logins/);
+  assert.throws(() => partnerVerifierPooledUrl({ ...managed, PARTNER_VERIFIER_DATABASE_URL: migrate }), /different logins/);
+});
+
+test("standalone reporting keeps its existing connection and rejects unconfigured production Render", () => {
+  const legacy = PRIMARY_DIRECT.replace("verify-full", "require");
+  assert.equal(reportingConnectionUrl(legacy, "DEFILLAMA_READ_DATABASE_URL", production), legacy);
+  const otherRegion = managedUrl("report_reader", "reporting").replace("virginia-postgres", "oregon-postgres");
+  assert.throws(() => reportingConnectionUrl(otherRegion, "DEFILLAMA_READ_DATABASE_URL", production), /BLAST_RENDER_POSTGRES_HOST/);
 });

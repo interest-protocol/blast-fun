@@ -14,7 +14,7 @@ import {
   type RatePolicyRegistryOptions,
 } from "@blast/core/lib/web-security/rate-limits.ts";
 import { assertPublishedProfile, parseProfile } from "@blast/core/modules/defillama/contracts.ts";
-import { databaseConnectionUrl } from "@blast/core/modules/database/topology.ts";
+import { reportingConnectionUrl } from "@blast/core/modules/database/topology.ts";
 import type { DefillamaSettings } from "@blast/core/modules/defillama/runtime.ts";
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { BridgeConfiguration } from "@blast/core/modules/presale/bridge/contracts.ts";
@@ -264,7 +264,7 @@ function defillamaSettings(environment: Environment, deployment: ExpectedDeploym
     assertPublishedProfile(value, deployment);
     return value;
   });
-  return { url: databaseConnectionUrl(url, "DEFILLAMA_READ_DATABASE_URL", environment), profile };
+  return { url: reportingConnectionUrl(url, "DEFILLAMA_READ_DATABASE_URL", environment), profile };
 }
 
 /**
