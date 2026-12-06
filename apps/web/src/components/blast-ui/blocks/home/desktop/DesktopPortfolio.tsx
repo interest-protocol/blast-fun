@@ -292,7 +292,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   return (
     <>
       {Array.from({ length: count }, (_, index) => (
-        <li aria-hidden="true" className="pf-r" key={index}>
+        <li aria-hidden="true" className="pf-r k-sk-visual" key={index}>
           <div className="pf-row">
             <span className="pf-c"><span className="k-sk k-sk-tile" /><span className="k-sk k-sk-l1" /></span>
             <span className="k-sk k-sk-fig" />

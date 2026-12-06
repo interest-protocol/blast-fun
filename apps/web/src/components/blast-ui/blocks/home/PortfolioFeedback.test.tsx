@@ -48,6 +48,26 @@ test("the desktop portfolio exposes the displayed quantity and a visible partial
   }
 });
 
+test("the desktop portfolio marks the list busy before revealing the decorative rows", async () => {
+  const { root, container, dispose } = mountHome();
+  const view = {
+    total: "$44.00", today: null, hotkey: "P", open: true, profileHref: "/profile/test",
+    onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
+  };
+  try {
+    await act(async () => root.render(<DesktopPortfolio portfolio={{ ...view, coins: null }}>{(left) => left}</DesktopPortfolio>));
+    const list = await waitFor(() => container.querySelector('[aria-label="Your coins"]'), "portfolio coin list", 1_000);
+    assert.equal(list.getAttribute("aria-busy"), "true");
+    assert.equal(list.closest(".k-sk-visual"), null);
+    assert.equal(list.querySelectorAll('li.k-sk-visual[aria-hidden="true"]').length, 3);
+    await act(async () => root.render(<DesktopPortfolio portfolio={{ ...view, coins: [] }}>{(left) => left}</DesktopPortfolio>));
+    assert.equal(list.hasAttribute("aria-busy"), false);
+    assert.equal(list.querySelectorAll(".k-sk-visual").length, 0);
+  } finally {
+    await dispose();
+  }
+});
+
 test("the mobile wallet shows which assets are excluded from a partial total", async () => {
   const { root, container, dispose } = mountHome();
   try {
