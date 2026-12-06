@@ -45,7 +45,7 @@ const LOUD = /!\s*important/;
 
 /** A stop can omit restrictions from the loop selector, but cannot impose different ones. */
 function reaches(stop: string, loop: string): boolean {
-  const parts = (compound: string) => compound.match(/\[[^\]]+\]|::?[\w-]+(?:\([^)]*\))?|[.#][\w-]+|[\w-]+|\*/g) ?? [];
+  const parts = (compound: string): readonly string[] => compound.match(/\[[^\]]+\]|::?[\w-]+(?:\([^)]*\))?|[.#][\w-]+|[\w-]+|\*/g) ?? [];
   const matches = (part: string, target: string) => {
     const present = parts(target);
     return parts(part).every((token) => token === "*" || present.includes(token));
