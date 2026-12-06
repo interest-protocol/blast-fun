@@ -5,6 +5,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ListEnd } = await import("./ListEnd.tsx");
 const { END_REACHED_MARGIN_PX, useEndReached } = await import("./use-end-reached");
 
 type Watcher = Readonly<{ margin: string; reach: () => void; live: () => boolean }>;
@@ -71,4 +72,31 @@ test("the rows after a list are asked for once as its end comes into view, and a
 
   await act(async () => root.render(<List grow={null} shown={20} />));
   assert.equal(watching().length, 0, "with nothing left to ask for, nothing is watched");
+});
+
+test("the list retries the failed page and keeps its button focused while waiting", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  let next = 0;
+  let retried = 0;
+  const onMore = () => { next++; };
+  const retry = () => { retried++; };
+  await act(async () => root.render(<ListEnd label="Loading more coins" more onMore={onMore} retry={retry} shown={20} />));
+  const retryButton = container.querySelector("button")!;
+  retryButton.focus();
+  await act(async () => retryButton.click());
+  assert.equal(retried, 1, "the failed size is requested again");
+  assert.equal(next, 0, "retry does not spend another pagination step");
+
+  await act(async () => root.render(<ListEnd label="Loading more coins" more onMore={onMore} pending retry={retry} shown={20} />));
+  assert.equal(document.activeElement, retryButton, "the button stays mounted and focused");
+  assert.equal(retryButton.getAttribute("aria-busy"), "true");
+  await act(async () => retryButton.click());
+  assert.equal(retried, 1, "the pending request is not repeated");
 });
