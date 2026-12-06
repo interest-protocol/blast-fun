@@ -4,7 +4,9 @@ import test from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDefaultAmounts, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
-import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import type { LaunchApiOptions } from "./launch-client";
+import type { SaveLaunch } from "./use-launch-draft";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -13,7 +15,7 @@ const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame } = await import("./LaunchScreen");
-const { adoptLaunchDraft } = await import("./use-launch-draft");
+const { adoptLaunchDraft, useLaunchSave } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -69,7 +71,7 @@ function typed(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /** The launch page's own frame, under the shell's real toasts. */
-async function mountPage(t: import("node:test").TestContext, state: LaunchState) {
+async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: () => LaunchApiOptions } = {}) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
@@ -77,8 +79,13 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState)
   // A page from an earlier case may still be subscribed, so the seed is an act too.
   await act(async () => launchStore.reset(state));
   sonner.dismiss();
+  const mockApi = () => { throw new Error("No fetch expected"); };
+  let flush!: SaveLaunch;
   function Page() {
-    return <LaunchPageFrame state={useLaunchState()}><div className="card" /></LaunchPageFrame>;
+    const state = useLaunchState();
+    // Let each test initiate the first write explicitly, without a wall-clock delay.
+    flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: false });
+    return <LaunchPageFrame save={options.api ? flush : options.save} state={state}><div className="card" /></LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };
@@ -102,7 +109,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState)
       press: async () => { await act(async () => undo!.click()); await removeToast(); },
     };
   };
-  return { action, offer, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
+  return { action, offer, flush, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
 }
 
 /** The message the page shows when the undo could not reach the coin it was offered on. */
@@ -141,6 +148,92 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
   assert.equal(back.step, "details", "on the step the creator had reached");
   assert.deepEqual([[...back.touched], back.reviewed], [["name", "symbol"], true], "with what they had filled in still counted as typed");
   assert.equal(refusal(), null, "and no apology, because the press did what it said");
+});
+
+test("Undo writes immediately and waits for acknowledgement, even when leaving the page", async (t) => {
+  const saved = Promise.withResolvers<void>();
+  const writes: string[] = [];
+  const page = await mountPage(t, typed(), { save: async (stillCurrent) => {
+    assert.equal(stillCurrent?.(), true);
+    writes.push(launchStore.get().draft.name);
+    await saved.promise;
+  } });
+  await page.press();
+  await (await page.offer())!.press();
+  assert.deepEqual(writes, ["Pip"]);
+  const pending = liveToast("launch-undo-save");
+  assert.ok(pending);
+  assert.equal((pending.jsx as React.ReactElement<{ title: string }>).props.title, "Saving restored draft");
+  const leaving = () => window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
+  assert.equal(leaving(), false, "closing the tab could still cancel the in-flight write");
+  await page.unmount();
+  await act(async () => saved.resolve());
+  const confirmed = liveToast("launch-undo-save");
+  assert.equal((confirmed?.jsx as React.ReactElement<{ title: string }>).props.title, "Restored draft saved");
+  assert.equal(leaving(), true);
+});
+
+test("A failed Undo write never says the restored draft was saved", async (t) => {
+  const page = await mountPage(t, typed(), { save: async () => { throw new Error("offline"); } });
+  await page.press();
+  await (await page.offer())!.press();
+  const failed = liveToast("launch-undo-save");
+  assert.equal(failed?.duration, Infinity);
+  const note = (failed?.jsx as React.ReactElement<{ title: string; options: { sub: string } }>).props;
+  assert.equal(note.title, "Restored draft couldn’t be confirmed");
+  assert.match(note.options.sub, /request_failed/);
+  assert.equal(launchStore.get().draft.name, "Pip");
+});
+
+test("A second New coin supersedes a queued Undo instead of acknowledging the blank draft as the restoration", async (t) => {
+  const reset = Promise.withResolvers<Response>();
+  const writes: string[] = [];
+  const initial = typed();
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      writes.push(JSON.parse(String(init?.body)).draft.name);
+      return reset.promise;
+    },
+  }) });
+  await page.press();
+  const beforeUndo = launchStore.get();
+  let firstSave!: Promise<void>;
+  await act(async () => { firstSave = page.flush(); });
+  await waitFor(() => writes.length, "the first reset has reached the service");
+  await (await page.offer())!.press();
+  assert.ok(liveToast("launch-undo-save"));
+  await page.press();
+  assert.equal(launchStore.get().draft.name, "");
+  const body: LaunchDraftResponse = {
+    draft: beforeUndo.draft, rules: RULES, draft_id: initial.draftId!, version: 3,
+    created_at_ms: 0, updated_at_ms: 0, issues: [], logo_url: null, cover: null, publishing: false, published_launch_id: null,
+  };
+  await act(async () => {
+    reset.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+    await firstSave;
+  });
+  assert.deepEqual(writes, [""]);
+  assert.equal(liveToast("launch-undo-save"), null, "the superseded Undo never claims the second reset saved a restoration");
+});
+
+test("A save result from the previous page cannot replace the new page's Undo feedback", async (t) => {
+  const first = Promise.withResolvers<void>();
+  const previous = await mountPage(t, typed(), { save: () => first.promise });
+  await previous.press();
+  await (await previous.offer())!.press();
+  await previous.unmount();
+
+  const second = Promise.withResolvers<void>();
+  const next = await mountPage(t, typed({ draftId: "00000000-0000-4000-8000-000000000199" }), { save: () => second.promise });
+  await next.press();
+  await (await next.offer())!.press();
+  await act(async () => first.reject(new Error("offline")));
+  const pending = liveToast("launch-undo-save");
+  assert.equal((pending?.jsx as React.ReactElement<{ title: string }>).props.title, "Saving restored draft");
+  await act(async () => second.resolve());
+  const confirmed = liveToast("launch-undo-save");
+  assert.equal((confirmed?.jsx as React.ReactElement<{ title: string }>).props.title, "Restored draft saved");
 });
 
 test("New coin stays away from a coin the creator has not started", async (t) => {
@@ -303,7 +396,10 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
   assert.equal(refusal()?.duration, Infinity, "the failed Undo stays visible until dismissed");
-  assert.match(dom.document.querySelector(".err-code")?.textContent ?? "", /draft_undo_unavailable/);
+  await waitFor(() => {
+    assert.match(dom.document.querySelector(".err-code")?.textContent ?? "", /draft_undo_unavailable/);
+    return true;
+  }, "the failure's diagnostic code is rendered", 2_000);
 
   await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
   assert.ok(refusal(), "editing alone doesn't dismiss the failure");

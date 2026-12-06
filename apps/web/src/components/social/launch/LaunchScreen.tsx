@@ -6,13 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type MouseEve
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
+import { launchAmountDecimals, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
+import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -133,6 +133,9 @@ const START_AGAIN_TOAST = "launch-start-again";
 /** A brief recovery window, held open for a keyboard user while Undo has focus. */
 const START_AGAIN_UNDO_MS = 7000;
 const START_AGAIN_REFUSED_TOAST = "launch-start-again-refused";
+const UNDO_SAVE_TOAST = "launch-undo-save";
+// Like the toast and draft store, the latest save spans route remounts.
+let latestUndoSave: symbol | null = null;
 
 /**
  * Starts the coin again from the page's own defaults: empty name, symbol and
@@ -146,30 +149,62 @@ const START_AGAIN_REFUSED_TOAST = "launch-start-again-refused";
  * once the coin is on its way to the chain: launching fixes every field but
  * the first buy, and a launched draft takes no edit at all.
  */
-function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
+function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveLaunch }>) {
   const toast = useToast();
   const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const before = startLaunchAgain();
     if (!before) return;
     dismissToast(START_AGAIN_REFUSED_TOAST);
+    if (latestUndoSave) {
+      latestUndoSave = null;
+      dismissToast(UNDO_SAVE_TOAST);
+    }
     // The offer is good only for the coin it was made on. Switching account or
     // draft takes that coin out of reach, and starting the launch fixes it, so
     // the undo can refuse; without this the press would just close the toast
     // and leave the creator thinking their coin came back.
     const undo = () => {
-      if (restoreLaunchDraft(before)) return;
-      toast("Nothing came back", {
-        id: START_AGAIN_REFUSED_TOAST,
-        tone: "error",
-        sub: diagnosticMessage("That coin isn’t open for Undo any more.", { code: "draft_undo_unavailable" }),
-      });
+      if (!restoreLaunchDraft(before)) {
+        toast("Nothing came back", {
+          id: START_AGAIN_REFUSED_TOAST,
+          tone: "error",
+          sub: diagnosticMessage("That coin isn’t open for Undo any more.", { code: "draft_undo_unavailable" }),
+        });
+        return;
+      }
+      if (!save) return;
+      const { accountId, draftId, draftEpoch, draft } = launchStore.get();
+      const attempt = Symbol();
+      latestUndoSave = attempt;
+      const stillCurrent = () => {
+        const current = launchStore.get();
+        return latestUndoSave === attempt && current.accountId === accountId && current.draftId === draftId && current.draftEpoch === draftEpoch
+          && current.phase === "ready" && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
+      };
+      // Route navigation no longer cancels the debounce before Undo can write.
+      // Reloading or closing the tab can still interrupt the request itself.
+      const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+      window.addEventListener("beforeunload", warnBeforeUnload);
+      toast("Saving restored draft", { id: UNDO_SAVE_TOAST, tone: "pending" });
+      void save(() => stillCurrent() && sameLaunchDraft(launchStore.get().draft, draft)).then(() => {
+        if (!stillCurrent()) throw new PublicError("The original draft is no longer open.", { code: "draft_undo_unavailable" });
+        toast("Restored draft saved", { id: UNDO_SAVE_TOAST });
+      }).catch((error: unknown) => {
+        if (latestUndoSave === attempt) {
+          toast("Restored draft couldn’t be confirmed", {
+            id: UNDO_SAVE_TOAST,
+            tone: "error",
+            sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
+          });
+        }
+      }).finally(() => window.removeEventListener("beforeunload", warnBeforeUnload));
     };
     toast("Fresh coin ready", {
       id: START_AGAIN_TOAST,
       life: START_AGAIN_UNDO_MS,
       action: { label: "Undo", onClick: undo, focus: event.detail === 0 },
     });
-  }, [toast]);
+  }, [save, toast]);
   const started = launchDraftStarted(state);
   // The offer stands only over the fresh coin it made. Typing into that coin
   // ends it, because the undo would throw the new work away, and so does
@@ -188,13 +223,13 @@ function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
  * title's own right side. A layout fixture mounts this same frame, so what it
  * measures is the page the creator sees.
  */
-export function LaunchPageFrame({ state, off, children, before, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
+export function LaunchPageFrame({ state, save, off, children, before, after }: Readonly<{ state: LaunchState; save?: SaveLaunch; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
-        <StartAgain state={state} />
+        <StartAgain save={save} state={state} />
       </div>
       {off ? null : <StepBar state={state} />}
       <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
@@ -250,7 +285,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>

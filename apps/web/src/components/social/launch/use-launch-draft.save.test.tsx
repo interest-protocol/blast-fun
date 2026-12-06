@@ -7,7 +7,7 @@ import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
-import { adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave } from "./use-launch-draft.ts";
+import { adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -41,19 +41,19 @@ const stored = (): LaunchDraftResponse => ({
  * refusal answers the save itself; a read after it answers the stored draft,
  * the way the server does.
  */
-async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>, read: "ok" | "failure" | Promise<Response> = "ok"): Promise<() => Promise<void>> {
+async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }> | (() => Promise<Response>), read: "ok" | "failure" | Promise<Response> = "ok"): Promise<SaveLaunch> {
   const api = () => ({
     getAccessToken: () => Promise.resolve("token"),
     fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = { "content-type": "application/json" };
-      if (init?.method !== "GET") return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers }));
+      if (init?.method !== "GET") return typeof answer === "function" ? answer() : Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers }));
       if (typeof read !== "string") return read;
       return Promise.resolve(read === "ok"
         ? new Response(JSON.stringify(stored()), { status: 200, headers })
         : new Response(null, { status: 503, headers }));
     },
   });
-  let save: (() => Promise<void>) | null = null;
+  let save: SaveLaunch | null = null;
   function Probe() {
     const state = launchStore.get();
     save = useLaunchSave(api, { draft: state.draft, dirty: false, phase: state.phase });
@@ -76,6 +76,25 @@ test("a conflicting save stops the launch waiting on it instead of launching the
   await assert.rejects(save(), /changed in another tab/);
   assert.equal(launchStore.get().version, 9);
   assert.equal(launchStore.get().draft.first_buy, 100);
+});
+
+test("Undo waiting behind a reset save cannot write into a replacement account", async (t) => {
+  launchStore.reset(launching({ publishing: false }));
+  const reset = Promise.withResolvers<Response>();
+  const calls: number[] = [];
+  const save = await saver(t, () => {
+    calls.push(launchStore.get().version);
+    return reset.promise;
+  });
+  const saved = save();
+  await waitFor(() => calls.length, "the reset request left the page");
+  const { accountId } = launchStore.get();
+  const undo = assert.rejects(save(() => launchStore.get().accountId === accountId), /draft changed/);
+  launchStore.reset(launching({ accountId: "replacement", publishing: false }));
+  reset.resolve(new Response(JSON.stringify(stored()), { status: 200, headers: { "content-type": "application/json" } }));
+  await Promise.all([saved, undo]);
+  assert.equal(launchStore.get().dirty, true, "the replacement account's edits were not sent");
+  assert.equal(calls.length, 1, "only the already-started reset request was sent");
 });
 
 test("a save the stored draft refuses outright is not retried, and the stored amount comes back", async (t) => {

@@ -23,6 +23,7 @@ const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then l
 export const NOT_LOADED = "Check your connection, then try again.";
 
 type Api = (signal?: AbortSignal) => LaunchApiOptions;
+export type SaveLaunch = (stillCurrent?: () => boolean) => Promise<void>;
 
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
 export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "save" | "conflict"): boolean {
@@ -101,12 +102,13 @@ export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; sign
  * Saves the typed draft, one save at a time, after a pause in typing; the
  * returned `save` resolves once the store holds a stored version.
  */
-export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase">): () => Promise<void> {
+export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase">): SaveLaunch {
   const toast = useToast();
   const saving = useRef<Promise<void> | null>(null);
-  const save = useCallback(async (): Promise<void> => {
+  const save = useCallback<SaveLaunch>(async (stillCurrent) => {
     // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Draft versions share one save queue; each caller must wait for the current write before reading its version.
     while (saving.current) await saving.current;
+    if (stillCurrent && !stillCurrent()) throw new PublicError("The draft changed before Undo could finish saving.", { code: "draft_undo_unavailable" });
     const current = launchStore.get();
     if (!current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
     // A publishing draft sends only the first buy it was allowed to change, and
@@ -120,7 +122,9 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (answer.status === "ok") {
         // The draft changed while the save was out (default amounts filled): keep it and save it next.
         if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
-        adoptLaunchDraft(answer.body, "save");
+        if (!adoptLaunchDraft(answer.body, "save") && stillCurrent) {
+          throw new PublicError("The saved version could not be confirmed.", { code: "draft_undo_unavailable" });
+        }
         return;
       }
       // A refused edit is kept for the next try, except one the stored draft
