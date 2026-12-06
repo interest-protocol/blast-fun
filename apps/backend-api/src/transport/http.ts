@@ -24,17 +24,6 @@ export function createTransportHttp(
     onAfterResponseFailure,
     options.maxLaunchMediaJobs,
   );
-  const sweep = options.sweepRetiredLaunchMedia;
-  const retirementTimer =
-    sweep &&
-    setInterval(() => {
-      const reservation = background.reserve("launch-media");
-      if (!reservation) {
-        return;
-      }
-      reservation.attach(sweep);
-      reservation.start();
-    }, 60_000).unref();
   const healthy = createHealthProbe(options.ready);
   const { livenessPath, readinessPath, handler, dispose } = createProbeHttp(
     async () => (await healthy()) && !admission.isDraining(),
@@ -46,6 +35,13 @@ export function createTransportHttp(
   let stopped: Promise<void> | undefined;
 
   return {
+    scheduleLaunchMediaSweep(sweep: () => Promise<void>): void {
+      const reservation = background.reserve("launch-media");
+      if (reservation) {
+        reservation.attach(sweep);
+        reservation.start();
+      }
+    },
     drainTimeoutMs:
       Math.max(
         60_000,
@@ -74,7 +70,6 @@ export function createTransportHttp(
     },
 
     drain(): Promise<void> {
-      clearInterval(retirementTimer);
       background.stop();
       stopped ??= admission
         .drain()

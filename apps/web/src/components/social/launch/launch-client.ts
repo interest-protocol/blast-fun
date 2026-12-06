@@ -1,4 +1,5 @@
 import {
+  LAUNCH_DRAFT_GENERATION_CAPABILITY,
   SOCIAL_LAUNCH_DRAFTS_PATH,
   launchDraftListSchema,
   launchDraftResponseSchema,
@@ -29,6 +30,12 @@ import { call, type CreateApiOptions, type CreateApiResult } from "../create/cre
 export type LaunchApiOptions = CreateApiOptions;
 export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
+function generationPath(path: string, version?: number): string {
+  const query = new URLSearchParams({ [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1" });
+  if (version !== undefined) query.set("version", String(version));
+  return `${path}?${query}`;
+}
+
 /** The newest unpublished draft to resume, or null for a fresh form. */
 export async function fetchLatestLaunchDraftId(options: LaunchApiOptions): Promise<LaunchApiResult<string | null>> {
   const list = await call<LaunchDraftList>(options, SOCIAL_LAUNCH_DRAFTS_PATH, { method: "GET" }, launchDraftListSchema);
@@ -36,29 +43,29 @@ export async function fetchLatestLaunchDraftId(options: LaunchApiOptions): Promi
 }
 
 export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftPath(draftId), { method: "GET" }, launchDraftResponseSchema);
+  return call(options, generationPath(socialLaunchDraftPath(draftId)), { method: "GET" }, launchDraftResponseSchema);
 }
 
-type DraftSaveOptions = Readonly<{ show_images?: LaunchShowImages; reset_receipt?: string; after_reset?: string }>;
+type DraftSaveOptions = Readonly<{ show_images?: LaunchShowImages; reset_receipt?: string; after_reset?: string; creation_stamp?: string }>;
 
 export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft, change: DraftSaveOptions): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftPath(draftId), {
+  return call(options, generationPath(socialLaunchDraftPath(draftId)), {
     method: "PUT", json: { version, draft, ...change },
   }, launchDraftResponseSchema);
 }
 
 export function uploadLaunchLogo(options: LaunchApiOptions, draftId: string, version: number, file: Blob): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, `${socialLaunchDraftLogoPath(draftId)}?version=${version}`, { method: "PUT", raw: file }, launchDraftResponseSchema);
+  return call(options, generationPath(socialLaunchDraftLogoPath(draftId), version), { method: "PUT", raw: file }, launchDraftResponseSchema);
 }
 
 export function uploadLaunchCover(options: LaunchApiOptions, draftId: string, version: number, file: File): Promise<LaunchApiResult<LaunchDraftResponse>> {
   const form = new FormData();
   form.set("cover", file, file.name || "cover");
-  return call(options, `${socialLaunchDraftCoverPath(draftId)}?version=${version}`, { method: "POST", form }, launchDraftResponseSchema);
+  return call(options, generationPath(socialLaunchDraftCoverPath(draftId), version), { method: "POST", form }, launchDraftResponseSchema);
 }
 
 export function removeLaunchCover(options: LaunchApiOptions, draftId: string, version: number): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, `${socialLaunchDraftCoverPath(draftId)}?version=${version}`, { method: "DELETE" }, launchDraftResponseSchema);
+  return call(options, generationPath(socialLaunchDraftCoverPath(draftId), version), { method: "DELETE" }, launchDraftResponseSchema);
 }
 
 /** One step of the publish plan, after the preceding transaction confirmed. */
@@ -76,5 +83,5 @@ export function requestLaunchStep(
 
 /** Records the launch the draft became, after its creation confirmed. */
 export function recordLaunchPublished(options: LaunchApiOptions, draftId: string, launchId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftPublishedPath(draftId), { method: "POST", json: { launch_id: launchId } }, launchDraftResponseSchema);
+  return call(options, generationPath(socialLaunchDraftPublishedPath(draftId)), { method: "POST", json: { launch_id: launchId } }, launchDraftResponseSchema);
 }

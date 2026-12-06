@@ -22,7 +22,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -99,7 +99,7 @@ function token(did: string): string {
 }
 
 const path = (id = "", tail = "", supportsRecipient = true) =>
-  `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}${supportsRecipient ? `?${LAUNCH_RECIPIENT_CAPABILITY}=1` : ""}`;
+  `${ORIGIN}/api/social/me/launches${id ? `/${id}` : ""}${tail}${supportsRecipient ? `?${LAUNCH_RECIPIENT_CAPABILITY}=1&${LAUNCH_DRAFT_GENERATION_CAPABILITY}=1` : ""}`;
 
 function request(did: string, url: string, init: RequestInit & { json?: unknown; duplex?: "half" } = {}): Request {
   const headers = new Headers(init.headers);
@@ -274,7 +274,7 @@ test("draft reset saves detached images and Undo reattaches only that draft's im
 
     const save = (did: string, version: number, draft: LaunchDraft, showImages?: { logo: boolean; cover: boolean }, recovery?: { reset_receipt?: string; after_reset?: string }) =>
       routes.draft.PUT(request(did, path(id), {
-        method: "PUT", json: { version, draft, ...(showImages ? { show_images: showImages } : {}), ...recovery },
+        method: "PUT", json: { version, draft, ...(showImages ? { show_images: showImages, creation_stamp: original.creation_stamp } : {}), ...recovery },
       }), testClient());
     const blank = named({ name: "", symbol: "", description: "" });
     const hide = { logo: false, cover: false };
@@ -403,7 +403,7 @@ test("a publication written under rollback still retires detached files without 
       method: "POST", body: await coverForm("#663399"),
     }), testClient()));
     await ok(await routes.draft.PUT(request(KAI.did, path(id), {
-      method: "PUT", json: { version: covered.version, draft: draft.draft, show_images: { logo: true, cover: false } },
+      method: "PUT", json: { version: covered.version, draft: draft.draft, creation_stamp: draft.creation_stamp, show_images: { logo: true, cover: false } },
     }), testClient()));
     const launchId = OBJECT("1a");
     await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = clock_timestamp() WHERE draft_id = $1",
@@ -459,7 +459,7 @@ test("the cleanup sweep protects attached, detached and published images even wi
       "only the malformed entry was dropped");
 
     await ok(await routes.draft.PUT(request(KAI.did, path(id), {
-      method: "PUT", json: { version: covered.version, draft: draft.draft, show_images: { logo: true, cover: false } },
+      method: "PUT", json: { version: covered.version, draft: draft.draft, creation_stamp: draft.creation_stamp, show_images: { logo: true, cover: false } },
     }), testClient()));
     await sweep();
     assert.deepEqual(removed, [], "the detached cover is still held for Undo");
@@ -472,23 +472,88 @@ test("the cleanup sweep protects attached, detached and published images even wi
       [logo, alias].sort(), "the published logo remains protected even through a journal alias");
   }));
 
+test("a stale autosave, Reset or Undo cannot change a replacement draft at the same version", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make();
+    const id = uuid(0x10f5);
+    const first = await finishedDraft(routes, png, id);
+    const receipt = uuid(0x10f51);
+    const hide = { logo: false, cover: false };
+    const saveImages = (version: number, draft: LaunchDraft, show_images: typeof hide, receiptFields: Record<string, string> = {}) =>
+      routes.draft.PUT(request(KAI.did, path(id), {
+        method: "PUT", json: { version, draft, show_images, creation_stamp: first.creation_stamp, ...receiptFields },
+      }), testClient());
+    const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
+    assert.ok(first.creation_stamp);
+    await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: first.version, draft: blank, show_images: hide },
+    }), testClient()), 400, "invalid_request");
+    const reset = await ok<LaunchDraftResponse>(await saveImages(first.version, blank, hide, { reset_receipt: receipt }));
+    assert.equal(reset.logo_url, null);
+    const connection = await admin.connect();
+    try {
+      for (const [file, error] of [
+        ["0178_launch_media_retirement.down.sql", /while retired media is pending or a draft holds launch-only covers or a detached logo/],
+        ["0176_social_launch_reset_media.down.sql", /Restore or retire detached draft images/],
+      ] as const) {
+        const sql = await readFile(new URL(`../../../../../core/src/modules/database/migrations/${file}`, import.meta.url), "utf8");
+        await connection.query("BEGIN");
+        try {
+          await assert.rejects(connection.query(sql), error);
+        } finally {
+          await connection.query("ROLLBACK");
+        }
+      }
+    } finally {
+      connection.release();
+    }
+    assert.equal((await routes.draft.DELETE(request(KAI.did, path(id), { method: "DELETE" }), testClient())).status, 204);
+    const replacement = await finishedDraft(routes, png, id, named({ name: "Replacement" }));
+    assert.equal(replacement.version, first.version);
+    assert.notEqual(replacement.creation_stamp, first.creation_stamp);
+    assert.notEqual(replacement.logo_url, first.logo_url);
+    assert.equal((await ok<LaunchDraftResponse>(await routes.draft.GET(
+      request(KAI.did, path(id, "", false)), testClient(),
+    ))).creation_stamp, undefined, "older strict clients don't see the extra field");
+    await refusal(await saveImages(first.version, blank, hide, { reset_receipt: receipt }), 409, "draft_conflict");
+    for (const draft of [first.draft, replacement.draft]) {
+      await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
+        method: "PUT", json: { version: first.version, draft, creation_stamp: first.creation_stamp },
+      }), testClient()), 409, "draft_conflict");
+    }
+    const edit = { ...replacement.draft, tagline: "Keep me" };
+    const saveEdit = () => routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: replacement.version, draft: edit, creation_stamp: replacement.creation_stamp },
+    }), testClient());
+    const advanced = await ok<LaunchDraftResponse>(await saveEdit());
+    assert.equal(advanced.version, reset.version);
+    assert.equal((await ok<LaunchDraftResponse>(await saveEdit())).version, advanced.version, "the right generation can confirm an earlier save");
+    const show = { logo: true, cover: false };
+    await refusal(await saveImages(reset.version, first.draft, show), 409, "draft_conflict");
+    await refusal(await saveImages(first.version, first.draft, show, { after_reset: receipt }), 409, "draft_conflict");
+    const saved = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.deepEqual(saved.draft, edit);
+    assert.equal(saved.logo_url, replacement.logo_url);
+    assert.equal(saved.version, advanced.version);
+  }));
+
 test("a reset receipt only authorizes its own version and never creates a row while restoring", { skip }, () =>
   withDatabase(async ({ admin, routes: make }) => {
     const routes = make();
     const id = uuid(0x10f6);
     const receipt = uuid(0x10f7);
     const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
-    const save = (did: string, version: number, draft: LaunchDraft, recovery?: { reset_receipt?: string; after_reset?: string }) =>
+    const save = (did: string, version: number, draft: LaunchDraft, recovery?: { reset_receipt?: string; after_reset?: string; creation_stamp?: string }) =>
       routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version, draft, ...recovery } }), testClient());
     await refusal(await save(KAI.did, 0, named(), { after_reset: receipt }), 404, "not_found");
     await ok(await save(KAI.did, 0, blank, { reset_receipt: receipt }), 201);
     await refusal(await save(MIRA.did, 0, named(), { after_reset: receipt }), 404, "not_found");
     const restored = await ok<LaunchDraftResponse>(await save(KAI.did, 0, named(), { after_reset: receipt }));
     assert.equal(restored.version, 2);
-    const reset = await ok<LaunchDraftResponse>(await save(KAI.did, restored.version, blank, { reset_receipt: receipt }));
+    const reset = await ok<LaunchDraftResponse>(await save(KAI.did, restored.version, blank, { reset_receipt: receipt, creation_stamp: restored.creation_stamp }));
     // An older writer advances the draft without clearing the receipt.
     await admin.query("UPDATE social_launch_drafts SET version = version + 1 WHERE draft_id = $1", [id]);
-    await refusal(await save(KAI.did, reset.version, named(), { after_reset: receipt }), 409, "draft_conflict");
+    await refusal(await save(KAI.did, reset.version, named(), { after_reset: receipt, creation_stamp: restored.creation_stamp }), 409, "draft_conflict");
   }));
 
 test("when a pre-reset writer left two references, new writers retire only exclusive draft media", { skip }, () =>
@@ -508,7 +573,7 @@ test("when a pre-reset writer left two references, new writers retire only exclu
       method: "POST", body: await coverForm(color),
     }), testClient()));
     const hide = (version: number) => routes.draft.PUT(request(KAI.did, path(id), {
-      method: "PUT", json: { version, draft: draft.draft, show_images: { logo: false, cover: false } },
+      method: "PUT", json: { version, draft: draft.draft, creation_stamp: draft.creation_stamp, show_images: { logo: false, cover: false } },
     }), testClient()).then((response) => ok<LaunchDraftResponse>(response));
     const first = await uploadCover(draft.version, "#ff9900");
     const detached = await hide(first.version);
@@ -1154,7 +1219,7 @@ test("the existing deployment builds the coin, registration and launch with a 0x
       method: "POST", body: await coverForm("#663399"),
     }), testClient()));
     const draft = await ok<LaunchDraftResponse>(await routes.draft.PUT(request(KAI.did, path(id), {
-      method: "PUT", json: { version: withCover.version, draft: withCover.draft, show_images: { logo: true, cover: false } },
+      method: "PUT", json: { version: withCover.version, draft: withCover.draft, creation_stamp: withCover.creation_stamp, show_images: { logo: true, cover: false } },
     }), testClient()));
     assert.equal(covers.size, 1, "the detached cover is retained while Undo is possible");
     assert.deepEqual(draft.issues, []);

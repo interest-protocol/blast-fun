@@ -116,6 +116,9 @@ an integer from one to four to override it.
 On code rollback, keep migration 0178 installed. The old API still reads and
 writes drafts, and its publication writes still journal detached launch-only
 media. Do not remove the journal or the accepted cover path while either is in use.
+Keep the reset-media schema while an unpublished draft holds detached images.
+Restore the images to the draft or let publication retire them before removing
+that schema.
 
 ## Worker packaging
 

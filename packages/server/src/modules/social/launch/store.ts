@@ -149,7 +149,7 @@ const imageValue = (column: (typeof IMAGE_COLUMNS)[number], forRestore: boolean)
   const coverFence = !forRestore || column === "logo_url" ? "" : " WHEN reset_cover_version IS DISTINCT FROM version THEN NULL";
   return `CASE WHEN ${attached} IS NOT NULL THEN ${column}${coverFence} ELSE ${detachedImageValue(column)} END`;
 };
-const showImage = (column: (typeof IMAGE_COLUMNS)[number]) => column === "logo_url" ? "$8::boolean" : "$9::boolean";
+const showImage = (column: (typeof IMAGE_COLUMNS)[number]) => column === "logo_url" ? "$9::boolean" : "$10::boolean";
 const EDIT_IMAGES_SQL = `${IMAGE_COLUMNS.map((column) =>
   `${column} = CASE WHEN ${showImage(column)} THEN ${imageValue(column, true)} END`).join(", ")},
   reset_media = NULLIF(jsonb_strip_nulls(jsonb_build_object(
@@ -157,18 +157,19 @@ const EDIT_IMAGES_SQL = `${IMAGE_COLUMNS.map((column) =>
       `'${column}', CASE WHEN NOT ${showImage(column)} THEN ${imageValue(column, false)}${column === "logo_url" ? "" :
         ` WHEN cover_key IS NULL AND reset_cover_version IS DISTINCT FROM version THEN ${detachedImageValue(column)}`} END`).join(", ")}
   )), '{}'::jsonb),
-  reset_cover_version = CASE WHEN NOT $9::boolean AND (cover_key IS NOT NULL OR ${currentDetachedCover}) THEN version + 1 END,`;
+  reset_cover_version = CASE WHEN NOT $10::boolean AND (cover_key IS NOT NULL OR ${currentDetachedCover}) THEN version + 1 END,`;
 
 /** A published or publishing draft refuses edits. Ordinary autosaves leave images alone. */
 const updateSql = (editImages: boolean) => `UPDATE ${TABLE} SET body = $4::jsonb,
   reset_receipt = CASE WHEN $6::uuid IS NOT NULL THEN jsonb_build_object('id', $6::uuid, 'version', version + 1) END,
   ${editImages ? EDIT_IMAGES_SQL : carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2
+    AND ($8::numeric IS NULL OR ${creationStamp} = $8::numeric)
     AND (version = $3 OR ($7::uuid IS NOT NULL AND version::bigint = $3::int::bigint + 1
       AND reset_receipt = jsonb_build_object('id', $7::uuid, 'version', version)))
     AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
     AND ${acceptedRecipient(5)}${editImages ? `
-    AND NOT ($9::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
+    AND NOT ($10::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
   RETURNING ${COLUMNS}`;
 
 export type LaunchSaveOutcome =
@@ -182,7 +183,7 @@ export type LaunchSaveOutcome =
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
-  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean; showImages?: LaunchShowImages; resetReceipt?: string; afterReset?: string }>,
+  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean; showImages?: LaunchShowImages; resetReceipt?: string; afterReset?: string; creationStamp?: string }>,
 ): Promise<LaunchSaveOutcome> {
   const body = JSON.stringify(input.draft);
   // A continuation at version zero may only update the row its receipt
@@ -199,7 +200,7 @@ export async function saveLaunchDraft(
   const { showImages } = input;
   const { rows } = await social.write<RawRow>(TABLE, updateSql(Boolean(showImages)), [
     input.draftId, input.accountId, input.version, body, input.supportsRecipient, input.resetReceipt ?? null, input.afterReset ?? null,
-    ...(showImages ? [showImages.logo, showImages.cover] : []),
+    input.creationStamp ?? null, ...(showImages ? [showImages.logo, showImages.cover] : []),
   ]);
   if (rows[0]) return { kind: "saved", row: toRow(rows[0]) };
   const stored = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
@@ -235,6 +236,7 @@ const FIRST_BUY_SQL = `UPDATE ${TABLE}
   WHERE draft_id = $1 AND account_id = $2 AND version = $3
     AND publication IS NOT NULL AND published_launch_id IS NULL
     AND publication #> '{steps,create_launch}' IS NOT DISTINCT FROM $5::jsonb
+    AND ${creationStamp} = $6::numeric
   RETURNING ${COLUMNS}`;
 
 /**
@@ -250,8 +252,9 @@ export async function changeLaunchFirstBuy(
   version: number,
   firstBuy: number,
   creation: LaunchStepPlan | null,
+  generation: string,
 ): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, FIRST_BUY_SQL, [draftId, accountId, version, JSON.stringify(firstBuy), creation === null ? null : JSON.stringify(creation)]);
+  const { rows } = await social.write<RawRow>(TABLE, FIRST_BUY_SQL, [draftId, accountId, version, JSON.stringify(firstBuy), creation === null ? null : JSON.stringify(creation), generation]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 

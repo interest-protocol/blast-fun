@@ -56,21 +56,6 @@ export function startBackend() {
 
   const runtime = createBackendServer({
     ...config,
-    sweepRetiredLaunchMedia: launchAssets
-      ? () =>
-          drainRetiredLaunchMedia(
-            {
-              transaction: (run, options) =>
-                withTransaction(
-                  primaryPool(),
-                  (transaction) => run(transaction.forModule("social"), transaction),
-                  options,
-                ),
-            },
-            launchAssets,
-            launchAssets,
-          )
-      : undefined,
     adminToken: config.runtime.adminToken,
     cronSecret: config.runtime.cronSecret,
     redis,
@@ -109,6 +94,26 @@ export function startBackend() {
       );
       yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
       yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
+      if (launchAssets) {
+        const sweep = () =>
+          drainRetiredLaunchMedia(
+            {
+              transaction: (run, options) =>
+                withTransaction(
+                  primaryPool(),
+                  (transaction) => run(transaction.forModule("social"), transaction),
+                  options,
+                ),
+            },
+            launchAssets,
+            launchAssets,
+          );
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(Effect.sync(() => runtime.scheduleLaunchMediaSweep(sweep))),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");

@@ -22,6 +22,8 @@ import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
   LAUNCH_RECIPIENT_CAPABILITY,
+  LAUNCH_DRAFT_GENERATION_CAPABILITY,
+  launchCreationStampSchema,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
   LAUNCH_PUBLISH_STEPS,
@@ -398,13 +400,15 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  async function respond(row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
+  async function respond(context: Context, row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
     const current = known ?? await rules();
     const draft = storedDraftOf(row.body, current);
     return {
       draft_id: row.draftId,
       version: row.version,
       created_at_ms: row.createdAtMs,
+      ...(new URL(context.request.url).searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1"
+        ? { creation_stamp: row.creationStamp } : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -422,9 +426,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return row;
   }
 
-  async function requireMediaVersion(row: LaunchDraftRow, version: number): Promise<void> {
+  async function requireMediaVersion(context: Context, row: LaunchDraftRow, version: number): Promise<void> {
     if (row.coinType !== null || row.publication !== null) throw new SocialRouteError("draft_published");
-    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
   }
 
   function cleanMedia(context: Context) {
@@ -441,7 +445,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (change.kind === "upload") await cleanMedia(context);
     if (changed.kind === "not_found") throw new SocialRouteError("not_found");
     if (changed.kind === "published") throw new SocialRouteError("draft_published");
-    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(changed.stored) } });
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, changed.stored) } });
   }
 
   /** Name, ticker, line and tagline are public on-chain or on the page: none may hold a blocked term. */
@@ -453,8 +457,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
     const row = await ownedDraft(context);
-    if (!row.publication && row.publishedLaunchId === null) return respond(row);
-    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+    if (!row.publication && row.publishedLaunchId === null) return respond(context, row);
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
     const publication = row.publication;
     const saved = publication?.steps.publish_coin;
     if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
@@ -467,8 +471,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
       { label: "social.launch_reopen" },
     );
-    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
-    return respond(reopened);
+    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
+    return respond(context, reopened);
   }
 
   /**
@@ -492,24 +496,27 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const creation = stored.publication.steps.create_launch ?? null;
     if (creation && !(await creationSpent(context, stored, creation))) return null;
     const changed = await context.transaction(
-      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation),
+      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp),
       { label: "social.launch_first_buy" },
     );
-    if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
+    if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
     recordMetric("social.launch", { operation: "save", outcome: "first_buy_changed" });
-    return respond(changed, rulesNow);
+    return respond(context, changed, rulesNow);
   }
 
-  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, ordinarySave: boolean): Promise<LaunchDraftResponse> {
+  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, ordinarySave: boolean, creationStamp?: string): Promise<LaunchDraftResponse> {
+    if (creationStamp !== undefined && creationStamp !== stored.creationStamp) {
+      throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
+    }
     // Equal text alone cannot confirm a reset receipt or an image change.
-    if (ordinarySave && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(stored);
+    if (ordinarySave && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(context, stored);
     if (stored.coinType !== null || stored.publication !== null) {
       const rescued = ordinarySave ? await changedFirstBuy(context, stored, version, draft) : null;
       if (rescued) return rescued;
       if (stored.version === version || stored.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
     }
     recordMetric("social.launch", { operation: "save", outcome: "conflict" });
-    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(stored) } });
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
   }
 
   /**
@@ -751,7 +758,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
     draft: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_READ_ROUTE, bucket: "social_read" }, async (context) => {
-        const body = await timed("social.launch", async () => respond(await ownedDraft(context)), { operation: "read" }, { sampleRate: 0.1 });
+        const body = await timed("social.launch", async () => respond(context, await ownedDraft(context)), { operation: "read" }, { sampleRate: 0.1 });
         return context.json(body);
       }),
 
@@ -762,28 +769,31 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           exactKeys(body, ["version", "edit_after_failure"]);
           return context.json(await editAfterFailure(context, versionOf(body.version)));
         }
-        exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset"]);
+        exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset", "creation_stamp"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
         const showImages = body.show_images === undefined ? undefined : socialInput(launchShowImagesSchema, body.show_images);
         const resetReceipt = socialInput(z.uuid().optional(), body.reset_receipt);
         const afterReset = socialInput(z.uuid().optional(), body.after_reset);
-        if (showImages && version === 0) throw new SocialRouteError("invalid_request");
+        const creationStamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
+        if (version === 0 ? (showImages || creationStamp) : ((showImages || resetReceipt || afterReset) && !creationStamp)) {
+          throw new SocialRouteError("invalid_request");
+        }
         const supportsRecipient = supportsCreatorRecipient(context.request);
         if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages, resetReceipt, afterReset }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages, resetReceipt, afterReset, creationStamp }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
           if (outcome.kind === "conflict") return {
             status: 200,
-            body: await respondToSaveConflict(context, outcome.stored, version, draft, !(showImages || resetReceipt || afterReset)),
+            body: await respondToSaveConflict(context, outcome.stored, version, draft, !(showImages || resetReceipt || afterReset), creationStamp),
           };
           if (showImages) await cleanMedia(context);
-          return { status: version === 0 && !afterReset ? 201 : 200, body: await respond(outcome.row) };
+          return { status: version === 0 && !afterReset ? 201 : 200, body: await respond(context, outcome.row) };
         }, { operation: version === 0 ? "create" : "save" });
         return context.json(answer.body, answer.status);
       }),
@@ -801,7 +811,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const draftId = draftIdOf(context.request);
         const existing = await ownedDraft(context);
         const version = mediaVersionOf(context.request) ?? existing.version;
-        await requireMediaVersion(existing, version);
+        await requireMediaVersion(context, existing, version);
         const store = dependencies.logoStore();
         if (!store) throw new SocialRouteError("logo_upload_unavailable");
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
@@ -828,10 +838,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         await cleanMedia(context);
         if (!row) {
           const stored = await ownedDraft(context);
-          await requireMediaVersion(stored, version);
-          throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(stored) } });
+          await requireMediaVersion(context, stored, version);
+          throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
         }
-        return context.json(await respond(row));
+        return context.json(await respond(context, row));
       }),
     }),
 
@@ -840,7 +850,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const draftId = draftIdOf(context.request);
         const existing = await ownedDraft(context);
         const version = mediaVersionOf(context.request) ?? existing.version;
-        await requireMediaVersion(existing, version);
+        await requireMediaVersion(context, existing, version);
         const store = dependencies.coverStore();
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
@@ -861,14 +871,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           return coverChange(context, accountId, draftId, { kind: "upload", cover, creationStamp: existing.creationStamp }, version);
         }, { operation: "cover" });
         await cleanMedia(context);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const version = mediaVersionOf(context.request) ?? (await ownedDraft(context)).version;
         const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, { kind: "remove" }, version), { operation: "cover_delete" });
         await cleanMedia(context);
-        return context.json(await respond(changed.row));
+        return context.json(await respond(context, changed.row));
       }),
     }),
 
@@ -880,7 +890,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const launchId = socialInput(z.string().regex(SUI_OBJECT_ID_PATTERN), body.launch_id);
         if (row.publishedLaunchId === launchId) {
           await cleanMedia(context);
-          return context.json(await respond(row));
+          return context.json(await respond(context, row));
         }
         if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         if (row.coinType === null || row.publication === null) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1 } });
@@ -898,7 +908,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
         await cleanMedia(context);
-        return context.json(await respond(outcome.row));
+        return context.json(await respond(context, outcome.row));
       }),
     }),
 
@@ -912,7 +922,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         // A draft part-published before the creator-pays ruling keeps the fee it
         // started with, so its remaining steps are not locked out as `draft_published`.
         const requestedFee = socialInput(z.enum(["wallet", "sponsored"]).optional(), body.fee) ?? "wallet";
-        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const deployment = dependencies.deployment();
         if (!deployment || !dependencies.template) throw new SocialRouteError("publish_unavailable", { extra: { reasons: [deployment ? "template_unavailable" : "launchpad_not_deployed"] } });
         const accountId = context.account!.account_id;

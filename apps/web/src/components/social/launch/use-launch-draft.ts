@@ -37,6 +37,8 @@ function regressesDraft(body: LaunchDraftResponse, current: LaunchState, frozen:
 
 function canAdoptDraft(body: LaunchDraftResponse, current: LaunchState, sameDraft: boolean, source: "read" | "save" | "conflict", frozen: boolean): boolean {
   if (current.saveConflict) return false;
+  if (sameDraft && source !== "read" && current.stored?.creation_stamp !== undefined
+    && body.creation_stamp !== current.stored.creation_stamp) return false;
   return sameDraft ? !regressesDraft(body, current, frozen) : source === "read";
 }
 
@@ -136,6 +138,7 @@ type DraftSession = Pick<LaunchState, "accountId" | "draftId" | "draftEpoch">;
 type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing" | "pendingImages" | "pendingReset"> & {
   draftId: string;
   afterReset: string | null;
+  creationStamp?: string;
 };
 
 function sameDraftSession(session: DraftSession): boolean {
@@ -166,6 +169,12 @@ function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draf
 
 function matchesLocalDraft(body: LaunchDraftResponse, local: Pick<LaunchState, "draft" | "pendingImages">): boolean {
   return matchesStoredDraft(body.draft, local.draft) && matchesImages(body, local.pendingImages);
+}
+
+function canConfirmWriteFromRead(write: DraftWrite): boolean {
+  // An initial reset whose reply was lost has no known generation. Its
+  // receipt may authorize a retry, but matching fields do not identify it.
+  return write.version !== 0 || !write.afterReset || write.creationStamp !== undefined;
 }
 
 /** Bound the whole wait, including credentials and a response body that never finishes. */
@@ -199,6 +208,7 @@ async function readAfterLostWrite(api: Api, write: DraftWrite, inSession: () => 
     if (write.version === 0 && answer.status === "refused" && answer.code === "not_found") return null;
     throw new PublicError("The saved draft couldn’t be confirmed. Check your connection, then edit again to retry.", answer);
   }
+  if (write.creationStamp !== undefined && answer.body.creation_stamp !== write.creationStamp) holdDraftSave();
   if (answer.body.draft_id !== write.draftId || answer.body.version < write.version) {
     throw undoUnavailable("The saved version could not be confirmed.");
   }
@@ -273,6 +283,7 @@ async function sendDraftWrite(api: Api, write: DraftWrite, signal?: AbortSignal)
     show_images: showImages,
     reset_receipt: write.pendingReset ?? undefined,
     after_reset: write.afterReset ?? undefined,
+    creation_stamp: write.creationStamp,
   }), signal);
   return { write, answer };
 }
@@ -283,7 +294,7 @@ async function confirmLostUndo(
   const body = await readAfterLostWrite(api, write, recovery.inSession);
   if (!body) return null;
   if (!recovery.admit()) throw undoUnavailable();
-  if (!body.publishing && body.published_launch_id === null && body.version > write.version
+  if (canConfirmWriteFromRead(write) && !body.publishing && body.published_launch_id === null && body.version > write.version
     && matchesStoredDraft(body.draft, write.draft) && matchesImages(body, write.pendingImages)) {
     // A read can confirm the desired state, but it cannot rebase unsaved edits.
     if (!matchesLocalDraft(body, launchStore.get())) holdDraftSave();
@@ -318,9 +329,12 @@ async function reloadPublishedDraft(
   api: Api, current: DraftWrite, answer: Exclude<WriteResponse, { status: "ok" }>, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
 ): Promise<never> {
   launchStore.set({ staleDraft: true });
+  if (!canConfirmWriteFromRead(current)) holdDraftSave(answer);
   const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
   if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   const local = launchStore.get();
+  if (stored.status === "ok" && (stored.body.draft_id !== current.draftId
+    || (current.creationStamp !== undefined && stored.body.creation_stamp !== current.creationStamp))) holdDraftSave(answer);
   const hasLocalChanges = preserveLocal || local.draft !== current.draft || local.pendingImages !== null;
   if (local.saveConflict || (hasLocalChanges && (stored.status !== "ok" || !matchesLocalDraft(stored.body, local)))) holdDraftSave(answer);
   if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
@@ -332,6 +346,7 @@ function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): bo
   const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId, pendingImages } = launchStore.get();
   if (saveConflict || !dirty || answer.draft_id !== draftId || answer.version >= version) return false;
   if (!stored || stored.draft_id !== draftId || stored.version !== version || publishing !== write.publishing || publishedLaunchId !== null) return false;
+  if (stored.creation_stamp !== undefined && answer.creation_stamp !== stored.creation_stamp) return false;
   if (!matchesStoredDraft(stored.draft, write.draft) || !matchesImages(stored, write.pendingImages)) return false;
   // Do not install the older acknowledgement's metadata or rebase a retry.
   const imagesSaved = matchesImages(stored, pendingImages);
@@ -349,6 +364,7 @@ async function applySaveAnswer(
   api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
 ): Promise<void> {
   if (answer.status === "ok") {
+    if (current.creationStamp !== undefined && answer.body.creation_stamp !== current.creationStamp) holdDraftSave();
     if (!matchesImages(answer.body, current.pendingImages)) holdDraftSave();
     // Adopting and clearing dirty is one update. A stale answer may not do either.
     const newerLocalEdits = launchStore.get().draft !== current.draft;
@@ -364,10 +380,10 @@ async function applySaveAnswer(
   throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
 }
 
-type DraftSaveAnchor = Readonly<{ version?: number; afterReset: string | null }>;
+type DraftSaveAnchor = Readonly<{ version?: number; afterReset: string | null; creationStamp?: string }>;
 
 function activeDraftWrite(guarded: boolean, anchor: DraftSaveAnchor): DraftWrite | null {
-  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft, pendingImages, pendingReset } = launchStore.get();
+  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft, stored, pendingImages, pendingReset } = launchStore.get();
   if (!draftId || phase !== "ready" || (!dirty && version > 0) || publishedLaunchId !== null) return null;
   if (guarded && version === 0 && !anchor.afterReset) {
     // The current cookie can't authorize creating a row for a captured account.
@@ -376,7 +392,8 @@ function activeDraftWrite(guarded: boolean, anchor: DraftSaveAnchor): DraftWrite
   }
   if (publishing && !dirty) return null;
   if (anchor.version !== undefined && version !== anchor.version) holdDraftSave();
-  return { accountId, draftId, draftEpoch, version, draft, publishing, pendingImages, pendingReset, afterReset: anchor.afterReset };
+  const creationStamp = anchor.creationStamp ?? (version > 0 ? stored?.creation_stamp : undefined);
+  return { accountId, draftId, draftEpoch, version, draft, publishing, pendingImages, pendingReset, afterReset: anchor.afterReset, creationStamp };
 }
 
 async function reconcilePreviousWrite(
@@ -385,10 +402,10 @@ async function reconcilePreviousWrite(
 ): Promise<DraftSaveAnchor | null> {
   const body = await readAfterLostWrite(api, previous, inSession);
   if (!admit()) throw undoUnavailable();
-  const retry = { version: previous.version, afterReset: previous.afterReset };
+  const retry = { version: previous.version, afterReset: previous.afterReset, creationStamp: previous.creationStamp };
   if (!body) return retry;
   const current = launchStore.get();
-  if (body.version > previous.version && body.published_launch_id === null
+  if (canConfirmWriteFromRead(previous) && body.version > previous.version && body.published_launch_id === null
     && current.publishedLaunchId === null && body.publishing === previous.publishing
     && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
     && matchesImages(body, previous.pendingImages)) {
@@ -420,7 +437,7 @@ async function draftSaveAnchor(
   if (!previous || !sameDraftSession(previous)) return { afterReset: null };
   // The server can confirm this exact reset and save the new state in one
   // compare-and-set. Do not treat any other advanced version as our own.
-  if (previous.pendingReset) return { version: previous.version, afterReset: previous.pendingReset };
+  if (previous.pendingReset) return { version: previous.version, afterReset: previous.pendingReset, creationStamp: previous.creationStamp };
   const anchor = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
   uncertain.current = null;
   return anchor;

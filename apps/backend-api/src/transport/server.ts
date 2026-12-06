@@ -71,6 +71,7 @@ export function serveBackend(
   return {
     server,
     drainTimeoutMs: http.drainTimeoutMs,
+    scheduleLaunchMediaSweep: http.scheduleLaunchMediaSweep,
     drain() {
       stopped ??= Promise.all([http.drain(), live?.drain(), server.stop()]).then(() => {});
       return stopped;

@@ -247,6 +247,7 @@ test("A save result from the previous page cannot replace the new page's Undo fe
 function draftResponse(initial: LaunchState, draft: LaunchState["draft"], version: number) {
   return Response.json({
     draft, rules: RULES, draft_id: initial.draftId!, version,
+    creation_stamp: initial.stored?.creation_stamp,
     created_at_ms: 0, updated_at_ms: 0, issues: [], logo_url: null, cover: null, publishing: false, published_launch_id: null,
   } satisfies LaunchDraftResponse);
 }
@@ -255,7 +256,9 @@ for (const outcome of ["committed", "committed before late Undo", "not committed
   test(`Queued Undo reconciles a reset with a lost reply when the write ${outcome}`, async (t) => {
     const logoUrl = "https://blob.example/pip.webp";
     const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
-    const initial = typed({ logoUrl, cover });
+    const seed = typed({ logoUrl, cover });
+    const creationStamp = "1796544000.123456";
+    const initial = { ...seed, stored: { ...await draftResponse(seed, seed.draft, seed.version).json(), creation_stamp: creationStamp } };
     const reset = Promise.withResolvers<Response>();
     const calls: string[] = [];
     let receipt: string | null = null;
@@ -264,12 +267,14 @@ for (const outcome of ["committed", "committed before late Undo", "not committed
     let blank = initial.draft;
     const page = await mountPage(t, initial, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
-      fetch: async (_url, init) => {
+      fetch: async (url, init) => {
+        assert.equal(new URL(String(url), "https://blast.test").searchParams.get("draft_generation"), "1");
         if (init?.method === "GET") {
           calls.push("GET");
           return draftResponse(initial, blank, storedVersion);
         }
-        const { version, draft, reset_receipt, after_reset, show_images } = JSON.parse(String(init?.body));
+        const { version, draft, reset_receipt, after_reset, show_images, creation_stamp } = JSON.parse(String(init?.body));
+        assert.equal(creation_stamp, creationStamp, "Reset, Undo and a recovered retry all target the original draft");
         calls.push(`PUT ${version} ${draft.name}`);
         if (calls.length === 1) {
           assert.match(reset_receipt, /^[0-9a-f-]{36}$/);
@@ -394,6 +399,34 @@ test("A lost first reset can restore the existing draft without authorizing anot
   assert.equal(writes[1]?.version, 0);
   assert.equal(writes[1]?.after_reset, writes[0]?.reset_receipt);
   assert.equal(launchStore.get().dirty, false);
+});
+
+for (const published of [false, true]) test(`Undo after a lost first reset cannot confirm a replacement with matching text (${published ? "published" : "not published"})`, async (t) => {
+  const initial = typed({ version: 0 });
+  const reset = Promise.withResolvers<Response>();
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (calls.length === 1) return reset.promise;
+      if (init?.method === "PUT" && published) return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+      if (init?.method === "PUT") throw new Error("lost Undo reply");
+      const replacement = await draftResponse(initial, initial.draft, 2).json();
+      return Response.json({ ...replacement, creation_stamp: "1796544000.999999" });
+    },
+  }) });
+  await page.press();
+  let refused!: Promise<void>;
+  await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
+  await waitFor(() => calls.length, "the first reset was sent");
+  await (await page.offer())!.press();
+  await act(async () => { reset.reject(new Error("lost first reset reply")); await refused; });
+  await waitFor(refusal, "the matching replacement cannot acknowledge Undo");
+  assert.deepEqual(calls, published ? ["PUT", "PUT"] : ["PUT", "PUT", "GET"]);
+  assert.equal(launchStore.get().saveConflict, true);
+  assert.equal(launchStore.get().stored, null);
+  assert.equal(launchStore.get().draft, initial.draft);
 });
 
 for (const outcome of ["saved", "retry", "retry reply lost", "foreign", "offline"] as const) {
@@ -1045,6 +1078,28 @@ test("A reset conflict cannot overwrite a creator's queued restoration", async (
   assert.equal(launchStore.get().saveConflict, true);
 });
 
+test("A publishing auto-save refusal cannot install a replacement with matching text", async (t) => {
+  const initial = typed({ dirty: true });
+  const creation_stamp = "1796544000.123456";
+  const body = await draftResponse(initial, initial.draft, initial.version).json();
+  const stored = { ...body, creation_stamp };
+  const calls: string[] = [];
+  const page = await mountPage(t, { ...initial, stored }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return Response.json({ ...body, publishing: true, creation_stamp: "1796544000.999999" });
+      assert.equal(JSON.parse(String(init?.body)).creation_stamp, creation_stamp, "ordinary autosave also pins the draft");
+      return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+    },
+  }) });
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(launchStore.get().saveConflict, true);
+  assert.equal(launchStore.get().stored, stored);
+  assert.equal(launchStore.get().publishing, false);
+});
+
 test("Undo can recover the old fields for copying after the reset save conflicts", async (t) => {
   const initial = typed();
   let writes = 0;
@@ -1268,7 +1323,7 @@ for (const outcome of ["reset", "undo", "undo conflict", "offline Undo", "new ty
     const api = () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (url: RequestInfo | URL) => {
-        if (String(url).endsWith(initial.draftId!)) {
+        if (new URL(String(url), "https://example.test").pathname.endsWith(initial.draftId!)) {
           reads.push("draft");
           return draftResponse(initial, server.draft, server.version);
         }
