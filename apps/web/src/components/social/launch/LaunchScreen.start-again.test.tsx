@@ -445,6 +445,39 @@ test("An account-read failure offers a retry without mounting any previous draft
   assert.equal(retries, 1);
 });
 
+for (const detach of [false, true]) {
+  test(`Fresh draft creation works without AbortSignal.any and still cancels when detached (${detach})`, async (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(AbortSignal, "any");
+    Object.defineProperty(AbortSignal, "any", { configurable: true, value: undefined });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(AbortSignal, "any", descriptor);
+      else Reflect.deleteProperty(AbortSignal, "any");
+    });
+    const initial = typed({ version: 0, dirty: true });
+    const started = Promise.withResolvers<AbortSignal>();
+    const pending = Promise.withResolvers<Response>();
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        started.resolve(init!.signal!);
+        return pending.promise;
+      },
+    }) });
+    let outcome!: Promise<void>;
+    await act(async () => { outcome = detach ? assert.rejects(page.flush(), /couldn’t save/) : page.flush(); });
+    const signal = await started.promise;
+    if (detach) {
+      await page.unmount();
+      await outcome;
+      assert.equal(signal.aborted, true);
+    } else {
+      await act(async () => { pending.resolve(draftResponse(initial, initial.draft, 1)); await outcome; });
+      assert.equal(launchStore.get().version, 1);
+      assert.equal(signal.aborted, false);
+    }
+  });
+}
+
 test("An ordinary stalled save times out, and the next save reads the row before writing", async (t) => {
   const initial = typed({ dirty: true });
   const calls: string[] = [];

@@ -87,6 +87,13 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.match(failed, />Resume launching</);
 });
 
+test("an unconfirmed pre-launch save does not claim progress was saved", () => {
+  const state = review({ dirty: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Your draft couldn’t save." });
+  const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
+  assert.match(paused, />Resume launching</);
+  assert.doesNotMatch(paused, /Your progress is saved/);
+});
+
 test("a conflict returns the creator from the signing sheet to their unsaved draft", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const state = review({ saveConflict: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Copy your edits before reloading." });

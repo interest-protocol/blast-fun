@@ -7,7 +7,7 @@ import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
-import { adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
+import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -308,6 +308,44 @@ for (const change of ["replacement draft", "same-draft conflict"] as const) {
     assert.equal(launchStore.get().logoPreview, change === "replacement draft" ? "blob:second-draft" : null);
   });
 }
+
+test("Launch preserves unconfirmed local fields when its pre-publish save times out", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
+    else Reflect.deleteProperty(navigator, "locks");
+  });
+  const initial = launching({ publishing: false });
+  launchStore.reset(initial);
+  const started = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return Promise.resolve(Response.json({ ...stored(), publishing: false, version: initial.version }));
+      started.resolve();
+      return new Promise<Response>(() => {});
+    },
+  });
+  function Probe() {
+    const save = useLaunchSave(api, { ...launchStore.get(), dirty: false });
+    const launch = useLaunchPublish(api, save, { current: null });
+    return <button onClick={launch} type="button">Launch</button>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(async () => { host.querySelector("button")?.click(); await started.promise; });
+  await act(async () => { t.mock.timers.tick(DRAFT_REQUEST_TIMEOUT_MS); });
+  assert.match(launchStore.get().publishError ?? "", /couldn’t save/);
+  assert.deepEqual(calls, ["PUT"]);
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().draft, initial.draft);
+});
 
 for (const replacement of ["account", "same draft"] as const) {
   test(`a launch press does not reach the wallet after opening a replacement editor (${replacement}) during save`, async (t) => {

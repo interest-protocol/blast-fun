@@ -156,19 +156,23 @@ function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draf
 async function draftRequestWithin<Body>(
   api: Api, request: (options: LaunchApiOptions) => Promise<LaunchApiResult<Body>>, parent?: AbortSignal,
 ): Promise<LaunchApiResult<Body>> {
-  const deadline = new AbortController();
-  const signal = parent ? AbortSignal.any([parent, deadline.signal]) : deadline.signal;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<LaunchApiResult<Body>>((resolve) => {
-    timer = setTimeout(() => {
-      resolve({ status: "error", code: "network_unavailable" });
-      deadline.abort();
-    }, DRAFT_REQUEST_TIMEOUT_MS);
-  });
+  const controller = new AbortController();
+  let stop!: (result: LaunchApiResult<Body>) => void;
+  const stopped = new Promise<LaunchApiResult<Body>>((resolve) => { stop = resolve; });
+  const cancel = () => {
+    stop({ status: "error", code: "network_unavailable" });
+    controller.abort();
+  };
+  if (parent?.aborted) cancel();
+  else parent?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, DRAFT_REQUEST_TIMEOUT_MS);
   try {
-    return await Promise.race([request({ ...api(signal), signal }), expired]);
+    if (controller.signal.aborted) return await stopped;
+    const { signal } = controller;
+    return await Promise.race([request({ ...api(signal), signal }), stopped]);
   } finally {
     clearTimeout(timer);
+    parent?.removeEventListener("abort", cancel);
   }
 }
 
@@ -564,7 +568,12 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       const current = launchStore.get();
       return current.editorEpoch === editorEpoch && current.accountId === accountId && current.draftId === draftId;
     };
-    void runLaunch(api, save, privy.current, sameDraft, captureConfirmation())
+    let saveFailedBeforeLaunch = false;
+    const saveForLaunch = () => save().catch((error: unknown) => {
+      saveFailedBeforeLaunch = true;
+      throw error;
+    });
+    void runLaunch(api, saveForLaunch, privy.current, sameDraft, captureConfirmation())
       .then((launchId) => {
         if (!sameDraft()) return;
         launchStore.set({ publishedLaunchId: launchId, publishing: true });
@@ -572,6 +581,12 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       })
       .catch(async (error: unknown) => {
         if (!sameDraft()) return;
+        if (saveFailedBeforeLaunch && launchStore.get().dirty && !launchStore.get().saveConflict) {
+          // No publication reached the server. Keep the unconfirmed text and
+          // its save queue intact so Retry can reconcile instead of reloading.
+          launchStore.set({ publishError: publicErrorMessage(error, "Your draft couldn’t save. Try again.", "draft_save_failed") });
+          return;
+        }
         const answer = draftId && !launchStore.get().saveConflict ? await fetchLaunchDraft(api(), draftId) : null;
         if (!sameDraft()) return;
         if (launchStore.get().saveConflict) {
