@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -128,6 +128,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const recoverQuickBuy = useRef(false);
   const [feedback, setFeedback] = useState(false);
 
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
@@ -139,7 +140,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen, trade,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(portfolio.desktop, balances);
+  const dockAccount = useDockAccount(portfolio.desktop, balances, (open) => {
+    if (open || !recoverQuickBuy.current) return;
+    recoverQuickBuy.current = false;
+    setDockOpen("quick-buy");
+  });
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
@@ -148,6 +153,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     const amount = Number(quick.amount);
     const other = quick.pay === "sui" ? "USDC" : "SUI";
     kitToast({ text: amount > 0 ? `Not enough ${PAY_COIN[quick.pay]}. Lower the amount, flip to ${other} or top up.` : "Set a quick buy amount first." }, { id: "quick-buy-amount" });
+    if (sheetOpen) {
+      // The modal keeps focus during its exit. Let it finish before opening the amount field.
+      recoverQuickBuy.current = true;
+      setSheetOpen(false);
+      return;
+    }
     setDockOpen("quick-buy");
   });
   const announce = useHomeKeys({
@@ -340,11 +351,15 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
 }
 
 /** The dock's account side: the portfolio (`usePortfolio`) and each pay coin's balance; null signed out or before the read. */
-function useDockAccount(portfolio: Portfolio["desktop"], balances: Readonly<Record<QuickPay, string>> | null): DesktopDockProps["account"] {
+function useDockAccount(
+  portfolio: Portfolio["desktop"],
+  balances: Readonly<Record<QuickPay, string>> | null,
+  onOpenChangeComplete: (open: boolean) => void,
+): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
   if (!portfolio) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
-  return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
+  return { portfolio: { ...portfolio, onOpenChangeComplete }, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }
 
 /**

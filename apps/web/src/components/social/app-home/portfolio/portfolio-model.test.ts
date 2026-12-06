@@ -161,6 +161,10 @@ test("the sheet's chips count each group, cash leads the list, and a pick that e
   // One group needs no chips, and a group that holds nothing now shows everything instead.
   assert.equal(portfolioGrouping([{ key: STONE }], "memes").chips, null);
   assert.equal(portfolioGrouping(rows, "legacy").group, "all");
+  const afterSale = portfolioGrouping(rows.slice(1), "memes");
+  assert.equal(afterSale.group, "all");
+  assert.deepEqual(afterSale.rows.map((row) => row.key), [SUI_COIN_TYPE, USDC_COIN_TYPE]);
+  assert.deepEqual(afterSale.chips?.map((chip) => chip.id), ["all", "ecosystem", "stables"]);
 });
 
 

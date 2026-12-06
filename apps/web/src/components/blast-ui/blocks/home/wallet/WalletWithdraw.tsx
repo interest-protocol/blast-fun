@@ -126,10 +126,11 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
  * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
  */
 export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>) {
+  const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
       {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm view={view} /> : <WithdrawDone view={view} />}
-      <span className="vh" role="status">{view.step === "list" ? "" : view.announce}</span>
+      <span className="vh" role="status">{announcement}</span>
     </>
   );
 }

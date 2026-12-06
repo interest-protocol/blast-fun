@@ -127,7 +127,6 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
               </div>
               <div>
                 <HotkeysButton hotkeys={hotkeys} />
-                <span className="vh" role="status">{announce}</span>
               </div>
               <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
               <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
@@ -136,6 +135,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
         </Glass>
         )}
       </DesktopPortfolio>
+      <span className="vh" role="status">{announce}</span>
     </div>
   );
 }

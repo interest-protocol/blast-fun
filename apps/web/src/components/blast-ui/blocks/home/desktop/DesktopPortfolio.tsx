@@ -87,7 +87,7 @@ export type DesktopPortfolioProps = Readonly<{
   today: DesktopMove | null;
   /**
    * Some of what you hold has no price, so the total is a subtotal: the dock and the sheet say
-   * " · Partial" after it and read this sentence out. Absent when the total is complete.
+   * " · Partial" after it and explain which assets were excluded. Absent when the total is complete.
    */
   partial?: string;
   /** Presale funds counted in the total but not in the coin rows. */
@@ -111,6 +111,7 @@ export type DesktopPortfolioProps = Readonly<{
   onSellGo?: (key: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
 }>;
 
 function sign(dir: DeltaDir): string {
@@ -169,7 +170,7 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
         * glass is a backdrop-filter and that makes a containing block, which a fixed child would
         * centre itself on instead of the window.
         */}
-      <Dialog.Root onOpenChange={setOpen} open={shown}>
+      <Dialog.Root onOpenChange={setOpen} onOpenChangeComplete={portfolio.onOpenChangeComplete} open={shown}>
         {children(<Left portfolio={portfolio} shown={shown} />)}
         <Dialog.Portal container={container}>
           <Dialog.Backdrop className="k-scrim fixed" data-kit="" />
@@ -237,7 +238,7 @@ function SheetTotal({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }
           {sign(today.dir)}{today.amount} today
         </span>
       ) : null}
-      <span className="vh">{`Worth ${total}${todaySaid(today)}.${partial ? ` ${partial}` : ""}`}</span>
+      <span className="vh">{`Worth ${total}${todaySaid(today)}.`}</span>
     </div>
   );
 }
@@ -261,6 +262,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
+      {portfolio.partial ? <p className={`k-row-sub ${styles.partialNote}`}>{portfolio.partial}</p> : null}
       {tabs ? (
         <ChipGroup aria-label="Which coins to show" className={styles.tabs} num onValueChange={tabs.onValue} value={tabs.value}
           options={tabs.items.map((item) => ({
@@ -306,8 +308,10 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
-  if (gain) return `${coin.name}, worth ${coin.value}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}.`;
-  return `${coin.name}, worth ${coin.value}.${missing.note ? ` ${missing.note}` : ""}`;
+  const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
+  const holding = `${coin.name}, ${amount}worth ${coin.value}`;
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}.`;
+  return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
 type GainMissing = NonNullable<DesktopPortfolioCoin["gainMissing"]>;

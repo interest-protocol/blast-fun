@@ -31,7 +31,7 @@ export type PortfolioWalletProps = Readonly<{
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
   /**
    * Some of what you hold has no price, so the total is a subtotal: the sheet says " · Partial"
-   * after it and reads this sentence out. Absent when the total is complete.
+   * after it and explains which assets were excluded. Absent when the total is complete.
    */
   partial?: string;
   /** Presale funds counted in the total but not in available wallet coins. */
@@ -58,9 +58,9 @@ export function PortfolioWallet({ total, today, partial, presaleFunds, balances,
           {whole}{cents ? <span className="rf-c">{cents}</span> : null}
           {partial ? <span className="rf-c"> · Partial</span> : null}
         </span>
-        {partial ? <span className="vh">{partial}</span> : null}
         {today ? <Delta dir={today.dir} num text={`${today.text} today`} /> : null}
       </div>
+      {partial ? <p className={`k-row-sub ${styles.partialNote}`}>{partial}</p> : null}
       {presaleFunds ? <p className="k-row-sub">{presaleFunds}</p> : null}
       <div className="wl-bals">
         {balances.map((balance) => (

@@ -24,6 +24,7 @@
 .today { font-size: 13px; line-height: 18px; font-weight: 600; }
 /* " · Partial" after a subtotal: the same muted small as the cents, never bold, never wrapped. */
 .partial { font-weight: 500; white-space: nowrap; }
+.partialNote.partialNote { margin: 0 16px 8px; white-space: normal; overflow-wrap: anywhere; }
 /* The group chips over the list, lined up with the Coin column. */
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px 16px; }
 .tabs :global(.k-chip) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }

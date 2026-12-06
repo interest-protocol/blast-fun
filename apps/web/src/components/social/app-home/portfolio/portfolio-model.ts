@@ -390,7 +390,9 @@ export function portfolioGrouping<Row extends Readonly<{ key: string }>>(rows: r
   const groups = new Map<string, Row[]>();
   for (const row of rows) {
     const group = coinGroup(row.key);
-    groups.set(group, [...(groups.get(group) ?? []), row]);
+    const bucket = groups.get(group);
+    if (bucket) bucket.push(row);
+    else groups.set(group, [row]);
   }
   // `toSorted` is stable, so each group keeps the read's order: biggest first.
   const ordered = rows.toSorted((a, b) => groupRank(a.key) - groupRank(b.key));
