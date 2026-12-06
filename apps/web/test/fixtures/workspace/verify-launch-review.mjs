@@ -93,6 +93,7 @@ test("390px with touch: New coin keeps its 44px target without growing the share
     await phone.waitForFunction(() => Boolean(globalThis.launchFixture));
     await phone.evaluate(() => globalThis.launchFixture.store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" })));
     await phone.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.includes("New coin")));
+    await phone.evaluate(() => document.fonts.ready);
 
     const measured = await phone.evaluate(() => {
       const button = [...document.querySelectorAll("button")].find((element) => element.textContent?.includes("New coin"));

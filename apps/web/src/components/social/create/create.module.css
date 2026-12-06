@@ -489,6 +489,8 @@
 @media (max-width: 760px) and (pointer: coarse) {
   /* Split the existing space evenly so neither target sits under the sticky header. */
   :global([data-blast-ui]) .createPage[data-launch-page] .backbar { margin-block: 0.5rem; }
+  /* The unpositioned title must not take taps in the Home link's overhang. */
+  :global([data-blast-ui]) .createPage[data-launch-page] .backbar a { position: relative; }
 }
 
 /* ---------- sheets ---------- */
