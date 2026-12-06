@@ -71,7 +71,7 @@ function typed(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /** The launch page's own frame, under the shell's real toasts. */
-async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: () => LaunchApiOptions } = {}) {
+async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: (signal?: AbortSignal) => LaunchApiOptions } = {}) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
@@ -279,21 +279,131 @@ for (const outcome of ["committed", "commits after GET", "not committed", "anoth
     await waitFor(() => calls.length, "the reset PUT is on the wire");
     await (await page.offer())!.press();
     await act(async () => { reset.reject(new Error("lost reply")); await refused; });
-    const blocked = outcome === "another tab" || outcome === "unreadable";
-    const advanced = outcome === "committed" || outcome === "commits after GET";
-    await waitFor(() => blocked ? refusal() : launchStore.get().version === (advanced ? 4 : 3), "Undo settles");
-    if (blocked) {
-      assert.deepEqual(calls, ["PUT 2 ", "GET"], "an unrelated or unreadable version must not be written over");
-      assert.equal(launchStore.get().draft.name, outcome === "another tab" ? "Other tab" : "Pip");
-      assert.equal(launchStore.get().staleDraft, false, "a temporary read failure does not permanently block edits and autosave");
-    } else {
-      const recovery = outcome === "commits after GET" ? ["PUT 2 Pip", "PUT 3 Pip"] : [`PUT ${advanced ? 3 : 2} Pip`];
-      assert.deepEqual(calls, ["PUT 2 ", "GET", ...recovery]);
+    const expected = outcome === "not committed";
+    await waitFor(() => expected ? launchStore.get().version === 3 : refusal(), "Undo settles");
+    const attempted = expected || outcome === "commits after GET";
+    assert.deepEqual(calls, attempted ? ["PUT 2 ", "GET", "PUT 2 Pip"] : ["PUT 2 ", "GET"]);
+    const storedName = outcome === "another tab" ? "Other tab" : expected || outcome === "unreadable" ? "Pip" : "";
+    assert.equal(launchStore.get().draft.name, storedName);
+    assert.equal(launchStore.get().staleDraft, false);
+    if (expected) assert.equal(launchStore.get().dirty, false);
+
+  });
+}
+
+for (const outcome of ["saved", "retry", "retry reply lost", "foreign", "offline"] as const) {
+  test(`An Undo with no PUT reply clears the reopen barrier only after recovery (${outcome})`, async (t) => {
+    const initial = typed();
+    const first = Promise.withResolvers<Response>();
+    const read = Promise.withResolvers<Response>();
+    const calls: string[] = [];
+    let gets = 0;
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        if (init?.method === "GET") {
+          calls.push("GET");
+          if (++gets === 1) return read.promise;
+          return draftResponse(initial, initial.draft, 3);
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        calls.push(`PUT ${version} ${draft.name}`);
+        if (calls.length === 1) return first.promise;
+        if (outcome === "retry reply lost") throw new Error("lost retry reply");
+        return draftResponse(initial, draft, version + 1);
+      },
+    }) });
+    await page.press();
+    const blank = launchStore.get().draft;
+    await (await page.offer())!.press();
+    await waitFor(() => calls.length, "the Undo PUT reached the service");
+    await page.unmount();
+    await act(async () => first.reject(new Error("lost first reply")));
+    await waitFor(() => calls.length === 2, "Undo reads before releasing the barrier");
+    const host = dom.document.createElement("div");
+    const root = createRoot(host);
+    t.after(() => act(async () => root.unmount()));
+    await act(async () => root.render(<LaunchUndoReopen owner={initial.accountId} fallback={<output>Loading</output>}><output>Ready</output></LaunchUndoReopen>));
+    assert.equal(host.textContent, "Loading");
+    await act(async () => {
+      if (outcome === "offline") read.resolve(new Response(null, { status: 503 }));
+      else if (outcome === "foreign") read.resolve(draftResponse(initial, { ...blank, name: "Other tab" }, 3));
+      else if (outcome === "saved") read.resolve(draftResponse(initial, initial.draft, 3));
+      else read.resolve(draftResponse(initial, blank, 2));
+    });
+    await waitFor(() => host.textContent === "Ready", "reopen waits for the read and an eligible retry");
+    const extra = outcome === "retry" ? ["PUT 2 Pip"] : outcome === "retry reply lost" ? ["PUT 2 Pip", "GET"] : [];
+    assert.deepEqual(calls, ["PUT 2 Pip", "GET", ...extra]);
+    if (outcome === "offline" || outcome === "foreign") assert.ok(refusal());
+    else {
+      assert.equal(launchStore.get().version, 3);
       assert.equal(launchStore.get().draft.name, "Pip");
       assert.equal(launchStore.get().dirty, false);
+      assert.ok(liveToast("launch-undo-save"));
     }
   });
 }
+
+for (const versionOf of ["foreign", "matching sent fields"] as const) {
+  test(`Undo recovery cannot replace or rebase a newer creator edit (${versionOf})`, async (t) => {
+    const initial = typed();
+    const read = Promise.withResolvers<Response>();
+    const calls: string[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        calls.push(init?.method ?? "GET");
+        if (init?.method === "GET") return read.promise;
+        throw new Error("lost reply");
+      },
+    }) });
+    await page.press();
+    await (await page.offer())!.press();
+    await waitFor(() => calls.length === 2, "Undo sent its recovery GET");
+    await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "New typing" })));
+    await act(async () => { read.resolve(draftResponse(initial, versionOf === "foreign" ? { ...initial.draft, name: "Elsewhere" } : initial.draft, 3)); });
+    await waitFor(refusal, "the newer local edit superseded the uncertain Undo");
+    assert.deepEqual(calls, ["PUT", "GET"]);
+    assert.equal(launchStore.get().draft.name, "New typing");
+    assert.equal(launchStore.get().version, 2);
+  });
+}
+
+test("A guarded version-zero Undo never creates a row with a potentially changed session cookie", async (t) => {
+  let writes = 0;
+  const page = await mountPage(t, typed({ version: 0 }), { api: () => ({
+    getAccessToken: () => Promise.resolve(null),
+    fetch: async () => { writes++; return new Response(null, { status: 500 }); },
+  }) });
+  await page.press();
+  await (await page.offer())!.press();
+  await waitFor(refusal, "Undo explains that this local draft still needs autosave");
+  assert.equal(writes, 0);
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().draft.name, "Pip");
+});
+
+test("Leaving the editor aborts a pending version-zero autosave before it can create a row", async (t) => {
+  const token = Promise.withResolvers<string>();
+  let requestSignal: AbortSignal | undefined;
+  let created = 0;
+  const page = await mountPage(t, typed({ version: 0, dirty: true }), { api: (signal) => ({
+    signal,
+    getAccessToken: () => { requestSignal = signal; return token.promise; },
+    fetch: async (_url, init) => {
+      if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      created++;
+      return new Response(null, { status: 500 });
+    },
+  }) });
+  let first!: Promise<void>;
+  await act(async () => { first = assert.rejects(page.flush(), /couldn’t save/); });
+  await waitFor(() => requestSignal, "the current editor owns the autosave's abort signal");
+  await page.unmount();
+  assert.equal(requestSignal?.aborted, true);
+  await act(async () => { token.resolve("replacement-session"); await first; });
+  assert.equal(created, 0);
+});
 
 for (const fill of [true, false]) {
   test(fill ? "Price fill is saved with the queued Undo" : "A creator's amount edit supersedes the queued Undo", async (t) => {

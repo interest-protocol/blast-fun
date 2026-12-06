@@ -9,7 +9,7 @@ import { toast as sonner, type ToastT } from "sonner";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
-import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
+import { MobileToastTarget, ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
 /**
  * OA-28 M1: the shell's toasts on sonner. What needs no browser is here: the
@@ -165,6 +165,33 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
   await pressToastButton(entry, "button.retry");
   assert.equal(attempts, 1);
   assert.ok(!sonner.getToasts().some((toast) => toast.id === entry.id));
+});
+
+test("An inline mobile action stays available after it loses focus", async () => {
+  dom ??= installTestDom();
+  const { createRoot } = await import("react-dom/client");
+  const host = dom.document.createElement("div");
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  const original = window.matchMedia;
+  window.matchMedia = (query) => ({ ...original(query), matches: true });
+  const slot = "inline-focus-test";
+  try {
+    await act(async () => root.render(<MobileToastTarget id={slot} />));
+    showToast("Inline undo", { id: slot, mobileTargetId: slot, life: 7000, action: { label: "Undo", onClick: () => undefined } });
+    const entry = latest();
+    assert.equal(entry.duration, Infinity);
+    await act(async () => root.render(<><MobileToastTarget id={slot} />{entry.jsx}</>));
+    const action = host.querySelector<HTMLButtonElement>(".retry");
+    assert.ok(action);
+    await act(async () => { action.focus(); action.blur(); });
+    assert.equal(latest().duration, Infinity);
+  } finally {
+    await act(async () => root.unmount());
+    sonner.dismiss(slot);
+    window.matchMedia = original;
+    host.remove();
+  }
 });
 
 /** Leave server-rendering tests in Node, and mount real controls for clicks. */

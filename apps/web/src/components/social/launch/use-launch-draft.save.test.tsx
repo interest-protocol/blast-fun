@@ -97,43 +97,47 @@ test("Undo waiting behind a reset save cannot write into a replacement account",
   assert.equal(calls.length, 1, "only the already-started reset request was sent");
 });
 
-test("An ordinary save can recover on the next edit after both a lost PUT and an offline read", async (t) => {
-  const initial = launching({ publishing: false });
-  launchStore.reset(initial);
-  let writes = 0;
-  let reads = 0;
-  const recoveredRead = Response.json({ ...stored(), publishing: false, draft: initial.draft, version: 3 });
-  const api = () => ({
-    getAccessToken: () => Promise.resolve("token"),
-    fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "GET") {
-        if (++reads === 1) return new Response(null, { status: 503 });
-        return recoveredRead;
-      }
-      const { version, draft } = JSON.parse(String(init?.body));
-      if (++writes === 1) throw new Error("offline");
-      return Response.json({ ...stored(), publishing: false, draft, version: version + 1 });
-    },
+for (const publishing of [false, true]) {
+  test(`An ordinary save can recover after a lost PUT and offline read (${publishing ? "first buy" : "coin draft"})`, async (t) => {
+    const initial = launching({ publishing });
+    launchStore.reset(initial);
+    let writes = 0;
+    let reads = 0;
+    const recoveredRead = Response.json({ ...stored(), publishing, draft: initial.draft, version: 3 });
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "GET") {
+          if (++reads === 1) return new Response(null, { status: 503 });
+          return recoveredRead;
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        if (++writes === 1) throw new Error("offline");
+        return Response.json({ ...stored(), publishing, draft, version: version + 1 });
+      },
+    });
+    let flush!: SaveLaunch;
+    function Probe() {
+      flush = useLaunchSave(api, { ...launchStore.get(), dirty: false });
+      return <output />;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(() => act(async () => root.unmount()));
+    await act(async () => root.render(<Probe />));
+    await assert.rejects(flush(), /couldn’t save/);
+    await assert.rejects(flush(), /couldn’t be confirmed/);
+    assert.equal(launchStore.get().staleDraft, false);
+    if (!publishing) launchStore.set({ staleDraft: true });
+    launchStore.edit((draft) => publishing ? { ...draft, first_buy: 42 } : { ...draft, name: "Online again" });
+    await flush();
+    assert.equal(reads, 2);
+    assert.equal(publishing ? launchStore.get().draft.first_buy : launchStore.get().draft.name, publishing ? 42 : "Online again");
+    assert.equal(launchStore.get().staleDraft, !publishing, "ordinary save doesn't clear a prior publish hold");
+    assert.equal(launchStore.get().version, 4);
+    assert.equal(launchStore.get().dirty, false);
   });
-  let flush!: SaveLaunch;
-  function Probe() {
-    flush = useLaunchSave(api, { ...launchStore.get(), dirty: false });
-    return <output />;
-  }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  t.after(() => act(async () => root.unmount()));
-  await act(async () => root.render(<Probe />));
-  await assert.rejects(flush(), /couldn’t save/);
-  await assert.rejects(flush(), /couldn’t be confirmed/);
-  assert.equal(launchStore.get().staleDraft, false);
-  launchStore.edit((draft) => ({ ...draft, name: "Online again" }));
-  await flush();
-  assert.equal(reads, 2);
-  assert.equal(launchStore.get().draft.name, "Online again");
-  assert.equal(launchStore.get().version, 4);
-  assert.equal(launchStore.get().dirty, false);
-});
+}
 
 test("a save the stored draft refuses outright is not retried, and the stored amount comes back", async (t) => {
   launchStore.reset(launching());
