@@ -81,6 +81,8 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 const CHART_HEAD = "Chart";
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+  const showLiquidity = liquidity && rows.some((row) => row.liquidity != null);
+  const showHolders = rows.some((row) => row.holders !== null);
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
@@ -88,12 +90,12 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort
     { key: null, label: CHART_HEAD, cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
-    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
-    { key: "hold", label: "Holders", cls: " tr-hold" },
+    ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
+    ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
     { key: "tx", label: "Trades", cls: " tr-tx" },
   ];
   return (
-    <div aria-label={label} className={clsx("tr-tbl", !liquidity && styles.noLiq)} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span role="columnheader">Coin</span>
@@ -101,7 +103,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>
-      {rows.map((row) => <TrendingRow key={row.coin.key} liquidity={liquidity} onQuickBuy={onQuickBuy} row={row} />)}
+      {rows.map((row) => <TrendingRow key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
     </div>
   );
 }
@@ -115,7 +117,7 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress }>) {
+function TrendingRow({ row, liquidity, holders, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
   const tick = coin.tick ?? 0;
   return (
@@ -148,8 +150,8 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
       </span>
       <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
-      {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity ?? <NoFigure note="No pool for this coin yet" />}</span> : null}
-      <span className="tr-n tr-hold" role="cell">{row.holders ?? <NoFigure note="Holders not counted yet" />}</span>
+      {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
+      {holders ? <span className="tr-n tr-hold" role="cell">{row.holders}</span> : null}
       <TradesCell tick={tick} trades={row.trades} />
     </div>
   );

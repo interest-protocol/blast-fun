@@ -1,13 +1,22 @@
-/*
- * Glue for DesktopTrending. kit.css owns the table; this file only covers what no read carries.
- *
- * `.noLiq`: no read carries liquidity, so the table leaves the column out. At full width the
- * kit's template still reserves it; this drops it the way kit.css does under 1040 px.
- */
-@container (min-width: 1041px) {
-  .noLiq.noLiq.noLiq {
-    --tr: 40px minmax(0, 1fr) 96px 68px 68px 80px 84px 84px 72px 84px;
-  }
+/* Keep column tracks aligned with the optional headers and cells. The kit hides
+ * holders at 840px, trades at 940px and liquidity at 1040px. */
+.noLiq,
+.noHold {
+  --tr-main-columns: 2.5rem minmax(0, 1fr) 6rem 4.25rem 4.25rem 5rem 5.25rem 5.25rem;
+}
+
+@container (width > 840px) {
+  .noHold.noHold.noHold { --tr: var(--tr-main-columns); }
+}
+
+@container (width > 940px) {
+  .noHold.noHold.noHold { --tr: var(--tr-main-columns) 5.25rem; }
+}
+
+@container (width > 1040px) {
+  .noLiq.noLiq.noLiq { --tr: var(--tr-main-columns) 4.5rem 5.25rem; }
+  .noHold.noHold.noHold { --tr: var(--tr-main-columns) 5rem 5.25rem; }
+  .noHold.noHold.noLiq { --tr: var(--tr-main-columns) 5.25rem; }
 }
 
 /* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */

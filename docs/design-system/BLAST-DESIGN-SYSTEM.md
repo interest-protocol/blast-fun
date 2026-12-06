@@ -710,8 +710,10 @@ reserve a footer gap; actual warnings and errors retain their space.
 Omit unavailable optional figures together with their labels, including PnL,
 USD valuations, performance, ranks and market statistics. Do not replace them
 with “Unavailable”, a dash, or explanatory filler. (A required value that is
-missing shows the muted `—`; see acceptance rule 21.) Preserve confirmed zero,
-exact-value inspection, private-value masks, loading skeletons and actionable
-errors with retries. A displayed partial valuation must identify itself as a
-priced subtotal and disclose excluded assets. Required transaction terms,
-pricing prerequisites and risk disclosures must remain explicit.
+missing shows the muted `—`; see acceptance rule 21.) Home’s market cap and change
+are required comparison figures in rows and grid cards. Keep their places and
+explain a missing reading. Preserve confirmed zero, exact-value inspection,
+private-value masks, loading skeletons and actionable errors with retries. A
+displayed partial valuation must identify itself as a priced subtotal and
+disclose excluded assets. Required transaction terms, pricing prerequisites and
+risk disclosures must remain explicit.

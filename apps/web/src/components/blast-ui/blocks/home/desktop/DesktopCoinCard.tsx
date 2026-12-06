@@ -84,7 +84,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
         <span className="gc-mc num">
           {coin.marketCap
             ? <b aria-hidden="true"><span>{coin.marketCap}</span></b>
-            : <NoFigure {...missingMarketCap(coin)} />}
+            : <NoFigure explain {...missingMarketCap(coin)} />}
           <span aria-hidden="true"> MC</span>
           {/* The day's move, which every row on the board shows and the card did not: a trader had to
             * open a coin to learn whether the market cap beside it had been climbing or falling all
@@ -93,7 +93,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
           <span aria-hidden="true"> · </span>
           {coin.change
             ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
-            : <NoFigure {...missingChange(coin)} />}
+            : <NoFigure explain {...missingChange(coin)} />}
           {coin.age ? <span aria-hidden="true"> · <span>{coin.age}</span></span> : null}
         </span>
       </span>

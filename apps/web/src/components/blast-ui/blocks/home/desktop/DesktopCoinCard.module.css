@@ -9,6 +9,7 @@
  * renders no inline style, so the board's four creator tints are rules. The picture's art is the
  * kit's `tileFace`.
  */
+.av { position: relative; overflow: hidden; }
 .av[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
 .av[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
 .av[data-tone="gold"] { background: #5C4318; color: #F4D08F; }
