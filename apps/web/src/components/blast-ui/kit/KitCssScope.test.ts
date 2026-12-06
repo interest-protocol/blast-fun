@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { rules } from "../../../../test/fixtures/css-cascade.ts";
+
 /**
  * Two fingerprints of a stray brace in a design board.
  *
@@ -52,4 +54,14 @@ test("every rule in kit.css is scoped, and no keyframe step is", () => {
     `${scopedSteps.length} keyframe step(s) were scoped under ${ROOT}, which is not valid CSS. ` +
       `A @keyframes block was read as top-level rules, so a brace above it is unbalanced.`,
   );
+});
+
+
+test("Home skeletons wait 300ms before revealing at both breakpoint tiers", () => {
+  const reveal = rules(CSS).filter((rule) => rule.selector === `${ROOT} .k-sk-visual`);
+  assert.deepEqual(reveal.map(({ media }) => media).sort(), ["@media (max-width:760px)", "@media (min-width:761px)"]);
+  for (const { body } of reveal) {
+    assert.match(body, /animation:k-sk-reveal 0s var\(--loading-delay,300ms\) both/);
+  }
+  assert.equal((CSS.match(/@keyframes k-sk-reveal\{from\{visibility:hidden\}to\{visibility:visible\}\}/g) ?? []).length, 2);
 });

@@ -152,7 +152,7 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         />
       </FieldBox>
       {view.rows === null ? (
-        <SkeletonCoins />
+        <div className="k-sk-visual"><SkeletonCoins /></div>
       ) : (
         <ul aria-label="Your coins" className="ws-cl">
           {view.rows.map((row) => (

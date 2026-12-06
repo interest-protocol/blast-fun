@@ -448,6 +448,8 @@ a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offs
 .k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
 .k-sk-fig{width:64px;height:13px;margin-left:auto}
 .k-sk-list{animation:k-sk-b 1.6s cubic-bezier(.23,1,.32,1) infinite}
+.k-sk-visual{animation:k-sk-reveal 0s var(--loading-delay,300ms) both}
+@keyframes k-sk-reveal{from{visibility:hidden}to{visibility:visible}}
 @keyframes k-sk-b{50%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){.k-sk-list{animation:none} }
 .k-spin{width:18px;height:18px;transform-origin:50% 50%;animation:k-spin .7s linear infinite}

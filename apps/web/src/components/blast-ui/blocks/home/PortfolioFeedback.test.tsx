@@ -65,10 +65,14 @@ test("the Withdraw status announces loading and clears once the wallet list is r
     await act(async () => root.render(<WalletWithdraw view={{ ...view, rows: null }} />));
     const status = container.querySelector('[role="status"]');
     assert.equal(status?.textContent, "Loading your coins");
-    assert.equal(container.querySelector('[aria-label="Your coins"]')?.getAttribute("aria-busy"), "true");
+    const placeholder = container.querySelector('[aria-label="Your coins"][aria-busy="true"]');
+    const delayed = placeholder?.closest(".k-sk-visual");
+    assert.ok(delayed, "the visual placeholder waits for the shared reveal delay");
+    assert.equal(status?.closest(".k-sk-visual"), null, "the live status is immediate");
     await act(async () => root.render(<WalletWithdraw view={{ ...view, rows: [] }} />));
     assert.equal(container.querySelector('[role="status"]'), status);
     assert.equal(status?.textContent, "");
+    assert.equal(delayed.isConnected, false, "fast reads remove the placeholder without revealing it");
   } finally {
     await dispose();
   }
