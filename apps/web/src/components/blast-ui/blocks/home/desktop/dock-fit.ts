@@ -49,15 +49,18 @@ function fitDock(dock: HTMLElement): void {
  * `figures` is every figure the dock draws, joined: longer text never changes the dock's own box,
  * so a resize alone would not catch it.
  */
-export function useDockFit(dock: RefObject<HTMLElement | null>, figures: string): void {
+export function useDockFit(dock: RefObject<HTMLElement | null>, hasPortfolio: boolean, figures: string): void {
   useLayoutEffect(() => {
     const el = dock.current;
     if (!el) return;
     // Observing also measures once, which covers the first paint.
     const observer = new ResizeObserver(() => fitDock(el));
     observer.observe(el);
+    // The total switches to its compact label even if the outer dock is width-capped.
+    const amount = el.querySelector(".pf-v");
+    if (amount) observer.observe(amount);
     return () => observer.disconnect();
-  }, [dock]);
+  }, [dock, hasPortfolio]);
 
   useLayoutEffect(() => {
     if (dock.current) fitDock(dock.current);

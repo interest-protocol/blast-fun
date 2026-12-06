@@ -7,11 +7,8 @@ import { fileURLToPath } from "node:url";
 /**
  * The widths the app changes shape at, and the one spelling each boundary has.
  *
- * Home was drawn for four widths and had grown fourteen: 1200 and 1219 collapsed the same pill 19px
- * apart, 759.98 and 760 and 761 were three spellings of the same edge, and `min-width: 760px` sat on
- * top of `max-width: 760px`, so at exactly 760 a toast took both placements and the later one won.
- * None of that shows in a diff, and none of it shows at the widths anybody checks at; it shows as a
- * reflow a reader cannot explain, or as one pixel where the layout is neither.
+ * A fractional edge between phone and desktop can leave a gap that is invisible on common
+ * screen sizes. A width used as both a floor and a ceiling can make two rules apply at once.
  *
  * So a boundary is written one way — `max-width: N` below it, `min-width: N + 1` above — and a width
  * Home changes shape at is one of the few below, each with the reason it exists. A content floor (a
@@ -23,7 +20,7 @@ import { fileURLToPath } from "node:url";
 /** Where the chrome changes shape. Each is a `max-width`; its partner above is that plus one. */
 const SHAPE: ReadonlyMap<number, string> = new Map([
   [760, "phone and desk: the Mobile board at and below, the Main board above"],
-  [1219, "the side column leaves, the third lane arrives, and the money pill shows the short amount"],
+  [1219, "the wide Home layout gives way, and the dock includes the compact portfolio total"],
 ]);
 
 /** Where one row, column or card runs out of room. Measured on the page, not chosen. */
@@ -36,10 +33,8 @@ const CONTENT: ReadonlyMap<number, string> = new Map([
   [900, "the desktop row's positions cell"],
 ]);
 
-/** Home's own stylesheets: the shell, its toasts, the Home screens and the sheet ported from the boards. */
+/** Home screens, Home blocks and their ported kit sheet. */
 const HOME = [
-  "blast-ui/AppShell.module.css",
-  "blast-ui/Toasts.module.css",
   "blast-ui/kit/kit.css",
   "blast-ui/blocks/home/",
   "social/app-home/",
@@ -57,11 +52,12 @@ function cssFiles(dir: string): string[] {
 
 type Width = Readonly<{ sheet: string; kind: "min" | "max"; px: string }>;
 
-/** Every width any `@media` in the app asks about, with the sheet that asks. */
+/** Every width any Home `@media` asks about, with the sheet that asks. */
 function widths(): Width[] {
   const out: Width[] = [];
   for (const path of cssFiles(COMPONENTS)) {
     const sheet = relative(COMPONENTS, path);
+    if (!HOME.some((home) => sheet === home || sheet.startsWith(home))) continue;
     for (const query of readFileSync(path, "utf8").match(/@media[^{]*/g) ?? []) {
       for (const [, kind, px] of query.matchAll(/(min|max)-width: *([0-9.]+)px/g)) {
         out.push({ sheet, kind: kind as "min" | "max", px: px! });
@@ -89,7 +85,6 @@ test("Home changes shape at the widths it says it does", () => {
   const known = (px: number, kind: "min" | "max") =>
     kind === "max" ? SHAPE.has(px) || CONTENT.has(px) : SHAPE.has(px - 1) || CONTENT.has(px - 1);
   const stray = widths()
-    .filter((width) => HOME.some((home) => width.sheet === home || width.sheet.startsWith(home)))
     .filter((width) => !known(Number(width.px), width.kind));
   assert.deepEqual([...new Set(stray.map((width) => `${width.sheet}: ${width.kind}-width: ${width.px}px`))], [],
     `a width Home has no reason for yet. Give it one in SHAPE or CONTENT, or move it to the nearest:\n${

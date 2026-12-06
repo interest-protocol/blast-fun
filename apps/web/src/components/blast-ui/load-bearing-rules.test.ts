@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { blastSheets, higher, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
+import { homeSheets, higher, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
 import { DOCK_FIT_STEPS } from "./blocks/home/desktop/dock-fit.ts";
 
 /**
@@ -89,6 +89,10 @@ const CASES: readonly Case[] = [
     value: "1 1 auto",
     at: 1280,
   },
+  ...[1219, 1220].flatMap((at) => [
+    { what: "the exact total in the Home dock", classes: ["dockExact"], within: ["pf-v"], property: "display", wins: ".dockExact", value: at > 1219 ? "inline" : "none", at },
+    { what: "the compact total in the Home dock", classes: ["dockCompact"], within: ["pf-v"], property: "display", wins: ".dockCompact", value: at > 1219 ? "none" : "inline", at },
+  ]),
   // The last two are the dock's fit ladder, asked with its attribute taken as set: that is the
   // state being weighed, and the attribute sits on an ancestor like any class above.
   {
@@ -178,7 +182,7 @@ function about(selector: string, probe: Case): boolean {
 /** Every rule that could set this element's property at this width, each on its own selector. */
 function candidatesFor(probe: Case): Rule[] {
   const candidates: Rule[] = [];
-  for (const sheet of blastSheets()) {
+  for (const sheet of homeSheets()) {
     for (const rule of sheet.rules) {
       if (!applies(rule.media, probe.at) || declared(rule.body, probe.property) === undefined) continue;
       for (const selector of split(rule.selector)) {
@@ -214,7 +218,7 @@ test("every load-bearing rule outranks the rules it answers", () => {
  */
 test("the dock's fit ladder is the one the dock sets", () => {
   const steps: string[] = [];
-  for (const sheet of blastSheets()) {
+  for (const sheet of homeSheets()) {
     for (const rule of sheet.rules) {
       for (const [, step] of rule.selector.matchAll(/\[data-fit~="([^"]+)"\]/g)) {
         if (!steps.includes(step!)) steps.push(step!);
@@ -275,7 +279,7 @@ function lostFallbacks(sheet: Readonly<{ name: string; rules: readonly Rule[] }>
   return lost;
 }
 
-test("every preference fallback can still win", () => {
-  const lost = blastSheets().flatMap(lostFallbacks);
+test("every Home preference fallback can still win", () => {
+  const lost = homeSheets().flatMap(lostFallbacks);
   assert.deepEqual(lost, [], `a reader's preference is being ignored:\n${lost.join("\n")}`);
 });

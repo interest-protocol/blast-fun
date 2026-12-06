@@ -204,11 +204,7 @@ test("the phone bar is Home, Swap, a raised Launch, Search and Profile", () => {
   const nav = navOf(shell({}, "/settings"));
   const controls = [...nav.querySelectorAll("a, button")];
   assert.deepEqual(controls.map((control) => control.getAttribute("aria-label") ?? control.textContent), ["Home", "Swap", "Launch", "Search", "Your profile"]);
-  assert.ok(controls.every((control) => control.querySelector("svg")), "every slot carries its glyph");
-  // Each slot says what it is. A row of bare glyphs left Swap and the profile ball to be guessed at,
-  // and Swap is the one action that has to stay a single press away. The raised Launch keeps no word:
-  // it is the slot nobody misreads, and the gap under it is what marks it as the primary action.
-  assert.deepEqual(controls.map((control) => control.textContent), ["Home", "Swap", "", "Search", "You"], "a word under every glyph but the raised Launch");
+  assert.ok(controls.every((control) => control.querySelector("svg") && !control.textContent), "icons only, named by their labels");
   const launch = nav.querySelector("a.tabLaunch")!;
   assert.equal(launch.getAttribute("href"), "/launch");
   assert.ok(launch.querySelector('span[aria-hidden="true"] svg'));

@@ -191,6 +191,11 @@
  :global([data-workspace-section="trade"]) .presets > button { flex-basis:40%; }
  .presetRow { align-items:flex-end; }
 }
+@media (pointer:coarse) {
+ :global([data-workspace-section="trade"]) .side { height:52px; }
+ :global([data-workspace-section="trade"]) .sideButton { height:44px; }
+ :global([data-workspace-section="trade"]) .cta { min-height:52px; }
+}
 
 /* Redesign: a large centred amount, a 4-up preset grid and one large primary action. */
 :global([data-workspace-section="trade"]) .amountField { justify-content:center; gap:0.125rem; }
@@ -217,14 +222,6 @@
 :global([data-workspace-section="trade"]) .tray { gap:0.875rem; }
 :global([data-workspace-section="trade"]) .side { height:2.5rem; border-radius:0.625rem; }
 :global([data-workspace-section="trade"]) .sideButton { border-radius:0.4375rem; font-size:0.875rem; }
-/* Touch sizes for the ticket, below the redesign rather than above it: written earlier they lost
-   to the 40px track on this line at equal weight, and the 44px button kept winning, so a finger
-   got a button 4px taller than the track holding it. */
-@media (pointer:coarse) {
- :global([data-workspace-section="trade"]) .side { height:52px; }
- :global([data-workspace-section="trade"]) .sideButton { height:44px; }
- :global([data-workspace-section="trade"]) .cta { min-height:52px; }
-}
 /* Trade settings is the board's 40px icon button at the row's end; the Buy/Sell track beside it is 40px too. */
 :global([data-workspace-section="trade"]) .ticketHeader button[data-ui-icon][data-ui-size] { --control-height:2.5rem; }
 :global([data-workspace-section="trade"]) .entry { gap:0.5rem; grid-template-areas:none; }

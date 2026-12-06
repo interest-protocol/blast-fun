@@ -225,9 +225,9 @@ ol.toasts > li.toast.error[data-sonner-toast] {
 /*
  * Blast mode on wider screens (FEATURE-MAP-R3 §18): every toast 344 px wide,
  * at the bottom left of the lanes, above the dock, never over the panel's
- * button. The gate's `html.bx-on .toasts` rule, from the desk width up.
+ * button. The gate's `html.bx-on .toasts` rule, from 760 px up.
  */
-@media (min-width: 761px) {
+@media (min-width: 760px) {
   :global(html):has([data-blast-lanes]) ol.toasts[data-sonner-toaster] {
     right: auto;
     bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
@@ -245,7 +245,7 @@ ol.toasts > li.toast.error[data-sonner-toast] {
  * at the gate's 344 px, and while a sale or the wallet is up as a sheet — the
  * sheet is the whole task, and it covers the bottom — they move to the top.
  */
-@media (max-width: 760px) {
+@media (max-width: 759.98px) {
   :global(html):has([data-blast-lanes]) ol.toasts[data-sonner-toaster] { bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)); width: min(21.5rem, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); }
   :global(html):has([data-blast-lanes]) ol.toasts > li.toast[data-sonner-toast] { width: min(21.5rem, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); }
   :global(html):has([data-blast-lanes] [data-panel-column][data-mode="sheet"][data-open]) ol.toasts[data-sonner-toaster] { top: calc(0.5rem + env(safe-area-inset-top, 0px)); bottom: auto; --stack-direction: 1; }

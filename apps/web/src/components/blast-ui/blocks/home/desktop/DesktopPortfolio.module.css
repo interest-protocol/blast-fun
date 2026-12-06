@@ -1,5 +1,11 @@
 /* The board's `div style="position: relative"` around the dock: the portfolio sheet rises from its top left corner. */
 .host { position: relative; }
+.dockExact { display: inline; }
+.dockCompact { display: none; }
+@media (max-width: 1219px) {
+  .dockExact { display: none; }
+  .dockCompact { display: inline; }
+}
 /*
  * The board's Buy here is `k-qbuy ct-bolt pf-qb` (36 px tall, the bolt's own 12 px padding); the
  * kit's QuickBuy takes no class, and without an amount it renders the Posts button (`hp-qb`, wider

@@ -11,6 +11,7 @@ import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { compactBalanceAmount } from "#web/components/blast-ui/account-balance-model.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
@@ -210,15 +211,17 @@ export function sheetDollars(usd: number): string {
  * say " · Partial" instead of passing a subtotal off as the whole portfolio. Hidden amounts
  * qualify nothing: there is no figure to qualify.
  */
-export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null; partial: boolean }> | null {
+export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; compactTotal: string; today: DesktopMove | null; partial: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   if (total === null) return null;
-  if (hidden) return { total: HIDDEN_AMOUNT, today: null, partial: false };
+  if (hidden) return { total: HIDDEN_AMOUNT, compactTotal: HIDDEN_AMOUNT, today: null, partial: false };
   const today = summary.today;
+  const exact = MONEY.format(total);
   return {
-    total: MONEY.format(total),
+    total: exact,
+    compactTotal: compactBalanceAmount(summary, false, exact),
     today: today === null ? null : {
       amount: MONEY.format(Math.abs(today.usd)),
       dir: moveDir(today.usd),

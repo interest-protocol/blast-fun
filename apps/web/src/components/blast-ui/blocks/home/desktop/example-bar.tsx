@@ -144,6 +144,7 @@ type DockStart = Readonly<{
   /** The coins in the sheet (the board's seven by default). */
   held?: readonly Held[];
   total?: string;
+  compactTotal?: string;
   today?: DesktopMove | null;
   /** Opens the portfolio sheet. */
   sheet?: boolean;
@@ -156,7 +157,7 @@ type DockStart = Readonly<{
   live?: boolean;
 }>;
 
-export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
+export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTotal, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
   const [pay, setPay] = useState<Pay>("SUI");
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
@@ -184,7 +185,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
       <DesktopDock
         account={signedOut ? null : {
           portfolio: {
-            total, today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
+            total, ...(compactTotal ? { compactTotal } : {}), today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
             profileHref: "#profile", onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
             onSell: () => undefined, onBuy: (key) => {
               setBusy(key);

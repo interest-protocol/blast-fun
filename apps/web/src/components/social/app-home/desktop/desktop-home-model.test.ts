@@ -150,11 +150,15 @@ test("the dock shows the total with cents and today's move, or nothing before th
   assert.equal(dockFigures({ status: "ready", summary: { total_usd: null, today: null } }, false), null);
   assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: { usd: -96.4, pct: -0.6 } } }, false), {
     total: "$14,251.95",
+    compactTotal: "$14.25K",
     today: { amount: "$96.40", dir: "down" },
     partial: false,
   });
   assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
-  assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: 1, today: null } }, true)?.today, null);
+  const hidden = dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
+  assert.equal(hidden?.compactTotal, hidden?.total);
+  assert.equal(hidden?.today, null);
+  assert.equal(dockFigures({ status: "ready", summary: { total_usd: 1284000000.75, today: null } }, false)?.compactTotal, "$1.28B");
 });
 
 const COIN: PortfolioCoin = {
@@ -185,7 +189,7 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
 
 test("the dock says Partial when the total is only the priced part of what you hold", () => {
   const partial = dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 226.77, unpriced_assets: true, today: null } }, false);
-  assert.deepEqual(partial, { total: "$226.77", today: null, partial: true });
+  assert.deepEqual(partial, { total: "$226.77", compactTotal: "$226.77", today: null, partial: true });
   // A complete total qualifies nothing, and neither does a hidden one: there is no figure to qualify.
   assert.equal(dockFigures({ status: "ready", summary: { total_usd: 226.77, today: null } }, false)?.partial, false);
   assert.equal(dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 1, unpriced_assets: true, today: null } }, true)?.partial, false);

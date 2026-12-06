@@ -92,7 +92,7 @@ const examples: KitExample[] = [
     title: "Worst case: a nine-figure portfolio with a nine-figure day",
     frame: "desktop",
     height: 420,
-    render: () => <DockExample today={{ amount: "$999,999,999.99", dir: "down" }} total="$1,284,000,000.75" />,
+    render: () => <DockExample compactTotal="$1.28B" today={{ amount: "$999,999,999.99", dir: "down" }} total="$1,284,000,000.75" />,
   },
   {
     id: "desktop-dock-worst-no-day",

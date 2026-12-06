@@ -81,6 +81,8 @@ export type DesktopPortfolioTabs = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
+  /** The short version shown in the dock at narrower desktop widths. The sheet stays exact. */
+  compactTotal?: string;
   /** Today's change; null while unknown (the figure stays out). */
   today: DesktopMove | null;
   /**
@@ -179,15 +181,17 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
 }
 
 function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps; shown: boolean }>) {
-  const { total, today, hotkey, partial } = portfolio;
+  const { total, compactTotal, today, hotkey, partial } = portfolio;
   const [whole, cents] = splitCents(total);
+  const short = compactTotal === total ? undefined : compactTotal;
   return (
     <div className="pf-l">
       {/* Base UI's dialog trigger carries the board's classes; the kit has no portfolio button. */}
       <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}.${partial ? ` ${partial}` : ""} ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
         <KeyChip placement="above">{hotkey}</KeyChip>
         <span aria-hidden="true" className="num pf-v">
-          {whole}<small>{cents}</small>
+          <span className={short ? styles.dockExact : undefined}>{whole}<small>{cents}</small></span>
+          {short ? <span className={styles.dockCompact}>{short}</span> : null}
           {partial ? <small className={styles.partial}> · Partial</small> : null}
         </span>
         {today ? (

@@ -357,6 +357,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const profileHref = viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
+    compactTotal: figures.compactTotal,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     ...partialNote(figures),
     presaleFunds: presaleFundsNote(state, hidden),

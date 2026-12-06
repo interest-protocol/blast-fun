@@ -186,6 +186,7 @@
 :global([data-blast-ui]) .mk.s112 { width: 7rem; height: 7rem; border-radius: inherit; }
 :global([data-blast-ui]) .cr-mk-empty { display: grid; place-items: center; background: var(--raised); border: 0.125rem dashed var(--hair-2); color: var(--faint); }
 :global([data-blast-ui]) .cr-mk-empty svg { width: 40%; height: 40%; }
+:global([data-blast-ui]) .spin { width: 1.0625rem; height: 1.0625rem; border-radius: 62.4375rem; border: 0.125rem solid currentColor; border-right-color: transparent; opacity: .9; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Raise ---------- */

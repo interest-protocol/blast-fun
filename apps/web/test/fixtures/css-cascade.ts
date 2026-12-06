@@ -153,6 +153,11 @@ export function blastSheets(): readonly Sheet[] {
   return ROOTS.flatMap(cssFiles).map((path) => ({ path, name: relative(COMPONENTS, path), rules: rules(readFileSync(path, "utf8")) }));
 }
 
+/** Home screens and the shared Blast UI used to assemble them. */
+export function homeSheets(): readonly Sheet[] {
+  return blastSheets().filter(({ name }) => name.startsWith("blast-ui/") || name.startsWith("social/app-home/"));
+}
+
 export type Sheet = Readonly<{ path: string; name: string; rules: readonly Rule[] }>;
 
 /** The declaration the cascade picks from candidates read in order: heaviest, latest on a tie. */

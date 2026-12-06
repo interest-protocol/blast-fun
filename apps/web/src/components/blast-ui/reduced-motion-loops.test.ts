@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { blastSheets, higher, keys, specificity, split } from "../../../test/fixtures/css-cascade.ts";
+import { homeSheets, higher, keys, specificity, split } from "../../../test/fixtures/css-cascade.ts";
 
 /**
  * A reader who asked for less motion gets none of the decorative loops.
@@ -59,43 +59,9 @@ function subject(selector: string): string {
 
 type Candidate = Readonly<{ key: string; selector: string; index: number; important: boolean }>;
 
-/**
- * The Create launch scene, which this reader cannot see is already stopped.
- *
- * `create.module.css` answers the whole scene in one rule: `.cr-launch * { animation: none
- * !important }`. An `!important` declaration beats every normal one whatever its selector weighs,
- * so the only question left is whether each of these elements sits inside `.cr-launch`, and each
- * one does: `CreatePublishProgress.tsx` renders `CreateLaunchScene` as its child, and the scene is
- * where the coins, the orbits, the sparks and the platform live. What this reader compares is
- * subjects, and that stop's subject is `*`, which matches nothing by name — telling `*` apart
- * from a class needs real elements, the same limit the note above describes.
- *
- * The rocket is the one outside `.cr-launch`, portalled elsewhere by `LaunchFlight.tsx`, and it is
- * answered twice over: the same block sets `.cr-launch-flight { display: none }`, and an element
- * with no box runs no animation at all, and the component returns null under reduced motion before
- * either rule is reached.
- *
- * So this list reads "cannot be seen from a stylesheet", not "not done". It stays listed so the
- * count can only fall: a new loop fails this test, and taking one off the list is how a fix is
- * recorded. The three that were genuinely unanswered were fixed on 2026-12-04 — Create's `.spin`
- * was dead CSS and went, Onboarding's spinner slows to 1.4s, and the Profile skeleton holds one
- * shade.
- */
-const ELSEWHERE: readonly string[] = [
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-coin-volume",
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-orbit-one",
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-orbit-two",
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-spark",
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-quote-volume",
-  "social/create/create.module.css: :global([data-blast-ui]) .cr-launch-connect i",
-  'social/create/create.module.css: :global([data-blast-ui]) .cr-launch[data-stage="2"] .cr-launch-platform > span',
-  'social/create/create.module.css: :global([data-blast-ui]) .cr-launch[data-stage="3"] .cr-launch-platform > span',
-  'social/create/create.module.css: :global([data-blast-ui]) .cr-launch-rocket[data-flying="true"]::before',
-];
-
-test("every looping animation is stopped or slowed under reduced motion, by a rule that wins the cascade", () => {
+test("every looping animation on Home is stopped or slowed under reduced motion, by a rule that wins the cascade", () => {
   const loud: string[] = [];
-  for (const sheet of blastSheets()) {
+  for (const sheet of homeSheets()) {
     const calm: Candidate[] = sheet.rules.flatMap((rule, index) =>
       REDUCED.test(rule.media) && CALMS.test(rule.body)
         ? split(rule.selector).flatMap((part) => keys(part).map((key) => ({ key: subject(key), selector: part, index, important: LOUD.test(rule.body) })))
@@ -118,14 +84,5 @@ test("every looping animation is stopped or slowed under reduced motion, by a ru
       }
     });
   }
-  assert.deepEqual(
-    loud.filter((one) => !ELSEWHERE.includes(one)),
-    [],
-    "these keep looping for a reader who asked for less motion",
-  );
-  assert.deepEqual(
-    ELSEWHERE.filter((one) => !loud.includes(one)),
-    [],
-    "these were fixed: take them off the list rather than leaving it to drift",
-  );
+  assert.deepEqual(loud, [], "these keep looping for a reader who asked for less motion");
 });

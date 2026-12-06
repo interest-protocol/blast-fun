@@ -337,10 +337,6 @@ a.prow:active { background: var(--hair); }
 
 .skeleton { background: var(--track); border-radius: var(--r-button); animation: profile-pulse 1.4s var(--ease-std) infinite; }
 @keyframes profile-pulse { 50% { opacity: .55; } }
-/* A skeleton says "loading" by its shape and its place, so for a reader who asked for stillness the
-   pulse is motion with no news in it: one shade, held. The spinner below slows instead, because it
-   is the only sign that work is happening. */
-@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
 
 

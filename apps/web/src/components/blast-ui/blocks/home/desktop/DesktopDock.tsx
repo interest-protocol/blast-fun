@@ -96,7 +96,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
   const dock = useRef<HTMLElement>(null);
   // Every figure the dock draws: when one gets longer the row needs more room, and the dock's own
   // box does not move, so a resize alone would miss it.
-  useDockFit(dock, [portfolio?.total, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
+  useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
     <div className={clsx("gut gut-dock", styles.gut)}>
       <DesktopPortfolio portfolio={portfolio}>

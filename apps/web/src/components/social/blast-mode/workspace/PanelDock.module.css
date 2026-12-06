@@ -27,6 +27,7 @@
   .add { width:max(44px, 2.75rem); }
 }
 @media (pointer:coarse) { .chip,.add { min-height:44px; } .layout { min-width:44px; min-height:44px; } }
+@media (prefers-reduced-motion:reduce) { .chip { transition:none; } }
 
 /* Press feedback: the control answers the press immediately; no motion for reduced-motion users. */
 .chip,.add,.layout { transition:transform 140ms var(--ease-std),box-shadow var(--t1) ease-out,background var(--t1) ease-out,color var(--t1) ease-out; }

@@ -126,3 +126,10 @@ carry into the merge:
 - P2.4 decimals: the design deliberately differs - the phone shows `$14,251` with no cents, the dock shows `$14,234.13`. The real gap is the missing daily gain, not the decimals.
 - P0.9 graduated ring: removed everywhere per Jose 2026-12-04, which also frees room for the cut-off names in P0.8.
 - P1.3 volume: `volume_usd` is non-nullable in the contract, so unknown still renders as `$0` rather than `-`. Making it nullable is a separate, wider change (about 8 call sites).
+
+
+## 2026-12-06 dev Home integration scope
+
+- P3.8 is now implemented on the actual V2 Home desktop dock, not the legacy shell it hides. At 1219px or below the dock can show a compact portfolio amount while the sheet and spoken name keep the exact value. The phone/desktop split, reduced motion and input rules are guarded for Home and its kit.
+- BU.4 and BU.9 describe broader archival changes, not completed non-Home acceptance for this release. The dedicated Create, Onboarding, Profile and legacy Blast Mode changes are not in the dev Home delivery. The original audit commits retain those changes for a later page review.
+- The backend changes in this branch are Home-owned source and tests. The existing configured backend is shared by dev and production and is not part of this deployment. Its price/source coverage must be verified separately before closing P1.1 or P2.7 in live acceptance.
