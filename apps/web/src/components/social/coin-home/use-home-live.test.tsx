@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { HomeCoinsPage, HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { QueryRefusal } from "#web/lib/query/client.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { trendingReadOptions } from "../app-home/home-seeds";
 import type { FeedFreshnessSource, FreshnessSignal } from "../home/feed-freshness";
@@ -84,13 +85,21 @@ async function mountLive(observeTrending = false) {
   client.setQueryData(queryKey, page, { updatedAt: Date.now() });
   let reads = 0;
   let recentBuys: HomeCoinsPage["recent_buys"] = undefined;
+  let nextFailure: Error | undefined;
   const fetchQuery = client.fetchQuery.bind(client);
   client.fetchQuery = ((options: { queryKey: unknown }) => {
     if (JSON.stringify(options.queryKey) === JSON.stringify(queryKey)) reads += 1;
     return fetchQuery({ ...options, queryFn: () => answerPage(JSON.stringify(options.queryKey) === JSON.stringify(queryKey) ? query.window : "24h") } as never);
   }) as typeof client.fetchQuery;
   const answerPage = async (window: HomeCoinsPage["window"]) => {
-    if (window === query.window) windowReads += 1;
+    if (window === query.window) {
+      windowReads += 1;
+      if (nextFailure) {
+        const error = nextFailure;
+        nextFailure = undefined;
+        throw error;
+      }
+    }
     return { ...page, window, ...(recentBuys && { recent_buys: recentBuys }) };
   };
   let windowReads = 0;
@@ -112,7 +121,7 @@ async function mountLive(observeTrending = false) {
   const batches: HomeCueTrade[][] = [];
   let queueTrade: (trade: HomeCueTrade) => void = () => undefined;
   function Trending({ active }: { active: TrendingQuery }) {
-    const read = useQuery({ ...trendingReadOptions(active, true), queryFn: () => answerPage(active.window) }, client);
+    const read = useQuery({ ...trendingReadOptions(active, true), retry: false, queryFn: () => answerPage(active.window) }, client);
     useHomeLive(active, read.data !== undefined && !read.isPlaceholderData, source);
     return null;
   }
@@ -149,6 +158,8 @@ async function mountLive(observeTrending = false) {
     reads: () => reads,
     windowReads: () => windowReads,
     show: renderWindow,
+    failNext: (error: Error) => { nextFailure = error; },
+    originalData: () => client.getQueryData(queryKey),
     ageOriginal: (ageMs: number) => client.setQueryData(queryKey, page, { updatedAt: Date.now() - ageMs }),
     answer: (buys: HomeCoinsPage["recent_buys"]) => { recentBuys = buys; },
     poll: async () => { await act(async () => { poll(); await settleQueries(client); }); },
@@ -172,6 +183,83 @@ test("returning to an old Trending window refreshes immediately on an already-op
     assert.equal(live.windowReads() - before - afterSwitch, 1, "the fallback poll still reads");
     assert.equal(afterSwitch, 1, "one read of the old rows before any hint or poll");
   } finally { await live.done(); }
+});
+
+test("switching windows and live polling honor Retry-After with old Trending rows retained", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const live = await mountLive(true);
+  const otherWindow = { ...query, window: "24h" } as const;
+  try {
+    await live.show(otherWindow);
+    live.ageOriginal(61_000);
+    live.failNext(new QueryRefusal("rate_limited", { httpStatus: 429, retryAfterSeconds: 90 }));
+    await live.show();
+    assert.equal(live.windowReads(), 1);
+    assert.deepEqual(live.originalData(), page, "the failed refresh keeps the old list available");
+
+    now += 60_000;
+    await live.show(otherWindow);
+    await live.show();
+    await live.poll();
+    assert.equal(live.windowReads(), 1, "both window activation and polling honor the 90-second deadline");
+
+    now += 31_000;
+    await live.show(otherWindow);
+    await live.show();
+    assert.equal(live.windowReads(), 2, "stale Trending refreshes once after the server's deadline");
+  } finally { await live.done(); }
+});
+
+test("switching windows during a pending Discover retry retains the server's deadline", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const client = createTestQueryClient({ queries: { gcTime: 120_000 } });
+  const original = trendingReadOptions(query, true);
+  const otherWindow = { ...query, window: "24h" } as const;
+  const other = trendingReadOptions(otherWindow, true);
+  client.setQueryData(original.queryKey, page, { updatedAt: now - 61_000 });
+  client.setQueryData(other.queryKey, { ...page, window: otherWindow.window }, { updatedAt: now });
+
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async () => ++reads === 1
+    ? Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "Retry-After": "90" } })
+    : Response.json({ ...page, total: 1 }));
+  function Trending({ active }: { active: TrendingQuery }) {
+    const read = useQuery(trendingReadOptions(active, true));
+    return <p>{read.data?.total}</p>;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const show = (active: TrendingQuery) => act(async () => root.render(withQueryClient(client, <Trending active={active} />)));
+  const current = () => client.getQueryState(original.queryKey);
+  try {
+    await show(query);
+    await waitFor(() => current()?.fetchFailureCount === 1, "the first 429 before automatic retry");
+    assert.equal(current()?.fetchStatus, "fetching", "TanStack is waiting to retry the first failure");
+
+    await show(otherWindow);
+    assert.equal(current()?.fetchStatus, "idle", "removing the observer cancels the pending retry");
+    assert.equal(current()?.fetchFailureCount, 0, "TanStack restored the pre-failure state");
+    now += 1_000;
+    await show(query);
+    await act(async () => settleQueries(client));
+    assert.equal(reads, 1, "the cancelled retry still holds the server's deadline");
+    assert.equal(container.textContent, "0", "the old Trending list stays visible");
+
+    await show(otherWindow);
+    now += 90_000;
+    client.setQueryData(other.queryKey, { ...page, window: otherWindow.window }, { updatedAt: now });
+    await show(query);
+    await act(async () => settleQueries(client));
+    assert.equal(reads, 2, "returning after Retry-After starts one new read");
+    assert.equal(container.textContent, "1");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    client.clear();
+  }
 });
 
 // Fails if a burst loses a trade, or a priced buy or sell hint re-reads the list.
