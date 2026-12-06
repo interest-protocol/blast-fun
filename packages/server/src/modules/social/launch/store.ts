@@ -254,11 +254,17 @@ export async function changeLaunchFirstBuy(
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_media - 'logo_url', '{}'::jsonb),
   ${carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND version = $5
-    AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
+    AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)}
+    AND (NOT $6::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
+  RETURNING ${COLUMNS}`;
 
-/** Sets the logo only at the expected version of an editable, owned draft. */
-export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, supportsRecipient: boolean, version: number): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version]);
+/** Reuse needs the same object on the locked row, not just the same version. */
+export async function setLaunchLogo(
+  social: ModuleTransaction<"social">,
+  input: { accountId: string; draftId: string; url: string; supportsRecipient: boolean; version: number; source: "reuse" | "upload" },
+): Promise<LaunchDraftRow | null> {
+  const { accountId, draftId, url, supportsRecipient, version, source } = input;
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version, source === "reuse"]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -274,12 +280,16 @@ type LaunchCoverOutcome =
   | Readonly<{ kind: "not_found" }>
   | Readonly<{ kind: "published" }>;
 
+export type LaunchCoverChange =
+  | Readonly<{ kind: "remove" }>
+  | Readonly<{ kind: "reuse" | "upload"; cover: StoredCover }>;
+
 /** Changes the cover only at the expected version, under the row's lock. */
 export async function setLaunchCover(
   social: ModuleTransaction<"social">,
   accountId: string,
   draftId: string,
-  cover: StoredCover | null,
+  change: LaunchCoverChange,
   supportsRecipient: boolean,
   version: number,
 ): Promise<LaunchCoverOutcome> {
@@ -289,7 +299,10 @@ export async function setLaunchCover(
   );
   if (!before[0]) return { kind: "not_found" };
   if (before[0].coin_type !== null || before[0].publication !== null) return { kind: "published" };
-  if (before[0].version !== version) return { kind: "conflict", stored: toRow(before[0]) };
+  const cover = change.kind === "remove" ? null : change.cover;
+  if (before[0].version !== version || (change.kind === "reuse" && before[0].cover_url !== change.cover.url)) {
+    return { kind: "conflict", stored: toRow(before[0]) };
+  }
   const { rows } = await social.write<RawRow>(TABLE, COVER_SQL, [
     draftId, accountId, cover?.key ?? null, cover?.url ?? null, cover?.width ?? null, cover?.height ?? null,
     cover?.source?.width ?? null, cover?.source?.height ?? null,

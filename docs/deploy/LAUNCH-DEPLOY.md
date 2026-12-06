@@ -106,6 +106,7 @@ keeps pending deletes in `social_launch_retired_media`. Later draft media or
 publication requests retry a failed or interrupted deletion after its one-minute
 lease expires. Monitor the queue and `social.launch` removal failures if Blob
 is unavailable. Shared historical cover and logo keys are never queued.
+Cleanup has its own two after-response slots per process, separate from sponsorship.
 
 On code rollback, keep migration 0178 installed. The old API still reads and
 writes drafts, and its publication writes still journal detached launch-only

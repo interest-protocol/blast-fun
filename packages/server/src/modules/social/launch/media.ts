@@ -1,11 +1,14 @@
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
-import type { AfterResponseReservation } from "@blast/server/lib/request-work.ts";
+import { reserveAfterResponse, type AfterResponseReservation } from "@blast/server/lib/request-work.ts";
 import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
 import { CREATE_LOGO_FOLDER } from "@blast/server/modules/social/create/logo.ts";
 import type { SocialRequestContext } from "@blast/server/modules/social/route-kit/route.ts";
 
 export type ReserveMediaCleanup = () => AfterResponseReservation | null;
+
+// Best-effort deletion must not take sponsorship's after-response capacity.
+export const reserveLaunchMediaCleanup: ReserveMediaCleanup = () => reserveAfterResponse("launch-media");
 
 export const draftLogoFolder = (draftId: string): string => `${CREATE_LOGO_FOLDER}/${draftId}`;
 // Create uses a shared deterministic cover namespace that must not be retired.
@@ -33,7 +36,7 @@ export async function retireRefusedLaunchMedia(
     [draftId, kind, url]);
 }
 
-/** Drain a bounded batch after a media write or publication, never during a claim. */
+/** Drain a bounded batch after the response to a media write or publication. */
 export async function scheduleRetiredLaunchMedia(
   context: Pick<SocialRequestContext, "transaction">,
   logoStore: LaunchAssetRemover | null,
