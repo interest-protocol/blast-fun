@@ -343,7 +343,7 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
 function useDockAccount(portfolio: Portfolio["desktop"], balances: Readonly<Record<QuickPay, string>> | null): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
   if (!portfolio) return null;
-  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "0";
+  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
   return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }
 

@@ -27,12 +27,14 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 const { SocialViewerProvider } = await import("./SignInGate");
 const { useWalletCoins } = await import("./coins/use-wallet");
 const { useShellPortfolio } = await import("./use-shell-portfolio");
-const { useSocialAccountRead } = await import("./use-social-account");
+const { SocialAccountContext, useSocialAccountRead } = await import("./use-social-account");
+const { ShellPortfolioProvider } = await import("./shell-portfolio-context");
+const { useHomeTradingPortfolio } = await import("./app-home/use-trading-portfolio");
 const { WalletSessionProvider } = await import("./WalletSession");
 const { SOCIAL_WALLET_HINT_COOKIE } = await import("@blast/core/modules/social/contracts/wallet-sign-in.ts");
 const { useBalances } = await import("./coins/balances");
 const { useProfileCalls } = await import("./profile/use-profile-data");
-const { featuredPresalesQuery, presaleDetailQuery, presaleListQuery, walletQuery } = await import("./queries");
+const { featuredPresalesQuery, presaleDetailQuery, presaleListQuery, walletQuery, portfolioQuery } = await import("./queries");
 const { hintInvalidation: invalidateWithJitter } = await import("./live-queries");
 const hintInvalidation = (...args: Parameters<typeof invalidateWithJitter>) => invalidateWithJitter(args[0], args[1], args[2], () => 0);
 const { ViewerStateStore } = await import("./viewer-state-store");
@@ -128,6 +130,57 @@ test("wallet and portfolio keep their cached answers while refreshing and after 
     await page.unmount();
   });
   client.clear();
+});
+
+test("Home uses the active trading wallet's ready indexed balance, never the linked-wallet total", async () => {
+  const client = createTestQueryClient();
+  const linked = `0x${"b".repeat(64)}`;
+  const checkpoint = { checkpoint: "10", as_of_ms: 100 };
+  const full = {
+    balances: { sui: { atoms: "4263884140", usd: null }, usdc: { atoms: "0", usd: "0.00" } },
+    positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
+    unavailable: [], wallet_sync: { ...checkpoint, status: "ready" as const },
+  };
+  const scoped = { ...full, balances: { ...full.balances, sui: { atoms: "391029822", usd: null } } };
+  const syncing = { ...scoped, balances: null, wallet_sync: { checkpoint: null, as_of_ms: null, status: "syncing" } };
+  const account = {
+    ...ME_ACCOUNT, kind: "new" as const, privacy: "public" as const,
+    wallets: [{ address: ADDRESS, kind: "embedded" as const, linked_at_ms: 0 }, { address: linked, kind: "slush" as const, linked_at_ms: 0 }],
+  };
+  let walletRead = Response.json(syncing);
+  const net = routes((path) => {
+    const url = new URL(path, "https://blast.test");
+    if (url.pathname === "/api/social/me/wallet" && url.searchParams.has("identity")) return Response.json(WALLET);
+    if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("wallet") === ADDRESS) return walletRead;
+    return new Response("{}", { status: 404 });
+  });
+  function TradeBalance() {
+    return <i>{useHomeTradingPortfolio()?.balances?.sui.atoms ?? "unread"}</i>;
+  }
+  await withFetch(net.fetch, async () => {
+    const page = await mount(client, <SocialViewerProvider signedIn getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+        <ShellPortfolioProvider value={{ state: { status: "loading" }, portfolio: full, refresh() {} }}>
+          <TradeBalance />
+        </ShellPortfolioProvider>
+      </SocialAccountContext>
+    </SocialViewerProvider>);
+    try {
+      assert.equal(page.container.textContent, "unread");
+      assert.equal(net.count("/me/wallet?identity"), 1);
+      assert.equal(net.count(`wallet=${ADDRESS}`), 1);
+      assert.equal(client.getQueryState(portfolioQuery(token, undefined, true, ADDRESS).queryKey)?.status, "success");
+      walletRead = Response.json(scoped);
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: portfolioQuery(token, undefined, true, ADDRESS).queryKey });
+        await settleQueries(client);
+      });
+      assert.equal(page.container.textContent, "391029822");
+    } finally {
+      await page.unmount();
+      client.clear();
+    }
+  });
 });
 
 function AccountRead({ seen }: Readonly<{ seen: string[] }>) {

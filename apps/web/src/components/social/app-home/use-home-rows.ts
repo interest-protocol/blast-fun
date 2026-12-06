@@ -11,7 +11,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
-import { useShellPortfolioContext } from "../shell-portfolio-context";
+import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { statKey } from "./app-home-live";
 import { liveFigures, type QuickPay, type TrendingWindow } from "./app-home-model";
@@ -35,6 +35,6 @@ export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWind
 
 /** The wallet's SUI and USDC in atoms, once the shell's portfolio read lands. */
 export function usePayBalances(): Readonly<Record<QuickPay, string>> | null {
-  const balances = useShellPortfolioContext().portfolio?.balances ?? null;
+  const balances = useHomeTradingPortfolio()?.balances ?? null;
   return useMemo(() => balances ? { sui: balances.sui.atoms, usdc: balances.usdc.atoms } : null, [balances]);
 }

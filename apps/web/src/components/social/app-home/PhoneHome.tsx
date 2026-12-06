@@ -51,6 +51,8 @@ import {
 } from "./phone-home-model";
 import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
+import { shellWallet } from "../use-shell-portfolio";
+import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage } from "./use-trending-page.ts";
 import { useQuickBuy } from "./use-quick-buy";
@@ -110,7 +112,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
           : <PhoneScreen filter={null} home={home} onFilter={() => undefined} portfolio={portfolio.state} unreadPosts={unreadPosts}>
             <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
           </PhoneScreen>}
-    <QuickBuySheet home={home} portfolio={portfolio.state} />
+    <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
     {runner}
     {portfolio.runner}
@@ -124,17 +126,19 @@ const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
  * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
  * uses. A good amount saves as it is typed; closing with none keeps the last good one.
  */
-function QuickBuySheet({ home, portfolio: state }: Readonly<{ home: HomeController; portfolio: PortfolioSummaryState }>) {
+function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(home.quick.amount);
   const { amountsHidden } = useShellPrefs();
-  const atoms = usePayBalances();
+  const tradingPortfolio = useHomeTradingPortfolio();
+  const atoms = tradingPortfolio?.balances ? { sui: tradingPortfolio.balances.sui.atoms, usdc: tradingPortfolio.balances.usdc.atoms } : null;
   const { pay } = home.quick;
   useShellAction("openQuickBuy", () => {
     setDraft(home.quick.amount);
     setOpen(true);
   });
-  const view = quickBuySheetView(draft, pay, state.status === "ready" ? state.summary.wallet ?? null : null, atoms, QUICK_PRESETS.phone[pay]);
+  const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
+  const view = quickBuySheetView(draft, pay, wallet, atoms, QUICK_PRESETS.phone[pay]);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
