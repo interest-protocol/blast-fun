@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
-import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
+import { launchDraftResponseSchema, type LaunchDraftResponse, type LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
@@ -359,8 +359,25 @@ async function reconcilePreviousWrite(
   return false;
 }
 
+function reconcileCoverOnlyConflict({ write, answer }: SaveAttempt): DraftWrite | null {
+  if (answer.status !== "refused" || answer.code !== "draft_conflict" || write.publishing) return null;
+  const { stored, version, publishing, publishedLaunchId, saveConflict, staleDraft } = launchStore.get();
+  if (!stored?.cover || stored.version !== write.version || version !== write.version) return null;
+  if (publishing || publishedLaunchId !== null || saveConflict || staleDraft) return null;
+  const parsed = launchDraftResponseSchema.safeParse(answer.error.draft);
+  if (!parsed.success) return null;
+  const body = parsed.data;
+  if (body.draft_id !== write.draftId || body.version <= write.version || body.publishing || body.published_launch_id !== null) return null;
+  if (body.cover !== null || body.logo_url !== stored.logo_url || !matchesStoredDraft(body.draft, stored.draft)) return null;
+  // The PUT was definitively refused, and the conflict proves the text is
+  // unchanged. Carry only the version forward and let CAS guard a single retry.
+  return adoptLaunchDraft(body, "save") ? { ...write, version: body.version } : null;
+}
+
 async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal | undefined, guarded: boolean, recovery: UndoRecovery) {
-  const attempt = await sendDraftWrite(api, write, signal);
+  const first = await sendDraftWrite(api, write, signal);
+  const retry = !guarded && recovery.inSession() ? reconcileCoverOnlyConflict(first) : null;
+  const attempt = retry && recovery.inSession() ? await sendDraftWrite(api, retry, signal) : first;
   if (!recovery.inSession() || !writeIsUncertain(attempt.answer)) return attempt;
   recovery.remember(attempt.write);
   return guarded ? recoverLostUndo(api, attempt, recovery) : attempt;

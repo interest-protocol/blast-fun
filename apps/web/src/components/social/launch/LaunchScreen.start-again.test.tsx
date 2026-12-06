@@ -542,6 +542,48 @@ test("Cover removal leaves a matching lost save for Retry to confirm", async (t)
 });
 
 for (const externalText of [false, true]) {
+  test(`An autosave refused after an overlapping cover removal retries only unchanged server text (${externalText})`, async (t) => {
+    const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+    const initial = typed({ dirty: true, cover });
+    const original = { ...initial.draft, name: "Original" };
+    const served = externalText ? { ...original, name: "Other tab" } : original;
+    const stored = await draftResponse(initial, original, 2).json() as LaunchDraftResponse;
+    const conflict = await draftResponse(initial, served, 3).json() as LaunchDraftResponse;
+    const lostRace = Promise.withResolvers<Response>();
+    const removed = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const page = await mountPage(t, { ...initial, stored: { ...stored, cover } }, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        if (init?.method === "DELETE") {
+          calls.push("DELETE");
+          removed.resolve();
+          return Response.json(conflict);
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        calls.push(`PUT ${version}`);
+        return version === initial.version ? lostRace.promise : draftResponse(initial, draft, 4);
+      },
+    }) });
+    let saving!: Promise<void>;
+    await act(async () => { const result = page.flush(); saving = externalText ? assert.rejects(result, /Copy your unsaved edits/) : result; });
+    await waitFor(() => calls.length, "the text save started");
+    await act(async () => {
+      const removal = page.removeCover();
+      await removed.promise;
+      lostRace.resolve(Response.json({ error: { code: "draft_conflict", draft: conflict } }, { status: 409 }));
+      await Promise.all([saving, removal]);
+    });
+    assert.deepEqual(calls, externalText ? ["PUT 2", "DELETE"] : ["PUT 2", "DELETE", "PUT 3"]);
+    assert.equal(launchStore.get().version, externalText ? 2 : 4);
+    assert.equal(launchStore.get().cover, externalText ? cover : null);
+    assert.equal(launchStore.get().draft.name, initial.draft.name);
+    assert.equal(launchStore.get().dirty, externalText);
+    assert.equal(launchStore.get().saveConflict, externalText);
+  });
+}
+
+for (const externalText of [false, true]) {
   test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
     const initial = typed();
     const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
