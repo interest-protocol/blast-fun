@@ -41,8 +41,8 @@
       "nesting": 1
     },
     "LaunchesTab": {
-      "cyclomatic": 17,
-      "cognitive": 18,
+      "cyclomatic": 16,
+      "cognitive": 17,
       "nesting": 3
     }
   },

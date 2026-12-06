@@ -246,7 +246,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
                 {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} view={home.view} />
-                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} onWindow={pickTimeframe} view={home.view} window={timeframe} />
+                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} live={streaming} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
               </div>}

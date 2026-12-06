@@ -8,11 +8,12 @@ import { discoverQuery } from "../coin-home/home-client.ts";
 import { useHomeLive } from "../coin-home/use-home-live.ts";
 import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
+import { trendingReadOptions } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
 
-export function trendingPageOptions(window: TrendingWindow, sort: string, limit: number) {
+export function trendingPageOptions(window: TrendingWindow, sort: string, limit: number, visible = true) {
   // Unlike Discover, Trending must not show rows from the other order or timeframe.
-  return { ...discoverQuery(trendingQuery(window, sort, limit), true), placeholderData: undefined };
+  return { ...trendingReadOptions(trendingQuery(window, sort, limit), visible), placeholderData: undefined };
 }
 
 export function shownTrendingPage(
@@ -23,27 +24,28 @@ export function shownTrendingPage(
   // order, even after the longer read errors (TanStack drops placeholder data then).
   let data = read.data;
   for (let shorter = limit - 1; data === undefined && shorter >= HOME_PAGE_DEFAULT; shorter--) {
-    data = client.getQueryData(trendingPageOptions(window, sort, shorter).queryKey);
+    data = client.getQueryData(discoverQuery(trendingQuery(window, sort, shorter), true).queryKey);
   }
-  const retrying = read.isFetching && read.errorUpdatedAt > 0 && read.errorUpdatedAt >= read.dataUpdatedAt;
+  const pending = read.fetchStatus !== "idle";
+  const retrying = pending && read.errorUpdatedAt > 0 && read.errorUpdatedAt >= read.dataUpdatedAt;
   const needsRetry = read.isError || retrying;
   return {
     data,
     loading: data === undefined && !needsRetry,
     failed: data === undefined && needsRetry,
     more: data !== undefined && limit < HOME_PAGE_MAX && data.total > limit,
-    pending: read.isFetching,
+    pending,
     retry: needsRetry ? () => void read.refetch() : undefined,
   };
 }
 
-export function useTrendingPage(window: TrendingWindow, sort: string, limit: number) {
+export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean) {
   const client = useAppQueryClient();
-  const read = useQuery(trendingPageOptions(window, sort, limit), client);
+  const read = useQuery(trendingPageOptions(window, sort, limit, live), client);
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  useHomeLive(query, read.data !== undefined);
+  useHomeLive(query, live && read.data !== undefined);
   const page = shownTrendingPage(client, window, sort, limit, read);
   const { data } = page;
   const rows = useMemo(() => data ? discoverRows(data.coins) : [], [data]);
-  return { ...page, rows };
+  return { ...page, more: live && page.more, rows, refetch: read.refetch };
 }

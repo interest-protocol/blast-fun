@@ -29,6 +29,7 @@ import { followingColumn, followingHasMore, followingNeedsMore, followingRows } 
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { trendingReadOptions } from "../home-seeds";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
@@ -262,14 +263,15 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
  * board's table (each figure header sorts the rows shown); reaching the end reads a longer page, up to 50.
  */
-export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{
+export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+  live: boolean;
   view: DesktopView;
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
 }>) {
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
-  const page = useTrendingPage(window, sort, limit);
+  const page = useTrendingPage(window, sort, limit, live);
   const { rows } = page;
   const { figuresOf, pops } = useRowFigures(rows, window);
   // A header sort holds for the order it was picked in; a sort chip starts over.

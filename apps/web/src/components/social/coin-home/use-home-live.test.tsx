@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { useQuery } from "@tanstack/react-query";
+
 import type { HomeCoinsPage, HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
+import { trendingReadOptions } from "../app-home/home-seeds";
 import type { FeedFreshnessSource, FreshnessSignal } from "../home/feed-freshness";
 import { infraProvenanceFixture } from "../../../../../../packages/server/test/fixtures/modules/launchpad-contract/fixtures.ts";
 import { ActivityHints, activityHints, HINT_GAP_MS, type HintSocket } from "../home/activity-hints";
@@ -16,7 +19,8 @@ const { createRoot } = await import("react-dom/client");
 const { useHomeLive } = await import("./use-home-live");
 const { discoverQuery } = await import("./home-client");
 
-const query: HomeQuery = { window: "1h", sort: "relevant", stage: "all", minParticipants: 0, age: "all", tradable: false, knownDeployer: false, limit: 10, page: 1, cursor: null, presales: true };
+type TrendingQuery = HomeQuery & Pick<HomeCoinsPage, "window">;
+const query: TrendingQuery = { window: "1h", sort: "relevant", stage: "all", minParticipants: 0, age: "all", tradable: false, knownDeployer: false, limit: 10, page: 1, cursor: null, presales: true };
 const page = { coins: [], total: 0, pages: 1, page: 1, next_cursor: null, window: "1h", clock_ms: 0, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } } as unknown as HomeCoinsPage;
 
 /** Home's live loop over a page cached `ageMs` ago; counts the Discover reads it starts. */
@@ -74,8 +78,8 @@ const trade = (fields: Readonly<Record<string, unknown>> = {}) =>
  * Home's live loop on the real hint client (its `homeHintReads` filter) and a poll the test fires; counts the
  * Discover reads and records each batch of buys handed to the cue. `recentBuys` is what the next read answers.
  */
-async function mountLive() {
-  const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
+async function mountLive(observeTrending = false) {
+  const client = createTestQueryClient({ queries: { gcTime: 120_000 } });
   const { queryKey } = discoverQuery(query, true);
   client.setQueryData(queryKey, page, { updatedAt: Date.now() });
   let reads = 0;
@@ -83,8 +87,13 @@ async function mountLive() {
   const fetchQuery = client.fetchQuery.bind(client);
   client.fetchQuery = ((options: { queryKey: unknown }) => {
     if (JSON.stringify(options.queryKey) === JSON.stringify(queryKey)) reads += 1;
-    return fetchQuery({ ...options, queryFn: async () => ({ ...page, ...(recentBuys && { recent_buys: recentBuys }) }) } as never);
+    return fetchQuery({ ...options, queryFn: () => answerPage(JSON.stringify(options.queryKey) === JSON.stringify(queryKey) ? query.window : "24h") } as never);
   }) as typeof client.fetchQuery;
+  const answerPage = async (window: HomeCoinsPage["window"]) => {
+    if (window === query.window) windowReads += 1;
+    return { ...page, window, ...(recentBuys && { recent_buys: recentBuys }) };
+  };
+  let windowReads = 0;
   let socket: HintSocket | null = null;
   // The hint client's clock runs a coalescer gap ahead after the connect, so a fallback read is not held a second.
   let skew = 0;
@@ -102,14 +111,29 @@ async function mountLive() {
   const source = anyFreshness(activityHints("home", hints, homeHintReads), { name: "poll", subscribe: (next) => ((poll = next), () => undefined) });
   const batches: HomeCueTrade[][] = [];
   let queueTrade: (trade: HomeCueTrade) => void = () => undefined;
-  function Live() {
+  function Trending({ active }: { active: TrendingQuery }) {
+    const read = useQuery({ ...trendingReadOptions(active, true), queryFn: () => answerPage(active.window) }, client);
+    useHomeLive(active, read.data !== undefined && !read.isPlaceholderData, source);
+    return null;
+  }
+  function Live({ active }: { active: TrendingQuery }) {
+    if (observeTrending) return <Trending active={active} />;
+    return <Cues />;
+  }
+  function Cues() {
     queueTrade = useHomeLive(query, true, source, (trades) => batches.push([...trades]));
     return null;
   }
+  // Another feature keeps the socket live even when Trending changes its subscription.
+  const keepSocket = observeTrending ? activityHints("home", hints, homeHintReads).subscribe(() => undefined) : undefined;
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(withQueryClient(client, <Live />)));
+  const renderWindow = async (next = query) => {
+    await act(async () => root.render(withQueryClient(client, <Live active={next} />)));
+    if (observeTrending) await act(async () => settleQueries(client));
+  };
+  await renderWindow();
   const send = (frame: unknown) => socket?.onmessage?.({ data: JSON.stringify(frame) });
   send({ type: "hello", engine_id: "aws-1", protocol: 1, cursor: "1:0:0:0", provenance: infraProvenanceFixture() });
   send({ type: "pong" });
@@ -123,11 +147,32 @@ async function mountLive() {
     cued: async (count = 1) => { await waitFor(() => batches.length >= count, `${count} cue batch(es)`); await settleQueries(client); },
     readsReach: async (count: number) => { await waitFor(() => reads >= count, `${count} read(s)`); await settleQueries(client); },
     reads: () => reads,
+    windowReads: () => windowReads,
+    show: renderWindow,
+    ageOriginal: (ageMs: number) => client.setQueryData(queryKey, page, { updatedAt: Date.now() - ageMs }),
     answer: (buys: HomeCoinsPage["recent_buys"]) => { recentBuys = buys; },
-    poll: async () => { poll(); await settleQueries(client); },
-    done: async () => { await act(async () => root.unmount()); container.remove(); client.clear(); },
+    poll: async () => { await act(async () => { poll(); await settleQueries(client); }); },
+    done: async () => { await act(async () => root.unmount()); keepSocket?.(); container.remove(); client.clear(); },
   };
 }
+
+test("returning to an old Trending window refreshes immediately on an already-open socket", async () => {
+  const live = await mountLive(true);
+  try {
+    assert.equal(live.windowReads(), 0, "fresh server rows do not refetch");
+    await live.show({ ...query, window: "24h" });
+    await live.show();
+    const before = live.windowReads();
+    assert.equal(before, 0, "switching to a fresh cached window does not refetch");
+    await live.show({ ...query, window: "24h" });
+    live.ageOriginal(61_000);
+    await live.show();
+    const afterSwitch = live.windowReads() - before;
+    await live.poll();
+    assert.equal(live.windowReads() - before - afterSwitch, 1, "the fallback poll still reads");
+    assert.equal(afterSwitch, 1, "one read of the old rows before any hint or poll");
+  } finally { await live.done(); }
+});
 
 // Fails if a burst loses a trade, or a priced buy or sell hint re-reads the list.
 test("three hints in one second (a sell, a buy, a bigger buy) land as one batch of pops, with no read", async () => {
