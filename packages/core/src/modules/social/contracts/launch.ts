@@ -17,6 +17,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * - `PUT /api/social/me/launches/{id}` `{ version, draft }`: creates at
  *   `version: 0` or replaces at the stored version; another version is
  *   `409 draft_conflict` with the stored draft in `error.draft`.
+ *   Optional `show_images` on an existing draft detaches or restores its
+ *   own logo and cover in that same save, using the original `creation_stamp`.
  * - `DELETE /api/social/me/launches/{id}`: removes an unpublished draft (204).
  * - `PUT /api/social/me/launches/{id}/logo`: the coin's image (PNG, JPEG or
  *   WebP, at most 2 MiB), stored as a 512 px WebP; answers the draft.
@@ -44,6 +46,7 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 /** Older web clients use a strict draft schema. They can only access drafts they can render. */
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
+export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -70,6 +73,9 @@ export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
 export type LaunchDraftSummary = Readonly<z.infer<typeof launchDraftSummarySchema>>;
 export type LaunchDraftList = Readonly<z.infer<typeof launchDraftListSchema>>;
+export const launchShowImagesSchema = z.strictObject({ logo: z.boolean(), cover: z.boolean() });
+export const launchCreationStampSchema = z.string().regex(/^\d{1,15}\.\d{6}$/);
+export type LaunchShowImages = Readonly<z.infer<typeof launchShowImagesSchema>>;
 
 export const LAUNCH_PUBLISH_STEPS = ["publish_coin", "register_currency", "create_launch"] as const;
 export type LaunchPublishStepKind = (typeof LAUNCH_PUBLISH_STEPS)[number];
@@ -149,6 +155,7 @@ export const launchDraftListSchema = z.strictObject({
 });
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
+  creation_stamp: launchCreationStampSchema.optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({

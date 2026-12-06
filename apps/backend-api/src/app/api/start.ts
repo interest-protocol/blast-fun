@@ -4,12 +4,15 @@ import {
   partnerVerifierPool,
   primaryPool,
 } from "@blast/core/modules/database/pool.ts";
+import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { launchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { marketUpstream } from "@blast/server/modules/launchpad-market/shared-runtime.ts";
 import { runCleanup } from "@blast/server/modules/mission-control/maintenance/service.ts";
 import { configuredPartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/repository.ts";
 import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
+import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -38,6 +41,7 @@ export function startBackend() {
   const analyticsHttp =
     config.analyticsOverviewToken && createAnalyticsHttp(readDashboardAnalytics);
   const privateHttp = createPrivateHttp(PRIVATE_HANDLERS);
+  const launchAssets = launchAssetStore(config.runtime.launchAssetBlobToken);
   const handle = createBackendApi({
     keys: partnerKeyReader,
     recognition,
@@ -90,6 +94,26 @@ export function startBackend() {
       );
       yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
       yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
+      if (launchAssets) {
+        const sweep = () =>
+          drainRetiredLaunchMedia(
+            {
+              transaction: (run, options) =>
+                withTransaction(
+                  primaryPool(),
+                  (transaction) => run(transaction.forModule("social"), transaction),
+                  options,
+                ),
+            },
+            launchAssets,
+            launchAssets,
+          );
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(Effect.sync(() => runtime.scheduleLaunchMediaSweep(sweep))),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+      }
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");

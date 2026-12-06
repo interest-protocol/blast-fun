@@ -206,7 +206,7 @@ test("a refused draft whose stored version cannot be read holds the launch inste
   assert.equal(launchStore.get().draft.first_buy, 100);
 });
 
-test("a published save refusal holds New coin while the stored draft is still loading", async (t) => {
+test("a published save refusal holds Reset draft while the stored draft is still loading", async (t) => {
   launchStore.reset(launching({ publishing: false }));
   const response = Promise.withResolvers<Response>();
   const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, response.promise);
@@ -223,7 +223,7 @@ test("a published save refusal holds New coin while the stored draft is still lo
   assert.equal(startLaunchAgain(), null);
 });
 
-test("a failed publish holds New coin until the saved draft can be reconciled", async (t) => {
+test("a failed publish holds Reset draft until the saved draft can be reconciled", async (t) => {
   const initial = launching({ publishing: false });
   launchStore.reset({ ...initial, stored: { ...stored(), draft: initial.draft, version: initial.version, publishing: false } });
   let canRead = false;
@@ -242,7 +242,7 @@ test("a failed publish holds New coin until the saved draft can be reconciled", 
   });
   function Probe() {
     // The test DOM cannot open a wallet. The launch fails, but its real
-    // reconciliation still needs the saved draft before New coin is safe.
+    // reconciliation still needs the saved draft before the reset is safe.
     const save = () => Promise.resolve();
     const launch = useLaunchPublish(api, save, { current: null });
     const { removeCover } = useLaunchImages(api, save);

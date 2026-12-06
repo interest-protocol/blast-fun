@@ -20,6 +20,8 @@ import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import type { CreatorCapsChain } from "./chain.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { readLaunchCreatorXRecipient, recordLaunchPublished } from "@blast/server/modules/social/launch/store.ts";
+import { scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
+import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "./commitment.ts";
 import type { CreatorClaimSigner } from "./signer.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -43,6 +45,8 @@ export type CreatorClaimRouteDependencies = Readonly<{
   blastWallet: (caller: SocialCaller) => Promise<string | null>;
   linkedXSubject: (did: string) => Promise<string | null>;
   readPublishedLaunch: ReadPublishedLaunch;
+  launchAssets?: () => LaunchAssetRemover | null;
+  reserveMediaCleanup?: ReserveMediaCleanup;
   /** The presale sponsor's server-built `creator_caps`; throws its `PresaleRouteError`s. */
   sponsor: (request: CreatorCapsSponsorRequest) => Promise<SponsorResponse>;
   now?: () => number;
@@ -173,6 +177,8 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
           { label: "social.launch_published" },
         );
         if (outcome.kind !== "already" && outcome.kind !== "recorded") throw new SocialRouteError("not_creator_recipient");
+        const store = dependencies.launchAssets?.() ?? null;
+        await scheduleRetiredLaunchMedia(context, store, store, dependencies.reserveMediaCleanup);
       }
 
       const { signal } = context.request;
