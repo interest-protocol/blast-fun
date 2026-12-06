@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Snapshot } from "../../../../packages/core/src/modules/defillama/contracts.ts";
 import { FeeSummaryUnavailable } from "../../../../packages/core/src/modules/defillama/daily-fees.ts";
-import { failureLine, publishHours, type HourSteps } from "../../scripts/defillama-publish.ts";
+import { failureLine, publishHours, publishScheduled, type HourSteps } from "../../scripts/defillama-publish.ts";
 
 const first = Date.parse("2026-11-24T16:00:00Z") / 1000;
 const hours = [first, first + 3600, first + 7200];
@@ -38,6 +38,17 @@ test("a scheduled run skips an hour it cannot summarize and publishes the later 
   await assert.rejects(publishHours(steps, hours, false), FeeSummaryUnavailable);
   const broken = { ...steps, collect: async () => Promise.reject(new Error("Launch history is incomplete")) };
   await assert.rejects(publishHours(broken, hours, true), /Launch history is incomplete/);
+});
+
+test("a failed hourly run defers the daily retry on a shared primary", async () => {
+  const calls: string[] = [];
+  const failHours = async () => { throw new Error("hourly source timed out"); };
+  const publishDaily = async () => { calls.push("day"); };
+  await assert.rejects(publishScheduled(true, failHours, publishDaily), /source timed out/);
+  assert.deepEqual(calls, []);
+  await assert.rejects(publishScheduled(false, failHours, publishDaily), /source timed out/);
+  await publishScheduled(true, async () => { calls.push("hours"); }, publishDaily);
+  assert.deepEqual(calls, ["day", "hours", "day"]);
 });
 
 test("failure lines show our own messages and hide driver and URL details", () => {

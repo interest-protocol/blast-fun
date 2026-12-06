@@ -85,18 +85,14 @@ async function main() {
     };
     if (request.mode === "day") {
       await publishDay(publisher, request.date);
+    } else if (request.mode === "scheduled") {
+      await publishScheduled(
+        publisher.options.allowPrimarySource,
+        async () => publishHours(hourSteps(publisher), await unpublishedHours(publisher, request.hours), true),
+        () => ensureDailySummary(publisher, utcDate(request.end - DAY_SECONDS)),
+      );
     } else {
-      try {
-        const hours =
-          request.mode === "scheduled"
-            ? await unpublishedHours(publisher, request.hours)
-            : request.hours;
-        await publishHours(hourSteps(publisher), hours, request.mode === "scheduled");
-      } finally {
-        if (request.mode === "scheduled") {
-          await ensureDailySummary(publisher, utcDate(request.end - DAY_SECONDS));
-        }
-      }
+      await publishHours(hourSteps(publisher), request.hours, false);
     }
   } catch (error) {
     console.error(failureLine(error));
@@ -209,6 +205,20 @@ export async function publishHours(
         contracts: snapshot.contracts,
       };
     }
+  }
+}
+
+export async function publishScheduled(
+  allowPrimarySource: boolean,
+  publishMissingHours: () => Promise<void>,
+  ensureDaily: () => Promise<void>,
+) {
+  let hoursCompleted = false;
+  try {
+    await publishMissingHours();
+    hoursCompleted = true;
+  } finally {
+    if (hoursCompleted || !allowPrimarySource) await ensureDaily();
   }
 }
 
