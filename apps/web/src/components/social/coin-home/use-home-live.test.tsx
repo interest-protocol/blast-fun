@@ -154,6 +154,7 @@ async function mountLive(observeTrending = false) {
     batches,
     /** Waits for the 250 ms collection to hand over `count` batches, then for the reads to settle. */
     cued: async (count = 1) => { await waitFor(() => batches.length >= count, `${count} cue batch(es)`); await settleQueries(client); },
+    settle: () => settleQueries(client),
     readsReach: async (count: number) => { await waitFor(() => reads >= count, `${count} read(s)`); await settleQueries(client); },
     reads: () => reads,
     windowReads: () => windowReads,
@@ -188,6 +189,13 @@ test("returning to an old Trending window refreshes immediately on an already-op
 test("switching windows and live polling honor Retry-After with old Trending rows retained", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
+  t.mock.method(Math, "random", () => 0);
+  t.mock.method(globalThis, "requestAnimationFrame", (run: FrameRequestCallback) => { run(0); return 1; });
+  const completed: string[] = [];
+  Object.defineProperty(window, "va", { configurable: true, value: (_: string, { data }: { data: { event: string; surface: string } }) => {
+    if (data.event === "refresh_completed") completed.push(data.surface);
+  } });
+  t.after(() => { Reflect.deleteProperty(window, "va"); });
   const live = await mountLive(true);
   const otherWindow = { ...query, window: "24h" } as const;
   try {
@@ -201,13 +209,25 @@ test("switching windows and live polling honor Retry-After with old Trending row
     now += 60_000;
     await live.show(otherWindow);
     await live.show();
+    await act(async () => {
+      live.send(trade({ usd: undefined }));
+      await live.settle();
+    });
     await live.poll();
-    assert.equal(live.windowReads(), 1, "both window activation and polling honor the 90-second deadline");
+    assert.equal(live.windowReads(), 1, "window activation, hints, and polling honor the 90-second deadline");
+    assert.deepEqual(completed, [], "a skipped Discover read cannot report a completed refresh");
 
     now += 31_000;
     await live.show(otherWindow);
     await live.show();
     assert.equal(live.windowReads(), 2, "stale Trending refreshes once after the server's deadline");
+    now += 6_000;
+    await act(async () => {
+      live.send(trade({ usd: undefined }));
+      await live.readsReach(1);
+    });
+    assert.equal(live.windowReads(), 3, "the next hint reads after the deadline");
+    assert.deepEqual(completed, ["home"]);
   } finally { await live.done(); }
 });
 
