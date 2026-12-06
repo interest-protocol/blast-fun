@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
@@ -135,13 +135,13 @@ function undoUnavailable(message = "The draft changed before Undo could finish s
   return new PublicError(message, { code: "draft_undo_unavailable" });
 }
 
-function draftSaveConflict(): PublicError {
-  return new PublicError("The saved draft changed. Copy your unsaved edits before reloading it.", { code: "draft_conflict" });
+function draftSaveConflict(diagnostic?: ErrorDiagnostic): PublicError {
+  return new PublicError("The saved draft changed. Copy your unsaved edits before reloading it.", { ...diagnostic, code: "draft_conflict" });
 }
 
-function holdDraftSave(): never {
+function holdDraftSave(diagnostic?: ErrorDiagnostic): never {
   launchStore.set({ saveConflict: true, dirty: true });
-  throw draftSaveConflict();
+  throw draftSaveConflict(diagnostic);
 }
 
 function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {
@@ -276,14 +276,14 @@ async function recoverLostUndo(api: Api, first: SaveAttempt, recovery: UndoRecov
 }
 
 async function reloadPublishedDraft(
-  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
+  api: Api, current: DraftWrite, answer: Exclude<WriteResponse, { status: "ok" }>, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
 ): Promise<never> {
   launchStore.set({ staleDraft: true });
   const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
   if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   const local = launchStore.get();
   if (local.saveConflict || ((preserveLocal || local.draft !== current.draft)
-    && (stored.status !== "ok" || !matchesStoredDraft(stored.body.draft, local.draft)))) holdDraftSave();
+    && (stored.status !== "ok" || !matchesStoredDraft(stored.body.draft, local.draft)))) holdDraftSave(answer);
   if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
   toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
   throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
@@ -301,7 +301,7 @@ function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): bo
 
 function rejectSupersededUndo(answer: WriteResponse): void {
   if (answer.status === "ok") return;
-  if (answer.status === "refused" && (answer.code === "draft_conflict" || answer.code === "draft_published")) holdDraftSave();
+  if (answer.status === "refused" && (answer.code === "draft_conflict" || answer.code === "draft_published")) holdDraftSave(answer);
   throw undoUnavailable();
 }
 
@@ -319,7 +319,7 @@ async function applySaveAnswer(
     return reloadPublishedDraft(api, current, answer, toast, preserveLocal);
   }
   launchStore.set({ dirty: true });
-  if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave();
+  if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave(answer);
   throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
 }
 
@@ -620,7 +620,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         const answer = draftId && !launchStore.get().saveConflict ? await fetchLaunchDraft(api(), draftId) : null;
         if (!canReportFailure()) return;
         if (launchStore.get().saveConflict) {
-          launchStore.set({ publishError: draftSaveConflict().message });
+          launchStore.set({ publishError: draftSaveConflict(error instanceof PublicError ? error : undefined).message });
           return;
         }
         const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
