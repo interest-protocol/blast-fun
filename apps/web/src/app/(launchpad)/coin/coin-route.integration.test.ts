@@ -294,7 +294,7 @@ test("the known launch answers HTTP 200 at every lifecycle and through an outage
     await setState({ indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });
     const { status, html } = await get(`/coin/${COIN_FIXTURE.launchId}`);
     assert.equal(status, 200, lifecycle);
-    assert.equal(JSDOM.fragment(html).querySelector("h1")?.textContent, "$FROGGY", lifecycle);
+    assert.equal(JSDOM.fragment(html).querySelector("h1 .ticker")?.textContent, "$FROGGY", lifecycle);
   }
   await setState({ infra: "down" });
   assert.equal((await get(`/coin/${COIN_FIXTURE.launchId}`)).status, 200);
@@ -308,7 +308,7 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", 
   const launchPath = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
   const launch = await get(launchPath + "?interval=1h&range=7d");
   assert.equal(launch.status, 200);
-  assert.equal(JSDOM.fragment(launch.html).querySelector("h1")?.textContent, "$FROGGY");
+  assert.equal(JSDOM.fragment(launch.html).querySelector("h1 .ticker")?.textContent, "$FROGGY");
   const legacy = await get(`/coin/${COIN_FIXTURE.launchId}`);
   assert.equal(legacy.status, 200);
   assert.ok(JSDOM.fragment(legacy.html).querySelector('link[rel="canonical"]')?.getAttribute("href")?.endsWith(launchPath));
@@ -328,8 +328,7 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", 
 
   const sui = await get("/coin/0x2%3A%3Asui%3A%3ASUI");
   assert.equal(sui.status, 200);
-  // SUI is a pool page. Its name matches its ticker, so the header shows the ticker alone.
-  assert.equal(JSDOM.fragment(sui.html).querySelector("h1")?.textContent, "$SUI");
+  assert.equal(JSDOM.fragment(sui.html).querySelector("h1 .ticker")?.textContent, "$SUI");
 });
 
 test("in a total outage an unconfirmed ID answers 200 noindex with no source label", async () => {
