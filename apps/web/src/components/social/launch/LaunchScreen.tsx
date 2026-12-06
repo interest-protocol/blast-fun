@@ -259,9 +259,23 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
     ? accountState.status === "ready" ? accountState.account?.account_id ?? null : undefined
     : viewer.sessionPending ? undefined : null;
   if (!context.publish.available) return <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />;
-  return <LaunchSaveReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchPageFrame state={initialLaunchState(context)}><LaunchLoadingFields /></LaunchPageFrame>}>
+  return <LaunchSaveReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchAccountFallback accountState={accountState} context={context} />}>
     <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />
   </LaunchSaveReopen>;
+}
+
+export function LaunchAccountFallback({ accountState, context }: Readonly<{
+  accountState: Pick<ReturnType<typeof useSocialAccount>, "status" | "message" | "refresh">;
+  context: LaunchPageContext;
+}>) {
+  const unavailable = accountState.status === "error" || accountState.status === "signed_out";
+  return <LaunchPageFrame state={initialLaunchState(context)}>
+    {unavailable ? (
+      <EmptyState action={<Button onClick={accountState.refresh} size="sm">Try again</Button>} framed role="alert" title="Your account couldn’t load">
+        <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
+      </EmptyState>
+    ) : <LaunchLoadingFields />}
+  </LaunchPageFrame>;
 }
 
 /** Opening while a save is out must not load a revision the previous editor is replacing. */

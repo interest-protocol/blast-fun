@@ -14,8 +14,8 @@ const { createRoot } = await import("react-dom/client");
 const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { LaunchPageFrame, LaunchSaveReopen } = await import("./LaunchScreen");
-const { adoptLaunchDraft, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
+const { LaunchAccountFallback, LaunchPageFrame, LaunchSaveReopen } = await import("./LaunchScreen");
+const { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useLaunchImages, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -81,10 +81,12 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   sonner.dismiss();
   const mockApi = () => { throw new Error("No fetch expected"); };
   let flush!: SaveLaunch;
+  let removeCover!: () => Promise<void>;
   function Page() {
     const state = useLaunchState();
     // Let each test initiate the first write explicitly, without a wall-clock delay.
     flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: false });
+    removeCover = useLaunchImages(options.api ?? mockApi, flush).removeCover;
     return <LaunchPageFrame save={options.api ? flush : options.save} state={state}><div className="card" /></LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
@@ -109,7 +111,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
       press: async () => { await act(async () => undo!.click()); await removeToast(); },
     };
   };
-  return { action, offer, flush, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
+  return { action, offer, flush, removeCover, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
 }
 
 /** The message the page shows when the undo could not reach the coin it was offered on. */
@@ -398,29 +400,126 @@ test("A media response during Undo cannot replace the payload or mark an older a
   assert.equal(launchStore.get().draft.name, "Pip", "late reads can't discard a held local draft");
 });
 
-test("An older save acknowledgement keeps confirmed newer cover metadata without pausing", async (t) => {
-  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
-  const initial = typed({ dirty: true, cover });
-  const reply = Promise.withResolvers<Response>();
-  let write: LaunchState["draft"] | undefined;
+for (const laterTyping of [false, true]) {
+  test(`A newer media version confirms an older save without losing later typing (${laterTyping})`, async (t) => {
+    const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+    const initial = typed({ dirty: true, cover });
+    const reply = Promise.withResolvers<Response>();
+    let write: LaunchState["draft"] | undefined;
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: (_url, init) => {
+        write = JSON.parse(String(init?.body)).draft;
+        return reply.promise;
+      },
+    }) });
+    let saved!: Promise<void>;
+    await act(async () => { saved = page.flush(); });
+    await waitFor(() => write, "the save reaches the server");
+    const newer = await draftResponse(initial, write!, 4).json() as LaunchDraftResponse;
+    await act(async () => adoptLaunchDraft(newer, "save"));
+    const older = await draftResponse(initial, write!, 3).json() as LaunchDraftResponse;
+    if (laterTyping) await act(async () => typeLaunchField("description", (draft) => ({ ...draft, description: "New typing" })));
+    await act(async () => { reply.resolve(Response.json({ ...older, cover })); await saved; });
+    assert.equal(launchStore.get().version, 4);
+    assert.equal(launchStore.get().cover, null, "the older acknowledgement cannot replace newer media");
+    assert.equal(launchStore.get().dirty, laterTyping);
+    assert.equal(launchStore.get().draft.description, laterTyping ? "New typing" : initial.draft.description);
+    assert.equal(launchStore.get().saveConflict, false);
+  });
+}
+
+test("An account-read failure offers a retry without mounting any previous draft", async (t) => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  let retries = 0;
+  const { context } = typed();
+  const fallback = <LaunchAccountFallback accountState={{ status: "error", message: "Account read failed. Code: not_found.", refresh: () => { retries++; } }} context={context} />;
+  await act(async () => root.render(<LaunchSaveReopen fallback={fallback} owner={undefined}><output>Other account draft</output></LaunchSaveReopen>));
+  assert.match(host.querySelector('[role="alert"]')?.textContent ?? "", /Your account couldn’t load/);
+  assert.doesNotMatch(host.textContent ?? "", /Other account draft/);
+  const retry = [...host.querySelectorAll("button")].find((button) => button.textContent === "Try again");
+  assert.ok(retry);
+  await act(async () => retry.click());
+  assert.equal(retries, 1);
+});
+
+test("An ordinary stalled save times out, and the next save reads the row before writing", async (t) => {
+  const initial = typed({ dirty: true });
+  const calls: string[] = [];
+  let started!: () => void;
+  const first = new Promise<void>((resolve) => { started = resolve; });
+  let firstSignal: AbortSignal | null | undefined;
   const page = await mountPage(t, initial, { api: () => ({
     getAccessToken: () => Promise.resolve("token"),
     fetch: (_url, init) => {
-      write = JSON.parse(String(init?.body)).draft;
-      return reply.promise;
+      calls.push(init?.method ?? "GET");
+      if (calls.length === 1) {
+        firstSignal = init?.signal;
+        started();
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(init?.method === "GET" ? draftResponse(initial, initial.draft, 2) : draftResponse(initial, initial.draft, 3));
     },
   }) });
-  let saved!: Promise<void>;
-  await act(async () => { saved = page.flush(); });
-  await waitFor(() => write, "the save reaches the server");
-  const newer = await draftResponse(initial, write!, 4).json() as LaunchDraftResponse;
-  await act(async () => adoptLaunchDraft(newer, "save"));
-  const older = await draftResponse(initial, write!, 3).json() as LaunchDraftResponse;
-  await act(async () => { reply.resolve(Response.json({ ...older, cover })); await saved; });
-  assert.equal(launchStore.get().version, 4);
-  assert.equal(launchStore.get().cover, null, "the older acknowledgement cannot replace newer media");
-  assert.equal(launchStore.get().dirty, false);
-  assert.equal(launchStore.get().saveConflict, false);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let refused!: Promise<void>;
+  await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); await first; });
+  await act(async () => { t.mock.timers.tick(DRAFT_REQUEST_TIMEOUT_MS); await refused; });
+  assert.equal(firstSignal?.aborted, true);
+  await act(async () => { await page.flush(); });
+  assert.deepEqual(calls, ["PUT", "GET", "PUT"]);
+  assert.equal(launchStore.get().version, 3);
+});
+
+for (const externalText of [false, true]) {
+  test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
+    const initial = typed();
+    const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
+    const calls: string[] = [];
+    const page = await mountPage(t, { ...initial, stored: known }, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        if (init?.method === "DELETE") {
+          calls.push("DELETE");
+          return draftResponse(initial, externalText ? { ...initial.draft, name: "Other tab" } : initial.draft, 4);
+        }
+        const outgoing = JSON.parse(String(init?.body));
+        calls.push(`PUT ${outgoing.version}`);
+        return draftResponse(initial, outgoing.draft, 5);
+      },
+    }) });
+    await page.press();
+    const offer = await page.offer();
+    await act(async () => { await page.removeCover(); });
+    assert.equal(launchStore.get().version, externalText ? 2 : 4);
+    await offer!.press();
+    await waitFor(() => externalText ? refusal() : launchStore.get().version === 5, "Undo finished");
+    assert.deepEqual(calls, externalText ? ["DELETE"] : ["DELETE", "PUT 4"]);
+    assert.equal(launchStore.get().draft.name, "Pip");
+    assert.equal(launchStore.get().saveConflict, externalText);
+  });
+}
+
+test("A same-version publish freeze never replaces local text while recovering Undo", async (t) => {
+  const initial = typed();
+  const body = await draftResponse(initial, { ...initial.draft, name: "Frozen elsewhere" }, 2).json() as LaunchDraftResponse;
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return Response.json({ ...body, publishing: true });
+      throw new Error("lost Undo reply");
+    },
+  }) });
+  await page.press();
+  await (await page.offer())!.press();
+  await waitFor(refusal, "the ambiguous Undo cannot write to a frozen draft");
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(launchStore.get().draft.name, "Pip");
+  assert.equal(launchStore.get().saveConflict, true);
 });
 
 test("A reset conflict cannot overwrite a creator's queued restoration", async (t) => {

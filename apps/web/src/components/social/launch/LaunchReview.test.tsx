@@ -100,7 +100,7 @@ test("a conflict returns the creator from the signing sheet to their unsaved dra
     launchStore.reset(state);
     root.render(<LaunchSheet onLaunch={() => launches++} state={state} />);
   });
-  assert.doesNotMatch(container.textContent ?? "", /Resume launching/);
+  assert.doesNotMatch(container.textContent ?? "", /Resume launching|Your progress is saved/);
   const back = [...container.querySelectorAll("button")].find((button) => button.textContent === "Back to draft");
   assert.ok(back);
   await act(async () => {

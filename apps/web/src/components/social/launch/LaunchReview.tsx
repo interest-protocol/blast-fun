@@ -371,7 +371,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
-  const note = sheetNote(done, running, opening);
+  const note = state.saveConflict ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
     <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>

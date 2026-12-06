@@ -14,10 +14,11 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
+import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
+export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
 /** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
@@ -151,8 +152,28 @@ function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draf
   }
 }
 
+/** Bound the whole wait, including credentials and a response body that never finishes. */
+async function draftRequestWithin<Body>(
+  api: Api, request: (options: LaunchApiOptions) => Promise<LaunchApiResult<Body>>, parent?: AbortSignal,
+): Promise<LaunchApiResult<Body>> {
+  const deadline = new AbortController();
+  const signal = parent ? AbortSignal.any([parent, deadline.signal]) : deadline.signal;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<LaunchApiResult<Body>>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ status: "error", code: "network_unavailable" });
+      deadline.abort();
+    }, DRAFT_REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([request({ ...api(signal), signal }), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function readAfterLostWrite(api: Api, write: DraftWrite, inSession: () => boolean): Promise<LaunchDraftResponse | null> {
-  const answer = await fetchLaunchDraft(api(), write.draftId);
+  const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, write.draftId));
   if (!inSession()) throw undoUnavailable();
   if (answer.status !== "ok") {
     if (write.version === 0 && answer.status === "refused" && answer.code === "not_found") return null;
@@ -170,15 +191,13 @@ function applyReconciledPredecessor(
   // A read with a different version can confirm content, but not authorize a write.
   if (body.version !== write.version || launchStore.get().version !== write.version) holdDraftSave();
   if (body.published_launch_id !== null || (body.publishing && (guarded || !write.publishing))) {
+    if (!matchesStoredDraft(body.draft, launchStore.get().draft)) holdDraftSave();
     adoptLaunchDraft(body, "read");
     throw new PublicError("This draft has started launching and can no longer be restored.", { code: "draft_published" });
   }
   if (body.publishing) {
     const current = launchStore.get().draft;
-    if (!matchesStoredDraft({ ...body.draft, first_buy: current.first_buy }, current)) {
-      adoptLaunchDraft(body, "read");
-      throw new PublicError("Only the first buy can change after launching has started.", { code: "draft_published" });
-    }
+    if (!matchesStoredDraft({ ...body.draft, first_buy: current.first_buy }, current)) holdDraftSave();
   }
   if (!adoptLaunchDraft(body, "save")) throw undoUnavailable("The saved version could not be confirmed.");
 }
@@ -216,7 +235,8 @@ async function sendDraftWrite(api: Api, write: DraftWrite, signal?: AbortSignal)
   // Another response may carry the stored body while this write is still out.
   // Keep the local body authoritative until this acknowledgement is accepted.
   launchStore.set({ dirty: true });
-  return { write, answer: await saveLaunchDraft(api(signal), write.draftId, write.version, write.draft) };
+  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft), signal);
+  return { write, answer };
 }
 
 async function confirmLostUndo(
@@ -255,7 +275,7 @@ async function recoverLostUndo(api: Api, first: SaveAttempt, recovery: UndoRecov
 
 async function reloadPublishedDraft(api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>): Promise<never> {
   launchStore.set({ staleDraft: true });
-  const stored = await fetchLaunchDraft(api(), current.draftId);
+  const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
   if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   if (stored.status === "ok" && !launchStore.get().saveConflict) adoptLaunchDraft(stored.body, "read");
   toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
@@ -264,11 +284,11 @@ async function reloadPublishedDraft(api: Api, current: DraftWrite, answer: Write
 
 function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): boolean {
   const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId } = launchStore.get();
-  if (saveConflict || !dirty || draft !== write.draft || answer.draft_id !== draftId || answer.version >= version) return false;
+  if (saveConflict || !dirty || answer.draft_id !== draftId || answer.version >= version) return false;
   if (!stored || stored.draft_id !== draftId || stored.version !== version || publishing !== write.publishing || publishedLaunchId !== null) return false;
   if (!matchesStoredDraft(stored.draft, write.draft)) return false;
   // Do not install the older acknowledgement's metadata or rebase a retry.
-  launchStore.set({ dirty: false });
+  launchStore.set({ dirty: draft !== write.draft });
   return true;
 }
 
@@ -400,12 +420,25 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
   return save;
 }
 
-function handleImageAnswer(answer: Awaited<ReturnType<typeof uploadLaunchLogo>>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
-  if (answer.status === "ok") adoptLaunchDraft(answer.body, "save");
-  else {
-    const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-    toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
+async function adoptMediaResponse(body: LaunchDraftResponse, session: DraftSession): Promise<void> {
+  // A media version can include an already-sent text write. Read its outcome
+  // first so we distinguish that write from unrelated changes in another tab.
+  await pendingLaunchSaves(session.accountId);
+  if (!sameDraftSession(session)) return;
+  const current = launchStore.get();
+  if (current.saveConflict || body.draft_id !== current.draftId || body.version < current.version) return;
+  const sameText = current.stored !== null && matchesStoredDraft(body.draft, current.stored.draft);
+  if (current.dirty && !sameText) {
+    // This media response did not authorize rebasing the local text.
+    launchStore.set({ saveConflict: true, dirty: true });
+    return;
   }
+  adoptLaunchDraft(body, sameText ? "save" : "conflict");
+}
+
+function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
+  const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
+  toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
 }
 
 async function uploadImage(api: Api, save: () => Promise<void>, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
@@ -423,7 +456,8 @@ async function uploadImage(api: Api, save: () => Promise<void>, toast: ReturnTyp
     await save();
     if (!sameDraftSession(session) || launchStore.get().saveConflict) return;
     const answer = kind === "logo" ? await uploadLaunchLogo(api(), draftId, file) : await uploadLaunchCover(api(), draftId, file);
-    if (sameDraftSession(session)) handleImageAnswer(answer, kind, toast);
+    if (answer.status === "ok") await adoptMediaResponse(answer.body, session);
+    else if (sameDraftSession(session)) reportImageFailure(answer, kind, toast);
   } catch (error) {
     if (sameDraftSession(session)) toast("The image didn’t upload", { tone: "error", sub: publicErrorMessage(error, "Try again in a moment.", "upload_failed") });
   } finally {
@@ -445,7 +479,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     if (!draftId || version === 0 || session.saveConflict) return;
     const answer = await removeLaunchCover(api(), draftId);
     if (!sameDraftSession(session)) return;
-    if (answer.status === "ok") adoptLaunchDraft(answer.body, "save");
+    if (answer.status === "ok") await adoptMediaResponse(answer.body, session);
     else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
   }, [api, toast]);
   return { upload, removeCover };

@@ -188,7 +188,8 @@ test("a published save refusal holds New coin while the stored draft is still lo
 });
 
 test("a failed publish holds New coin until the saved draft can be reconciled", async (t) => {
-  launchStore.reset(launching({ publishing: false }));
+  const initial = launching({ publishing: false });
+  launchStore.reset({ ...initial, stored: { ...stored(), draft: initial.draft, version: initial.version, publishing: false } });
   let canRead = false;
   let removal: Promise<void> | undefined;
   const coverReply = Promise.withResolvers<Response>();
