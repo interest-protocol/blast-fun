@@ -115,8 +115,10 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
 const LEDGER_SQL = `
   SELECT r.kind, coalesce(launch.coin_type, r.coin_type, r.presale_id) AS asset_id, r.presale_id, r.actor,
     r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
-    coalesce(flow.accounting_complete,
-      r.kind <> 'trade_unresolved' AND r.event_slot <> 4294967295) AS accounting_complete,
+    CASE WHEN r.kind = 'trade_unresolved' THEN false
+      WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+        THEN coalesce(flow.accounting_complete, false)
+      ELSE true END AS accounting_complete,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -134,10 +136,13 @@ const LEDGER_SQL = `
   ) r
   LEFT JOIN (SELECT c.presale_id, c.coin_type FROM ${BLAST_LAUNCH_COINS} c WHERE c.presale_id IS NOT NULL) launch
     ON launch.presale_id = r.presale_id
-  LEFT JOIN chain_read_v1.blast_pnl_activity flow
-    ON r.kind IN ('trade_buy', 'trade_sell', 'trade_unresolved')
-    AND flow.checkpoint = r.checkpoint AND flow.tx_slot = r.tx_slot
-    AND flow.event_slot = r.event_slot AND flow.part = r.part
+  LEFT JOIN LATERAL (
+    SELECT p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
+    WHERE r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+      AND p.kind = r.kind AND p.checkpoint = r.checkpoint AND p.tx_slot = r.tx_slot
+      AND p.event_slot = r.event_slot AND p.part = r.part
+    LIMIT 1
+  ) flow ON true
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 
 export const COST_BASIS_STATEMENTS = Object.freeze({ ledger: LEDGER_SQL });

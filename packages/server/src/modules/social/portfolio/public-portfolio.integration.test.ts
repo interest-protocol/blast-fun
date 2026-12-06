@@ -285,6 +285,28 @@ test("the full portfolio does not price gain when a same-transaction buy and sel
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
   }));
 
+test("PnL opening rows never multiply a real trade with the same chain coordinates", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await admin.query(`
+      UPDATE blast_infra_fixture.activity SET event_slot = 0 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
+      ALTER VIEW chain_read_v1.blast_pnl_activity RENAME TO fixture_pnl_activity;
+      CREATE VIEW chain_read_v1.blast_pnl_activity AS
+        SELECT * FROM chain_read_v1.fixture_pnl_activity
+        UNION ALL
+        SELECT opening.* FROM chain_read_v1.activity a
+        CROSS JOIN (VALUES ('pnl_opening_balance'), ('pnl_opening_commitment')) AS seed(kind)
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::chain_read_v1.fixture_pnl_activity,
+          to_jsonb(a) || jsonb_build_object('kind', seed.kind, 'accounting_complete', true)) opening
+        WHERE a.checkpoint = 80001 AND a.tx_slot = 0 AND a.event_slot = 0 AND a.part = 0;
+      GRANT SELECT ON chain_read_v1.blast_pnl_activity TO blast_web;
+    `);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], ["300.00", true, "200.00", "1.6667"]);
+  }));
+
 test("OA-30 (amending R3-32-AC-7): the opted-in portfolio is shared 10 s and never stale; /me/portfolio stays private, no-store; a refusal is never cached", { skip }, () =>
   withFixture(async ({ read, own, settings }) => {
     const closed = await read("kai");
