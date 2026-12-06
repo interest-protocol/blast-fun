@@ -154,3 +154,33 @@ test("Keyboard activation puts Undo in reach and holds it while focused", async 
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => globalThis.launchFixture.store.get().draft.name === "Keyboard coin");
 });
+
+test("Focusing Undo after clicking New coin also holds the offer", async () => {
+  const pointer = await browser.contexts()[0].newPage();
+  try {
+    await pointer.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    await pointer.waitForFunction(() => Boolean(globalThis.launchFixture));
+    await pointer.evaluate(() => {
+      const { fresh, store } = globalThis.launchFixture;
+      store.reset(fresh());
+      store.edit((draft) => ({ ...draft, name: "Pointer coin" }));
+    });
+    const start = pointer.getByRole("button", { name: "New coin" });
+    await pointer.clock.install();
+    await start.click();
+    const undo = pointer.getByRole("button", { name: "Undo", exact: true });
+    await undo.waitFor();
+    assert.equal(await undo.evaluate((button) => button === document.activeElement), false, "clicking New coin doesn't steal focus");
+    // Moving focus to the action is independent of how the offer was opened.
+    await undo.focus();
+    await pointer.clock.runFor(64);
+    assert.equal(await undo.evaluate((button) => button === document.activeElement), true);
+    await pointer.clock.fastForward(8_000);
+    assert.equal(await undo.isVisible(), true);
+    assert.notEqual(await undo.locator("xpath=ancestor::li").getAttribute("data-removed"), "true");
+    await pointer.keyboard.press("Enter");
+    await pointer.waitForFunction(() => globalThis.launchFixture.store.get().draft.name === "Pointer coin");
+  } finally {
+    await pointer.close();
+  }
+});

@@ -14,8 +14,8 @@ const { createRoot } = await import("react-dom/client");
 const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { LaunchPageFrame } = await import("./LaunchScreen");
-const { adoptLaunchDraft, useLaunchSave } = await import("./use-launch-draft");
+const { LaunchPageFrame, LaunchUndoReopen } = await import("./LaunchScreen");
+const { adoptLaunchDraft, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -118,7 +118,7 @@ function liveToast(id: string): ToastEntry | null {
   return entry && "jsx" in entry ? entry : null;
 }
 
-const refusal = () => liveToast("launch-start-again-refused");
+const refusal = () => liveToast("launch-undo-error");
 
 test("New coin empties the form to the defaults, and its undo brings the whole page back", async (t) => {
   const page = await mountPage(t, typed());
@@ -177,12 +177,16 @@ test("A failed Undo write never says the restored draft was saved", async (t) =>
   const page = await mountPage(t, typed(), { save: async () => { throw new Error("offline"); } });
   await page.press();
   await (await page.offer())!.press();
-  const failed = liveToast("launch-undo-save");
+  const failed = refusal();
   assert.equal(failed?.duration, Infinity);
   const note = (failed?.jsx as React.ReactElement<{ title: string; options: { sub: string } }>).props;
   assert.equal(note.title, "Restored draft couldn’t be confirmed");
   assert.match(note.options.sub, /request_failed/);
   assert.equal(launchStore.get().draft.name, "Pip");
+  await page.press();
+  assert.ok(refusal(), "another reset keeps the failed save visible");
+  await page.unmount();
+  assert.ok(refusal(), "leaving the editor doesn't dismiss a durable-save failure");
 });
 
 test("A second New coin supersedes a queued Undo instead of acknowledging the blank draft as the restoration", async (t) => {
@@ -234,6 +238,180 @@ test("A save result from the previous page cannot replace the new page's Undo fe
   await act(async () => second.resolve());
   const confirmed = liveToast("launch-undo-save");
   assert.equal((confirmed?.jsx as React.ReactElement<{ title: string }>).props.title, "Restored draft saved");
+});
+
+function draftResponse(initial: LaunchState, draft: LaunchState["draft"], version: number) {
+  return Response.json({
+    draft, rules: RULES, draft_id: initial.draftId!, version,
+    created_at_ms: 0, updated_at_ms: 0, issues: [], logo_url: null, cover: null, publishing: false, published_launch_id: null,
+  } satisfies LaunchDraftResponse);
+}
+
+for (const outcome of ["committed", "commits after GET", "not committed", "another tab", "unreadable"] as const) {
+  test(`Queued Undo reconciles a reset with a lost reply when the write ${outcome}`, async (t) => {
+    const initial = typed();
+    const reset = Promise.withResolvers<Response>();
+    const calls: string[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        if (init?.method === "GET") {
+          calls.push("GET");
+          if (outcome === "committed") return draftResponse(initial, blank, 3);
+          if (outcome === "another tab") return draftResponse(initial, { ...blank, name: "Other tab" }, 3);
+          if (outcome === "unreadable") return new Response(null, { status: 503 });
+          return draftResponse(initial, initial.draft, 2);
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        calls.push(`PUT ${version} ${draft.name}`);
+        if (calls.length === 1) return reset.promise;
+        if (outcome === "commits after GET" && version === 2) {
+          const conflict = await draftResponse(initial, blank, 3).json();
+          return Response.json({ error: { code: "draft_conflict", draft: conflict } }, { status: 409 });
+        }
+        return draftResponse(initial, draft, version + 1);
+      },
+    }) });
+    await page.press();
+    const blank = launchStore.get().draft;
+    let refused!: Promise<void>;
+    await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
+    await waitFor(() => calls.length, "the reset PUT is on the wire");
+    await (await page.offer())!.press();
+    await act(async () => { reset.reject(new Error("lost reply")); await refused; });
+    const blocked = outcome === "another tab" || outcome === "unreadable";
+    const advanced = outcome === "committed" || outcome === "commits after GET";
+    await waitFor(() => blocked ? refusal() : launchStore.get().version === (advanced ? 4 : 3), "Undo settles");
+    if (blocked) {
+      assert.deepEqual(calls, ["PUT 2 ", "GET"], "an unrelated or unreadable version must not be written over");
+      assert.equal(launchStore.get().draft.name, outcome === "another tab" ? "Other tab" : "Pip");
+      assert.equal(launchStore.get().staleDraft, false, "a temporary read failure does not permanently block edits and autosave");
+    } else {
+      const recovery = outcome === "commits after GET" ? ["PUT 2 Pip", "PUT 3 Pip"] : [`PUT ${advanced ? 3 : 2} Pip`];
+      assert.deepEqual(calls, ["PUT 2 ", "GET", ...recovery]);
+      assert.equal(launchStore.get().draft.name, "Pip");
+      assert.equal(launchStore.get().dirty, false);
+    }
+  });
+}
+
+for (const fill of [true, false]) {
+  test(fill ? "Price fill is saved with the queued Undo" : "A creator's amount edit supersedes the queued Undo", async (t) => {
+    const initial = typed();
+    const quote = initial.draft.quote_type;
+    const reset = Promise.withResolvers<Response>();
+    const writes: LaunchState["draft"][] = [];
+    const page = await mountPage(t, {
+      ...initial, amountsFor: quote, draft: { ...initial.draft, virtual_quote: 0, graduation_target: 0 },
+    }, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        const { version, draft } = JSON.parse(String(init?.body));
+        writes.push(draft);
+        return writes.length === 1 ? reset.promise : draftResponse(initial, draft, version + 1);
+      },
+    }) });
+    await page.press();
+    const blank = launchStore.get().draft;
+    let saved!: Promise<void>;
+    await act(async () => { saved = page.flush(); });
+    await waitFor(() => writes.length, "reset is saving");
+    await (await page.offer())!.press();
+    await act(async () => {
+      if (fill) fillLaunchAmounts(quote, "1.77");
+      else typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: 0 }));
+      reset.resolve(draftResponse(initial, blank, 3));
+      await saved;
+    });
+    if (fill) {
+      await waitFor(() => launchStore.get().version === 4, "restored draft with price is saved");
+      assert.equal(writes[1]?.name, "Pip");
+      assert.ok(writes[1]!.graduation_target > 0);
+    } else {
+      await waitFor(refusal, "the queued Undo was superseded by typing zero");
+      assert.equal(writes.length, 1, "Undo does not write after a creator edit, including typing the same zero amount");
+      assert.equal(launchStore.get().amountsFor, null);
+    }
+  });
+}
+
+test("Reopening the same draft waits for the restoration to be saved before loading", async (t) => {
+  const initial = typed();
+  const reply = Promise.withResolvers<Response>();
+  const writes: LaunchState["draft"][] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      writes.push(JSON.parse(String(init?.body)).draft);
+      return reply.promise;
+    },
+  }) });
+  await page.press();
+  await (await page.offer())!.press();
+  await waitFor(() => writes.length, "Undo reached the service");
+  await page.unmount();
+
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  const reads: string[] = [];
+  let server = { version: 2, draft: initial.draft };
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (url: RequestInfo | URL) => {
+      if (String(url).endsWith(initial.draftId!)) {
+        reads.push("draft");
+        return draftResponse(initial, server.draft, server.version);
+      }
+      reads.push("latest");
+      return Response.json({ drafts: [{
+        draft_id: initial.draftId, version: server.version, updated_at_ms: 0,
+        name: server.draft.name, symbol: server.draft.symbol, logo_url: null,
+      }] });
+    },
+  });
+  function Reopened() {
+    const state = useLaunchState();
+    useLaunchLoad({ context: initial.context, signedIn: true, sessionPending: false, ready: true, accountId: initial.accountId, api });
+    return <output>{state.phase === "ready" ? `Loaded v${state.version}` : "Opening draft"}</output>;
+  }
+  await act(async () => root.render(<LaunchUndoReopen owner={initial.accountId} fallback={<output>Loading</output>}><Reopened /></LaunchUndoReopen>));
+  assert.equal(host.textContent, "Loading");
+  assert.deepEqual(reads, [], "the reopened editor hasn't read a stale version");
+  assert.equal(launchStore.get().reopening, true, "the rail can't render the old draft");
+  await act(async () => {
+    server = { version: 3, draft: writes[0]! };
+    reply.resolve(draftResponse(initial, server.draft, server.version));
+  });
+  await waitFor(() => host.textContent === "Loaded v3", "the reopened editor sees the acknowledged version");
+  assert.deepEqual(reads, ["latest", "draft"]);
+  assert.equal(launchStore.get().reopening, false);
+  assert.equal(launchStore.get().draft.name, "Pip");
+});
+
+test("A late Undo response can't dirty a replacement session using the same account and draft ID", async (t) => {
+  const initial = typed();
+  const reply = Promise.withResolvers<Response>();
+  let write: LaunchState["draft"] | undefined;
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      write = JSON.parse(String(init?.body)).draft;
+      return reply.promise;
+    },
+  }) });
+  await page.press();
+  const blank = launchStore.get().draft;
+  await (await page.offer())!.press();
+  await waitFor(() => write, "Undo reached the service");
+  const previous = launchStore.get().draftEpoch;
+  await act(async () => launchStore.reset({ ...initial, draft: blank, version: 3 }));
+  assert.ok(launchStore.get().draftEpoch > previous);
+  await act(async () => { reply.resolve(draftResponse(initial, write!, 4)); });
+  await waitFor(refusal, "the old Undo cannot be credited to this editor");
+  assert.equal(launchStore.get().version, 3);
+  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().draft.name, "");
 });
 
 test("New coin stays away from a coin the creator has not started", async (t) => {
@@ -404,7 +582,7 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
   assert.ok(refusal(), "editing alone doesn't dismiss the failure");
   await page.press();
-  assert.equal(refusal(), null, "starting over clears the old failure");
+  assert.ok(refusal(), "another reset keeps the failed restore visible");
   assert.equal(liveToast("launch-start-again")?.duration, 7000, "the new Undo offer still expires");
 });
 

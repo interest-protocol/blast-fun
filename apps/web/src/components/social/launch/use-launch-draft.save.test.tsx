@@ -56,7 +56,7 @@ async function saver(t: TestContext, answer: Readonly<{ status: number; body: un
   let save: SaveLaunch | null = null;
   function Probe() {
     const state = launchStore.get();
-    save = useLaunchSave(api, { draft: state.draft, dirty: false, phase: state.phase });
+    save = useLaunchSave(api, { ...state, dirty: false });
     return <output />;
   }
   const host = document.createElement("div");
@@ -95,6 +95,44 @@ test("Undo waiting behind a reset save cannot write into a replacement account",
   await Promise.all([saved, undo]);
   assert.equal(launchStore.get().dirty, true, "the replacement account's edits were not sent");
   assert.equal(calls.length, 1, "only the already-started reset request was sent");
+});
+
+test("An ordinary save can recover on the next edit after both a lost PUT and an offline read", async (t) => {
+  const initial = launching({ publishing: false });
+  launchStore.reset(initial);
+  let writes = 0;
+  let reads = 0;
+  const recoveredRead = Response.json({ ...stored(), publishing: false, draft: initial.draft, version: 3 });
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "GET") {
+        if (++reads === 1) return new Response(null, { status: 503 });
+        return recoveredRead;
+      }
+      const { version, draft } = JSON.parse(String(init?.body));
+      if (++writes === 1) throw new Error("offline");
+      return Response.json({ ...stored(), publishing: false, draft, version: version + 1 });
+    },
+  });
+  let flush!: SaveLaunch;
+  function Probe() {
+    flush = useLaunchSave(api, { ...launchStore.get(), dirty: false });
+    return <output />;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+  await assert.rejects(flush(), /couldn’t save/);
+  await assert.rejects(flush(), /couldn’t be confirmed/);
+  assert.equal(launchStore.get().staleDraft, false);
+  launchStore.edit((draft) => ({ ...draft, name: "Online again" }));
+  await flush();
+  assert.equal(reads, 2);
+  assert.equal(launchStore.get().draft.name, "Online again");
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().dirty, false);
 });
 
 test("a save the stored draft refuses outright is not retried, and the stored amount comes back", async (t) => {
@@ -225,50 +263,93 @@ test("an older draft response cannot reopen publishing, but a newer server row c
   assert.equal(launchStore.get().publishedLaunchId, launchId, "a late reply cannot unpublish a finished launch");
 });
 
-test("a launch pressed for one draft does not reach the wallet after the draft changes during save", async (t) => {
-  const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
-  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
-  t.after(() => {
-    if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
-    else Reflect.deleteProperty(navigator, "locks");
+for (const change of ["replacement draft", "same-draft conflict"] as const) {
+  test(`An upload waiting for a save doesn't attach after a ${change}`, async (t) => {
+    const first = launching({ publishing: false });
+    launchStore.reset(first);
+    const saving = Promise.withResolvers<void>();
+    let upload!: Promise<void>;
+    let calls = 0;
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async () => { calls++; return Response.json(stored()); },
+    });
+    function Probe() {
+      const images = useLaunchImages(api, () => saving.promise);
+      return <button type="button" onClick={() => { upload = images.upload("logo", new File(["image"], "pip.png", { type: "image/png" })); }}>Upload</button>;
+    }
+    const createObjectURL = URL.createObjectURL;
+    const revokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => "blob:first-draft";
+    URL.revokeObjectURL = () => undefined;
+    t.after(() => {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+    const host = document.createElement("div");
+    const view = createRoot(host);
+    t.after(() => act(async () => view.unmount()));
+    await act(async () => view.render(<Probe />));
+    await act(async () => host.querySelector("button")?.click());
+    assert.equal(launchStore.get().logoPreview, "blob:first-draft");
+    if (change === "replacement draft") {
+      launchStore.reset(launching({ draftId: "00000000-0000-4000-8000-000000000302", logoPreview: "blob:second-draft", publishing: false }));
+    } else {
+      adoptLaunchDraft({ ...stored(), publishing: false }, "conflict");
+    }
+    saving.resolve();
+    await upload;
+    assert.equal(calls, 0);
+    assert.equal(launchStore.get().logoPreview, change === "replacement draft" ? "blob:second-draft" : null);
   });
-  const firstSave = Promise.withResolvers<void>();
-  const nextSave = Promise.withResolvers<void>();
-  let saves = 0;
-  let requests = 0;
-  const api = () => ({
-    getAccessToken: () => Promise.resolve("token"),
-    fetch: () => {
-      requests++;
-      return Promise.resolve(new Response(null, { status: 503 }));
-    },
-  });
-  const save = () => ++saves === 1 ? firstSave.promise : nextSave.promise;
-  function Probe() {
-    const launch = useLaunchPublish(api, save, { current: null });
-    return <button onClick={launch} type="button">Launch</button>;
-  }
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  t.after(async () => {
+}
+
+for (const replacement of ["account", "same draft"] as const) {
+  test(`a launch press does not reach the wallet after opening a replacement editor (${replacement}) during save`, async (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+    Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
+      else Reflect.deleteProperty(navigator, "locks");
+    });
+    const firstSave = Promise.withResolvers<void>();
+    const nextSave = Promise.withResolvers<void>();
+    let saves = 0;
+    let requests = 0;
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: () => {
+        requests++;
+        return Promise.resolve(new Response(null, { status: 503 }));
+      },
+    });
+    const save = () => ++saves === 1 ? firstSave.promise : nextSave.promise;
+    function Probe() {
+      const launch = useLaunchPublish(api, save, { current: null });
+      return <button onClick={launch} type="button">Launch</button>;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(async () => {
+      launchStore.reset(launching());
+      nextSave.resolve();
+      await act(async () => root.unmount());
+    });
+
     launchStore.reset(launching());
-    nextSave.resolve();
-    await act(async () => root.unmount());
+    await act(async () => root.render(<Probe />));
+    const launch = () => host.querySelector("button")?.click();
+    await act(async () => { launch(); });
+    assert.equal(saves, 1, "the first attempt is waiting for its draft save");
+    launchStore.reset(launching(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
+    firstSave.resolve();
+
+    // An explicit new press can start again after the superseded attempt
+    // settles. Hold its save as well so it cannot make its own wallet request.
+    await waitFor(() => {
+      launch();
+      return saves === 2;
+    }, "the replacement draft can be launched explicitly");
+    assert.equal(requests, 0, "the first press made neither a wallet request nor a draft refetch for the replacement account");
   });
-
-  launchStore.reset(launching());
-  await act(async () => root.render(<Probe />));
-  const launch = () => host.querySelector("button")?.click();
-  await act(async () => { launch(); });
-  assert.equal(saves, 1, "the first attempt is waiting for its draft save");
-  launchStore.reset(launching({ accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false }));
-  firstSave.resolve();
-
-  // An explicit new press can start again after the superseded attempt
-  // settles. Hold its save as well so it cannot make its own wallet request.
-  await waitFor(() => {
-    launch();
-    return saves === 2;
-  }, "the replacement draft can be launched explicitly");
-  assert.equal(requests, 0, "the first press made neither a wallet request nor a draft refetch for the replacement account");
-});
+}

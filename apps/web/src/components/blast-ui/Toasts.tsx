@@ -187,7 +187,7 @@ export function ToastBody({
 
   const actionFocus = (event: FocusEvent<HTMLButtonElement>) => {
     stopToasterFocusTracking(event);
-    if (!action?.focus || options.life === undefined) return;
+    if (!action || options.life === undefined) return;
     const entry = sonner.getToasts().find((toast) => toast.id === id);
     if (!entry || !("jsx" in entry) || !isValidElement(entry.jsx)) return;
     const jsx = entry.jsx;

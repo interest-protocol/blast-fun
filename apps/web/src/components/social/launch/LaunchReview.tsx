@@ -137,7 +137,7 @@ export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState;
 /** The page's right column (a separate route slot): reads the page's draft. */
 export function LaunchRail() {
   const state = useLaunchState();
-  return state.phase === "off" ? null : <LaunchAside placement="rail" state={state} />;
+  return state.phase === "off" || state.reopening ? null : <LaunchAside placement="rail" state={state} />;
 }
 
 /**

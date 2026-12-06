@@ -34,8 +34,14 @@ export type LaunchState = Readonly<{
   rules: LaunchRules | null;
   draftId: string | null;
   version: number;
-  /** Advances when a read or a conflict replaces the form, not on autosave. */
+  /** Advances when a new page, read, or conflict replaces the form, not on autosave. */
   draftEpoch: number;
+  /** Changes when the editor resets, not when it reconciles within the active session. */
+  editorEpoch: number;
+  /** Creator edits, not price-driven amount fills. */
+  editRevision: number;
+  /** The route reopened while Undo was saving. Keep the prior editor out of the rail. */
+  reopening: boolean;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
   /**
@@ -108,6 +114,9 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     draftId: null,
     version: 0,
     draftEpoch: 0,
+    editorEpoch: 0,
+    editRevision: 0,
+    reopening: false,
     draft,
     raiseMinimum: null,
     amountsFor: quote,
@@ -165,7 +174,7 @@ export const launchStore = Object.freeze({
     emit();
   },
   reset(next: LaunchState): void {
-    state = next;
+    state = { ...next, draftEpoch: state.draftEpoch + 1, editorEpoch: state.editorEpoch + 1 };
     emit();
   },
   edit(change: (draft: LaunchDraft) => LaunchDraft): void {
@@ -178,7 +187,7 @@ export const launchStore = Object.freeze({
     // Typing the stored value again is not an edit: a save it would queue
     // writes nothing, and on a publishing draft it is refused and retried.
     if (sameLaunchDraft(state.draft, draft)) return;
-    state = { ...state, draft, dirty: true };
+    state = { ...state, draft, dirty: true, editRevision: state.editRevision + 1 };
     emit();
   },
   touch(path: string): void {
@@ -239,10 +248,10 @@ export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
 export function typeLaunchField(path: string, change: (draft: LaunchDraft) => LaunchDraft): void {
+  const revision = state.editRevision;
   launchStore.edit(change);
-  if (!DEFAULT_PATHS.includes(path)) return;
-  launchStore.set({ amountsTyped: true });
-  if (state.amountsFor !== null) launchStore.set({ amountsFor: null });
+  if (!DEFAULT_PATHS.includes(path) || (state.amountsTyped && state.amountsFor === null)) return;
+  launchStore.set({ amountsTyped: true, amountsFor: null, editRevision: Math.max(state.editRevision, revision + 1) });
 }
 
 /**

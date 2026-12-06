@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -12,7 +12,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchAmountDecimals, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchUndoSave, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -132,7 +132,7 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 const START_AGAIN_TOAST = "launch-start-again";
 /** A brief recovery window, held open for a keyboard user while Undo has focus. */
 const START_AGAIN_UNDO_MS = 7000;
-const START_AGAIN_REFUSED_TOAST = "launch-start-again-refused";
+const UNDO_ERROR_TOAST = "launch-undo-error";
 const UNDO_SAVE_TOAST = "launch-undo-save";
 // Like the toast and draft store, the latest save spans route remounts.
 let latestUndoSave: symbol | null = null;
@@ -154,7 +154,6 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const before = startLaunchAgain();
     if (!before) return;
-    dismissToast(START_AGAIN_REFUSED_TOAST);
     if (latestUndoSave) {
       latestUndoSave = null;
       dismissToast(UNDO_SAVE_TOAST);
@@ -166,14 +165,14 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
     const undo = () => {
       if (!restoreLaunchDraft(before)) {
         toast("Nothing came back", {
-          id: START_AGAIN_REFUSED_TOAST,
+          id: UNDO_ERROR_TOAST,
           tone: "error",
           sub: diagnosticMessage("That coin isn’t open for Undo any more.", { code: "draft_undo_unavailable" }),
         });
         return;
       }
       if (!save) return;
-      const { accountId, draftId, draftEpoch, draft } = launchStore.get();
+      const { accountId, draftId, draftEpoch, editRevision } = launchStore.get();
       const attempt = Symbol();
       latestUndoSave = attempt;
       const stillCurrent = () => {
@@ -186,13 +185,15 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
       const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
       window.addEventListener("beforeunload", warnBeforeUnload);
       toast("Saving restored draft", { id: UNDO_SAVE_TOAST, tone: "pending" });
-      void save(() => stillCurrent() && sameLaunchDraft(launchStore.get().draft, draft)).then(() => {
+      void save(() => stillCurrent() && launchStore.get().editRevision === editRevision).then(() => {
         if (!stillCurrent()) throw new PublicError("The original draft is no longer open.", { code: "draft_undo_unavailable" });
+        dismissToast(UNDO_ERROR_TOAST);
         toast("Restored draft saved", { id: UNDO_SAVE_TOAST });
       }).catch((error: unknown) => {
         if (latestUndoSave === attempt) {
+          dismissToast(UNDO_SAVE_TOAST);
           toast("Restored draft couldn’t be confirmed", {
-            id: UNDO_SAVE_TOAST,
+            id: UNDO_ERROR_TOAST,
             tone: "error",
             sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
           });
@@ -211,7 +212,6 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   // leaving the page, whose draft is the only one the undo could reach.
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
-  useEffect(() => () => dismissToast(START_AGAIN_REFUSED_TOAST), []);
   if (!canRestartLaunchDraft(state) || !started) return null;
   return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
 }
@@ -247,7 +247,39 @@ export function LaunchPageFrame({ state, save, off, children, before, after }: R
  */
 export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext }>) {
   const viewer = useSocialViewer();
-  const { status, account } = useSocialAccount();
+  const accountState = useSocialAccount();
+  const owner = viewer.signedIn
+    ? accountState.status === "ready" ? accountState.account?.account_id ?? null : undefined
+    : viewer.sessionPending ? undefined : null;
+  return <LaunchUndoReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchPageFrame state={initialLaunchState(context)}><LaunchLoadingFields /></LaunchPageFrame>}>
+    <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />
+  </LaunchUndoReopen>;
+}
+
+/** Reopening waits for the old editor's Undo before resetting the store or loading its draft. */
+export function LaunchUndoReopen({ children, fallback, owner }: Readonly<{ children: ReactNode; fallback: ReactNode; owner?: string | null }>) {
+  const [pending, setPending] = useState(() => pendingLaunchUndoSave(owner));
+  useEffect(() => {
+    if (!pending) return;
+    let mounted = true;
+    const resume = () => { if (mounted) setPending(null); };
+    void pending.then(resume, resume);
+    return () => { mounted = false; };
+  }, [pending]);
+  useLayoutEffect(() => {
+    if (!pending) return;
+    launchStore.set({ reopening: true });
+    return () => launchStore.set({ reopening: false });
+  }, [pending]);
+  return <>{pending ? fallback : children}</>;
+}
+
+function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
+  accountState: ReturnType<typeof useSocialAccount>;
+  context: LaunchPageContext;
+  viewer: ReturnType<typeof useSocialViewer>;
+}>) {
+  const { status, account } = accountState;
   useLayoutEffect(() => {
     launchStore.reset(initialLaunchState(context));
   }, [context]);
