@@ -1,7 +1,7 @@
 import { deploymentIdentity } from "../../lib/config/deployment-identity.ts";
 
 /**
- * The database endpoints of the shared Neon deployment. One Neon project, one
+ * By default the database endpoints use the shared Neon deployment. One Neon project, one
  * production branch and one logical database hold the chain tables (written by
  * blast-infra) and the web app's tables. The web app reaches it three ways:
  *
@@ -12,6 +12,9 @@ import { deploymentIdentity } from "../../lib/config/deployment-identity.ts";
  *   as a login other than the runtime one;
  * - `WATCHER_DATABASE_URL`: the primary's pooled endpoint for the operational
  *   worker's own process, as the watcher login (never the web app's).
+ *
+ * A configured Render deployment uses one Virginia server, separate database
+ * logins for writes and committed reads, and its certificate-verified public hostname.
  *
  * Each accessor fails closed: a missing endpoint, or one that names another
  * endpoint kind, database or region, throws. Nothing falls back to another
@@ -44,6 +47,7 @@ export function isNeonUrl(value: string): boolean {
 interface Endpoint {
   readonly url: string;
   readonly neon: boolean;
+  readonly render: boolean;
   /** The Neon endpoint id, without `-pooler`. */
   readonly endpointId: string;
   readonly pooled: boolean;
@@ -91,6 +95,7 @@ export function databaseEndpoint(name: string, raw: string | undefined, environm
   const endpoint: Endpoint = {
     url: legacyTls ? url.toString() : value,
     neon,
+    render: /^dpg-[a-z0-9]+-[a-z]\.virginia-postgres\.render\.com$/.test(host),
     endpointId: first.replace(/-pooler$/, ""),
     pooled: first.endsWith("-pooler"),
     region: neon && labels.length >= 5
@@ -108,12 +113,33 @@ export function databaseEndpoint(name: string, raw: string | undefined, environm
 
 function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment: Environment): void {
   const neon = endpoint.neon;
-  if (isProduction(environment)) {
+  if (environment.BLAST_RENDER_POSTGRES_HOST !== undefined) {
+    if (!endpoint.render || endpoint.host !== environment.BLAST_RENDER_POSTGRES_HOST) {
+      throw new Error(`${name} must name the configured Render database host.`);
+    }
+    if (name === "DATABASE_URL" && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
+      throw new Error("DATABASE_URL must use the write login.");
+    }
+    const reporting = name === "DEFILLAMA_READ_DATABASE_URL" || name === "DEFILLAMA_WRITE_DATABASE_URL";
+    const database = reporting ? environment.BLAST_RENDER_REPORTING_DATABASE : environment.BLAST_RENDER_APP_DATABASE;
+    if (!database || endpoint.database !== database ||
+        (reporting && database === environment.BLAST_RENDER_APP_DATABASE)) {
+      throw new Error(`${name} must name its configured Render database.`);
+    }
+  } else if (isProduction(environment)) {
     if (!neon) throw new Error(`${name} must be a Neon endpoint in production.`);
     if (endpoint.region !== NEON_REGION) {
       throw new Error(
         `${name} must be in Neon region ${NEON_REGION}, beside Vercel ${VERCEL_REGION}.`,
       );
+    }
+  }
+  if (endpoint.render) {
+    if (endpoint.port !== "5432" || !endpoint.login || !url.password || !endpoint.database || url.hash) {
+      throw new Error(`${name} must name a Render database and login on port 5432.`);
+    }
+    if (url.searchParams.size !== 1 || url.searchParams.get("sslmode") !== "verify-full") {
+      throw new Error(`${name} must use sslmode=verify-full as its only Render connection option.`);
     }
   }
   if (neon) {
@@ -129,9 +155,16 @@ function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment:
 }
 
 /** Pool constructors also enforce Neon TLS when an operator passes a direct URL. */
-export function databaseConnectionUrl(value: string): string {
-  const endpoint = databaseEndpoint("Database URL", value, {});
+export function databaseConnectionUrl(
+  value: string,
+  name = "Database URL",
+  environment: Environment = process.env,
+): string {
+  const endpoint = databaseEndpoint(name, value, environment.BLAST_RENDER_POSTGRES_HOST === undefined ? {} : environment);
   if (!endpoint) throw new Error("Database URL is required.");
+  if (endpoint.render && environment.BLAST_RENDER_POSTGRES_HOST === undefined && isProduction(environment)) {
+    throw new Error(`${name} requires BLAST_RENDER_POSTGRES_HOST in production.`);
+  }
   return endpoint.url;
 }
 
@@ -193,6 +226,12 @@ export function replicaPooledUrl(environment: Environment = process.env): string
     throw new Error("DATABASE_REPLICA_URL is required for chain reads: the Neon read replica's pooled endpoint.");
   }
   requirePooled("DATABASE_REPLICA_URL", replica);
+  if (main.render && environment.BLAST_RENDER_POSTGRES_HOST !== undefined) {
+    if (replica.login !== environment.BLAST_RENDER_READER_LOGIN || replica.login === main.login) {
+      throw new Error("DATABASE_REPLICA_URL must use the dedicated Render read login.");
+    }
+    return replica.url;
+  }
   const samePrimary = replica.neon
     ? sameDatabaseHost(replica, main)
     : replica.url === main.url;
@@ -219,6 +258,7 @@ export function migrationDatabaseUrl(environment: Environment = process.env): st
   const runtime = databaseEndpoint("DATABASE_URL", environment.DATABASE_URL, environment);
   if (!migration) {
     if (!runtime) throw new Error("DATABASE_MIGRATION_URL or DATABASE_URL is required to migrate.");
+    if (runtime.render) throw new Error("DATABASE_MIGRATION_URL is required for Render migrations.");
     if (runtime.neon && runtime.pooled) {
       throw new Error("DATABASE_MIGRATION_URL is required: DATABASE_URL is the Neon pooler.");
     }
@@ -240,7 +280,7 @@ function assertMigrationPrimary(migration: Endpoint, runtime: Endpoint): void {
   if (migration.database !== runtime.database) {
     throw new Error("DATABASE_MIGRATION_URL must name the same database as DATABASE_URL.");
   }
-  if (migration.neon && migration.login === runtime.login) {
+  if ((migration.neon || migration.render) && migration.login === runtime.login) {
     throw new Error("DATABASE_MIGRATION_URL must use a different login than DATABASE_URL.");
   }
 }
@@ -259,7 +299,7 @@ export function watcherPooledUrl(environment: Environment = process.env): string
   }
   requirePooled("WATCHER_DATABASE_URL", watcher);
   const runtime = databaseEndpoint("DATABASE_URL", environment.DATABASE_URL, environment);
-  if (watcher.neon && runtime?.neon && runtime.login === watcher.login) {
+  if (((watcher.neon && runtime?.neon) || (watcher.render && runtime?.render)) && runtime.login === watcher.login) {
     throw new Error("WATCHER_DATABASE_URL must use its own login, not the web runtime's.");
   }
   return watcher.url;

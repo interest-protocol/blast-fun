@@ -223,6 +223,21 @@ could miss that commit.
 - Keep the `-pooler` hosts in `DATABASE_URL` and `DATABASE_REPLICA_URL` and
   the direct host in `DATABASE_MIGRATION_URL` only.
 
+## Single Render Postgres instance
+
+Set `BLAST_RENDER_POSTGRES_HOST` to the exact public Virginia Postgres hostname
+shown by Render and `BLAST_RENDER_APP_DATABASE` to the application database name.
+Set `BLAST_RENDER_READER_LOGIN` on services that read committed chain data.
+Give that login read access to the required tables and views. Keep separate writer,
+watcher, partner-verifier and migration logins. Use port 5432 and
+`?sslmode=verify-full` on each URL. Restrict external database access to authorized
+clients. Configure `BLAST_RENDER_REPORTING_DATABASE` on the reporting publisher
+and API for their separate logical database on the same instance.
+
+Configure and test these settings together for each service. Keep the existing
+Neon configuration available during migration. After Render accepts a production
+write, any release rollback must continue using the database with those writes.
+
 ## Shared Neon runtime
 
 The launchpad adds blast-infra, the Rust checkpoint indexer, to the same

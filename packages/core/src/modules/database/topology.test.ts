@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { createPool } from "./pool.ts";
 
 import {
+  databaseConnectionUrl,
   isNeonUrl,
   migrationDatabaseUrl,
   primaryPooledUrl,
@@ -236,4 +237,58 @@ test("partner verifier requires a distinct login on exactly the same pooled prim
     [verifier + "&options=-c%20role%3Dblast_web", /must not override/],
   ] as const) refusal(() => partnerVerifierPooledUrl({ ...production, PARTNER_VERIFIER_DATABASE_URL: value }), expected);
   refusal(() => partnerVerifierPooledUrl({ ...local, PARTNER_VERIFIER_DATABASE_URL: local.PARTNER_VERIFIER_DATABASE_URL.replace(":5433", ":5434") }), /primary behind/);
+});
+
+const managedHost = "dpg-example-a.virginia-postgres.render.com";
+const managedUrl = (user: string, database = "main") =>
+  `postgresql://${user}:example-password@${managedHost}/${database}?sslmode=verify-full`;
+const managed = {
+  BLAST_DEPLOYMENT_TARGET: "production",
+  BLAST_RENDER_POSTGRES_HOST: managedHost,
+  BLAST_RENDER_APP_DATABASE: "main",
+  BLAST_RENDER_REPORTING_DATABASE: "reporting",
+  BLAST_RENDER_READER_LOGIN: "committed_reader",
+  DATABASE_URL: managedUrl("runtime"),
+  DATABASE_REPLICA_URL: managedUrl("committed_reader"),
+  DATABASE_MIGRATION_URL: managedUrl("schema_owner"),
+};
+
+test("a single Render server keeps distinct writer, reader, migration and reporting connections", () => {
+  assert.equal(primaryPooledUrl(managed), managed.DATABASE_URL);
+  assert.equal(replicaPooledUrl(managed), managed.DATABASE_REPLICA_URL);
+  assert.equal(migrationDatabaseUrl(managed), managed.DATABASE_MIGRATION_URL);
+  assert.equal(watcherPooledUrl({ ...managed, WATCHER_DATABASE_URL: managedUrl("watcher") }), managedUrl("watcher"));
+  const reporting = managedUrl("report_reader", "reporting");
+  assert.equal(databaseConnectionUrl(reporting, "DEFILLAMA_READ_DATABASE_URL", managed), reporting);
+});
+
+test("production Render connections require the configured host, database and verified TLS", () => {
+  for (const raw of [
+    managed.DATABASE_URL.replace(managedHost, "dpg-other-a.virginia-postgres.render.com"),
+    managed.DATABASE_URL.replace(managedHost, "dpg-example-a"),
+    managed.DATABASE_URL.replace(managedHost, managedHost + ":5433"),
+    managed.DATABASE_URL.replace("/main?", "/wrong?"),
+    managed.DATABASE_URL.replace("verify-full", "require"),
+    managed.DATABASE_URL + "&sslmode=verify-full",
+    managed.DATABASE_URL + "&uselibpqcompat=true",
+    managed.DATABASE_URL + "&ssl=false",
+    managed.DATABASE_URL + "&options=-c%20role%3Dadmin",
+    managed.DATABASE_URL.replace("runtime:", ":"),
+    PRIMARY_POOLED,
+  ]) {
+    assert.throws(() => primaryPooledUrl({ ...managed, DATABASE_URL: raw }), /DATABASE_URL/);
+  }
+  assert.throws(() => primaryPooledUrl({ ...production, DATABASE_URL: managed.DATABASE_URL }), /Neon/);
+  assert.throws(() => databaseConnectionUrl(managed.DATABASE_URL, "DIRECT_URL", production), /BLAST_RENDER_POSTGRES_HOST/);
+  assert.throws(() => databaseConnectionUrl(managed.DATABASE_URL, "DEFILLAMA_WRITE_DATABASE_URL", managed), /database/);
+});
+
+test("Render rejects reused privileged credentials and a missing dedicated reader", () => {
+  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_URL }), /read login/);
+  assert.throws(() => replicaPooledUrl({ ...managed, DATABASE_REPLICA_URL: managed.DATABASE_MIGRATION_URL }), /read login/);
+  assert.throws(() => replicaPooledUrl({ ...managed, BLAST_RENDER_READER_LOGIN: undefined }), /read login/);
+  assert.throws(() => primaryPooledUrl({ ...managed, DATABASE_URL: managed.DATABASE_REPLICA_URL }), /write login/);
+  assert.throws(() => migrationDatabaseUrl({ ...managed, DATABASE_MIGRATION_URL: undefined }), /is required/);
+  assert.throws(() => migrationDatabaseUrl({ ...managed, DATABASE_MIGRATION_URL: managed.DATABASE_URL }), /different login/);
+  assert.throws(() => watcherPooledUrl({ ...managed, WATCHER_DATABASE_URL: managed.DATABASE_URL }), /own login/);
 });
