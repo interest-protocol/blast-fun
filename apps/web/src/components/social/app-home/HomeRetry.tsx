@@ -4,10 +4,10 @@ import { useState } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import retryStyles from "./HomeRetry.module.css";
-import styles from "./PhoneHome.module.css";
 
 /** Keep the same focusable action while refetch puts an empty query back into loading. */
-export function PhoneHomeRetry({ failed, fetching, name, onRetry }: Readonly<{
+export function HomeRetry({ className, failed, fetching, name, onRetry }: Readonly<{
+  className?: string;
   failed: boolean;
   fetching: boolean;
   name: string;
@@ -19,7 +19,7 @@ export function PhoneHomeRetry({ failed, fetching, name, onRetry }: Readonly<{
   if (!visible) return null;
   return <KitButton
     aria-label={fetching ? `Retry ${name} (loading)` : `Retry ${name}`}
-    className={clsx(styles.retry, retryStyles.delayedSpinner)}
+    className={clsx(className, retryStyles.delayedSpinner)}
     onClick={() => void onRetry()}
     size="sm"
     status={fetching ? "busy" : "idle"}

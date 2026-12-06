@@ -42,7 +42,7 @@ import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
-import { PhoneHomeRetry } from "./PhoneHomeRetry";
+import { HomeRetry } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
@@ -389,7 +389,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    <PhoneHomeRetry failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 
@@ -433,7 +433,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
         shown={limit}
       />}
     />
-    <PhoneHomeRetry key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} />
+    <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} />
   </PhoneScreen>;
 }
 
@@ -512,7 +512,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
       onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
     />
     {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    <PhoneHomeRetry key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 

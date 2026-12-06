@@ -5,7 +5,7 @@
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -27,6 +27,7 @@ import { homeCoinKey } from "../../coin-home/home-model";
 import { useSocialViewer } from "../../SignInGate";
 import { followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
+import { HomeRetry } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
@@ -188,10 +189,8 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
       {state === "empty" ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
-      {state === "failed" ? <>
-        <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p>
-        <Retry onRetry={() => void read.refetch()} />
-      </> : null}
+      {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p> : null}
+      <Retry key={lane} failed={state === "failed"} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
     </div>;
   }
 
@@ -220,12 +219,12 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
       ))}
     </div>
     <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
-    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    <Retry failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
 }
 
-function Retry({ onRetry }: Readonly<{ onRetry: () => void }>) {
-  return <div className={styles.retry}><KitButton onClick={onRetry} size="sm">Retry</KitButton></div>;
+function Retry(props: ComponentProps<typeof HomeRetry>) {
+  return <div className={styles.retry}><HomeRetry {...props} /></div>;
 }
 
 /** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
@@ -355,6 +354,6 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
     {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
     <ListEnd key={JSON.stringify(filter)} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore}
       pending={read.isFetchingNextPage} retry={read.isFetchNextPageError ? () => void fetchNextPage() : undefined} shown={want} />
-    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    <Retry key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
   </div>;
 }

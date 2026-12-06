@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -22,9 +23,34 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   assert.match(container.textContent ?? "", /Loading more coins/, "and says so where only a reader of screens can hear it");
 
   let asked = 0;
-  await act(async () => root.render(<ListEnd label="Loading more coins" more onMore={() => assert.fail("retry should not grow the page")} retry={() => { asked++; }} shown={10} />));
+  const retry = () => { asked++; };
+  const grow = () => assert.fail("retry should not grow the page");
+  const renderRetry = (pending = false) => root.render(<ListEnd label="Loading more coins" more onMore={grow} pending={pending} retry={retry} shown={10} />);
+  await act(async () => renderRetry());
   const button = container.querySelector("button");
   assert.equal(button?.textContent?.trim(), "Try again", "a read that failed hands the reader the button back");
+  button!.focus();
   await act(async () => { button!.click(); });
   assert.equal(asked, 1, "which asks for the rows again");
+  await act(async () => renderRetry(true));
+  assert.equal(document.activeElement, button, "do not replace the retry while the read is pending");
+  assert.equal(button!.getAttribute("aria-busy"), "true", "announce the retry without waiting for the visual ring");
+  assert.equal(button!.getAttribute("aria-disabled"), "true");
+  assert.match(button!.className, /delayedSpinner/, "apply the visual delay to the same focused action");
+  await act(async () => { button!.click(); });
+  assert.equal(asked, 1, "a repeat activation while pending does not retry again");
+  await act(async () => renderRetry());
+  assert.equal(document.activeElement, button, "a failed retry stays focused and can be tried again");
+  await act(async () => { button!.click(); });
+  assert.equal(asked, 2);
+});
+
+test("the Home retry ring is invisible for 300 ms, including in the legacy shell", () => {
+  const tokens = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
+  const shell = readFileSync(new URL("../../blast-ui/AppShell.module.css", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("./HomeRetry.module.css", import.meta.url), "utf8");
+  assert.match(tokens, /--t4:\s*\.3s;\s*--loading-delay:\s*var\(--t4\)/);
+  assert.doesNotMatch(shell, /--loading-delay\s*:/, "the shell can time its own transitions without shortening the feedback delay");
+  assert.equal((styles.match(/showRetrySpinner var\(--loading-delay\) step-end/g) ?? []).length, 2, "both motion preferences use the same delay");
+  assert.match(styles, /@keyframes showRetrySpinner\s*\{\s*from\s*\{\s*opacity:\s*0;/);
 });

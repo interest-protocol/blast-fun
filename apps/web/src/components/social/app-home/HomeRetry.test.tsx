@@ -8,9 +8,9 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { PhoneHomeRetry } = await import("./PhoneHomeRetry");
+const { HomeRetry } = await import("./HomeRetry");
 
-test("phone Home keeps a focused Retry through failure and removes it on success", async () => {
+test("Home keeps a focused Retry through failure and removes it on success", async () => {
   const client = createTestQueryClient();
   const secondRead = Promise.withResolvers<string>();
   let attempts = 0;
@@ -24,7 +24,7 @@ test("phone Home keeps a focused Retry through failure and removes it on success
         return "loaded";
       },
     });
-    return <PhoneHomeRetry failed={read.isError} fetching={read.fetchStatus !== "idle"} name="Trending" onRetry={read.refetch} />;
+    return <HomeRetry failed={read.isError} fetching={read.fetchStatus !== "idle"} name="Trending" onRetry={read.refetch} />;
   }
   const container = document.createElement("div");
   document.body.append(container);

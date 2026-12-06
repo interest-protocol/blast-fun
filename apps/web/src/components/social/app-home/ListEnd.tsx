@@ -1,6 +1,7 @@
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
+import styles from "./HomeRetry.module.css";
 import { useEndReached } from "./use-end-reached.ts";
 
 export type ListEndProps = Readonly<{
@@ -31,7 +32,8 @@ export type ListEndProps = Readonly<{
 export function ListEnd({ more, shown, label, pending = false, retry, onMore }: ListEndProps) {
   const end = useEndReached(more && !pending && !retry ? onMore : null, shown);
   if (retry) {
-    return <MoreButton aria-disabled={pending || undefined} busy={pending} label="Try again" onClick={pending ? undefined : retry} />;
+    return <MoreButton aria-disabled={pending || undefined} busy={pending} className={styles.delayedSpinner}
+      label="Try again" onClick={pending ? undefined : retry} />;
   }
   if (!more) return null;
   return <SpinnerRow label={label} ref={end} />;
