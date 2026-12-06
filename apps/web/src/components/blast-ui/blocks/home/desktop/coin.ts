@@ -29,6 +29,8 @@ export type DesktopCoin = Readonly<{
    * feeds the real screens (`HomeCoinView`) must set it.
    */
   young?: boolean;
+  changeMissing?: "no-trades" | "no-baseline";
+  changePeriod?: string;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -96,10 +98,12 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
  * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
  * than being retyped in each row and card.
  */
-export function missingChange(coin: Pick<DesktopCoin, "young">) {
-  return coin.young
-    ? { text: "New", note: "Launched less than a day ago, so it has no 24-hour move yet" }
-    : { note: "No trades in the last 24 hours" };
+export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" | "changePeriod">) {
+  const period = coin.changePeriod ?? "24 hours";
+  if (coin.young) return { text: "New", note: `Launched less than ${period} ago, so it has no full-window move yet` };
+  return { note: coin.changeMissing === "no-baseline"
+    ? `Price comparison over the last ${period} unavailable`
+    : `No trades in the last ${period}` };
 }
 
 /** As `missingChange`, for a coin the read has not priced yet. */
@@ -119,7 +123,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.change) parts.push(`${coin.change.text} in 24 hours`);
+  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");

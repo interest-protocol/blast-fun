@@ -3,6 +3,7 @@
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -25,9 +26,11 @@ export type HomeCoinView = Readonly<{
   priceUsd: string | null;
   marketCap: string | null;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  changeMissing: "no-trades" | "no-baseline";
+  changePeriod: string;
   age: string | null;
   /**
-   * Launched inside the last 24 hours, so it cannot have a 24-hour move yet. It is the difference
+   * Launched inside the change window, so it has no full-window move yet. It is the difference
    * between "nothing has happened" and "not enough time has passed", which a blank cell hides and
    * a bare dash still does not say. Computed from the launch time rather than read off the
    * formatted age, which is a display string and would break the moment its wording changed.
@@ -42,8 +45,12 @@ export type HomeCoinView = Readonly<{
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
 
-/** The change window every Home figure is quoted over. */
-const CHANGE_WINDOW_MS = 86_400_000;
+export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
+const WINDOW_MS: Readonly<Record<HomeWindow, number>> = { "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
+
+export function isNewInWindow(launchedMs: number | null, nowMs: number, window: HomeWindow): boolean {
+  return launchedMs !== null && nowMs - launchedMs < WINDOW_MS[window];
+}
 
 /** "+1.8%", "−6.0%", "0.0%"; no window suffix. A zero move is flat (neutral colour). */
 export function changeView(bps: number | null): HomeCoinView["change"] {
@@ -53,17 +60,18 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
 }
 
 /**
- * Whether the coin traded in the window at all.
- *
- * The server quotes the move in dollars: today's dollar price against the dollar price a day ago.
- * A curve that nobody traded still has two different dollar prices, because SUI moved between
- * them, so eight untraded coins all read exactly −3.2% — SUI's day, printed as theirs. A move
- * nobody made is not a move, so a coin with no trade in the window shows no percentage and says
- * why ("No trades in the last 24 hours"). The read counts the window's trades on every row; live
- * volume covers the seconds between the first trade and the next read.
+ * A dollar move can be SUI repricing, not coin trading. Confirm trading from the selected
+ * window’s buy/sell counts, DEX volume, or the live trade stream. A rank volume that contains
+ * commitments or claims is not evidence. Another window and a followed-account slice cannot
+ * establish that nobody traded.
  */
-function tradedIn(row: AppHomeCoin, figures: Pick<LiveFigures, "volumeUsd">): boolean {
-  return row.activity.events > 0 || Number(figures.volumeUsd ?? 0) > 0;
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow">, window: HomeWindow): boolean | null {
+  if (figures.liveTradeWindow === window) return true;
+  const { activity } = row;
+  if (activity.window !== window) return null;
+  if (activity.buyers > 0 || activity.sellers > 0 || Number(row.dex_volume?.usd ?? 0) > 0) return true;
+  if (activity.backers === 0 && activity.claimers === 0 && Number(row.volume_usd) > 0) return true;
+  return activity.scope === "pool" ? false : null;
 }
 
 /**
@@ -99,6 +107,8 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const spark = [read, live].find(hasSpark);
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
+  const window = figures.changeWindow;
+  const traded = windowHasTrades(row, figures, window);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -110,9 +120,11 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,
     marketCap: shownCap === "—" ? null : shownCap,
-    change: tradedIn(row, figures) ? changeView(figures.changeBps) : null,
+    change: traded === true ? changeView(figures.changeBps) : null,
+    changeMissing: traded === false ? "no-trades" : "no-baseline",
+    changePeriod: SPOKEN_WINDOW[window],
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
-    young: row.launched_ms !== null && nowMs - row.launched_ms < CHANGE_WINDOW_MS,
+    young: isNewInWindow(row.launched_ms, nowMs, window),
     links: {
       ...(links.x ? { x: links.x } : {}),
       ...(links.website ? { web: links.website } : {}),

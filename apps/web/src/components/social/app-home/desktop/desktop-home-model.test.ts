@@ -295,7 +295,7 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
     lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null, quote: { symbol: "SUI", type: "0x2::sui::SUI" },
     ...over,
     // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
-    activity: { events: 7 },
+    activity: { scope: "pool", window: "24h", events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0 },
   }) as unknown as AppHomeCoin;
   const curve = row("a", { launch_id: "0xlaunch" });
   const done = row("b", { lifecycle: "migrated", curve: null });

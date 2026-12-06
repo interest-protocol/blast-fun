@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { NO_CHOICE, liveFigures, type LaneChoice } from "./app-home-model.ts";
-import { trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
+import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, phoneFilter } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
@@ -49,8 +50,37 @@ test("view: a coin nobody traded shows no percentage, whatever the dollar price 
     "the server quotes the move in dollars, so an untraded curve reads as SUI's day, not its own");
   // A trade since the read: live volume says so before the next board read does.
   const traded = still();
-  const live = { ...liveFigures(traded), volumeUsd: "120.00" };
+  const live = liveFigures(traded, { window: "24h", stat: {
+    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: null, changeBps: null,
+    holders: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
+  } });
+  assert.equal(live.liveTradeWindow, "24h");
   assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
+});
+
+test("claim-only activity cannot turn quote repricing into a coin move", () => {
+  const ordinary = coin("active");
+  const claimed = coin("quiet", {
+    launched_ms: NOW - 2 * 86_400_000, last_trade_ms: null, volume_usd: "1000.00",
+    activity: { ...ordinary.activity, events: 3, buyers: 0, sellers: 0, backers: 1, claimers: 2 },
+  });
+  const figures = liveFigures(claimed);
+  const view = homeCoinView(claimed, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.change, null);
+  assert.equal(missingChange(view).note, "No trades in the last 24 hours");
+  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
+  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1"), null, "sort sees the same absence");
+});
+
+test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {
+  const traded = coin("old", { launched_ms: NOW - 2 * 86_400_000, change_24h_bps: null });
+  const figures = liveFigures(traded);
+  const view = homeCoinView(traded, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.change, null);
+  assert.equal(missingChange(view).note, "Price comparison over the last 24 hours unavailable");
+  assert.equal(trendingChange(traded, figures, "24h", NOW).note, "Price comparison over the last 24 hours unavailable");
+  assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable",
+    "a 24-hour activity read must not claim nobody traded in the other window");
 });
 
 test("filters: each lane applies only its own chips on the shown figures; Any keeps every row", () => {

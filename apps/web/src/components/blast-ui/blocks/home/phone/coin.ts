@@ -31,6 +31,8 @@ export type PhoneCoin = Readonly<{
    * feeds the real screens (`HomeCoinView`) must set it.
    */
   young?: boolean;
+  changeMissing?: "no-trades" | "no-baseline";
+  changePeriod?: string;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
