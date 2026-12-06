@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
@@ -52,6 +52,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   useShake(wrap, bought);
   const row = [
     "k-row m",
+    styles.row,
     lane === "graduated" ? "" : "lr-rich",
     enter === undefined ? "" : `k-new ${styles.enter}`,
     arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
@@ -76,38 +77,42 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
 /** The rich row's link: tile with its bonding ring, ticker line, price line, live figures. */
 function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
   const { marketCap, change } = useFigures(coin);
+  const id = useId();
   return (
-    <Link className={className} data-enter={enter} href={coin.href}>
+    <div className={className} data-enter={enter}>
+      <Link aria-labelledby={[id + "-main", id + "-figures", id + "-facts"].join(" ")} className={styles.rowLink} href={coin.href} />
       <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
-      <span className="k-row-main">
+      <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
-          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
+          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
           <Links links={coin.links} />
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
       </span>
-      <span className="num lr-end">
+      <span className="num lr-end" id={id + "-figures"}>
         <Pop pop={pop} />
-        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
+        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
         {change}
       </span>
-      <RichLabel coin={coin} showAge={showAge} />
-    </Link>
+      <RichLabel coin={coin} id={id + "-facts"} showAge={showAge} />
+    </div>
   );
 }
 
 /** The graduated line row's link: plain tile, name, ticker and price, live figures. */
 function LineLink({ coin, className, enter, pop }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
+  const id = useId();
   return (
-    <Link className={className} data-enter={enter} href={coin.href}>
+    <div className={className} data-enter={enter}>
+      <Link aria-labelledby={[id + "-main", id + "-figures", id + "-facts"].join(" ")} className={styles.rowLink} href={coin.href} />
       <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
-      <span className="k-row-main">
+      <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
@@ -118,10 +123,10 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
               written around a child, and under 361px it goes with the ticker it separates. */}
           <span aria-hidden="true" className="k-sep">·</span>
           {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
-          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
+          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
         </span>
       </span>
-      <span className="num lr-end">
+      <span className="num lr-end" id={id + "-figures"}>
         <Pop pop={pop} />
         {marketCap ? (
           <span className="lr-mc">
@@ -129,11 +134,11 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
             <span aria-hidden="true">{marketCap}</span>
             <span className="vh">{coin.marketCap}</span>
           </span>
-        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
+        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
         {change}
       </span>
-      <LineLabel coin={coin} />
-    </Link>
+      <LineLabel coin={coin} id={id + "-facts"} />
+    </div>
   );
 }
 
@@ -143,7 +148,7 @@ function useFigures(coin: PhoneCoin) {
   const tick = coin.tick ?? 0;
   return {
     marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
-    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : <NoFigure {...missingChange(coin)} />,
+    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : <NoFigure {...missingChange(coin)} explain />,
   };
 }
 
@@ -167,10 +172,10 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 }
 
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
-function RichLabel({ coin, showAge }: Readonly<{ coin: PhoneCoin; showAge: boolean }>) {
+function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
   const tail = [showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
-    <span className="vh">
+    <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {coin.change ? <>, <span>{spokenChange(coin.change)}</span></> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
@@ -179,10 +184,10 @@ function RichLabel({ coin, showAge }: Readonly<{ coin: PhoneCoin; showAge: boole
 }
 
 /** What the line row says after its market cap: ", 24 hours +3.8%, 2h ago". */
-function LineLabel({ coin }: Readonly<{ coin: PhoneCoin }>) {
+function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
   if (!coin.change && !coin.age) return null;
   return (
-    <span className="vh">
+    <span className="vh" id={id}>
       {coin.change ? <>, <span>{`24 hours ${coin.change.text}`}</span></> : null}
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
     </span>

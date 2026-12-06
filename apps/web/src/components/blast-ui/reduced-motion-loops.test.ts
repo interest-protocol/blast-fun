@@ -43,19 +43,37 @@ const CALMS = /animation(?:-name)?:\s*none|animation-play-state:\s*paused|animat
 /** An `!important` declaration beats every normal one, whatever its selector weighs or where it sits. */
 const LOUD = /!\s*important/;
 
-/**
- * The element a selector actually styles: its last compound, after the final combinator.
- *
- * A stop is often written plainly — `.fill { animation: none !important }` — against a loop that
- * qualifies the same element through an ancestor, `.svg[data-tier="4"] .fill`. Those style the same
- * thing, so comparing whole selectors would call a working stop missing. Comparing subjects asks
- * the question that matters, and keeps the one that matters most: `.hf path` and `.hf .hf-m` have
- * different subjects, which is exactly why that stop never reached that flame.
- */
-function subject(selector: string): string {
-  const parts = selector.split(/[\s>+~]+/).filter(Boolean);
-  return parts[parts.length - 1] ?? selector;
+/** A stop can omit restrictions from the loop selector, but cannot impose different ones. */
+function reaches(stop: string, loop: string): boolean {
+  const parts = (compound: string) => compound.match(/\[[^\]]+\]|::?[\w-]+(?:\([^)]*\))?|[.#][\w-]+|[\w-]+|\*/g) ?? [];
+  const matches = (part: string, target: string) => {
+    const present = parts(target);
+    return parts(part).every((token) => token === "*" || present.includes(token));
+  };
+  const compounds = (selector: string) => selector.replace(/:global\(([^()]*)\)/g, "$1").replace(/\s*([>+~])\s*/g, " $1 ").split(/\s+/);
+  const target = compounds(loop);
+  const expected = compounds(stop);
+  if (!matches(expected.pop() ?? "", target.pop() ?? "")) return false;
+  while (expected.length > 0) {
+    const part = expected.pop() ?? "";
+    if (/^[>+~]$/.test(part)) {
+      if (target.pop() !== part || !matches(expected.pop() ?? "", target.pop() ?? "")) return false;
+      continue;
+    }
+    const match = target.findLastIndex((candidate) => matches(part, candidate));
+    if (match < 0) return false;
+    target.length = match;
+  }
+  return true;
 }
+
+test("a reduced-motion stop for one tier does not reach another tier", () => {
+  const loop = '[data-blast-ui] .lr-rsvg[data-t="4"] .fl';
+  assert.equal(reaches('[data-blast-ui] .lr-rsvg[data-t="3"] .fl', loop), false);
+  assert.equal(reaches('[data-blast-ui] .lr-rsvg[data-t="4"] .fl', loop), true);
+  assert.equal(reaches("[data-blast-ui] .fl", loop), true);
+  assert.equal(reaches(".lr-rsvg .fl", loop), true);
+});
 
 type Candidate = Readonly<{ key: string; selector: string; index: number; important: boolean }>;
 
@@ -64,7 +82,7 @@ test("every looping animation on Home is stopped or slowed under reduced motion,
   for (const sheet of homeSheets()) {
     const calm: Candidate[] = sheet.rules.flatMap((rule, index) =>
       REDUCED.test(rule.media) && CALMS.test(rule.body)
-        ? split(rule.selector).flatMap((part) => keys(part).map((key) => ({ key: subject(key), selector: part, index, important: LOUD.test(rule.body) })))
+        ? split(rule.selector).flatMap((part) => keys(part).map((key) => ({ key, selector: part, index, important: LOUD.test(rule.body) })))
         : [],
     );
     sheet.rules.forEach((rule, index) => {
@@ -74,7 +92,7 @@ test("every looping animation on Home is stopped or slowed under reduced motion,
         for (const key of keys(part)) {
           const shouted = LOUD.test(rule.body);
           const reached = calm.some((answer) => {
-            if (answer.key !== subject(key)) return false;
+            if (!reaches(answer.key, key)) return false;
             if (answer.important !== shouted) return answer.important;
             const order = higher(specificity(answer.selector), weight);
             return order > 0 || (order === 0 && answer.index > index);

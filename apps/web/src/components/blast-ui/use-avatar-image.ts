@@ -19,10 +19,12 @@ import { avatarImageSources, avatarSource } from "./avatar-source.ts";
 export function useAvatarImage(src: string | null | undefined): Readonly<{ image: string | null; onFailed: () => void }> {
   const url = avatarSource(src ?? null);
   const sources = url ? avatarImageSources(url) : [];
-  const [failure, setFailure] = useState<Readonly<{ url: string; count: number }>>({ url: "", count: 0 });
+  const [failure, setFailure] = useState({ url, count: 0 });
   const count = failure.url === url ? failure.count : 0;
+  if (failure.url !== url) setFailure({ url, count: 0 });
   return {
     image: sources[count] ?? null,
-    onFailed: () => setFailure({ url: url ?? "", count: count + 1 }),
+    onFailed: () => setFailure((current) =>
+      current.url === url && current.count === count ? { url, count: count + 1 } : current),
   };
 }

@@ -26,16 +26,18 @@ export type SkeletonRowsProps = Readonly<{
 export function SkeletonRows({ label, count = 6, ref }: SkeletonRowsProps) {
   return (
     <div aria-busy="true" aria-label={label} className="k-sk-list" ref={ref} role="status">
-      {Array.from({ length: count }, (_, index) => (
-        <div aria-hidden="true" className="k-row" key={index}>
-          <span className="k-sk k-sk-tile" />
-          <span className="k-row-main">
-            <span className="k-sk k-sk-l1" />
-            <span className="k-sk k-sk-l2" />
-          </span>
-          <span className="k-sk k-sk-fig" />
-        </div>
-      ))}
+      <div aria-hidden="true" className="k-sk-visual">
+        {Array.from({ length: count }, (_, index) => (
+          <div className="k-row" key={index}>
+            <span className="k-sk k-sk-tile" />
+            <span className="k-row-main">
+              <span className="k-sk k-sk-l1" />
+              <span className="k-sk k-sk-l2" />
+            </span>
+            <span className="k-sk k-sk-fig" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

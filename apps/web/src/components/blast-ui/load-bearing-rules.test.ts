@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { homeSheets, higher, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
+import { homeSheets, higher, rules, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
 import { DOCK_FIT_STEPS } from "./blocks/home/desktop/dock-fit.ts";
 
 /**
@@ -266,18 +266,36 @@ function rivalsBelow(rules: readonly Rule[], at: number, selector: string, prope
 function lostFallbacks(sheet: Readonly<{ name: string; rules: readonly Rule[] }>): string[] {
   const lost: string[] = [];
   for (const [at, rule] of sheet.rules.entries()) {
-    if (!PREFERENCE.test(rule.media)) continue;
+    if (!rule.conditions.some((condition) => PREFERENCE.test(condition))) continue;
     for (const selector of split(rule.selector)) {
       for (const property of declaredProps(rule.body)) {
         const rivals = rivalsBelow(sheet.rules, at, selector, property);
-        const beaten = rivals.some((other) => other.media === "");
-        const restated = rivals.some((other) => other.media === rule.media);
+        const covering = rivals.filter((other) => other.conditions.every((condition) => rule.conditions.includes(condition)));
+        const beaten = covering.some((other) => !other.conditions.some((condition) => PREFERENCE.test(condition)));
+        const restated = covering.some((other) => other.conditions.some((condition) => PREFERENCE.test(condition)));
         if (beaten && !restated) lost.push(`${sheet.name}: \`${selector} { ${property} }\` under \`${rule.media}\` is overruled further down the file`);
       }
     }
   }
   return lost;
 }
+
+test("nested viewport and color queries keep the outer accessibility preference", () => {
+  const nested = rules(`
+    @media (max-width: 700px) {
+      @media (prefers-reduced-motion: reduce) {
+        @media (prefers-color-scheme: dark) { .panel { transition: none } }
+      }
+      .panel { transition: opacity 1s }
+    }
+  `);
+  assert.deepEqual(nested[0]?.conditions, [
+    "@media (max-width: 700px)",
+    "@media (prefers-reduced-motion: reduce)",
+    "@media (prefers-color-scheme: dark)",
+  ]);
+  assert.equal(lostFallbacks({ name: "nested fixture", rules: nested }).length, 1);
+});
 
 test("every Home preference fallback can still win", () => {
   const lost = homeSheets().flatMap(lostFallbacks);

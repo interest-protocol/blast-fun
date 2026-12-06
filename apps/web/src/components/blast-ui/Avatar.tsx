@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
-
 import { IdentityGradient } from "./IdentityGradient";
 
 import styles from "./Avatar.module.css";
-import { avatarImageSources, avatarSource } from "./avatar-source";
+import { useAvatarImage } from "./use-avatar-image";
 
 export type AvatarProps = Readonly<{ accountId: string; avatarUrl: string | null; size?: number }>;
 
@@ -22,13 +20,7 @@ export function Avatar({
   size = 32,
   ring,
 }: AvatarProps & Readonly<{ ring?: { edition: string; source: string } }>) {
-  const url = avatarSource(avatarUrl);
-  const sources = url ? avatarImageSources(url) : [];
-  // Each failure moves to the next candidate; once all failed the generated circle stays.
-  const [failure, setFailure] = useState<{ url: string; count: number }>({ url: "", count: 0 });
-  const failedCount = failure.url === url ? failure.count : 0;
-  const src = sources[failedCount] ?? null;
-  const failed = () => setFailure({ url: url ?? "", count: failedCount + 1 });
+  const { image: src, onFailed: failed } = useAvatarImage(avatarUrl);
   const avatar = src ? (
       // A remote avatar of any host; next/image would need every host configured.
       // eslint-disable-next-line @next/next/no-img-element

@@ -27,3 +27,18 @@
 [data-blast-ui] .enter[data-enter="6"] {
   animation-delay: 168ms;
 }
+
+[data-blast-ui] .row {
+  position: relative;
+}
+
+[data-blast-ui] .rowLink {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+[data-blast-ui] .rowLink:focus-visible {
+  outline: 0.125rem solid var(--c-pink-text, #FF80B8);
+  outline-offset: -0.125rem;
+}

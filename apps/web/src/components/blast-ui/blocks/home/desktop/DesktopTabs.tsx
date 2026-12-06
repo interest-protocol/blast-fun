@@ -68,9 +68,20 @@ export type DesktopTabOrderProps = Readonly<{
  * Home's list row on desktop: the four lists with their keys, the search field, then the list or
  * grid switch, the filters and the Tabs button that reorders the lists and changes their keys.
  */
+function observeTabHeight(node: HTMLDivElement | null) {
+  const home = node?.closest<HTMLElement>("[data-desktop-home]");
+  if (!node || !home) return;
+  const measure = () => home.style.setProperty("--home-tabs-height", node.offsetHeight + "px");
+  measure();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(measure);
+  observer.observe(node);
+  return () => observer.disconnect();
+}
+
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
-    <div className="hm-lhd">
+    <div className="hm-lhd" ref={observeTabHeight}>
       <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
         items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], hotkey: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {search}

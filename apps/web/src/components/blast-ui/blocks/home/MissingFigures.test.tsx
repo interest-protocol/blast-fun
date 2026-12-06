@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { TileRing } = await import("../../kit/Tile.tsx");
+const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
@@ -121,4 +123,36 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   await render([sparse, confirmedZero], false);
   assert.deepEqual(holders(), ["", "0"]);
   assert.equal(container.querySelector(".tr-liq"), null);
+});
+
+test("a missing phone figure opens from a separate button without navigating", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<PhoneCoinRow coin={{ ...bare, age: null, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const link = container.querySelector("a[href]");
+  const reason = "No market cap read for Paper Moon yet";
+  const button = [...container.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === reason);
+  assert.ok(link && button);
+  assert.equal(button.closest("a"), null);
+  assert.equal(button.textContent, "—");
+  button.focus();
+  assert.equal(document.activeElement, button);
+  await act(async () => { button.dispatchEvent(testEvent("click", { bubbles: true })); });
+  const popup = [...document.querySelectorAll('[role="dialog"]')].find((item) => item.getAttribute("aria-label") === reason);
+  assert.equal(popup?.textContent, reason);
+  assert.equal(link.getAttribute("href"), bare.href);
+});
+
+test("a near-complete bonding ring does not announce completion after rounding its stroke", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<TileRing form="rich" progress={99.96} symbol="KOI" />));
+  assert.equal(container.querySelector("svg[role=img]")?.getAttribute("aria-label"), "Bonding 99%");
+  await act(async () => root.render(<TileRing form="rich" progress={100} symbol="KOI" />));
+  assert.equal(container.querySelector("svg[role=img]")?.getAttribute("aria-label"), "Bonding 100%");
 });

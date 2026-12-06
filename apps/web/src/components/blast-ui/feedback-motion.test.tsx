@@ -75,3 +75,27 @@ test("a box whose height changes with the tab grows into it, and only when the m
   await act(async () => root.render(<Panel tab="deposit" />));
   assert.equal(frames.length, 1, "and from the keyboard the height lands at once");
 });
+
+test("a same-tab content resize is the starting height for the next wallet tab", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const frames: unknown[] = [];
+  let reportResize = () => {};
+  t.mock.method(globalThis, "ResizeObserver", class {
+    constructor(observer: () => void) { reportResize = observer; }
+    observe() {}
+    disconnect() {}
+  });
+  t.mock.method(window.HTMLElement.prototype, "getBoundingClientRect", () => ({ height: boxHeight }) as DOMRect);
+  t.mock.method(window.HTMLElement.prototype, "animate", (keyframes: unknown) => { frames.push(keyframes); return { cancel() {} }; });
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+
+  boxHeight = 300;
+  await act(async () => root.render(<Panel tab="deposit" />));
+  boxHeight = 345;
+  reportResize();
+  boxHeight = 410;
+  await act(async () => root.render(<Panel tab="withdraw" />));
+  assert.deepEqual(frames, [[{ height: "345px" }, { height: "410px" }]]);
+});

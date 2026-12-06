@@ -27,7 +27,7 @@ function cssFiles(dir: string): string[] {
   });
 }
 
-export type Rule = Readonly<{ media: string; selector: string; body: string }>;
+export type Rule = Readonly<{ media: string; conditions: readonly string[]; selector: string; body: string }>;
 
 function blockEnd(text: string, open: number): number {
   let depth = 1;
@@ -40,12 +40,12 @@ function blockEnd(text: string, open: number): number {
   return close;
 }
 
-/** Top-level rules and the rules one `@media` deep (the depth these stylesheets use). */
-function rules(css: string): Rule[] {
+/** Extract style rules with their full outer-to-inner conditional context. */
+export function rules(css: string): Rule[] {
   const out: Rule[] = [];
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   let index = 0;
-  const block = (media: string, end: number) => {
+  const block = (conditions: readonly string[], end: number) => {
     while (index < end) {
       const open = text.indexOf("{", index);
       if (open < 0 || open >= end) return;
@@ -55,17 +55,17 @@ function rules(css: string): Rule[] {
         // Conditional groups hold rules; `@keyframes` holds frames, which are not rules.
         if (!head.startsWith("@keyframes")) {
           index = open + 1;
-          block(head, close - 1);
+          block([...conditions, head], close - 1);
         }
         index = close;
         continue;
       }
       const close = text.indexOf("}", open);
-      out.push({ media, selector: head.replace(/\s+/g, " "), body: text.slice(open + 1, close) });
+      out.push({ media: conditions.join(" and "), conditions, selector: head.replace(/\s+/g, " "), body: text.slice(open + 1, close) });
       index = close + 1;
     }
   };
-  block("", text.length);
+  block([], text.length);
   return out;
 }
 

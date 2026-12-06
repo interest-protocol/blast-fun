@@ -1,3 +1,10 @@
+"use client";
+
+import clsx from "clsx";
+
+import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "./KitPopover.tsx";
+import styles from "./Figures.module.css";
+
 /*
  * The one way Home shows a figure nobody can know yet.
  *
@@ -15,13 +22,23 @@ export type NoFigureProps = Readonly<{
   /** What to draw instead of the dash, for a reason that has a word: "New". */
   text?: string;
   className?: string;
+  /** Open the reason on press when the figure sits outside another interactive control. */
+  explain?: boolean;
 }>;
 
 /**
  * A figure that is not known: the dash (or its word), muted, with the reason as its tooltip and
  * the same reason spoken, so a screen reader is told as much as a pointer is.
  */
-export function NoFigure({ note, text, className }: NoFigureProps) {
+export function NoFigure({ note, text, className, explain = false }: NoFigureProps) {
+  if (explain) return (
+    <KitPopover>
+      <KitPopoverTrigger aria-label={note} className={clsx(className, styles.explain)} title={note}>
+        <span aria-hidden="true">{text ?? NO_FIGURE}</span>
+      </KitPopoverTrigger>
+      <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end" solid>{note}</KitPopoverPopup>
+    </KitPopover>
+  );
   return (
     <span className={className} title={note}>
       <span aria-hidden="true">{text ?? NO_FIGURE}</span>

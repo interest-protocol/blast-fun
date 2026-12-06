@@ -73,6 +73,14 @@ export function useHeightSettle<T extends HTMLElement>(value: string, { pick, du
     // than a window unfolding from nothing.
     const measured = found === null ? 0 : found.getBoundingClientRect().height;
     height.current = measured > 0 ? measured : null;
+    if (!found || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (found.hasAttribute("data-height-settling")) return;
+      const settled = found.getBoundingClientRect().height;
+      if (settled > 0) height.current = settled;
+    });
+    observer.observe(found);
+    return () => observer.disconnect();
   }, [pick]);
   useLayoutEffect(() => {
     const element = box.current;
