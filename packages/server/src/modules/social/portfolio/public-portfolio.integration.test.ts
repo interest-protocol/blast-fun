@@ -263,6 +263,24 @@ test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, 
     assert.deepEqual(shared.positions, mine.positions);
   }));
 
+test("an unavailable mark preserves the acquisition basis without valuing the coin or reporting gains", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await seedChainRead(admin, { presale_positions: [position(P.migratedLongAgo, KAI_SECOND, "300000000", 10)] });
+    await admin.query("INSERT INTO blast_infra_fixture.coin_unavailable (coin_type) VALUES ($1)", [AGED_COIN]);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.deepEqual([aged.value_usd, aged.value_usd_exact], [null, null]);
+    assert.deepEqual([aged.basis_usd, aged.basis_complete], ["300.00", true]);
+    const summary = await portfolio(await own(KAI, "?view=summary"), "private, no-store");
+    for (const response of [mine, summary]) {
+      const row = response.positions?.find((item) => item.presale_id === P.migratedLongAgo);
+      assert.ok(row);
+      assert.deepEqual([row.basis_usd, row.basis_complete, row.pnl_usd, row.pnl_multiple], ["300.00", true, null, null]);
+    }
+    assert.deepEqual([aged.pnl_usd, aged.pnl_multiple], [null, null]);
+  }));
+
 test("the full portfolio does not price gain when a same-transaction buy and sell lack chain order", { skip }, () =>
   withFixture(async ({ admin, own }) => {
     const row = {
