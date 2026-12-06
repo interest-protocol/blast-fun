@@ -85,7 +85,7 @@ type Fixture = Readonly<{
   /** The public read, with optional headers (a token is never read). */
   read(callsign: string, headers?: Record<string, string>): Promise<Response>;
   /** The owner's own portfolio. */
-  own(token: string): Promise<Response>;
+  own(token: string, query?: string): Promise<Response>;
   settings(token: string, body: unknown): Promise<Response>;
 }>;
 
@@ -168,7 +168,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       replica,
       read: (callsign, headers = {}) =>
         publicRoute.GET(new Request(`${ORIGIN}/api/social/profiles/${callsign}/portfolio`, { headers: { "x-forwarded-for": "203.0.113.5", ...headers } }), testClient("203.0.113.5")),
-      own: (token) => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio`, { headers: { authorization: token } }), testClient()),
+      own: (token, query = "") => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { authorization: token } }), testClient()),
       settings: (token, body) =>
         settingsRoute.PUT(new Request(`${ORIGIN}/api/social/me/settings`, {
           method: "PUT",
@@ -286,13 +286,40 @@ test("the full portfolio does not price gain when a same-transaction buy and sel
     assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
   }));
 
-test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
+test("summary and full positions include untagged trades of the same sale coin", { skip }, () =>
   withFixture(async ({ admin, own }) => {
+    await seedChainRead(admin, {
+      presale_positions: [position(P.migratedLongAgo, KAI_SECOND, "300000000", 10)],
+      activity: [{
+        checkpoint: 80_002, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+        kind: "trade_buy", product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: null,
+        coin_type: AGED_COIN, quote_type: USDC, quote_amount: "100000000", coin_amount: "200000000000", quote_refund: null,
+        usd_value: "100", usd_price_as_of_ms: NOW - 30_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+      }],
+    });
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $1 WHERE coin_type = $2 AND owner = $3", ["1200000000000", AGED_COIN, KAI_SECOND]);
+    for (const query of ["?basis_reason=1", "?view=summary&basis_reason=1"]) {
+      const mine = await portfolio(await own(KAI, query), "private, no-store");
+      const sale = mine.positions?.find((row) => row.presale_id === P.migratedLongAgo);
+      assert.ok(sale);
+      assert.deepEqual([sale.basis_usd, sale.basis_complete, sale.pnl_usd], ["400.00", true, "200.00"]);
+    }
+  }));
+
+test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
+  withFixture(async ({ admin, own, settings, read }) => {
     await admin.query(`
       UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE checkpoint = 80001;
       UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
     `);
-    const mine = await portfolio(await own(KAI), "private, no-store");
+    const legacy = await portfolio(await own(KAI), "private, no-store");
+    const legacyCoin = legacy.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(legacyCoin);
+    assert.equal("basis_unavailable_reason" in legacyCoin, false);
+    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
+    const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
+    assert.deepEqual(shared.coins, legacy.coins);
+    const mine = await portfolio(await own(KAI, "?basis_reason=1"), "private, no-store");
     const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
     assert.ok(aged);
     assert.equal(aged.value_usd, "500.00");

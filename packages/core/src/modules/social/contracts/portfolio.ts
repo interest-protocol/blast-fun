@@ -49,6 +49,8 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  */
 export const SOCIAL_PORTFOLIO_ROUTE = "GET /api/social/me/portfolio";
 export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
+/** Owner reads opt into the additional row field so older strict parsers retain their response shape. */
+export const PORTFOLIO_BASIS_REASON_PARAM = "basis_reason";
 
 /** The parts a portfolio answer may be missing, in the order `unavailable` lists them. */
 export const PORTFOLIO_PARTS = [

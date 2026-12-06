@@ -151,7 +151,10 @@ test("Home uses the active trading wallet's ready indexed balance, never the lin
   const net = routes((path) => {
     const url = new URL(path, "https://blast.test");
     if (url.pathname === "/api/social/me/wallet" && url.searchParams.has("identity")) return Response.json(WALLET);
-    if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("wallet") === ADDRESS) return walletRead;
+    if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("wallet") === ADDRESS) {
+      assert.equal(url.searchParams.get("basis_reason"), "1");
+      return walletRead;
+    }
     return new Response("{}", { status: 404 });
   });
   function TradeBalance() {

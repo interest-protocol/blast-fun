@@ -162,9 +162,14 @@ export async function readCostBasisLedger(
   for (const row of rows) perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
   const truncated = [...perWallet.values()].some((count) => count > rowsPerWallet);
   if (truncated) recordMetric("social.cost_basis", { outcome: "truncated" });
-  // `presaleIds` scopes the read to presale positions (the summary view's): a coin with no presale is not one.
-  const selected = presaleIds === undefined ? null : new Set(presaleIds);
-  return { rows: selected ? rows.filter((row) => row.presale_id !== null && selected.has(row.presale_id)) : rows, truncated };
+  if (presaleIds === undefined) return { rows, truncated };
+  // Once a selected presale names its coin, every trade of that coin belongs to the position.
+  const selected = new Set(presaleIds);
+  const assets = new Set<string>();
+  for (const row of rows) {
+    if (row.presale_id !== null && selected.has(row.presale_id)) assets.add(row.asset_id);
+  }
+  return { rows: rows.filter((row) => assets.has(row.asset_id)), truncated };
 }
 
 /**
