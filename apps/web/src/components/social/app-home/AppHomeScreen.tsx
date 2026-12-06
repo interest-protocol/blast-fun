@@ -32,15 +32,15 @@ export type AppHomeScreenProps = Readonly<{
 export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
   const [prefs, update] = useHomePrefs(initialPrefs);
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
-  useHomeSeeds(seeds, nowMs, prefs);
-  const home = useHomeController(prefs, update);
   const onPhone = useOnPhone();
+  const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
+  const home = useHomeController(prefs, update);
   return <>
     <div className={styles.phoneTree}>
-      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={onPhone === true} nowMs={nowMs} trading={trading} />}
+      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} trading={trading} />}
     </div>
     <div className={styles.wideTree}>
-      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={onPhone === false} nowMs={nowMs} trading={trading} />}
+      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} trading={trading} />}
     </div>
     <KitToaster />
   </>;

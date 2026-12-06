@@ -22,13 +22,14 @@ import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/D
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
-import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-client";
+import { followingCoinPagesQuery } from "../../coin-home/home-client";
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
 import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { trendingReadOptions } from "../home-seeds";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
@@ -233,7 +234,8 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
  * board's table (each figure header sorts the rows shown); Show more reads a longer page, up to 50.
  */
-export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{
+export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+  live: boolean;
   view: DesktopView;
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
@@ -242,8 +244,8 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const query = trendingQuery(window, sort, limit);
-  const read = useQuery(discoverQuery(query, true), client);
-  useListLive(query, read.data !== undefined);
+  const read = useQuery(trendingReadOptions(query, live), client);
+  useListLive(query, live && read.data !== undefined && !read.isPlaceholderData);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   // A header sort holds for the order it was picked in; a sort chip starts over.

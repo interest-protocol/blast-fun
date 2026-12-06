@@ -4,6 +4,7 @@ import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
+import { discoverQuery } from "../coin-home/home-client";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
@@ -27,6 +28,20 @@ export const SEED_BUDGET_MS = 1_000;
  * refresh or the next return to Home.
  */
 export const SEED_REPLAY_MS = 60_000;
+
+/**
+ * Reopening an old Trending key (a window, sort or page size) starts a read even
+ * with no socket hint. Fresh seeds and recent keys stay cached. The live loop
+ * still owns ongoing refreshes.
+ */
+export function trendingReadOptions(query: HomeQuery, visible: boolean) {
+  return {
+    ...discoverQuery(query, true),
+    enabled: visible,
+    staleTime: SEED_REPLAY_MS,
+    refetchOnReconnect: false,
+  };
+}
 
 const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
 
@@ -56,8 +71,8 @@ export function reopenedListKey(prefs: Pick<AppHomePrefs, "tab" | "trendingWindo
 
 /**
  * The reopened list on a return to Home: `shown` as the tree on screen reads it, `hidden` as the other
- * tree would. Before the width is known both trees mount, so both Trending keys are observed; only
- * the shown one is read.
+ * tree would. Before the width is known both trees mount but neither reads. This is passed once the
+ * visible tree is known and the other tree is unmounted.
  */
 export type ReopenedList = Readonly<{ shown: QueryKey | null; hidden: QueryKey | null }>;
 
@@ -85,21 +100,29 @@ export function followSeeds(client: QueryClient, state: DehydratedState | null, 
 const sameKey = (a: QueryKey, b: QueryKey | null): boolean => b !== null && hashKey(a) === hashKey(b);
 const isOld = (at: number, nowMs: number): boolean => nowMs - at > SEED_REPLAY_MS;
 
-/** The seed rules; returns the lists they already read again or dropped. */
-function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number, hidden: QueryKey | null): Set<string> {
+/** Fill missing pages and merge fresh Trending seed rows before the visible observer can fetch. */
+export function prepareSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
   fillSeeds(client, state, "effect");
-  const done = new Set<string>();
-  const replayed = isOld(renderedAt, nowMs);
+  if (isOld(renderedAt, nowMs)) return;
   for (const seed of state.queries) {
-    const posts = seed.queryHash === POSTS_HASH;
-    const before = client.getQueryState(seed.queryKey);
-    if (!before) continue;
-    if (!posts && !replayed && before.dataUpdatedAt < seed.state.dataUpdatedAt) {
+    const held = client.getQueryState(seed.queryKey);
+    if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
-    const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
-    const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    if (!replayed || !pageRows) continue;
+  }
+}
+
+/** The seed rules; returns the lists they already read again or dropped. */
+function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number, hidden: QueryKey | null): Set<string> {
+  prepareSeedPages(client, state, renderedAt, nowMs);
+  const done = new Set<string>();
+  if (!isOld(renderedAt, nowMs)) return done;
+  for (const seed of state.queries) {
+    const before = client.getQueryState(seed.queryKey);
+    if (!before) continue;
+    const at = before.dataUpdatedAt;
+    const pageRows = seed.queryHash === POSTS_HASH ? at === seed.state.dataUpdatedAt : at <= renderedAt;
+    if (!pageRows) continue;
     done.add(seed.queryHash);
     if (hidden && sameKey(hidden, seed.queryKey)) client.removeQueries({ queryKey: seed.queryKey, exact: true });
     else reread(client, seed.queryKey, before.dataUpdatedAt, before.dataUpdatedAt === seed.state.dataUpdatedAt);
@@ -123,7 +146,7 @@ function readAgainIfOld(client: QueryClient, queryKey: QueryKey, nowMs: number):
 
 /**
  * One read of a list with its own options, for rows `heldAt` old. Not `refetchQueries`: it skips a
- * query whose observer has `staleTime: "static"`, which both seeded lists use. The rows stay on screen
+ * Posts observer with `staleTime: "static"`. The rows stay on screen
  * while they refresh, so nothing on Home empties or moves on the way back. For a list still holding
  * those rows when the read settles:
  * - the read was cancelled because the list left the screen (TanStack aborts it and puts the rows
@@ -148,12 +171,14 @@ function reread(client: QueryClient, queryKey: QueryKey, heldAt: number, seedOnl
   // removed meanwhile, and maybe built again under the same key by a new mount, is not ours): read
   // again, which drops the list instead when nothing on screen reads it.
   const cancelled = () => {
-    if (unchanged() && client.getQueryCache().find({ queryKey, exact: true }) === query) reread(client, queryKey, heldAt, seedOnly);
+    if (!unchanged() || client.getQueryCache().find({ queryKey, exact: true }) !== query) return;
+    reread(client, queryKey, heldAt, seedOnly);
   };
+  const readsBefore = query.state.dataUpdateCount;
   void query.fetch().then(
-    // A read that lands always moves `dataUpdatedAt`; the read this call started resolves with the
-    // seed when it was cancelled.
-    cancelled,
+    // A reverted read resolves with the cached rows if this call started it.
+    // A successful read increments the count even if it lands in the same millisecond.
+    () => { if (query.state.dataUpdateCount === readsBefore) cancelled(); },
     (error: unknown) => {
       // A read this call joined rather than started rejects when it is cancelled instead.
       if (isCancelledError(error)) {
