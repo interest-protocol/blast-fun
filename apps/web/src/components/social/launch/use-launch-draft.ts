@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
-import { launchDraftResponseSchema, type LaunchDraftResponse, type LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
@@ -210,22 +210,20 @@ function missedDraftSave(guarded: boolean): void {
   if (guarded) throw undoUnavailable();
 }
 
-const pendingSaves = new Map<string, Set<Promise<void>>>();
+const pendingWrites = new Map<string | null, Promise<void>>();
 
-function trackLaunchSave(owner: string, operation: Promise<void>): void {
-  const saves = pendingSaves.get(owner) ?? new Set<Promise<void>>();
-  pendingSaves.set(owner, saves);
-  saves.add(operation);
+function queueLaunchWrite(owner: string | null, write: () => Promise<void>): Promise<void> {
+  const operation = (pendingWrites.get(owner) ?? Promise.resolve()).then(write, write);
+  pendingWrites.set(owner, operation);
   const settled = () => {
-    saves.delete(operation);
-    if (!saves.size) pendingSaves.delete(owner);
+    if (pendingWrites.get(owner) === operation) pendingWrites.delete(owner);
   };
   void operation.then(settled, settled);
+  return operation;
 }
 
-export function pendingLaunchSaves(owner: string | null): Promise<unknown> | null {
-  const saves = owner === null ? undefined : pendingSaves.get(owner);
-  return saves?.size ? Promise.allSettled(saves) : null;
+export function pendingLaunchWrites(owner: string | null): Promise<void> | null {
+  return owner === null ? null : pendingWrites.get(owner) ?? null;
 }
 
 type WriteResponse = Awaited<ReturnType<typeof saveLaunchDraft>>;
@@ -359,25 +357,8 @@ async function reconcilePreviousWrite(
   return false;
 }
 
-function reconcileCoverOnlyConflict({ write, answer }: SaveAttempt): DraftWrite | null {
-  if (answer.status !== "refused" || answer.code !== "draft_conflict" || write.publishing) return null;
-  const { stored, version, publishing, publishedLaunchId, saveConflict, staleDraft } = launchStore.get();
-  if (!stored?.cover || stored.version !== write.version || version !== write.version) return null;
-  if (publishing || publishedLaunchId !== null || saveConflict || staleDraft) return null;
-  const parsed = launchDraftResponseSchema.safeParse(answer.error.draft);
-  if (!parsed.success) return null;
-  const body = parsed.data;
-  if (body.draft_id !== write.draftId || body.version <= write.version || body.publishing || body.published_launch_id !== null) return null;
-  if (body.cover !== null || body.logo_url !== stored.logo_url || !matchesStoredDraft(body.draft, stored.draft)) return null;
-  // The PUT was definitively refused, and the conflict proves the text is
-  // unchanged. Carry only the version forward and let CAS guard a single retry.
-  return adoptLaunchDraft(body, "save") ? { ...write, version: body.version } : null;
-}
-
 async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal | undefined, guarded: boolean, recovery: UndoRecovery) {
-  const first = await sendDraftWrite(api, write, signal);
-  const retry = !guarded && recovery.inSession() ? reconcileCoverOnlyConflict(first) : null;
-  const attempt = retry && recovery.inSession() ? await sendDraftWrite(api, retry, signal) : first;
+  const attempt = await sendDraftWrite(api, write, signal);
   if (!recovery.inSession() || !writeIsUncertain(attempt.answer)) return attempt;
   recovery.remember(attempt.write);
   return guarded ? recoverLostUndo(api, attempt, recovery) : attempt;
@@ -390,7 +371,6 @@ async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal
 export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase" | "saveConflict">): SaveLaunch {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
-  const saving = useRef<Promise<void> | null>(null);
   const uncertain = useRef<DraftWrite | null>(null);
   const editor = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -398,23 +378,15 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     editor.current = controller;
     return () => controller.abort();
   }, []);
-  const flush = useCallback<SaveLaunch>(async (stillCurrent) => {
+  const save = useCallback<SaveLaunch>((stillCurrent) => {
     const session = launchStore.get();
     const scope = captureScope();
     const inSession = () => scope() && sameDraftSession(session);
-    while (saving.current) {
-      try {
-        // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Each save must wait for the current queue slot before reading its version.
-        await saving.current;
-      } catch (error) {
-        if (!stillCurrent || !inSession()) throw error;
-      }
-    }
     const admit = () => inSession() && (!stillCurrent || stillCurrent());
-    if (!admit()) return missedDraftSave(Boolean(stillCurrent));
-    saving.current = (async () => {
+    const guarded = Boolean(stillCurrent);
+    return queueLaunchWrite(session.accountId, async () => {
+      if (!admit()) return missedDraftSave(guarded);
       if (launchStore.get().saveConflict) throw draftSaveConflict();
-      const guarded = Boolean(stillCurrent);
       const previous = uncertain.current && sameDraftSession(uncertain.current) ? uncertain.current : null;
       if (previous) {
         const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
@@ -434,19 +406,9 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (!inSession()) return missedDraftSave(guarded);
       if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
       if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
-      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null || attempt.write.version !== write.version);
-    })().finally(() => {
-      saving.current = null;
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
     });
-    return saving.current;
   }, [api, captureScope, toast]);
-
-  const save = useCallback<SaveLaunch>((stillCurrent) => {
-    const { accountId } = launchStore.get();
-    const promise = flush(stillCurrent);
-    if (accountId !== null) trackLaunchSave(accountId, promise);
-    return promise;
-  }, [flush]);
 
   const { draft, dirty, phase, saveConflict } = state;
   useEffect(() => {
@@ -459,11 +421,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
   return save;
 }
 
-async function adoptMediaResponse(body: LaunchDraftResponse, session: DraftSession): Promise<void> {
-  // A media version can include an already-sent text write. Read its outcome
-  // first so we distinguish that write from unrelated changes in another tab.
-  await pendingLaunchSaves(session.accountId);
-  if (!sameDraftSession(session)) return;
+function adoptMediaResponse(body: LaunchDraftResponse): void {
   const current = launchStore.get();
   if (current.saveConflict || body.draft_id !== current.draftId || body.version < current.version) return;
   const sameText = current.stored !== null && matchesStoredDraft(body.draft, current.stored.draft);
@@ -481,47 +439,63 @@ function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaun
   toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
 }
 
-async function uploadImage(api: Api, save: () => Promise<void>, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
+function canUpdateMedia(inSession: () => boolean): boolean {
+  const current = launchStore.get();
+  return inSession() && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
+}
+
+async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boolean, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
   if (file.size > (kind === "logo" ? CREATE_LOGO_MAX_BYTES : SALE_COVER_MAX_BYTES)) {
     toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error" });
     return;
   }
   const session = launchStore.get();
   const { draftId } = session;
-  if (!draftId || session.publishing || session.saveConflict) return;
+  const inSession = () => scope() && sameDraftSession(session);
+  if (!draftId || !canUpdateMedia(inSession)) return;
   const preview = URL.createObjectURL(file);
   const previewKey = kind === "logo" ? "logoPreview" : "coverPreview";
   launchStore.set({ [previewKey]: preview, dirty: true });
-  try {
-    await save();
-    if (!sameDraftSession(session) || launchStore.get().saveConflict) return;
-    const answer = kind === "logo" ? await uploadLaunchLogo(api(), draftId, file) : await uploadLaunchCover(api(), draftId, file);
-    if (answer.status === "ok") await adoptMediaResponse(answer.body, session);
-    else if (sameDraftSession(session)) reportImageFailure(answer, kind, toast);
-  } catch (error) {
-    if (sameDraftSession(session)) toast("The image didn’t upload", { tone: "error", sub: publicErrorMessage(error, "Try again in a moment.", "upload_failed") });
-  } finally {
-    URL.revokeObjectURL(preview);
-    // A second upload in this editor may already own the preview.
-    if (launchStore.get()[previewKey] === preview) {
-      launchStore.set({ [previewKey]: null });
+  const saved = save();
+  // Reserve the next slot before autosave can enter between the save and upload.
+  await queueLaunchWrite(session.accountId, async () => {
+    try {
+      await saved;
+      if (!canUpdateMedia(inSession)) return;
+      const answer = await draftRequestWithin(api, (options) => kind === "logo"
+        ? uploadLaunchLogo(options, draftId, file) : uploadLaunchCover(options, draftId, file));
+      if (!inSession()) return;
+      if (answer.status === "ok") adoptMediaResponse(answer.body);
+      else reportImageFailure(answer, kind, toast);
+    } catch (error) {
+      if (inSession()) toast("The image didn’t upload", { tone: "error", sub: publicErrorMessage(error, "Try again in a moment.", "upload_failed") });
+    } finally {
+      URL.revokeObjectURL(preview);
+      // A second upload in this editor may already own the preview.
+      if (launchStore.get()[previewKey] === preview) launchStore.set({ [previewKey]: null });
     }
-  }
+  });
 }
 
 /** The logo and the cover: shown at once from the picked file, uploaded once the draft is stored. */
 export function useLaunchImages(api: Api, save: () => Promise<void>) {
   const toast = useToast();
-  const upload = useCallback((kind: "logo" | "cover", file: File) => uploadImage(api, save, toast, kind, file), [api, save, toast]);
-  const removeCover = useCallback(async () => {
+  const captureScope = useCaptureViewerScope();
+  const upload = useCallback((kind: "logo" | "cover", file: File) => uploadImage(api, save, captureScope(), toast, kind, file), [api, save, captureScope, toast]);
+  const removeCover = useCallback(() => {
     const session = launchStore.get();
-    const { draftId, version } = session;
-    if (!draftId || version === 0 || session.saveConflict) return;
-    const answer = await removeLaunchCover(api(), draftId);
-    if (!sameDraftSession(session)) return;
-    if (answer.status === "ok") await adoptMediaResponse(answer.body, session);
-    else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
-  }, [api, toast]);
+    const { draftId } = session;
+    const scope = captureScope();
+    const inSession = () => scope() && sameDraftSession(session);
+    if (!draftId) return Promise.resolve();
+    return queueLaunchWrite(session.accountId, async () => {
+      if (!canUpdateMedia(inSession) || launchStore.get().version === 0) return;
+      const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId));
+      if (!inSession()) return;
+      if (answer.status === "ok") adoptMediaResponse(answer.body);
+      else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
+    });
+  }, [api, captureScope, toast]);
   return { upload, removeCover };
 }
 

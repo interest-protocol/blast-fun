@@ -81,12 +81,12 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   sonner.dismiss();
   const mockApi = () => { throw new Error("No fetch expected"); };
   let flush!: SaveLaunch;
-  let removeCover!: () => Promise<void>;
+  let images!: ReturnType<typeof useLaunchImages>;
   function Page() {
     const state = useLaunchState();
     // Let each test initiate the first write explicitly, without a wall-clock delay.
     flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: false });
-    removeCover = useLaunchImages(options.api ?? mockApi, flush).removeCover;
+    images = useLaunchImages(options.api ?? mockApi, flush);
     return <LaunchPageFrame save={options.api ? flush : options.save} state={state}><div className="card" /></LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
@@ -111,7 +111,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
       press: async () => { await act(async () => undo!.click()); await removeToast(); },
     };
   };
-  return { action, offer, flush, removeCover, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
+  return { action, offer, flush, ...images, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
 }
 
 /** The message the page shows when the undo could not reach the coin it was offered on. */
@@ -506,89 +506,89 @@ test("An ordinary stalled save times out, and the next save reads the row before
   assert.equal(launchStore.get().version, 3);
 });
 
-test("Cover removal leaves a matching lost save for Retry to confirm", async (t) => {
-  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
-  const initial = typed({ dirty: true, cover });
-  const accepted = await draftResponse(initial, { ...initial.draft, name: "Original" }, 2).json() as LaunchDraftResponse;
-  const pendingWrite = Promise.withResolvers<Response>();
-  const deleteReplied = Promise.withResolvers<void>();
-  const calls: string[] = [];
-  const page = await mountPage(t, { ...initial, stored: { ...accepted, cover } }, { api: () => ({
-    getAccessToken: () => Promise.resolve("token"),
-    fetch: (_url, init) => {
-      calls.push(init?.method ?? "GET");
-      if (init?.method === "PUT") return pendingWrite.promise;
-      if (init?.method === "DELETE") deleteReplied.resolve();
-      return Promise.resolve(draftResponse(initial, initial.draft, 4));
-    },
-  }) });
-  let lost!: Promise<void>;
-  await act(async () => { lost = assert.rejects(page.flush(), /couldn’t save/); });
-  await waitFor(() => calls.length, "the text save started");
-  await act(async () => {
-    const removing = page.removeCover();
-    await deleteReplied.promise;
-    pendingWrite.reject(new Error("lost acknowledgement"));
-    await Promise.all([lost, removing]);
-  });
-  assert.equal(launchStore.get().version, 2, "the media result cannot rebase the form");
-  assert.equal(launchStore.get().dirty, true);
-  assert.equal(launchStore.get().saveConflict, false);
-  await act(async () => { await page.flush(); });
-  assert.deepEqual(calls, ["PUT", "DELETE", "GET"]);
-  assert.equal(launchStore.get().version, 4);
-  assert.equal(launchStore.get().cover, null);
-  assert.equal(launchStore.get().dirty, false);
-});
-
-for (const outcome of ["unchanged text", "changed text", "publication after removal"] as const) {
-  test(`An autosave refused after an overlapping cover removal protects local text (${outcome})`, async (t) => {
-    const externalText = outcome === "changed text";
-    const published = outcome === "publication after removal";
+for (const mediaFirst of [true, false]) {
+  test(`Cover removal and Undo use one version at a time (cover first: ${mediaFirst})`, async (t) => {
     const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
-    const initial = typed({ dirty: true, cover });
-    const original = { ...initial.draft, name: "Original" };
-    const served = externalText ? { ...original, name: "Other tab" } : original;
-    const stored = await draftResponse(initial, original, 2).json() as LaunchDraftResponse;
-    const conflict = await draftResponse(initial, served, 3).json() as LaunchDraftResponse;
-    const lostRace = Promise.withResolvers<Response>();
-    const removed = Promise.withResolvers<void>();
+    const initial = typed({ cover });
+    const row = { ...await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse, cover };
+    const reply = Promise.withResolvers<Response>();
     const calls: string[] = [];
-    const page = await mountPage(t, { ...initial, stored: { ...stored, cover } }, { api: () => ({
+    const page = await mountPage(t, { ...initial, stored: row }, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
         if (init?.method === "DELETE") {
           calls.push("DELETE");
-          removed.resolve();
-          return Response.json(conflict);
-        }
-        if (init?.method === "GET") {
-          calls.push("GET");
-          return Response.json({ ...conflict, publishing: true });
+          return mediaFirst ? reply.promise : draftResponse(initial, initial.draft, 4);
         }
         const { version, draft } = JSON.parse(String(init?.body));
         calls.push(`PUT ${version}`);
-        if (version === initial.version) return lostRace.promise;
-        if (published) return Response.json({ error: { code: "draft_published" } }, { status: 409 });
-        return draftResponse(initial, draft, 4);
+        return mediaFirst ? draftResponse(initial, draft, 4) : reply.promise;
       },
     }) });
-    let saving!: Promise<void>;
-    const held = externalText || published;
-    await act(async () => { const result = page.flush(); saving = held ? assert.rejects(result, /Copy your unsaved edits/) : result; });
-    await waitFor(() => calls.length, "the text save started");
+    await page.press();
+    const undo = (await page.offer())!.press;
+    let removing!: Promise<void>;
+    const queueRemoval = () => act(async () => { removing = page.removeCover(); });
+    if (mediaFirst) await queueRemoval();
+    else await undo();
+    await waitFor(() => calls.length, "the first operation is on the wire");
+    if (mediaFirst) await undo();
+    else await queueRemoval();
+    assert.deepEqual(calls, mediaFirst ? ["DELETE"] : ["PUT 2"], "only the first operation can reach the server");
     await act(async () => {
-      const removal = page.removeCover();
-      await removed.promise;
-      lostRace.resolve(Response.json({ error: { code: "draft_conflict", draft: conflict } }, { status: 409 }));
-      await Promise.all([saving, removal]);
+      reply.resolve(Response.json({ ...row, version: 3, cover: mediaFirst ? null : cover }));
+      await removing;
     });
-    assert.deepEqual(calls, externalText ? ["PUT 2", "DELETE"] : published ? ["PUT 2", "DELETE", "PUT 3", "GET"] : ["PUT 2", "DELETE", "PUT 3"]);
-    assert.equal(launchStore.get().version, externalText ? 2 : published ? 3 : 4);
-    assert.equal(launchStore.get().cover, externalText ? cover : null);
-    assert.equal(launchStore.get().draft.name, initial.draft.name);
-    assert.equal(launchStore.get().dirty, held);
-    assert.equal(launchStore.get().saveConflict, held);
+    await waitFor(() => launchStore.get().version === 4, "both edits finished");
+    assert.deepEqual(calls, mediaFirst ? ["DELETE", "PUT 3"] : ["PUT 2", "DELETE"]);
+    assert.equal(launchStore.get().cover, null);
+    assert.equal(launchStore.get().draft.name, "Pip");
+    assert.equal(launchStore.get().saveConflict, false);
+    assert.equal(launchStore.get().dirty, false);
+  });
+}
+
+for (const kind of ["logo", "cover"] as const) {
+  test(`An in-flight ${kind} upload holds autosave until its version is adopted`, async (t) => {
+    const initial = typed();
+    const logoUrl = "https://blob.example/new-logo.webp";
+    const cover = { url: "https://blob.example/new-cover.webp", width: 1_536, height: 512 };
+    const answer = Promise.withResolvers<Response>();
+    const calls: string[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (url, init) => {
+        if (String(url).endsWith(`/${kind}`)) {
+          calls.push("upload");
+          return answer.promise;
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        calls.push(`PUT ${version}`);
+        return draftResponse(initial, draft, version + 1);
+      },
+    }) });
+    const createObjectURL = URL.createObjectURL;
+    URL.createObjectURL = () => "blob:local-image";
+    t.after(() => { URL.createObjectURL = createObjectURL; });
+    let upload!: Promise<void>;
+    await act(async () => { upload = page.upload(kind, new File(["image"], "coin.png", { type: "image/png" })); });
+    await waitFor(() => calls.includes("upload"), "the upload started");
+    let save!: Promise<void>;
+    await act(async () => {
+      typeLaunchField("name", (draft) => ({ ...draft, name: "Typing during upload" }));
+      save = page.flush();
+    });
+    assert.deepEqual(calls, ["PUT 2", "upload"]);
+    const stored = await draftResponse(initial, initial.draft, 4).json() as LaunchDraftResponse;
+    await act(async () => {
+      answer.resolve(Response.json({ ...stored, ...(kind === "logo" ? { logo_url: logoUrl } : { cover }) }));
+      await Promise.all([upload, save]);
+    });
+    assert.deepEqual(calls, ["PUT 2", "upload", "PUT 4"]);
+    assert.equal(launchStore.get().version, 5);
+    assert.equal(launchStore.get().draft.name, "Typing during upload");
+    assert.equal(launchStore.get().dirty, false);
+    assert.equal(launchStore.get().saveConflict, false);
   });
 }
 
@@ -872,21 +872,25 @@ for (const fill of [true, false]) {
   });
 }
 
-for (const outcome of ["reset", "undo", "undo conflict", "offline Undo", "new typing after reset"] as const) {
-  test(`Same-owner reopening waits for the draft save and preserves held edits (${outcome})`, async (t) => {
-    const initial = typed();
+for (const outcome of ["reset", "undo", "undo conflict", "offline Undo", "new typing after reset", "cover removal"] as const) {
+  test(`Same-owner reopening waits for the draft write and preserves held edits (${outcome})`, async (t) => {
+    const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+    const initial = typed(outcome === "cover removal" ? { cover } : {});
+    const existing = await draftResponse(initial, initial.draft, initial.version).json() as LaunchDraftResponse;
     const reply = Promise.withResolvers<Response>();
     const writes: LaunchState["draft"][] = [];
-    const page = await mountPage(t, initial, { api: () => ({
+    const page = await mountPage(t, { ...initial, stored: { ...existing, cover: initial.cover } }, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: (_url, init) => {
         if (init?.method === "GET") return Promise.resolve(new Response(null, { status: 503 }));
-        writes.push(JSON.parse(String(init?.body)).draft);
+        writes.push(init?.method === "DELETE" ? initial.draft : JSON.parse(String(init?.body)).draft);
         return reply.promise;
       },
     }) });
-    await page.press();
-    if (outcome === "reset" || outcome === "new typing after reset") {
+    if (outcome !== "cover removal") await page.press();
+    if (outcome === "cover removal") {
+      await act(async () => { void page.removeCover(); });
+    } else if (outcome === "reset" || outcome === "new typing after reset") {
       await act(async () => { void page.flush(); });
     } else {
       await (await page.offer())!.press();
@@ -942,6 +946,7 @@ for (const outcome of ["reset", "undo", "undo conflict", "offline Undo", "new ty
     assert.deepEqual(reads, held ? [] : ["latest", "draft"]);
     assert.equal(launchStore.get().reopening, false);
     assert.equal(launchStore.get().draft.name, outcome === "reset" ? "" : outcome === "new typing after reset" ? "Keep my new typing" : "Pip");
+    if (outcome === "cover removal") assert.equal(launchStore.get().cover, null);
     assert.equal(launchStore.get().saveConflict, held);
     assert.equal(host.querySelector('[role="alert"]')?.textContent?.includes("Copy anything") ?? false, held);
   });

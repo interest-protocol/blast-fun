@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchSaves, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -278,13 +278,13 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
   </LaunchPageFrame>;
 }
 
-/** Opening while a save is out must not load a revision the previous editor is replacing. */
+/** Opening while a write is out must not load a revision the previous editor is replacing. */
 export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ children: ReactNode; fallback: ReactNode; owner: string | null | undefined }>) {
-  const [pending, setPending] = useState(() => pendingLaunchSaves(owner ?? null));
+  const [pending, setPending] = useState(() => pendingLaunchWrites(owner ?? null));
   useEffect(() => {
     if (!pending) return;
     let mounted = true;
-    const resume = () => { if (mounted) setPending(pendingLaunchSaves(owner ?? null)); };
+    const resume = () => { if (mounted) setPending(pendingLaunchWrites(owner ?? null)); };
     void pending.then(resume, resume);
     return () => { mounted = false; };
   }, [owner, pending]);
