@@ -419,9 +419,11 @@ migration as already applied.
 awk '!($4 == "DEFAULT" && $5 == "ACL" && $NF == "cloud_admin")' ./toc.txt > ./toc-no-default-acl.txt
 ```
 
-   This keeps the default privileges of application roles. Before creating new
-   objects, compare the target’s default privileges with the skipped cloud_admin
-   entries and have the owning role apply any missing policy.
+   The recovery operator compares the target’s `pg_default_acl` for
+   `cloud_admin` with the skipped archive entries. If they differ, the
+   Neon project owner contacts Neon Support for reconciliation by the managed
+   role. Keep application migrations and other object creation paused until
+   the recovery operator has verified and recorded a match.
 4. Restore everything except the skipped views, with owners and grants intact.
    Use the filtered list on Neon: the full `toc.txt` still holds the two
    `DEFAULT ACL` entries step 3 took out, and under `--single-transaction` one
