@@ -45,7 +45,7 @@ test("a failed hourly run defers the daily retry on a shared primary", async () 
   const failHours = async () => { throw new Error("hourly source timed out"); };
   const publishDaily = async () => { calls.push("day"); };
   await assert.rejects(publishScheduled(true, failHours, publishDaily), /source timed out/);
-  assert.deepEqual(calls, []);
+  assert.equal(calls.length, 0);
   await assert.rejects(publishScheduled(false, failHours, publishDaily), /source timed out/);
   await publishScheduled(true, async () => { calls.push("hours"); }, publishDaily);
   assert.deepEqual(calls, ["day", "hours", "day"]);
