@@ -52,6 +52,20 @@ test("UI-07: the settings read and write carry the bearer token, never cached, s
   assert.deepEqual(JSON.parse(String(write.sent[0]!.init.body)), { explorer: "suivision", notifications: { funded: false } });
 });
 
+test("settings GET and PUT accept the current API's extra account preferences", async () => {
+  const response = {
+    ...SETTINGS,
+    shell: { theme: "dark" },
+    trade_presets: null,
+  };
+  const expected = { status: "ok", body: SETTINGS, httpStatus: 200 };
+
+  const read = fetchSettings({ getAccessToken: token, fetch: stub(200, response).fetch });
+  const write = saveSettings({ getAccessToken: token, fetch: stub(200, response).fetch }, { sound: true });
+
+  assert.deepEqual(await Promise.all([read, write]), [expected, expected]);
+});
+
 test("UI-07: no token (the wallet session cookie goes instead), a refusal (with Retry-After), a malformed answer and a network failure", async () => {
   const none = stub(401, { error: { code: "unauthorized", message: "x" } });
   assert.deepEqual(await fetchSettings({ getAccessToken: async () => null, fetch: none.fetch }), {
@@ -73,7 +87,6 @@ test("UI-07: no token (the wallet session cookie goes instead), a refusal (with 
   const soundless = Object.fromEntries(Object.entries(SETTINGS).filter(([key]) => key !== "sound"));
   for (const body of [
     { ...SETTINGS, explorer: "etherscan" },
-    { ...SETTINGS, commit_too_amount_usd: "50" },
     { ...SETTINGS, notifications: { funded: true } },
     { ...SETTINGS, sound: "on" },
     soundless,
