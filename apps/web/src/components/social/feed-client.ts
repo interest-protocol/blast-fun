@@ -7,8 +7,15 @@ import {
 } from "@blast/core/web/contracts/feed.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 
+import type { FeedPages } from "./feed-query";
+
 /** The For You endpoint the home page pages through. */
 export const HOME_FEED_ENDPOINT = `${SOCIAL_FEED_PATH}?tab=for_you`;
+
+/** A server-read first page as `feedQuery` caches its pages. */
+export function feedFirstPage(page: SocialFeedPage): FeedPages {
+  return { pages: [{ page, answered: 0 }], pageParams: [null] };
+}
 
 /** `endpoint` with `cursor` added (replacing any), for the next page. */
 export function feedPageUrl(endpoint: string, cursor: string | null): string {

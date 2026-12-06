@@ -22,7 +22,8 @@ export function BlastTag() {
 }
 
 /**
- * The HOT pill with its flickering flame, on a coin Home marks hot. Four surfaces, named as
+ * The HOT pill with its flickering flame, on a coin the server marks as attracting attention now.
+ * Four surfaces, named as
  * `Sparkline` names the same four: the `phone` row (`lr-hot`), the `desktop` row (`lr2-hot`), the
  * desktop grid `card` (`gc-hot`) and a phone card's `image` (`lg-hot`). Every one is hidden from
  * assistive tech, because each sits inside a link whose own name already ends in "hot". The phone

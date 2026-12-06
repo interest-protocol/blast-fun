@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * dock and its sheet show, and the header's latest buy.
  */
-import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
+import { atomsValue, HIDDEN_AMOUNT, MINUS, NO_VALUE } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -12,19 +12,19 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import type { DesktopRangeValues } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
 import { priceText } from "../../coins/coin-model";
 import type { Board } from "../app-home-live";
-import type { LaneChoice, LiveFigures } from "../app-home-model";
+import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 
@@ -37,25 +37,6 @@ export const UNBACKED_FIELDS: Readonly<Record<AppHomeColumn, readonly ChipField[
   graduating: ["volume1h", "top10Max"],
   graduated: ["volume1h"],
 };
-
-const CAP = /^(\d+(?:\.\d*)?|\.\d+)([KMB])?$/i;
-const SCALE: Readonly<Record<string, number>> = { K: 1e3, M: 1e6, B: 1e9 };
-
-/** A market cap box's text in whole dollars ("5K" → 5000, "1.2M" → 1200000); null when it does not read. */
-export function capNumber(text: string | undefined): number | null {
-  const match = text ? CAP.exec(text.trim()) : null;
-  if (!match) return null;
-  const value = Number(match[1]) * (match[2] ? SCALE[match[2].toUpperCase()]! : 1);
-  return Number.isFinite(value) ? Math.round(value) : null;
-}
-
-/** Whole dollars as a box shows them (5000 → "5K", 1200000 → "1.2M", 950 → "950"). */
-export function capText(value: number): string {
-  for (const [suffix, scale] of [["B", 1e9], ["M", 1e6], ["K", 1e3]] as const) {
-    if (value >= scale) return `${Number((value / scale).toFixed(2))}${suffix}`;
-  }
-  return String(value);
-}
 
 function chip(choice: LaneChoice, key: string): number | undefined {
   const raw = choice.rows[key];
@@ -98,10 +79,22 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   return { rows, known: column === "new" && filter.knownDev === true };
 }
 
-/** A tab's Filters as typed: its ranges ("10K", "1M") and the Verified switch. */
-export type TabFilter = Readonly<{ ranges: DesktopRangeValues; verified: boolean }>;
-
-export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: {}, verified: false });
+/**
+ * A lane's saved choice after a change in its desktop popover (`changed` names the fields the trader
+ * changed). A market cap box the trader did not change keeps its saved bound: the box can show it
+ * rounded (`capText`), and that text is not written back. Every text the box takes reads back exactly,
+ * so only a bound saved another way (an older cookie, or past 9999999B) shows rounded; for anything
+ * else the kept bound and the text are the same.
+ */
+export function nextLaneChoice(column: AppHomeColumn, saved: LaneChoice, next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]): LaneChoice {
+  const chosen = laneChoiceOf(column, next);
+  const rows = { ...chosen.rows };
+  for (const box of ["mcMin", "mcMax"] as const) {
+    const bound = saved.rows[box];
+    if (bound !== undefined && !changed.includes(box)) rows[box] = bound;
+  }
+  return { ...chosen, rows };
+}
 
 /** One range's box after typing; an empty box drops its end. */
 export function withRange(filter: TabFilter, id: string, end: "min" | "max", text: string): TabFilter {
@@ -207,7 +200,8 @@ const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximum
 
 /** Dollars as the sheet shows them: whole from $1,000 ("$4,298"), cents under it ("$982.01"). */
 export function sheetDollars(usd: number): string {
-  return Math.abs(usd) >= 1000 ? WHOLE.format(usd) : MONEY.format(usd);
+  const text = (Math.abs(usd) >= 1000 ? WHOLE : MONEY).format(Math.abs(usd));
+  return usd < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
 /**

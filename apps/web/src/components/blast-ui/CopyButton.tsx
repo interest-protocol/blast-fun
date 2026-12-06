@@ -2,7 +2,7 @@
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Button, IconButton } from "./Button";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { CheckIcon, CopyIcon } from "./Icons";
 import { useToast } from "./Toasts";
 import styles from "./CopyButton.module.css";
@@ -12,23 +12,10 @@ const COPIED = "Copied";
 /** Only an acknowledged clipboard write may show success. */
 type CopyAction = () => boolean | void | Promise<boolean | void>;
 
-/**
- * `variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is
- * the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only
- * when it has no label; `primary` is the context's one action with its glyph (Invite).
- * `size`: xs 28 (default), sm 32, chip 36, md 40.
- */
-export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead." }: Readonly<{
-  onCopy: CopyAction;
-  label: string;
-  title?: string;
-  children?: ReactNode;
-  className?: string;
-  disabled?: boolean;
-  failureMessage?: string;
-  variant?: "ghost" | "secondary" | "primary";
-  size?: "xs" | "sm" | "chip" | "md";
-}>) {
+const stopPress = (event: SyntheticEvent) => event.stopPropagation();
+
+/** The copied state: success shows only for an acknowledged write, and a throw becomes the failure toast. */
+function useCopy(onCopy: CopyAction, failureMessage: string) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef(false);
@@ -57,18 +44,50 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
     setCopied(true);
     timer.current = setTimeout(() => setCopied(false), 1800);
   }
+  return { copied, copy };
+}
+
+/** The visible label: a text label turns to the success word in place, its width held by the longer of the two. */
+function CopyLabel({ copied, children }: Readonly<{ copied: boolean; children: ReactNode }>) {
+  const text = typeof children === "string" ? children : undefined;
+  return <span className={styles.label} data-label={text} data-copied-label={text === undefined ? undefined : COPIED}>{copied && text !== undefined ? COPIED : children}</span>;
+}
+
+/**
+ * `variant`: `ghost` (default) is the quiet glyph with an optional label; `secondary` is
+ * the filled chip that reads "Copy" with no glyph (Settings board), keeping the glyph only
+ * when it has no label; `primary` is the context's one action with its glyph (Invite).
+ * `size`: xs 28 (default), sm 32, chip 36, md 40.
+ */
+export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "ghost", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", tabIndex, stopPropagation = false }: Readonly<{
+  onCopy: CopyAction;
+  label: string;
+  title?: string;
+  children?: ReactNode;
+  className?: string;
+  disabled?: boolean;
+  failureMessage?: string;
+  variant?: "ghost" | "secondary" | "primary";
+  size?: "xs" | "sm" | "chip" | "md";
+  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
+  tabIndex?: number;
+  /** Inside a pressable row (a listbox option that picks on click, and on iOS on mouseup): the press stops here. */
+  stopPropagation?: boolean;
+}>) {
+  const { copied, copy } = useCopy(onCopy, failureMessage);
+  const stopHere = stopPropagation ? stopPress : undefined;
   const Control = children === undefined ? IconButton : Button;
   const glyph = children === undefined || variant !== "secondary";
   return (
     <>
-      <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={() => void copy()} title={copied ? COPIED : hoverExcerpt(title)} type="button">
+      <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={copied ? COPIED : hoverExcerpt(title)} type="button">
         {glyph ? (
           <span aria-hidden="true" className={styles.icon}>
             <span data-visible={!copied}><CopyIcon /></span>
             <span data-visible={copied}><CheckIcon strong /></span>
           </span>
         ) : null}
-        {children === undefined ? null : <span className={styles.label} data-label={typeof children === "string" ? children : undefined} data-copied-label={typeof children === "string" ? COPIED : undefined}>{copied && typeof children === "string" ? COPIED : children}</span>}
+        {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
       </Control>
       <span className={styles.status} role="status">{copied ? "Copied to clipboard" : ""}</span>
     </>

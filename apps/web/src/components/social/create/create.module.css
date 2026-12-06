@@ -191,8 +191,11 @@
 /* ---------- Raise ---------- */
 /* "Raised in": the only coin as a quiet label, or the shared disclosure trigger that opens the picker. */
 :global([data-blast-ui]) span.cr-quote { min-height: 2.5rem; padding: 0 0.875rem 0 0.5rem; border-radius: var(--r-button); background: var(--chip); display: inline-flex; align-items: center; gap: 0.625rem; font-size: 0.9375rem; font-weight: 600; }
-/* A raise coin's round mark: a fixed square (`--qmark`, set by `QuoteMark`), the artwork filling it edge to edge, a hairline ring so white logos keep their edge. */
+/* A raise coin's round mark: a fixed square (`--qmark`, from `QuoteMark`'s `data-size`: a server-written style attribute would be dropped by the CSP; 24 is the default), the artwork filling it edge to edge, a hairline ring so white logos keep their edge. */
 :global([data-blast-ui]) .cr-qmark { flex: none; position: relative; display: block; width: var(--qmark, 1.5rem); height: var(--qmark, 1.5rem); border-radius: 62.4375rem; overflow: hidden; background: var(--chip); }
+:global([data-blast-ui]) .cr-qmark[data-size="18"] { --qmark: 1.125rem; }
+:global([data-blast-ui]) .cr-qmark[data-size="28"] { --qmark: 1.75rem; }
+:global([data-blast-ui]) .cr-qmark[data-size="34"] { --qmark: 2.125rem; }
 :global([data-blast-ui]) .cr-qmark > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 :global([data-blast-ui]) .cr-qmark > [data-coin-monogram] { box-shadow: none; font-size: calc(var(--qmark, 1.5rem) * .5); line-height: 1; }
 :global([data-blast-ui]) .cr-qmark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair-2); pointer-events: none; }

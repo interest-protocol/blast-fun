@@ -23,7 +23,7 @@ import type {
   DiscoveryRow,
 } from "@blast/core/modules/launchpad-discovery/rows.ts";
 
-import { shortCoinType } from "../coins/coin-display.ts";
+import { shortCoinType } from "@blast/core/web/format.ts";
 import { readBondingLaunchDetails } from "./bonding-client.ts";
 import styles from "./bonding.module.css";
 

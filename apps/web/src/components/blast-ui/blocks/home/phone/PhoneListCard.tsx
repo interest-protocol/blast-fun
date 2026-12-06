@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
+import { HomeGridEmpty } from "../BlastGirlDance.tsx";
 import styles from "./PhoneListCard.module.css";
 
 /** One list in the card: a tab's list, or one of Launches' lanes. */
@@ -12,6 +13,7 @@ export type PhoneListPage = Readonly<{
   label: string;
   /** The rows (`PhoneCoinRow`) or, in the grid, the cards (`PhoneCoinCard`). */
   rows: ReactNode;
+  emptyGridTitle?: string;
 }>;
 
 export type PhoneListCardProps = Readonly<{
@@ -61,18 +63,23 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placed = useRef(false);
   const swapped = useSwapped(page);
-  const panel = ["ln-page", swapped && "swap", view === "grid" && "lg-on"].filter(Boolean).join(" ");
-  // A lone page has no pager; as a grid it still lays its cards out in two columns.
-  const single = [swapped && "swap", view === "grid" && "ln-page lg-on"].filter(Boolean).join(" ");
+  const swipeable = pages.length > 1;
+  // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
+  // until the first layout effect scrolls to it, so a lane other than the first is already the
+  // first frame (a scroll position is not in HTML).
+  const [start] = useState(page);
 
   // Shows the chosen page: at once on the first render, smoothly when the lane pill picks another.
   useLayoutEffect(() => {
     const el = pager.current;
     if (!el || !el.clientWidth) return;
+    // The shift goes first, so the scroll below is not clamped to the shifted pages' width.
+    delete el.dataset.start;
     const x = page * el.clientWidth;
-    if (Math.abs(el.scrollLeft - x) < 1) return;
-    if (!placed.current || reducedMotion()) el.scrollLeft = x;
-    else el.scrollTo({ left: x, behavior: "smooth" });
+    if (Math.abs(el.scrollLeft - x) >= 1) {
+      if (!placed.current || reducedMotion()) el.scrollLeft = x;
+      else el.scrollTo({ left: x, behavior: "smooth" });
+    }
     placed.current = true;
   }, [page]);
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -90,26 +97,27 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     }, 120);
   };
 
+  const panels = pages.map((one, index) => {
+    const emptyTitle = view === "grid" && !loading ? one.emptyGridTitle : undefined;
+    const grid = view === "grid" && !emptyTitle;
+    const panel = [swipeable || grid ? "ln-page" : "", swapped && "swap", grid && "lg-on"].filter(Boolean).join(" ");
+    return (
+      <div aria-label={one.label} className={panel || undefined} key={one.key} role="tabpanel">
+        {emptyTitle ? <HomeGridEmpty active={index === page} title={emptyTitle} /> : one.rows}
+      </div>
+    );
+  });
+
   return (
     <>
       <h2 className="vh">{heading}</h2>
       <div className={`${view === "grid" ? "lg-list" : "k-card m list"} ${flush ? styles.flush : styles.list}`}>
       {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
-      {pages.length > 1 ? (
-        <div className="ln-pg nosb" onScroll={onScroll} ref={pager}>
-          {pages.map((one) => (
-            <div aria-label={one.label} className={panel} key={one.key} role="tabpanel">
-              {one.rows}
-            </div>
-          ))}
+      {swipeable ? (
+        <div className={`ln-pg nosb ${styles.pager}`} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
+          {panels}
         </div>
-      ) : (
-        pages.map((one) => (
-          <div aria-label={one.label} className={single || undefined} key={one.key} role="tabpanel">
-            {one.rows}
-          </div>
-        ))
-      )}
+      ) : panels}
       {loading ? <SkeletonRows count={2} label="Loading more coins" /> : null}
       </div>
       {more}

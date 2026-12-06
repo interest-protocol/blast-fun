@@ -4,7 +4,7 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeSort, HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { cents, HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -15,12 +15,11 @@ import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/c
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import type { TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay } from "./app-home-model";
+import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import type { HomeBuy } from "./use-home-board";
 
 /**
@@ -170,10 +169,6 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   };
 }
 
-/** The phone's Trending timeframes the Home read answers (it reads 1 h and 24 h only). */
-export const TRENDING_TIMEFRAMES = ["1h", "24h"] as const satisfies readonly (TrendingTimeframe & HomeV1Window)[];
-export type TrendingWindow = (typeof TRENDING_TIMEFRAMES)[number];
-
 /** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   trending: "relevant",
@@ -184,7 +179,13 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
 };
 
 export function trendingSort(sort: string): string {
-  return sort in TRENDING_ORDER ? sort : "trending";
+  return Object.hasOwn(TRENDING_ORDER, sort) ? sort : "trending";
+}
+
+/** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
+export function trendingQuery(window: TrendingWindow, sort: string, limit: number): HomeQuery {
+  // Include live traded curves and presales that have not started trading.
+  return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit, presales: true };
 }
 
 /** Gainers: the read's coins by their move over the window, best first; the rest keep the read's order. */

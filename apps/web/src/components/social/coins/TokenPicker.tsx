@@ -13,15 +13,16 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { shortCoinType } from "./coin-display.ts";
+import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -113,6 +114,8 @@ type TokenPickerProps = Readonly<{
   /** Vesting accepts every coin, independently of trading eligibility. */
   purpose?: "swap" | "vesting";
   balancesKnown?: boolean;
+  /** The wallet's balances are still being read (a failed read is not pending). */
+  balancesPending?: boolean;
   /** Additional context-specific shortcuts, including a presale’s accepted asset. */
   quickChoices?: readonly WalletCoinView[];
   catalogCoins?: readonly WalletCoinView[];
@@ -276,6 +279,7 @@ export function TokenPickerBody({
   allowPresales = false,
   purpose = "swap",
   balancesKnown = false,
+  balancesPending = false,
   quickChoices = [],
   featuredCoins = [],
   catalogCoins = [],
@@ -295,6 +299,7 @@ export function TokenPickerBody({
     setOwnedPageState({ hideSmall: hideSmallBalances, page });
   const [revision, setRevision] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const copyType = useCopyHighlightedType();
   const term = coinSearchTerm(query, purpose);
   // The search takes focus where a keyboard is likely (the gate's `(hover: hover)`); a phone keeps its keyboard down until asked.
   useEffect(() => {
@@ -397,6 +402,7 @@ export function TokenPickerBody({
         itemToStringLabel={(coin: WalletCoinView) => coin.symbol}
         itemToStringValue={(coin: WalletCoinView) => coin.coinType}
         items={groups as Group[]}
+        onItemHighlighted={copyType.onItemHighlighted}
         onInputValueChange={(value) => {
           if (coinSearchTerm(value, purpose) !== term) setRevision(current => current + 1);
           setQuery(value);
@@ -419,7 +425,9 @@ export function TokenPickerBody({
             ref={inputRef}
             render={<TextField />}
             spellCheck={false}
+            {...copyType.inputProps}
           />
+          {copyType.hint}
           {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search" />} tabIndex={0}><CloseIcon /></Combobox.Clear> : null}
         </FieldGroup>
         <PickerQuickChoices
@@ -455,6 +463,7 @@ export function TokenPickerBody({
                       allowPresales={allowPresales}
                       purpose={purpose}
                       balanceKnown={balancesKnown}
+                      balancePending={balancesPending}
                       onPick={onPick}
                     />
                   )}
@@ -466,8 +475,10 @@ export function TokenPickerBody({
             loading={loading}
             failed={failed}
             message={remote?.message}
+            typeLine
           />
           <PickerMore
+            typeLine
             listHoldings={listHoldings}
             ownedReady={ownedReady}
             owned={owned}
@@ -520,9 +531,10 @@ function PickerStatus({
   loading,
   failed,
   message,
-}: Readonly<{ loading: boolean; failed: boolean; message?: string }>) {
+  typeLine,
+}: Readonly<{ loading: boolean; failed: boolean; message?: string; typeLine: boolean }>) {
   return loading ? (
-    <CoinRowsLoading label="Loading more coins" />
+    <CoinRowsLoading label="Loading more coins" typeLine={typeLine} />
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
@@ -535,6 +547,7 @@ function PickerStatus({
 
 function PickerCoin({
   balanceKnown,
+  balancePending,
   coin,
   current,
   hidden,
@@ -548,9 +561,11 @@ function PickerCoin({
   allowPresales: boolean;
   purpose: "swap" | "vesting";
   balanceKnown: boolean;
+  balancePending: boolean;
   onPick: (coin: WalletCoinView) => void;
 }>) {
   const figures = pickerFigures(coin, hidden);
+  const typed = purpose === "vesting" || !coreCoin(coin.coinType);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -559,6 +574,7 @@ function PickerCoin({
           styles.lrow,
           styles.coinRow,
           styles.tpRow,
+          typed && styles.typed,
           state.selected && styles.on,
           state.highlighted && styles.kb,
         )
@@ -574,9 +590,6 @@ function PickerCoin({
             <em className={styles.presaleBadge}>Presale</em>
           ) : null}
         </CoinIdentity>
-        {(purpose === "vesting" || !coreCoin(coin.coinType)) ? (
-          <CoinTypeLine coinType={coin.coinType} />
-        ) : null}
         {purpose !== "vesting" && coreCoin(coin.coinType) ? (
           <span>{coreCoin(coin.coinType)!.category}</span>
         ) : null}
@@ -586,34 +599,69 @@ function PickerCoin({
         ) : null}
       </span>
       <span className={styles.v}>
-        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} /> : <>
-          <b className="num">{figures.value}</b>
+        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
+          {figures.value === null ? null : <b className="num">{figures.value}</b>}
           {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
         </>}
       </span>
       <span className={styles.qtick}>
         {coin.coinType === current?.coinType ? <KnowCheckIcon /> : null}
       </span>
+      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
+      {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}
     </Combobox.Item>
   );
 }
 
 /**
- * A coin type on one line, cut inside its address at any width (audit detail pass): the address
- * shrinks to an ellipsis before `::module::NAME` gives way.
+ * The keyboard way to copy a coin's full type: the row's copy control sits inside a listbox option, where a
+ * focusable control would break the list's keys, so Ctrl or Command C in the search box copies the highlighted
+ * coin's type when no text is selected. The toast shows and announces it, every time.
+ */
+function useCopyHighlightedType() {
+  const highlighted = useRef<WalletCoinView | null>(null);
+  const toast = useToast();
+  const hintId = useId();
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    const coin = highlighted.current;
+    const input = event.currentTarget;
+    // `code` too, so a non-Latin layout (Ctrl+С on a Russian keyboard) still copies.
+    const letter = event.key.toLowerCase();
+    const copyKeys = (letter === "c" || (!/^[a-z]$/.test(letter) && event.code === "KeyC")) && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+    const selected = input.selectionStart !== input.selectionEnd || (window.getSelection?.()?.toString() ?? "") !== "";
+    if (!coin || !copyKeys || selected) return;
+    event.preventDefault();
+    const failed = () => toast("Couldn’t copy the address.", { tone: "error" });
+    try {
+      navigator.clipboard.writeText(coin.coinType).then(() => toast(`Copied ${coin.symbol} address`), failed);
+    } catch {
+      failed();
+    }
+  }
+  return {
+    onItemHighlighted: (coin: WalletCoinView | undefined) => { highlighted.current = coin ?? null; },
+    inputProps: { "aria-describedby": hintId, "aria-keyshortcuts": "Control+C Meta+C", onKeyDown },
+    hint: <span className="sr-only" id={hintId}>Control or Command C copies the highlighted coin’s full address.</span>,
+  };
+}
+
+/**
+ * The coin's address, shortened, as the shared coin-type tag shows it everywhere, and a tap copies the
+ * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
+ * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
  */
 function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
-  const split = Math.max(0, coinType.indexOf("::"));
   return (
-    <span className={styles.pickerType} title={hoverExcerpt(shortCoinType(coinType))}>
-      <span>{coinType.slice(0, split)}</span>
-      <span>{coinType.slice(split)}</span>
+    <span className={styles.pickerType}>
+      <CoinTypeTag coinType={coinType} tabIndex={-1} stopPropagation />
     </span>
   );
 }
 
-function VestingBalance({ coin, hidden, known }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean }>) {
-  if (!known) return <><b aria-hidden="true">—</b><span>Balance unavailable</span></>;
+function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
+  // While the read is out both lines hold their space; only a failed read says so.
+  if (!known && pending) return <><b className="num"><SkeletonText>0.00</SkeletonText></b><span><SkeletonText>Balance</SkeletonText></span></>;
+  if (!known) return <span>Balance unavailable</span>;
   if (hidden) return <><b className="num">{HIDDEN_AMOUNT}</b><span>Balance hidden</span></>;
   const exact = formatVestingAmount(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals);
   return <><b className="num">{compactAmount.format(coin.amount)}</b><span aria-label={`Exact balance: ${exact} ${coin.symbol}`}>Balance</span></>;
@@ -691,6 +739,7 @@ function usePickerHoldings(
 }
 
 function PickerMore({
+  typeLine,
   listHoldings,
   ownedReady,
   owned,
@@ -704,6 +753,8 @@ function PickerMore({
   remote,
   setCursor,
 }: Readonly<{
+  /** The loaded rows can show a coin type line: the loading rows hold it. */
+  typeLine: boolean;
   listHoldings?: HoldingsLoader;
   ownedReady: boolean;
   owned: ReturnType<typeof usePickerHoldings>;
@@ -723,7 +774,7 @@ function PickerMore({
   return (
     <>
       {listHoldings && !ownedReady ? (
-        <CoinRowsLoading label="Loading your coins" />
+        <CoinRowsLoading label="Loading your coins" typeLine={typeLine} />
       ) : null}
       {ownedReady && owned?.error ? (
         <p className={styles.tpEmpty} role="alert">{owned.error}</p>

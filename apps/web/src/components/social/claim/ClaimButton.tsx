@@ -16,7 +16,8 @@ import styles from "./ClaimButton.module.css";
  * A claim's button (R3-63), wherever a sale's claim is pressed in place: the
  * sale page's side box, Portfolio's Presales and Vestings rows, "Your
  * presales". A centered indicator while it runs, `Claimed` once it
- * landed. The side box draws a refusal under it (`role="alert"`); a row
+ * landed. The side box draws a refusal under it (`role="alert"`; a cancel in
+ * the wallet is no failure, so it reads calm as `role="status"`); a row
  * (`small`) has no room for one, so its host toasts it. Null when the path
  * cannot claim this kind (no button). With `keepVisible`, unavailable and
  * completed actions remain visible as disabled buttons.
@@ -77,7 +78,11 @@ function ClaimAction({
         <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : label}</LoadingIndicator>
       </button>
       {!small && view.state === "failed" ? (
-        <p className={styles.refusal} data-claim-refusal={view.code} role="alert">{view.message}</p>
+        view.code === "rejected" ? (
+          <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>
+        ) : (
+          <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert">{view.message}</p>
+        )
       ) : null}
     </>
   );
@@ -100,17 +105,21 @@ export function useToastedClaims(
   const settled = useCallback(
     (target: ClaimTarget, view: ClaimView, retry?: () => void) => {
       onSettled?.();
-      const showResult = (title: string, result: ToastOptions) => {
+      // `placed` false: the toast floats and closes on its timer (a placed one waits for its dismiss button).
+      const showResult = (title: string, result: ToastOptions, placed = true) => {
         const previous = resultToasts.current.get(target.key);
         if (previous) dismissToast(previous);
         // A previous toast can still be exiting when a fast retry settles.
         const id = `claim:${target.key}:${crypto.randomUUID()}`;
         resultToasts.current.set(target.key, id);
-        toast(title, { ...result, id, mobileTargetId: mobileTargetId?.(target) });
+        toast(title, { ...result, id, mobileTargetId: placed ? mobileTargetId?.(target) : undefined });
       };
-      if (view.state === "failed" && toastRefusals) {
+      if (view.state === "failed" && toastRefusals && view.code === "rejected") {
+        // A no in the wallet is a cancel: calm, and it closes on its own. The button is still there.
+        showResult("Claim cancelled", { tone: "neutral", sub: claimRefusalDescription(view.code) }, false);
+      } else if (view.state === "failed" && toastRefusals) {
         const href = view.digest ? explorerTransactionUrl(explorer, view.digest) ?? undefined : undefined;
-        showResult(view.digest || view.code === "claim_pending" ? "Claim awaiting confirmation" : view.code === "rejected" ? "Claim cancelled" : "Claim failed", {
+        showResult(view.digest || view.code === "claim_pending" ? "Claim awaiting confirmation" : "Claim failed", {
           tone: "error",
           sub: view.digest ? "Check your transaction on Sui before claiming again." : claimRefusalDescription(view.code),
           href,

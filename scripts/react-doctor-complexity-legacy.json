@@ -1,0 +1,96 @@
+{
+  "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx": {
+    "TrendingRow": {
+      "cyclomatic": 19,
+      "cognitive": 19,
+      "nesting": 2
+    }
+  },
+  "src/components/blast-ui/blocks/home/desktop/example-row.tsx": {
+    "TabsRowExample": {
+      "cyclomatic": 17,
+      "cognitive": 19,
+      "nesting": 2
+    }
+  },
+  "src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx": {
+    "CardMarketCap": {
+      "cyclomatic": 15,
+      "cognitive": 17,
+      "nesting": 2
+    }
+  },
+  "src/components/blast-ui/blocks/home/phone/example-phone-live.tsx": {
+    "TabsExample": {
+      "cyclomatic": 14,
+      "cognitive": 20,
+      "nesting": 4
+    }
+  },
+  "src/components/blast-ui/blocks/home/posts/PostsPanel.tsx": {
+    "PostsPanel": {
+      "cyclomatic": 14,
+      "cognitive": 19,
+      "nesting": 4
+    }
+  },
+  "src/components/social/app-home/PhoneHome.tsx": {
+    "FollowingTab": {
+      "cyclomatic": 21,
+      "cognitive": 17,
+      "nesting": 1
+    },
+    "LaunchesTab": {
+      "cyclomatic": 17,
+      "cognitive": 18,
+      "nesting": 3
+    }
+  },
+  "src/components/social/app-home/desktop/DesktopHome.tsx": {
+    "DesktopHome": {
+      "cyclomatic": 15,
+      "cognitive": 16,
+      "nesting": 3
+    }
+  },
+  "src/components/social/app-home/desktop/DesktopHomeLists.tsx": {
+    "FollowingPanel": {
+      "cyclomatic": 25,
+      "cognitive": 20,
+      "nesting": 1
+    },
+    "LaunchesPanel": {
+      "cyclomatic": 16,
+      "cognitive": 18,
+      "nesting": 3
+    }
+  },
+  "src/components/social/app-home/portfolio/use-portfolio.tsx": {
+    "usePortfolio": {
+      "cyclomatic": 15,
+      "cognitive": 17,
+      "nesting": 2
+    }
+  },
+  "src/components/social/app-home/wallet/use-wallet-withdraw.ts": {
+    "useWalletWithdraw": {
+      "cyclomatic": 15,
+      "cognitive": 19,
+      "nesting": 3
+    }
+  },
+  "src/components/social/bridge/BridgeForm.tsx": {
+    "BridgeForm": {
+      "cyclomatic": 16,
+      "cognitive": 15,
+      "nesting": 1
+    }
+  },
+  "src/components/social/bridge/BridgeOutForm.tsx": {
+    "useBridgeOut": {
+      "cyclomatic": 17,
+      "cognitive": 12,
+      "nesting": 1
+    }
+  }
+}

@@ -7,7 +7,9 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { isWalletRejection, rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
+
+import { rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
 import type { SuiSignInMethod } from "./sign-in-flow";
 
 /** The Slush web wallet's metadata, served by this app (`/api/social/sign-in/slush-metadata`). */
@@ -94,12 +96,24 @@ export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignI
  * own autoConnect makes this same call, but only when the kit loads with the
  * page, and this one loads at the first trade. Its types leave `silent` out;
  * it is passed through to the wallet as is. A refusal is rethrown, so a wallet
- * that prompts anyway is not asked twice.
+ * that prompts anyway is not asked twice; here any "closed" counts as one,
+ * since a silent probe cannot tell a dismissed prompt from a dropped transport.
  */
+/** Any thrown value's words, read without throwing (another realm's Error, a string, a null-prototype object). */
+function closedText(error: unknown): string {
+  try {
+    if (typeof error === "string") return error;
+    const { name, message } = (error ?? {}) as { name?: unknown; message?: unknown };
+    return `${typeof name === "string" ? name : ""} ${typeof message === "string" ? message : ""}`;
+  } catch {
+    return "";
+  }
+}
+
 async function silentConnect(kit: SocialKit, wallet: UiWallet) {
   const input = { wallet, silent: true } as Parameters<SocialKit["connectWallet"]>[0];
   return kit.connectWallet(input).catch((error: unknown) => {
-    if (isWalletRejection(error)) throw error;
+    if (isWalletRejection(error) || /closed/i.test(closedText(error))) throw error;
     return null;
   });
 }

@@ -37,3 +37,9 @@ test("a diagnostic message splits into its sentence and the code line it keeps v
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
 });
+
+test("the wallet and bridge failure codes the screens show are kept, not flattened to request_failed", () => {
+  for (const code of ["sign_failed", "invalid_response", "wallet_confirmation_incomplete", "bridge_quote_expired", "bridge_send_failed", "bridge_balance_failed", "bridge_wallet_wrong_chain", "withdraw_build_failed"]) {
+    assert.equal(diagnosticMessage("It did not finish.", { code }), `It did not finish. Code: ${code}.`, code);
+  }
+});

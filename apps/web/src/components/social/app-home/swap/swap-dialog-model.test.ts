@@ -4,7 +4,7 @@ import test from "node:test";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  actionView, boardLine, choosePair, openingPair, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, USDC_COIN, withRecent,
+  actionView, boardLine, choosePair, openingPair, payBalance, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
@@ -95,4 +95,14 @@ test("the button: select, enter, not enough, the count, busy, done", () => {
   assert.equal(actionView(buy, { ...idle, cta: { ...idle.cta, busy: true } }, null).action.status, "busy");
   assert.deepEqual(actionView(buy, { ...idle, successful: true }, null).action, { label: "Bought", off: false, status: "done", counting: false });
   assert.equal(actionView({ pay: SUI_COIN, get: USDC_COIN }, idle, null).action.label, "Swap");
+});
+
+test("an unread balance or an unpriced amount shows nothing, never a dash", () => {
+  assert.equal(payBalance(coin("STONE", 2_500_000n), true, false), "2.5");
+  assert.equal(payBalance(coin("STONE"), false, false), null, "not read yet: the dialog shows a skeleton or nothing");
+  assert.equal(payBalance(coin("STONE"), false, true), "••••");
+  assert.equal(usdFigure("≈ $32.00", true), "$32.00");
+  assert.equal(usdFigure(null, true), null);
+  assert.equal(usdFigure("—", true), null, "a panel's dash for no price becomes nothing");
+  assert.equal(usdFigure(null, false), "$0.00");
 });

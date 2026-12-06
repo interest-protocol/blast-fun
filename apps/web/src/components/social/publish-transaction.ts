@@ -4,10 +4,10 @@ import { fromBase64 } from "@mysten/sui/utils";
 import { z } from "zod";
 
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
-import { isWalletRejection } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import { executeSponsored } from "#web/components/social/sponsored-transaction.ts";
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
 /**
  * The steps a coin's publication repeats for each of its transactions
@@ -119,6 +119,15 @@ export async function findPublishedCurrency(
     }
   }
   return currency;
+}
+
+/**
+ * How a stopped publish reads. A no in the wallet is a cancel, not an error, so it is our own calm sentence with no
+ * code (the code `PublicError` adds to its message is dropped); anything else is a failure with its code.
+ */
+export function publishStopped(error: unknown, fallback: string, code: string): Readonly<{ message: string; cancelled: boolean }> {
+  const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
+  return { cancelled, message: cancelled ? splitDiagnostic(error.message).text : publicErrorMessage(error, fallback, code) };
 }
 
 /**

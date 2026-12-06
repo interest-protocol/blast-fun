@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, useId, type ReactNode } from "react";
+import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
@@ -10,6 +10,8 @@ import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
+import { BlastGirlDance } from "../BlastGirlDance.tsx";
+import { boxText } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -79,7 +81,8 @@ export type DesktopLaneProps = Readonly<{
   /** The lane's one-word title: "New", "Graduating", "Graduated". */
   title: string;
   filter: DesktopLaneFilter;
-  onFilterChange: (next: DesktopLaneFilter) => void;
+  /** The lane's whole filter after a change, and which of its fields the trader changed. */
+  onFilterChange: (next: DesktopLaneFilter, changed: readonly (keyof DesktopLaneFilter)[]) => void;
   /** The Filters popover, when the screen controls it (one lane popover open at a time). */
   filtersOpen?: boolean;
   onFiltersOpenChange?: (open: boolean) => void;
@@ -95,6 +98,7 @@ export type DesktopLaneProps = Readonly<{
    * told a reader nothing about which lane was empty. An empty lane should say what will fill it.
    */
   empty: string;
+  showEmptyDance?: boolean;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
 }>;
@@ -103,13 +107,14 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, showEmptyDance = false, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
+  const dancing = empty && !loading && showEmptyDance && !on;
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
-    <div className={`lane-col ${styles.lane}`}>
+    <div className={`lane-col ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
@@ -130,7 +135,14 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         </div>
       </div>
       {empty && !loading ? (
-        <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
+        dancing ? (
+          <div className={styles.danceBody}>
+            <span className="sr-only">No graduating coins yet.</span>
+            <BlastGirlDance />
+          </div>
+        ) : (
+          <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
+        )
       ) : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
@@ -145,12 +157,33 @@ export function isFilterOn(filter: DesktopLaneFilter): boolean {
   return Object.values(filter).some((value) => value !== undefined && value !== "" && value !== false);
 }
 
-type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: (next: DesktopLaneFilter) => void }>;
+type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilter; hidden: readonly ChipField[]; on: boolean; onChange: DesktopLaneProps["onFilterChange"] }>;
+
+/** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
+const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
 
 /** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
 function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   const id = useId();
-  const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }));
+  // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
+  // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
+  const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
+  const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }), Object.keys(patch) as (keyof DesktopLaneFilter)[]);
+  const capBox = (box: CapBox) => ({
+    value: typing[box] ?? filter[box] ?? "",
+    onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
+    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+      const input = event.target;
+      const before = typing[box] ?? filter[box] ?? "";
+      const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
+      const text = boxText(input.value, PASTE_INPUT.has(inputType));
+      const shown = text ?? before;
+      if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
+      if (text === null) return;
+      setTyping((now) => ({ ...now, [box]: text }));
+      set({ [box]: text });
+    },
+  });
   const [minHint, maxHint] = MARKET_CAP_HINT[lane];
   return (
     <>
@@ -163,14 +196,12 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
               <div aria-labelledby={`${id}-mc`} className="lane-mc" role="group">
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
-                  <FieldBoxInput aria-label="Market cap at least, dollars" autoComplete="off" inputMode="decimal" placeholder={minHint}
-                    value={filter.mcMin ?? ""} onChange={(event) => set({ mcMin: cleanAmount(event.target.value) })} />
+                  <FieldBoxInput aria-label="Market cap at least, dollars" autoComplete="off" inputMode="decimal" placeholder={minHint} {...capBox("mcMin")} />
                 </FieldBox>
                 <span aria-hidden="true" className="lane-to">to</span>
                 <FieldBox element="div" num size="sm">
                   <span>$</span>
-                  <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint}
-                    value={filter.mcMax ?? ""} onChange={(event) => set({ mcMax: cleanAmount(event.target.value) })} />
+                  <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint} {...capBox("mcMax")} />
                 </FieldBox>
               </div>
             </div>
@@ -192,20 +223,29 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       {lane === "new" ? (
-        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
+        <Checkbox checked={filter.knownDev ?? false} className={styles.knownDev} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>
-          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => onChange({})}>Reset</KitButton>
+          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
         </div>
       ) : null}
     </>
   );
 }
 
-/** What a market cap box keeps: digits, a dot and K/M/B, eight characters at most (the board's rule). */
-function cleanAmount(text: string): string {
-  return text.replace(/[^0-9.kmbKMB]/g, "").slice(0, 8);
+type CapBox = "mcMin" | "mcMax";
+
+/**
+ * Puts the caret back where the trader was typing once React has rewritten a box's text to `shown` (a
+ * refused or cleaned keystroke), which would otherwise move it to the end. Skipped if the box has lost
+ * focus or changed again by then.
+ */
+function keepCaret(input: HTMLInputElement, dropped: number, shown: string): void {
+  const at = Math.max(0, (input.selectionStart ?? input.value.length) - dropped);
+  requestAnimationFrame(() => {
+    if (input.ownerDocument.activeElement === input && input.value === shown) input.setSelectionRange(at, at);
+  });
 }
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {

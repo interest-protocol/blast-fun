@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
@@ -41,16 +41,16 @@ import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { discoverRows, followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  DEFAULT_QUICK_AMOUNT, hotKeys, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, type LaneChoice, type LiveFigures, type QuickPay,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort,
-  type RowBuy, type TrendingWindow,
+  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingQuery, trendingRows, trendingSort,
+  type RowBuy,
 } from "./phone-home-model";
-import { useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
-import { HOME_TABS, type HomeController } from "./use-home-controller";
+import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
+import type { HomeController } from "./use-home-controller";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useQuickBuy } from "./use-quick-buy";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
@@ -234,7 +234,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
         filter={filter} onFilter={onFilter} onTab={openTab} onView={home.setView} stuck={stuck}
-        tab={home.tab} tabs={HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
+        tab={home.tab} tabs={APP_HOME_TABS} unread={{ posts: unreadPosts }} view={home.tab === "launches" ? home.view : null}
       />
       {children}
     </section>
@@ -333,15 +333,17 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
-    const hot = board ? hotKeys(board[column]) : new Set<string>();
     return {
       key: column,
       label: LANE_WORD[column],
+      emptyGridTitle: board && rows?.length === 0 && hasCurrentHomeLane(read, live, column)
+        ? board[column].length > 0 ? "No match" : EMPTY_WORD[column]
+        : undefined,
       rows: rows?.map((row) => {
         const key = homeCoinKey(row);
         const stat = statKey(row.coin_type);
         return coinNode(row, {
-          column, figures: figuresOf(row), hot: hot.has(key), nowMs, trail: live.trails.get(stat), view: home.view,
+          column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
           buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
           pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
         });
@@ -349,9 +351,10 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
     };
   };
   const rows = shown[lane];
-  const empty = board === null
-    ? read.isError ? "Home did not load" : null
-    : rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
+  const failed = read.isError && (board === null
+    || (home.view === "grid" && rows?.length === 0 && !hasCurrentHomeLane(read, live, lane)));
+  const empty = failed ? "Home did not load"
+    : home.view === "list" && rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   return <PhoneScreen
@@ -367,7 +370,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
       open={sheet}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
-      tabs={HOME_TABS}
+      tabs={APP_HOME_TABS}
     />}
     ticker={<PhoneTicker buy={tickerBuy(trades.buy)} />}
   >
@@ -379,14 +382,14 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    {board === null && read.isError ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
+    {failed ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
   </PhoneScreen>;
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProps) {
   const client = useAppQueryClient();
-  const [window, setWindow] = useState<TrendingWindow>("1h");
+  const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
   // Ten more rows as the reader reaches the end, up to the read's most; a new timeframe or order
@@ -394,8 +397,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
-  // `presales` opts the read into live curves traded in the window and presales not trading yet.
-  const query = useMemo(() => ({ ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit, presales: true }), [window, sort, limit]);
+  const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
   const read = useQuery(discoverQuery(query, true), client);
   const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, read.data !== undefined);
@@ -410,10 +412,10 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
     portfolio={portfolio}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
-      open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={HOME_TABS}
+      open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar onTimeframe={(next: TrendingTimeframe) => setWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_TIMEFRAMES} />
+    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <ListCard
       empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
@@ -475,7 +477,10 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
   const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, enabled && !read.isFetching && !read.isError);
   const { fetchNextPage } = read;
   useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
-  const [verified, setVerified] = useState(false);
+  // The same Verified switch as the desktop's Following Filters, kept with the Home prefs.
+  const filter = home.tabFilters.following;
+  const verified = filter.verified;
+  const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
   const [sheet, setSheet] = useState(false);
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
   const { figuresOf, pops } = useRowFigures(rows, HOME_DEFAULT_WINDOW);
@@ -490,7 +495,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     sheet={<PhoneFilterSheet
-      onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={HOME_TABS}
+      onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
       verified={{ on: verified, onChange: setVerified }}
     />}
   >

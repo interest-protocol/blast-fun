@@ -126,11 +126,18 @@ export function VenueTradeProvider({
       setRoute(read);
       setBalanceRead(null);
       setAvailability(null);
-      if (read.status !== "ok") return;
+      // No route or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
+      if (read.status !== "ok") {
+        setBalanceRead({ identity: balanceKey, value: null });
+        return;
+      }
       const venue = await readVenueAvailability(chain, read.recorded.venue);
       if (current) setAvailability(venue);
       const signer = signers.current();
-      if (!signer) return;
+      if (!signer) {
+        if (current) setBalanceRead({ identity: balanceKey, value: null });
+        return;
+      }
       try {
         const [quote, meme] = await Promise.all([
           chain.client.core.getBalance({ owner: signer.address, coinType: read.recorded.launch.quoteType }),

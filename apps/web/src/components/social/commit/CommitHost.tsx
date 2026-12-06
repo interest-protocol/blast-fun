@@ -43,7 +43,7 @@ import { CommitDialog, SaleDialog, type SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
 import { commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, type CommitSaleRead } from "./commit-view";
-import type { CommitPhase, CommitSigner } from "./commit-flow";
+import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
 
 import { requestTradeQuote } from "../trades/trades-client";
@@ -357,7 +357,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
           onPhase: options?.onPhase,
           onConfirmed: options?.onConfirmed,
         });
-        if (!sent.ok) return { status: "refused", message: sent.message ?? null };
+        if (!sent.ok) return sent.cancelled ? { status: "refused", message: sent.message ?? null, cancelled: true } : { status: "refused", message: sent.message ?? null };
         return sent.pending ? { status: "pending", digest: sent.digest, message: sent.pending } : { status: "sent", digest: sent.digest };
       },
     }),
@@ -479,7 +479,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
      * taken from whichever sale the dialog last read.
      */
     from: Readonly<{ wallet: SocialWallet | null; blockers: readonly CommitBlocker[]; onPhase?: (phase: CommitPhase) => void; onConfirmed?: (receipt: ContributionReceipt) => void }>,
-  ): Promise<Readonly<{ ok: true; digest: string; pending?: string } | { ok: false; message?: string }>> => {
+  ): Promise<Readonly<{ ok: true; digest: string; pending?: string } | { ok: false; message?: string; cancelled?: true }>> => {
     const wallet = from.wallet;
     const address = wallet?.address ?? null;
     // The embedded wallet's signer is the withdraw sheet's, which signs bytes
@@ -508,11 +508,7 @@ function createCommitSender({ api, privy, feel, explorer, toast, balances, queri
       return { ok: true, digest: result.digest, pending: result.message };
     }
     if (result.status !== "sent") {
-      if (result.status === "failed" && result.code === "insufficient_balance") {
-        void refreshWalletCoinBalance(queries, address);
-      }
-      feel.play({ kind: "error" });
-      return { ok: false, message: result.status === "blocked" ? undefined : result.message };
+      return unsentCommit(result, () => void refreshWalletCoinBalance(queries, address), () => feel.play({ kind: "error" }));
     }
     if (confirmed.current.has(result.digest)) return { ok: true, digest: result.digest };
     confirmed.current.add(result.digest);
@@ -590,4 +586,12 @@ function useCommitDialogRead(dialogSaleId: string | null, api: SocialApiOptions,
 
 function isCommitOpen(dialog: Dialog, detail: CommitSaleRead | null): boolean {
   return dialog.kind === "confirmed" || dialog.kind === "commit" || (dialog.kind === "sale" && detail?.presale.phase === "open");
+}
+
+/** A commit that did not go out. A no in the wallet is a cancel, not a failure: no error sound (as the trade path does). */
+function unsentCommit(result: Exclude<CommitResult, { status: "sent" | "pending" }>, refreshBalance: () => void, playError: () => void) {
+  if (result.status === "failed" && result.code === "insufficient_balance") refreshBalance();
+  if (result.status === "refused" && result.cancelled) return { ok: false, message: result.message, cancelled: true } as const;
+  playError();
+  return { ok: false, message: result.status === "blocked" ? undefined : result.message } as const;
 }

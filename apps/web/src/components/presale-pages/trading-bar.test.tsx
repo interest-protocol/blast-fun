@@ -26,7 +26,7 @@ test("traded presales show a shortened address beside the creator", () => {
   const doc = JSDOM.fragment(page(false));
   const tag = doc.querySelector("[data-coin-identity] [data-coin-type-tag]");
   assert.match(tag?.previousElementSibling?.textContent ?? "", /^Created by/);
-  assert.equal(tag?.querySelector("code")?.textContent, "0x7a3f…c91e");
+  assert.equal(tag?.querySelector("code")?.textContent, "0x7a3f…c91e::KSTL");
   assert.ok(tag?.querySelector('button[aria-label$="Copy full coin address"]'));
 });
 

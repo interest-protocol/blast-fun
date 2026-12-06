@@ -184,8 +184,8 @@ test("R3-33-AC-1: the panels and the detail are the quote's figures, formatted; 
     ["Network fee", "Paid by Blast"],
     ["Route", "SUI → USDC · Sui pools"],
   ]);
-  // Before any quote: the gate's dashes and helper copy, never a number.
-  assert.deepEqual(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).map((row) => row.value), ["—", "Auto · 0.5%", "Paid by Blast", "—"]);
+  // Before any quote: the helper copy only. No impact or route row, never a dash, never a number.
+  assert.deepEqual(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).map((row) => row.value), ["Auto · 0.5%", "Paid by Blast"]);
 });
 
 test("the cost sentence beside the button is the live quote's amount, minimum and Blast fee, in plain words", () => {
@@ -219,17 +219,17 @@ test("owner (2026-10-06): the collapsed line is the gate's `1 <sell> = <rate> <g
   // From 10,000 whole units only; between two sale coins too.
   assert.equal(line(SUI, KSTL, "100000000", "332001975262684891"), "1\u00a0SUI = 3,320,019,752\u00a0KSTL");
   assert.equal(line(KSTL, LUMN, "1000000000000", "1615384615384"), "1\u00a0KSTL = 1.61\u00a0LUMN");
-  // Before any answer for the pair: no rate, except a coin sold for USDC shows its price (the gate's empty screen).
+  // Before any answer for the pair: no rate line at all (never a dash), except a coin sold for USDC shows its price.
   const empty = (inCoin: WalletCoinView, outCoin: WalletCoinView) => txSummary({ inCoin, outCoin, quote: null, walletFee: "sponsored" }).price;
   assert.equal(empty(SUI, USDC), "1\u00a0SUI = $3.42");
-  assert.equal(empty(USDC, SUI), "1\u00a0USDC = —\u00a0SUI");
-  assert.equal(empty({ ...KSTL, price: null }, USDC), "1\u00a0KSTL = —");
+  assert.equal(empty(USDC, SUI), null);
+  assert.equal(empty({ ...KSTL, price: null }, USDC), null);
   // While a new amount is asked, the last answer's rate for the same pair stays; another pair's never does.
   const last = quoteOf();
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, shown: last, walletFee: "sponsored" }).price, "1\u00a0SUI = $3.42");
-  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: null, shown: last, walletFee: "sponsored" }).price, "1\u00a0USDC = —\u00a0SUI");
+  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: null, shown: last, walletFee: "sponsored" }).price, null);
   // An answer with no route has no rate.
-  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: quoteOf({ in_coin: USDC_COIN_TYPE, out_coin: SUI_COIN_TYPE, unavailable_reason: "no_pool" }), walletFee: "sponsored" }).price, "1\u00a0USDC = —\u00a0SUI");
+  assert.equal(txSummary({ inCoin: USDC, outCoin: SUI, quote: quoteOf({ in_coin: USDC_COIN_TYPE, out_coin: SUI_COIN_TYPE, unavailable_reason: "no_pool" }), walletFee: "sponsored" }).price, null);
   assert.equal(ratioText(0n, 1n), "0");
   assert.equal(pxRatio(5n, 1n), "$5.00");
 });
@@ -253,18 +253,19 @@ test("price impact: the quote's, with the gate's amber above 3% and red above 10
   assert.equal(impact({ price_impact_bps: 8_233 }).value, "82.33%");
   assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "too_small" }).value, "Too small to measure");
   assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "reference_failed" }).value, "Not available right now");
-  assert.equal(impact({ price_impact_bps: null, price_impact_unavailable: "no_dry_run" }).value, "—");
+  const rows = txRows({ outCoin: USDC, quote: quoteOf({ price_impact_bps: null, price_impact_unavailable: "no_dry_run" }), walletFee: "sponsored" });
+  assert.equal(rows.find((row) => row.label === "Price impact"), undefined, "a reason with no words leaves the row out, never a dash");
   assert.equal(impactUnavailableText(null), "—");
 });
 
 test("R3-33-AC-7: the network fee tells the truth — Paid by Blast while sponsored; a wallet the server answers wallet-pays pays from its SUI", () => {
   const session = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
-  assert.equal(txRows({ outCoin: USDC, quote: session, walletFee: "wallet" })[2]!.value, "Paid from your SUI");
+  assert.equal(txRows({ outCoin: USDC, quote: session, walletFee: "wallet" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: session, walletFee: "wallet" }).gas, "≈ 0.00257\u00a0SUI", "never `Free`");
   // Before a quote, the wallet read says who pays.
-  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "wallet" })[2]!.value, "Paid from your SUI");
+  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "wallet" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, walletFee: "wallet" }).gas, "Paid from your SUI");
-  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" })[2]!.value, "Paid by Blast");
+  assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).find((row) => row.label === "Network fee")!.value, "Paid by Blast");
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, walletFee: "sponsored" }).gas, "Free");
 });
 

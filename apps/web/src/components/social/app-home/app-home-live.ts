@@ -177,6 +177,7 @@ export function laneStats(views: LaneViews): LiveStats {
 /**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
+ * The lane carries no `hot`, so such a coin wears no flame until the next board read decides.
  */
 export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
   const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;
@@ -241,11 +242,19 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
  * The columns as shown: the lanes' (or the read's), with each curve moved where its live stats put it.
  * New takes `launches` first (newest first); a curve that crosses 40 % joins Graduating, which stays in
  * order of live progress; a curve that migrates joins the top of Graduated. At most 20 each.
+ *
+ * A launch row shadows the read's row for the same coin, and only the read carries `hot`: the launch
+ * list is built from the launch stream, which cannot decide it. So a launch keeps the read's verdict,
+ * or the newest coins — the ones most likely to be hot — would never wear the flame on this path.
  */
 export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats): Board {
   const seen = new Set<string>();
   const out: Record<AppHomeColumn, AppHomeCoin[]> = { new: [], graduating: [], graduated: [] };
   const movedIn: AppHomeCoin[] = [];
+  const readHot = new Map<string, boolean>();
+  for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) {
+    if (coin.hot !== undefined) readHot.set(statKey(coin.coin_type), coin.hot);
+  }
   const place = (coin: AppHomeCoin, from: AppHomeColumn) => {
     const key = statKey(coin.coin_type);
     if (seen.has(key)) return;
@@ -255,7 +264,10 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const crossed = from === "new" && ((stat?.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS || stat?.lifecycle === "migration_ready");
     out[crossed ? "graduating" : from].push(coin);
   };
-  for (const coin of launches) place(coin, "new");
+  for (const coin of launches) {
+    const hot = readHot.get(statKey(coin.coin_type));
+    place(hot === undefined ? coin : { ...coin, hot }, "new");
+  }
   for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) place(coin, column);
   const progress = (coin: AppHomeCoin) => stats.get(statKey(coin.coin_type))?.progressBps ?? coin.progress_bps ?? 0;
   return {

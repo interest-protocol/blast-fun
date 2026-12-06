@@ -4,7 +4,7 @@ import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
-import { findTransaction, sendPublishTransaction } from "./publish-transaction.ts";
+import { findTransaction, publishStopped, sendPublishTransaction } from "./publish-transaction.ts";
 
 const BYTES = new Uint8Array([1, 2, 3, 4]);
 const DIGEST = TransactionDataBuilder.getDigestFromBytes(BYTES);
@@ -130,4 +130,20 @@ test("a transaction Sui has not seen is absent, and any other read failure stops
 
   assert.equal(await findTransaction(unseen, DIGEST), null);
   await assert.rejects(findTransaction(unavailable, DIGEST), { message: "fullnode unavailable" });
+});
+
+test("a no in the wallet stops the publish as a calm cancel with no code; a failed signature keeps its code", async () => {
+  const flow = fixture(() => Response.json({}));
+  const refused = await sendPublishTransaction(
+    { ...flow.send(), sign: async () => { throw new Error("User rejected the request."); } },
+    { bytes: toBase64(BYTES), digest: DIGEST, reservationId: RESERVATION },
+    flow.options,
+  ).catch((error: unknown) => error);
+  assert.deepEqual(publishStopped(refused, "Publishing could not finish.", "publish_failed"), { cancelled: true, message: "Cancelled in the wallet." });
+  const broken = await sendPublishTransaction(
+    { ...flow.send(), sign: async () => { throw new Error("internal error"); } },
+    { bytes: toBase64(BYTES), digest: DIGEST, reservationId: RESERVATION },
+    flow.options,
+  ).catch((error: unknown) => error);
+  assert.deepEqual(publishStopped(broken, "Publishing could not finish.", "publish_failed"), { cancelled: false, message: "Your wallet could not sign. Reconnect it and retry. Code: sign_failed." });
 });

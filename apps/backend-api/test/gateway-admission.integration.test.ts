@@ -10,6 +10,7 @@ import type { PartnerV1Handlers } from "@blast/server/modules/partner-api/v1/rou
 import { createBackendApi } from "../src/app/api/routing.ts";
 import { createBackendServer } from "../src/app/server.ts";
 import { capacityFixture } from "./capacity-fixture.ts";
+import { awaitRedisWindowRoom } from "../../../packages/core/test/fixtures/lib/web-security/redis-window-room.ts";
 
 const redisUrl = process.env.BLAST_TEST_REDIS_URL;
 test(
@@ -19,7 +20,10 @@ test(
     assert.ok(redisUrl);
     assert.equal(new URL(redisUrl).hostname, "127.0.0.1");
     const redis = createRedisConnection(redisUrl, "quota");
-    const namespace = "a".repeat(64);
+    // Every count below must land in one minute window.
+    await awaitRedisWindowRoom(redis, 60, 5);
+    // Fresh per run: a fixed namespace would carry spent quota into the next run on this Redis.
+    const namespace = randomUUID().replaceAll("-", "").repeat(2);
     const secret = "s".repeat(32);
     let reads = 0;
     let verifications = 0;
@@ -184,6 +188,8 @@ test(
     assert.ok(redisUrl);
     assert.equal(new URL(redisUrl).hostname, "127.0.0.1");
     const redis = createRedisConnection(redisUrl, "quota");
+    // Every count below must land in one minute window.
+    await awaitRedisWindowRoom(redis, 60, 5);
     // Fresh namespaces, so counters from other runs on this Redis cannot interfere.
     const [namespace, dev, unknown] = Array.from({ length: 3 }, () =>
       randomUUID().replaceAll("-", "").repeat(2),

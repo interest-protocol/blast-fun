@@ -8,10 +8,11 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX, type HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
@@ -28,12 +29,12 @@ import { useSocialViewer } from "../../SignInGate";
 import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { ListEnd } from "../ListEnd.tsx";
-import { hotKeys, LANE_WORD, type LiveFigures, type QuickPay } from "../app-home-model";
+import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
-import { rowBuy, TRENDING_ORDER, TRENDING_TIMEFRAMES, trendingRows, trendingSort, type RowBuy, type TrendingWindow } from "../phone-home-model";
-import { useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
+import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
+import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { laneChoiceOf, laneFilterOf, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TabFilter, type TableSort } from "./desktop-home-model";
+import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
 import { useRowFigures } from "../use-home-rows";
 import styles from "./DesktopHome.module.css";
@@ -158,12 +159,11 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
 
   const rowsOf = (column: AppHomeColumn, as: DesktopView) => {
-    const hot = board ? hotKeys(board[column]) : new Set<string>();
     return (shown[column] ?? []).slice(0, limit).map((row) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
-        ...ctx, column, figures: figuresOf(row), hot: hot.has(key), trail: live.trails.get(stat),
+        ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined,
       });
     });
@@ -171,14 +171,23 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
 
   if (view === "grid") {
     const lane = home.lane;
+    const cards = rowsOf(lane, "grid");
+    const current = hasCurrentHomeLane(read, live, lane);
+    const gridFailed = read.isError && cards.length === 0 && (!board || !current);
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
-      <DesktopCoinGrid label={LANE_WORD[lane]}>{rowsOf(lane, "grid")}</DesktopCoinGrid>
+      {cards.length > 0 ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
+      {board && cards.length === 0 && current
+        ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
       <ListEnd label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
-      {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+      {cards.length === 0 && (board === null || !current) && !gridFailed ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
+      {gridFailed ? <>
+        <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p>
+        <Retry onRetry={() => void read.refetch()} />
+      </> : null}
     </div>;
   }
 
@@ -196,7 +205,8 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
             hidden={UNBACKED_FIELDS[column]}
             lane={column}
             loading={board === null && !read.isError}
-            onFilterChange={(next) => home.setChoice(column, laneChoiceOf(column, next))}
+            showEmptyDance={column === "graduating" && board?.[column].length === 0}
+            onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
             onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
             title={LANE_WORD[column]}
           >
@@ -215,7 +225,7 @@ function Retry({ onRetry }: Readonly<{ onRetry: () => void }>) {
 }
 
 /** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly AppHomeCoin[];
   view: DesktopView;
@@ -224,9 +234,11 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty }: R
   ctx: DesktopListContext;
   loading: boolean;
   empty: string | null;
+  showEmptyDance?: boolean;
 }>) {
   const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
   if (rows.length === 0) {
+    if (view === "grid" && !loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
@@ -254,9 +266,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
-  // `presales` is what switches the read to the live curves traded in the window and the presales
-  // not trading yet, so Trending can rank more than the coins that already graduated on Blast.
-  const query = { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[sort]!, limit, presales: true };
+  const query = trendingQuery(window, sort, limit);
   const read = useQuery(discoverQuery(query, true), client);
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? discoverRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
@@ -290,11 +300,11 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
-        items={TRENDING_TIMEFRAMES.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={!read.data && !read.isError} pops={pops} rows={ordered} view={view} />
+        loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
     )}
     <ListEnd failed={read.isError} label="Loading more coins" more={more} onMore={onMore} shown={ordered.length} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}

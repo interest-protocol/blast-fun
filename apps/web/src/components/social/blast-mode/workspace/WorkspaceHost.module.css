@@ -328,6 +328,8 @@
 }
 .viewerAvatar { display:block; flex:none; width:1.875rem; height:1.875rem; overflow:hidden; border-radius:50%; }
 .viewerAvatar > * { display:block; width:100%; height:100%; }
+/* The edition ring's own sizing (Avatar.module.css `.ring`) ties this rule on specificity; the viewer's avatar fills its box either way. */
+.viewerAvatar > [data-card-edition] { display:block; width:100%; height:100%; }
 .toolbarIcon { display:inline-flex; align-items:center; justify-content:center; width:2.5rem; height:2.5rem; padding:0; border:0; border-radius:var(--r-button); background:var(--chip); color:var(--ink-2); cursor:pointer; }
 .toolbarIcon svg { width:1.125rem; height:1.125rem; }
 @media (hover:hover) and (pointer:fine) { .toolbarIcon:hover { background:var(--workspace-press); color:var(--ink); } }

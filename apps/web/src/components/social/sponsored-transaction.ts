@@ -13,7 +13,7 @@ import {
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
-import { isSignatureRefusal, readSponsoredBytes, WalletChangedBytes } from "#web/lib/sui-signing.ts";
+import { isWalletRejection, readSponsoredBytes, WalletChangedBytes } from "#web/lib/sui-signing.ts";
 
 /**
  * The browser half of a chain write Blast sponsors: ask the sponsor, verify
@@ -229,5 +229,5 @@ function unsigned(reason: Unsigned["reason"], error?: unknown): Unsigned {
 function declined(error: unknown): Unsigned {
   // The error stays, so a flow can tell a wallet that changed the bytes from a sponsor that did.
   if (error instanceof WalletChangedBytes) return unsigned("mismatch", error);
-  return unsigned(isSignatureRefusal(error) ? "rejected" : "sign_failed", error);
+  return unsigned(isWalletRejection(error) ? "rejected" : "sign_failed", error);
 }

@@ -34,7 +34,7 @@ test("tiny nonzero values stay distinct from zero without a floating-point conve
 test("plotted numbers never print in exponent form", () => {
   for (const [value, expected] of [
     [1.2e-7, "0.0₆12"], [6e-11, "0.0₁₀6"], [0.000182, "0.000182"], [0.1 + 0.2, "0.3"],
-    [42, "42"], [1_250_000, "1.25M"], [-0.5, "-0.5"], [0, "0"], [-0, "0"],
+    [42, "42"], [1_250_000, "1.25M"], [-0.5, "−0.5"], [0, "0"], [-0, "0"],
   ] as const) {
     const actual = chartNumber(value);
     assert.equal(actual, expected);

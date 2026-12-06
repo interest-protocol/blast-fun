@@ -97,6 +97,25 @@ export function shiftExact(value: Exact, k: number): Exact {
   return { n: value.n, scale: value.scale + k };
 }
 
+/**
+ * `value` (a plain decimal) times `10^places` as a number, when that is whole and a number holds it
+ * exactly; null when a fraction is left, it is past `Number.MAX_SAFE_INTEGER`, or `value` does not
+ * read: ("4103.43", 9) is 4103430000000, ("100.000001", 0) is null. Reads a typed amount with a K/M/B
+ * suffix exactly, with no float.
+ */
+export function wholeNumberAt(value: string, places: number): number | null {
+  if (!Number.isInteger(places) || places < 0) throw new TypeError(`Not a count of places: ${places}.`);
+  const exact = exactDecimal(value);
+  if (!exact) return null;
+  if (exact.n === 0n) return 0;
+  // At least 10^16 once shifted: past a safe integer, and not worth building as a BigInt.
+  if (exact.n.toString().length - exact.scale + places > 16) return null;
+  const shifted = shiftExact(exact, -places);
+  const whole = unitsAt(shifted, 0, "floor");
+  if (compareExact(shifted, { n: whole, scale: 0 }) !== 0 || whole > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(whole);
+}
+
 /** Whether `value` is at least `10^k`. */
 export function atLeastPow10(value: Exact, k: number): boolean {
   return compareExact(value, { n: pow10(Math.max(0, k)), scale: Math.max(0, -k) }) >= 0;
@@ -149,6 +168,9 @@ function trimZeros(text: string): string {
   return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
 }
 
+/** The one minus sign in money text (U+2212, as wide as `+`); machine decimals keep the ASCII hyphen. */
+export const MINUS = "\u2212";
+
 /** `value` exactly, trailing zeros dropped, never grouped: `412.38`, `0.000001`, `7`. */
 export function exactText(value: Exact): string {
   return trimZeros(fixedExact(value, value.scale, "floor"));
@@ -185,10 +207,11 @@ export function numShortExact(value: Exact): string {
 }
 
 /**
- * A coin amount for a narrow tile, exact: `1.3M`, `18K`, `5.4K`, `412`,
- * `41.3`. A carry moves up a unit: `999,999` reads `1M`, `999.6` reads `1K`.
+ * A coin amount for a narrow tile, exact: `1.3B`, `1.3M`, `18K`, `5.4K`, `412`,
+ * `41.3`. A carry moves up a unit: `999,950,000` reads `1B`, `999,999` reads `1M`, `999.6` reads `1K`.
  */
 export function shortQtyExact(value: Exact): string {
+  if (atLeastPow10(value, 9) || carriesUp(value, 6, 1)) return `${trimZeros(fixedExact(shiftExact(value, 9), 1))}B`;
   if (atLeastPow10(value, 6) || carriesUp(value, 3, 0)) return `${trimZeros(fixedExact(shiftExact(value, 6), 1))}M`;
   if (atLeastPow10(value, 4)) return `${fixedExact(shiftExact(value, 3), 0)}K`;
   if (atLeastPow10(value, 3) || carriesUp(value, 0, 0)) return `${trimZeros(fixedExact(shiftExact(value, 3), 1))}K`;

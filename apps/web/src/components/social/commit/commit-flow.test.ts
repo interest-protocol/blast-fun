@@ -26,7 +26,7 @@ import {
   type CommitRequest,
 } from "./commit-flow";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
-import { isSignatureRefusal, sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
+import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { fetchViewerEntry, isSocialCommitBuild, registerIntentWithin } from "./commit-client";
 import { runCommitFor } from "./commit-run";
 
@@ -335,7 +335,7 @@ test("T-028-AC-5 (AC-092): a refused signature executes nothing, and nothing is 
     { api: { getAccessToken: async () => null, fetch: fetcher }, signer: refuse },
     { presaleId: PRESALE, order: ORDER },
   );
-  assert.deepEqual(refused, { status: "refused", message: `${COMMIT_SIGNATURE_REFUSED} Code: wallet_rejected.` });
+  assert.deepEqual(refused, { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true });
   assert.ok(!paths().some((path) => path.endsWith("/execute")), "nothing executed");
 
   // Blasting off: not one call (not even the build), not one signature.
@@ -453,12 +453,6 @@ test("T-028: a failed execute says what happened to the money, and every refusal
   assert.equal(commitRefusalMessage({ status: "refused", code: "not_eligible", retryAfterSeconds: null }), "You’re not on this sale’s allowlist. Nothing was sent. Code: not_eligible.");
   assert.equal(commitRefusalMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 30 }), "Too many blasts for now. Nothing was sent. Try again later. Code: rate_limited.");
   assert.equal(commitRefusalMessage({ status: "refused", code: "who_knows", retryAfterSeconds: null }), "That didn’t go through. Nothing was sent. Code: request_failed.");
-  // A refusal is told apart from a failure by the wallet's own words.
-  assert.ok(isSignatureRefusal(Object.assign(new Error("nope"), { code: 4001 })));
-  assert.ok(isSignatureRefusal(new Error("User rejected the request")));
-  assert.ok(isSignatureRefusal(new Error("Transaction was cancelled")));
-  assert.ok(!isSignatureRefusal(new Error("Network error")));
-  assert.ok(!isSignatureRefusal("nope"));
 });
 
 test("T-024-AC-3 (AC-096): the registration helper never throws and never waits past its ceiling", async () => {

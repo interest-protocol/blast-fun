@@ -11,6 +11,7 @@
   fill: var(--blast-color-ink);
 }
 
-.ring { position: relative; display: block; flex: none; overflow: hidden; border-radius: 50%; }
+/* The ring is as big as the avatar inside it (its width and height attributes): a grid box has no line-box gap under the image, and no server-written style is needed. */
+.ring { position: relative; display: grid; width: fit-content; flex: none; overflow: hidden; border-radius: 50%; }
 .ring > .avatar { clip-path: circle(43%); }
 .ring > .ringArtwork { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

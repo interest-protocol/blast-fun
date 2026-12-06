@@ -285,6 +285,11 @@
   color: var(--lp-down);
 }
 
+/* A no in the wallet: nothing was posted and nothing failed. */
+.status[data-tone="cancelled"] {
+  color: var(--lp-muted);
+}
+
 .post[data-pending] {
   opacity: 0.72;
 }

@@ -3,7 +3,7 @@
  * Chip; this puts back the board's own look over the pill. Delete it once the kit has the control.
  */
 .key.key.key {
-  position: static; min-width: 32px; height: 28px; padding: 0 8px; gap: normal; border-radius: var(--rd-xs, 4px); white-space: normal;
+  position: static; min-width: 32px; height: 28px; padding: 0 8px; gap: normal; border-radius: var(--rd-xs, 0.25rem); white-space: normal;
   font-family: var(--font-geist-mono, 'Geist Mono'), ui-monospace, 'SF Mono', Menlo, monospace;
   background: var(--c-fill, #1D1D23); box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .06);
 }

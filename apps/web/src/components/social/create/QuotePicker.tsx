@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -41,9 +41,9 @@ import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePick
  * true })`): SUI's drop on white with the gate's hairline ring
  * (`.mk-sui.round::after`), USDC's own disc.
  */
-export function QuoteMark({ symbol, size = 24 }: Readonly<{ symbol: string; size?: 18 | 20 | 24 | 28 | 34 }>) {
+export function QuoteMark({ symbol, size = 24 }: Readonly<{ symbol: string; size?: 18 | 24 | 28 | 34 }>) {
   const coin = CREATE_QUOTES.find(quote => quote.symbol === symbol || quoteDisplaySymbol(quote.symbol) === symbol);
-  return <span aria-hidden="true" className={cx("cr-qmark", size === 34 && "s34")} style={{ "--qmark": `${size / 16}rem` } as CSSProperties}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
+  return <span aria-hidden="true" className={cx("cr-qmark")} data-size={size}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
 }
 
 export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {

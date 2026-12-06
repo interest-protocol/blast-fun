@@ -84,6 +84,8 @@ export type CreateState = Readonly<{
   publishLocked: boolean;
   publishProgress: string | null;
   publishError: string | null;
+  /** The pause in `publishError` is a no in the wallet (a calm status, not an alert). */
+  publishCancelled: boolean;
   publishedPresaleId: string | null;
   /** The moment the page shows closing times from (set when the page loads). */
   nowMs: number;
@@ -126,6 +128,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   publishLocked: false,
   publishProgress: null,
   publishError: null,
+  publishCancelled: false,
   publishedPresaleId: null,
   nowMs: 0,
   quotes: [CREATE_QUOTE_TYPE],

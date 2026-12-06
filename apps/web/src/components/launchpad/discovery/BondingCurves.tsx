@@ -15,7 +15,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useLiveDiscovery, liveDiscoveryPage } from "./discovery-live.ts";
 import { readRailPage } from "./discovery-client";
-import { shortCoinType } from "#web/components/social/coins/coin-display.ts";
+import { shortCoinType } from "@blast/core/web/format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { compactQuoteAmount, quoteSymbol } from "./discovery-model";
 import styles from "./BondingCurves.module.css";

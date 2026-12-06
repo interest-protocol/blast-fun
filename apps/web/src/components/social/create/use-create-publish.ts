@@ -1,4 +1,5 @@
-import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
+import { PublicError } from "#web/lib/errors.ts";
+import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -113,21 +114,26 @@ async function runPublishing(
       onPublished(presaleId);
     }
   } catch (error) {
-    if (!controller.signal.aborted) {
-      const message = publicErrorMessage(error, "Publishing could not finish.", "publish_failed");
-      createStore.set({ publishError: message });
-      // The open sheet shows the error and says once that progress is saved; with it closed, the toast says both.
-      if (!createStore.get().reviewOpen) toast("Publishing paused. Your progress is saved.", { sub: message });
-    }
+    if (!controller.signal.aborted) pausePublishing(error, toast);
   } finally {
-    if (!controller.signal.aborted) {
-      const current = createStore.get();
-      createStore.set({
-        publishProgress: current.publishError ? current.publishProgress : null,
-        publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, current.selfAddress),
-      });
-    }
+    if (!controller.signal.aborted) settlePublishing();
   }
+}
+
+/** A publish that stopped. A no in the wallet (`sendPublishTransaction`'s code) pauses it calmly; anything else is a failure. */
+function pausePublishing(error: unknown, toast: ReturnType<typeof useToast>) {
+  const { message, cancelled } = publishStopped(error, "Publishing could not finish.", "publish_failed");
+  createStore.set({ publishError: message, publishCancelled: cancelled });
+  // The open sheet shows the error and says once that progress is saved; with it closed, the toast says both.
+  if (!createStore.get().reviewOpen) toast("Publishing paused. Your progress is saved.", { sub: message, tone: cancelled ? "neutral" : "error" });
+}
+
+function settlePublishing() {
+  const current = createStore.get();
+  createStore.set({
+    publishProgress: current.publishError ? current.publishProgress : null,
+    publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, current.selfAddress),
+  });
 }
 
 function requireSavedDraft(saving: AbortController | null) {

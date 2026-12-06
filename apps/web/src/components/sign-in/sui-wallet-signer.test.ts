@@ -41,6 +41,7 @@ function walletFixture(
   const listeners = new Set<() => void>();
   const signed: string[] = [];
   let connects = 0;
+  let silentConnects = 0;
   /** What a silent connect answers: the accounts this wallet already authorized (none by default). */
   let remembered: typeof accounts = [];
   let silentRefusal: Error | null = null;
@@ -57,6 +58,7 @@ function walletFixture(
         version: "1.0.0",
         async connect(input?: { silent?: boolean }) {
           if (input?.silent) {
+            silentConnects++;
             if (silentRefusal) throw silentRefusal;
             return { accounts: remembered };
           }
@@ -99,6 +101,7 @@ function walletFixture(
   return {
     kit, uiWallet, primary, other, signed,
     connects: () => connects,
+    silentConnects: () => silentConnects,
     disconnects: () => disconnects,
     remember(next: typeof accounts) { remembered = next; },
     refuseSilently(error: Error | null) { silentRefusal = error; },
@@ -175,6 +178,22 @@ test("a wallet that prompts on a silent connect and is refused is not asked agai
   await assert.rejects(walletCommitSigner(ADDRESS).signTransaction(bytes), /rejected/);
   assert.equal(f.connects(), 0);
   assert.deepEqual(f.signed, []);
+});
+
+test("a silent connect that ends in any closed wording is not followed by a second prompt", async () => {
+  for (const error of [Object.assign(new Error("x"), { name: "PromptClosedError" }), "Prompt closed", { name: "Error", message: "Session closed" }] as unknown[]) {
+    // Each wallet is unregistered before the next, so the signer can only reach this iteration's wallet.
+    const f = walletFixture();
+    try {
+      f.refuseSilently(error as Error); // a wallet may throw a string or a plain object too
+      await assert.rejects(walletCommitSigner(ADDRESS).signTransaction(bytes));
+      assert.equal(f.connects(), 0, String((error as { message?: string }).message ?? error));
+      assert.equal(f.silentConnects(), 1, "this iteration's own wallet was the one asked");
+      assert.deepEqual(f.signed, []);
+    } finally {
+      f.cleanup();
+    }
+  }
 });
 
 test("sign-out drops the connection sign-in kept, also after a reload", async (t) => {

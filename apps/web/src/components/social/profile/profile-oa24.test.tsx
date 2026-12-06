@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { JSDOM } from "jsdom";
+import { installTestDom } from "#web/test/fixtures/social/test-dom.ts";
 
 import type { ProfilePresale } from "@blast/core/modules/social/contracts/profile-page.ts";
 
@@ -31,7 +32,7 @@ const stepsOf = (html: string) => [...new JSDOM(html).window.document.querySelec
   step.className,
   step.querySelector(".stL")?.textContent,
   step.getAttribute("aria-current") ? "current" : "",
-  step.querySelector<HTMLElement>(".stBar")?.style.getPropertyValue("--p") ?? "",
+  step.querySelector(".stBar") ? "bar" : "",
 ]);
 
 test("OA-24: the compact stepper labels only the current step; the list's label still names it", () => {
@@ -41,9 +42,32 @@ test("OA-24: the compact stepper labels only the current step; the list's label 
   assert.deepEqual(stepsOf(html).map(([cls, label]) => [cls, label]), [["done", "Open"], ["now", "Closed"], ["", "Trading"]]);
 });
 
+// The test runner applies no CSP, so reading `--p` off server markup would pass while the site drops it. The server's HTML
+// must carry no style attribute, and the fill must arrive once the page hydrates (a CSSOM write, which the policy allows).
+test("the stepper's fill is set after hydration, not written into the server's HTML", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { hydrateRoot } = await import("react-dom/client");
+  const view = <CompactStepper nowMs={NOW} presale={sale("open")} />;
+  const html = renderToString(view);
+  assert.match(html, /stBar/);
+  assert.doesNotMatch(html, / style="/);
+  const container = document.createElement("div");
+  container.innerHTML = html;
+  document.body.append(container);
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    await act(async () => { root = hydrateRoot(container, view); });
+    assert.equal(container.querySelector<HTMLElement>(".stBar")!.style.getPropertyValue("--p"), "0.500");
+  } finally {
+    await act(async () => root?.unmount());
+    container.remove();
+  }
+});
+
 test("R3-85 (OA-41): the compact stepper fills the line after its step with real progress, and never invents one", () => {
   // Open: from the sale's start to its close (2 days of 4 gone).
-  assert.deepEqual(stepsOf(renderToStaticMarkup(<CompactStepper nowMs={NOW} presale={sale("open")} />))[0], ["now", "Open", "current", "0.500"]);
+  assert.deepEqual(stepsOf(renderToStaticMarkup(<CompactStepper nowMs={NOW} presale={sale("open")} />))[0], ["now", "Open", "current", "bar"]);
   // Trading ends the sale timeline, regardless of a separate vesting schedule.
   const trading = sale("trading", { launched_ms: NOW - 6 * DAY, first_unlock_ms: NOW + 84 * DAY });
   assert.deepEqual(stepsOf(renderToStaticMarkup(<CompactStepper nowMs={NOW} presale={trading} />))[2], ["now", "Trading", "current", ""]);

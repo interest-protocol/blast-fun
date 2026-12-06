@@ -117,7 +117,7 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   // The ecosystem market link follows the detail (#765).
   assert.match(
     text(html),
-    /^Swap Pay Balance 412\.38 SUI SUI — 25% 50% 75% Max Receive Balance 860 USDC — USDC Enter an amount\. Swap$/,
+    /^Swap Pay Balance 412\.38 SUI SUI 25% 50% 75% Max Receive Balance 860 USDC — USDC Enter an amount\. Swap$/,
   );
   // The Buy/Sell segmented control and the old labels are gone.
   assert.doesNotMatch(html, /role="tablist"|You pay|Buy or sell|Trading opens soon/);
@@ -149,12 +149,19 @@ test("wallet loading, setup, errors and visitors keep the forms visible with una
     const guest = render([{ kind: "wd", key: "usdc" }], { wallet: { status }, trading: { ...TRADING, signedIn: false } });
     assert.match(guest, /inputMode="decimal"/);
   assert.match(guest, /placeholder="0x… or name\.sui"/);
-    assert.match(text(guest), /Available —/);
+    // A value or nothing: no dash, and no skeleton while there is no read to wait for.
+    assert.doesNotMatch(text(guest), /Available|—|Checking balance/);
     assert.match(text(guest), /Sign in to withdraw/);
     assert.doesNotMatch(guest, /860|412\.38/);
   }
   const error = render([{ kind: "pick", mode: "withdraw" }], { wallet: { status: "error" } });
   assert.match(text(error), /Your wallet could not load\. Code: service_unavailable\. Try again/);
+  assert.doesNotMatch(text(error), /Balance|—/, "a failed read leaves the picker rows without a balance line");
+  // Signed in: a wallet still loading draws its balance as pending; a failed one is never drawn as loading.
+  const loading = render([{ kind: "wd", key: "usdc" }], { wallet: { status: "loading" } });
+  assert.match(loading, /aria-label="Checking balance"/);
+  const failed = render([{ kind: "wd", key: "usdc" }], { wallet: { status: "error" } });
+  assert.doesNotMatch(text(failed), /Available|Checking balance|—/);
 });
 
 test("an unavailable coin falls back to the appropriate coin list", () => {

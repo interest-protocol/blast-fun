@@ -5,6 +5,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TokenPickerBody } = await import("./TokenPicker");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { PUBLIC_PREFERRED_COINS } = await import("./coin-model");
 import type { WalletCoinView } from "./coin-model";
 const UNLISTED: WalletCoinView = {
@@ -85,9 +86,23 @@ test("vesting accepts unlisted, unpriced, metadata-free and presale coins with e
       '[aria-label="Exact balance: 9007199254740993 atoms TOKEN"]',
     ),
   );
-  assert.ok(container.querySelector('[title="0xaaaa…aaaa::coin::TOKEN"]'));
-  assert.equal(container.querySelector(`[title="${UNLISTED.coinType}"]`), null);
-  assert.ok(container.querySelector('[title="0xbbbb…bbbb::coin::TOKEN"]'));
+  // The twins differ by address, shown shortened on screen (a phone has no hover title) and copied in full.
+  const copies = rows.map((row) => row.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]')!);
+  assert.deepEqual(copies.map((copy) => copy.textContent), ["Address 0xaaaa…aaaa::coin::TOKEN", "Address 0xbbbb…bbbb::coin::TOKEN"]);
+  assert.ok(copies.every((copy) => copy.tabIndex === -1), "the search input keeps the listbox's keyboard focus");
+  const copied: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  t.after(() => {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  await act(async () => {
+    copies[0]!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    copies[0]!.click();
+  });
+  assert.deepEqual(copied, [UNLISTED.coinType]);
+  assert.equal(picks.length, 0, "copying the address does not pick the coin");
   assert.equal(
     container
       .querySelector('input[role="combobox"]')
@@ -164,6 +179,62 @@ test("the coin picker selects the highlighted row with the keyboard", async (t) 
   );
   assert.equal(picks.length, 1);
   assert.equal(picks[0]?.coinType, UNLISTED.coinType);
+});
+
+test("Ctrl or Command C in the search copies the highlighted coin's full type, and a toast says so", async (t) => {
+  const picks: WalletCoinView[] = [];
+  const toasts: [string, unknown][] = [];
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  const copied: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  await act(async () => root.render(
+    <ToastRoute show={(title, options) => { toasts.push([title, options?.tone]); }}>
+      <TokenPickerBody current={null} wallet={[UNLISTED]} pins={[]} hidden={false} purpose="vesting" onPick={(coin) => picks.push(coin)} listCoins={async () => []} />
+    </ToastRoute>,
+  ));
+  const input = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  assert.equal(input.getAttribute("aria-keyshortcuts"), "Control+C Meta+C");
+  assert.match(document.getElementById(input.getAttribute("aria-describedby")!.split(" ")[0]!)?.textContent ?? "", /copies the highlighted coin’s full address/);
+  await act(async () => {
+    input.focus();
+    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  });
+  const press = async (init: KeyboardEventInit) => {
+    const event = new window.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+    await act(async () => { input.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  assert.equal(await press({ key: "c", ctrlKey: true }), true);
+  assert.equal(await press({ key: "c", metaKey: true }), true);
+  assert.equal(await press({ key: "с", code: "KeyC", ctrlKey: true }), true, "a non-Latin layout still copies");
+  assert.deepEqual(copied, [UNLISTED.coinType, UNLISTED.coinType, UNLISTED.coinType]);
+  assert.deepEqual(toasts, [["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined], ["Copied TOKEN address", undefined]], "every copy is shown, a repeat too");
+  assert.equal(await press({ key: "j", code: "KeyC", ctrlKey: true }), false, "Dvorak's Ctrl+J is not a copy");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  assert.equal(await press({ key: "c", ctrlKey: true }), true);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } });
+  assert.equal(await press({ key: "c", ctrlKey: true }), true);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  assert.deepEqual(toasts.slice(3), [["Couldn’t copy the address.", "error"], ["Couldn’t copy the address.", "error"]], "a missing or refused clipboard is an error, never a tick");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, "TOK");
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  input.setSelectionRange(0, 3);
+  assert.equal(await press({ key: "c", ctrlKey: true }), false, "selected text copies natively");
+  assert.equal(copied.length, 3);
+  assert.equal(picks.length, 0, "copying does not pick the coin");
 });
 
 test("vesting resolves case-sensitive full types without Swap search normalization", async (t) => {

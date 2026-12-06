@@ -9,5 +9,33 @@
     "components/social/coins/coins.module.css": 1,
     "components/social/create/create.module.css": 5,
     "components/vesting/ScheduleField.module.css": 2
+  },
+  "px": {
+    "components/blast-ui/blocks/home/desktop/DesktopDock.module.css": 13,
+    "components/blast-ui/blocks/home/desktop/DesktopHeader.module.css": 8,
+    "components/blast-ui/blocks/home/desktop/DesktopLane.module.css": 3,
+    "components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": 16,
+    "components/blast-ui/blocks/home/desktop/DesktopRail.module.css": 31,
+    "components/blast-ui/blocks/home/desktop/DesktopSearch.module.css": 2,
+    "components/blast-ui/blocks/home/desktop/DesktopTabs.module.css": 3,
+    "components/blast-ui/blocks/home/desktop/DesktopTrending.module.css": 9,
+    "components/blast-ui/blocks/home/desktop/key-capture.module.css": 5,
+    "components/blast-ui/blocks/home/phone/PhoneFilterSheet.module.css": 1,
+    "components/blast-ui/blocks/home/phone/PhoneHeader.module.css": 4,
+    "components/blast-ui/blocks/home/phone/PhoneListCard.module.css": 2,
+    "components/blast-ui/blocks/home/phone/PhoneProfileMenu.module.css": 5,
+    "components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.module.css": 7,
+    "components/blast-ui/blocks/home/phone/PhoneTabBar.module.css": 9,
+    "components/blast-ui/blocks/home/phone/PhoneTicker.module.css": 3,
+    "components/blast-ui/blocks/home/posts/PostRepliesRegion.module.css": 2,
+    "components/blast-ui/blocks/home/posts/PostsPanel.module.css": 4,
+    "components/blast-ui/blocks/home/search/SearchPanel.module.css": 2,
+    "components/blast-ui/blocks/home/swap/SwapDialog.module.css": 18,
+    "components/blast-ui/kit/CopyControl.module.css": 1,
+    "components/blast-ui/kit/KitToast.module.css": 6,
+    "components/blast-ui/kit/KitTooltip.module.css": 1,
+    "components/blast-ui/kit/QuickBuy.module.css": 6,
+    "components/social/app-home/PhoneHome.module.css": 5,
+    "components/social/app-home/desktop/DesktopHome.module.css": 12
   }
 }

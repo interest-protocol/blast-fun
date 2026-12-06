@@ -5,7 +5,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/tr
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 
 import type { RowBuy } from "./phone-home-model.ts";
-import { curveStep, NOT_SENT, swapQuoteRequest } from "./quick-buy-model.ts";
+import { curveStep, homeSlippage, NOT_SENT, swapQuoteRequest } from "./quick-buy-model.ts";
 
 const at = (phase: string, rest: Record<string, unknown> = {}) => ({ phase, input: {}, attempt: 1, ...rest }) as unknown as ActionState<unknown>;
 
@@ -14,7 +14,7 @@ test("curve step: waits while working, picks the wallet, finishes on the chain's
   assert.deepEqual(curveStep(at("choosing-signer")), { kind: "choose" });
   assert.deepEqual(curveStep(at("succeeded", { digest: "D" })), { kind: "done", digest: "D", sent: false });
   assert.deepEqual(curveStep(at("ambiguous", { digest: "D", message: "x" })), { kind: "done", digest: "D", sent: true }, "sent, not yet seen");
-  assert.deepEqual(curveStep(at("rejected", { message: "You cancelled in your wallet." })), { kind: "failed", message: "You cancelled in your wallet." });
+  assert.deepEqual(curveStep(at("rejected", { message: "You cancelled in your wallet." })), { kind: "cancelled", message: "You cancelled in your wallet." }, "a no in the wallet is a cancel, not a failure");
   assert.deepEqual(curveStep(at("failed", { message: "Out of gas. Code: gas_low." })), { kind: "failed", message: "Out of gas." }, "the code stays out of the toast");
   assert.deepEqual(curveStep(at("blocked", { block: { message: "The curve is full." } })), { kind: "failed", message: "The curve is full." });
   assert.equal(curveStep(at("review")).kind === "failed" && (curveStep(at("review")) as { review?: boolean }).review, true, "a changed review is cancelled, never signed");
@@ -26,6 +26,7 @@ test("swap quote: exactly the tap's amount in the pay coin, slippage kept in the
     ({ route: "swap", pay, amount, action: { side: "buy", coin: { coin_type: "0xa::c::C" }, slippageBps }, pill: { amount, coin: pay.toUpperCase(), enough: true } }) as unknown as RowBuy;
   assert.deepEqual(swapQuoteRequest(buy("1.5", "sui", 100)), { in_coin: SOCIAL_TRADE_BASE_COINS.sui, out_coin: "0xa::c::C", side: "buy", amount_in: "1500000000", slippage_bps: 100 });
   assert.equal(swapQuoteRequest(buy("5", "usdc", 1_000))?.slippage_bps, 500);
+  assert.deepEqual([undefined, 0, 2.6, 1_000].map(homeSlippage), [100, 1, 3, 500], "curve buys and sells take the same bounds");
   assert.equal(swapQuoteRequest(buy("5", "usdc"))?.amount_in, "5000000");
   assert.equal(swapQuoteRequest(buy("0", "sui")), null);
   assert.equal(swapQuoteRequest(buy("x", "sui")), null);

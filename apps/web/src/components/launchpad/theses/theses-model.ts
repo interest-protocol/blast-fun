@@ -143,7 +143,8 @@ export type ThesesPosting =
   | Readonly<{ unavailable: string }>;
 
 /** What the composer last reported: a post stored, or why nothing was posted. */
-export type ComposerResult = Readonly<{ tone: "ok" | "problem"; message: string }>;
+/** `cancelled`: the author said no in the wallet; nothing was posted and nothing failed, so it reads calm. */
+export type ComposerResult = Readonly<{ tone: "ok" | "problem" | "cancelled"; message: string }>;
 
 /** What the composer holds; links are whitespace-separated. */
 export type ComposerDraft = Readonly<{

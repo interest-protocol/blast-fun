@@ -114,10 +114,13 @@ function typing(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-/** A dialog, popover or menu is open over the page, or the key landed in one. */
+/**
+ * A dialog, popover or menu is open over the page, or the key landed in one. A popup fading out
+ * (Base UI's `data-closed`) still holds focus for its exit, but it no longer takes keys.
+ */
 function overlaid(target: EventTarget | null): boolean {
   if (document.querySelector('dialog[open], [aria-modal="true"]')) return true;
-  return target instanceof Element && target.closest('[role="dialog"], [role="menu"], [role="listbox"]') !== null;
+  return target instanceof Element && target.closest(':is([role="dialog"], [role="menu"], [role="listbox"]):not([data-closed])') !== null;
 }
 
 /** One sort order: its value and its one-word name ("Gainers"). */

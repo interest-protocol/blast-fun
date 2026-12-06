@@ -1,18 +1,32 @@
 "use client";
 
-import { shortAddress } from "@blast/core/web/format.ts";
+import { Fragment, type ReactNode } from "react";
+
+import { shortCoinType } from "@blast/core/web/format.ts";
 
 import { CopyButton } from "./CopyButton";
 import styles from "./CopyAddress.module.css";
 
-export function CopyAddress({ value, label, copyLabel, name }: Readonly<{
+/** A coin type that has to wrap prefers to break before a `::`, so the address usually stays on one line. */
+function breakable(preview: string): ReactNode {
+  const [head = preview, ...rest] = preview.split("::");
+  let path = head;
+  return [head, ...rest.map((part) => {
+    path = `${path}::${part}`;
+    return <Fragment key={path}><wbr />::{part}</Fragment>;
+  })];
+}
+
+export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropagation }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
   name?: string | null;
+  tabIndex?: number;
+  stopPropagation?: boolean;
 }>) {
-  const [packageAddress = value] = value.split("::", 1);
-  const preview = packageAddress.length > 10 ? shortAddress(packageAddress) : packageAddress;
+  // A wallet reads as its short address; a coin type adds the part that tells it from other coins in its package.
+  const preview = shortCoinType(value);
   const prefix = label ? `${label} ` : "";
 
   return (
@@ -20,13 +34,15 @@ export function CopyAddress({ value, label, copyLabel, name }: Readonly<{
       className={styles.control}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
+      tabIndex={tabIndex}
+      stopPropagation={stopPropagation}
       title={copyLabel}
       onCopy={async () => {
         await navigator.clipboard.writeText(value);
         return true;
       }}
     >
-      <span>{prefix}{name ?? <code className={styles.value}>{preview}</code>}</span>
+      <span>{prefix}{name ?? <code className={styles.value}>{breakable(preview)}</code>}</span>
     </CopyButton>
   );
 }

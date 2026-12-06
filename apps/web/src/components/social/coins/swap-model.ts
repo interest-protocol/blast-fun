@@ -153,8 +153,9 @@ export type SwapPanels = Readonly<{
   out: Readonly<{ text: string; muted: boolean; pending: boolean }>;
   /** `≈ $342.00` under what you get; null when you get a dollar coin, whose amount already is its dollar value. */
   outUsd: string | null;
-  inBalance: string;
-  outBalance: string;
+  /** Null while the balance is unknown: the line shows a skeleton while it is read, else nothing. */
+  inBalance: string | null;
+  outBalance: string | null;
 }>;
 
 function balanceText(coin: WalletCoinView, hidden: boolean): string {
@@ -169,13 +170,13 @@ export function dollarCoin(coinType: string): boolean {
 /** `≈ $342.00`, or the bare `—` when the dollar value is unknown. */
 const approx = (usd: string) => (usd === NO_VALUE ? NO_VALUE : `≈ ${usd}`);
 
-/** A panel's balance line; `Balance —` until the wallet read answers. */
-const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? `Balance ${NO_VALUE}` : balanceText(coin, hidden));
+/** A panel's balance line; null until the wallet read answers. */
+const panelBalance = (coin: WalletCoinView, hidden: boolean, known?: boolean) => (known === false ? null : balanceText(coin, hidden));
 
 /**
  * The two panels: the quote's own amounts and dollar values. While the
  * current amount is being asked, the last answer stays, faint; with no
- * answer what you get reads `—`, as does any unknown figure. `hidden` masks the balances,
+ * answer what you get reads `—`, as does any unknown figure (the form blanks an unknown dollar line). `hidden` masks the balances,
  * which are holdings; a quote is not.
  */
 export function swapPanels(input: Readonly<{ inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean; balanceKnown?: boolean; outBalanceKnown?: boolean }>): SwapPanels {
@@ -217,7 +218,8 @@ export function quoteWithUsd(quote: SocialTradeQuote | null, inSide: PricedSide,
 // ---------- the transaction detail ----------
 
 /** The collapsed row: the price line and the fee chip (`Free` only when Blast pays, OA-17). */
-export type TxSummary = Readonly<{ price: string; gas: string }>;
+/** `price` is null when no quote or price answers the rate: the line then shows no rate rather than a dash. */
+export type TxSummary = Readonly<{ price: string | null; gas: string }>;
 
 /** SUI from MIST, as the gate writes an amount: `0.00257`. */
 export function suiText(mist: string): string {
@@ -252,18 +254,18 @@ export function txSummary(input: Readonly<{
       candidate != null && candidate.unavailable_reason === null && candidate.in_coin === inCoin.coinType &&
       candidate.out_coin === outCoin.coinType && candidate.amount_in !== null && candidate.amount_out !== null && BigInt(candidate.amount_in) > 0n,
   );
-  let rate: string;
+  let rate: string | null;
   if (rated) {
     const num = BigInt(rated.amount_out!) * 10n ** BigInt(inCoin.decimals);
     const den = BigInt(rated.amount_in!) * 10n ** BigInt(outCoin.decimals);
     rate = usdc ? pxRatio(num, den) : amountWith(ratioText(num, den), outCoin.symbol);
   } else {
-    rate = usdc ? (inCoin.price === null ? NO_VALUE : priceText(inCoin.price)) : amountWith(NO_VALUE, outCoin.symbol);
+    rate = usdc && inCoin.price !== null ? priceText(inCoin.price) : null;
   }
   const payer = quote?.network_fee?.payer ?? (input.walletFee === "sponsored" ? "blast" : "wallet");
   const estimate = quote?.network_fee?.estimate_mist ?? null;
   const gas = payer === "blast" ? "Free" : estimate !== null ? `≈ ${amountWith(suiText(estimate), "SUI")}` : "Paid from your SUI";
-  return { price: `${amountWith("1", inCoin.symbol)} = ${rate}`, gas };
+  return { price: rate === null ? null : `${amountWith("1", inCoin.symbol)} = ${rate}`, gas };
 }
 
 export type TxRow = Readonly<{ label: string; value: string; tone: "warn" | "down" | null; numeric: boolean }>;
@@ -313,12 +315,13 @@ export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialT
   const impact: TxRow = quote?.price_impact_bps != null
     ? { label: "Price impact", value: impactText(quote.price_impact_bps), tone: ((tone) => (tone === "plain" ? null : tone))(impactTone(quote.price_impact_bps)), numeric: true }
     : { label: "Price impact", value: quote ? impactUnavailableText(quote.price_impact_unavailable) : NO_VALUE, tone: null, numeric: true };
+  // A row with nothing to say is left out, never shown as a dash.
   return [
     impact,
     { label: "Max slippage", value: `Auto · ${bpsPercent(quote?.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)}`, tone: null, numeric: false },
     { label: "Network fee", value: quote?.network_fee?.label ?? (input.walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI"), tone: null, numeric: false },
     { label: "Route", value: quote?.route_label ?? NO_VALUE, tone: null, numeric: false },
-  ];
+  ].filter((row) => row.value !== NO_VALUE);
 }
 
 /**
@@ -515,11 +518,11 @@ export function noMatchText(text: string): string {
 }
 
 /** A picker row's figures: what you hold (`$1,410` over `412.38`), or the coin's price when you hold none. */
-export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string; amount: string | null }> {
+export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{ value: string | null; amount: string | null }> {
   if (coin.atoms > 0n) {
-    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? "—" : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
+    return { value: hidden ? HIDDEN_AMOUNT : coin.value === null ? null : dollarsText(coin.value), amount: hidden ? HIDDEN_AMOUNT : coinQuantity(coin.amount) };
   }
-  return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? "—" : priceText(coin.price), amount: null };
+  return { value: coin.key === "usdc" ? "$1.00" : coin.price === null ? null : priceText(coin.price), amount: null };
 }
 
 // ---------- the shell action ----------

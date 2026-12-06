@@ -41,8 +41,8 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
       if (!run("openTrade", encodeTradeAction(job.buy.action))) router.push(job.href);
       return;
     }
-    if (outcome.kind === "failed") {
-      kitToast({ tone: "err", text: outcome.message }, { id: `quick-buy:${job.key}` });
+    if (outcome.kind === "failed" || outcome.kind === "cancelled") {
+      kitToast({ tone: outcome.kind === "failed" ? "err" : "neutral", text: outcome.message }, { id: `quick-buy:${job.key}` });
       return;
     }
     if (outcome.toasted) return;

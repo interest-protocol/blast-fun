@@ -24,6 +24,11 @@
   flex: 0 0 auto;
 }
 
+/* Keeps the wallet icon's place while no balance is known, so the line does not move when one lands. */
+.hold {
+  visibility: hidden;
+}
+
 /* The board paints the dialog's letter tiles inline: a tint straight on the dialog (no raised underlay). */
 [data-blast-ui] .dialog :global(.k-tile[data-tone]) {
   background: var(--k-tile-bg);

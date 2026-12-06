@@ -46,7 +46,8 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
         <h2 className={cx("cr-launch-title")} id="cr-review-title" ref={title} tabIndex={-1}>{heading}</h2>
         {detail ? <p>{detail}</p> : null}
       </div>
-      {paused ? <p className={cx("cr-launch-error")} role="alert"><DiagnosticText message={state.publishError!} /></p> : null}
+      {paused && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError!} /></p>
+        : paused ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError!} /></p> : null}
       <div className={cx("cr-launch-list")}>
         <h3 id="cr-publish-steps">Publishing steps</h3>
         <ol aria-labelledby="cr-publish-steps" className={cx("cr-launch-steps")}>

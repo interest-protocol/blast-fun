@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { QueryClient, useQuery } from "@tanstack/react-query";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
+import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "../app-home-model.ts";
+import { hasCurrentHomeLane } from "../use-home-board.ts";
+import { useHomeController } from "../use-home-controller.ts";
+import { LaunchesPanel } from "./DesktopHomeLists.tsx";
+
+const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;
+const emptyBoard = { new: [], graduating: [], graduated: [] };
+const noop = () => {};
+
+function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; prefs?: AppHomePrefs }>) {
+  const home = useHomeController(prefs, noop);
+  const read = useQuery({ queryKey: ["fixture"], queryFn: () => new Promise<never>(() => {}) }, new QueryClient());
+  return <LaunchesPanel
+    balances={null}
+    board={pending ? null : emptyBoard}
+    figuresOf={() => { throw new Error("The fixture has no coins"); }}
+    filter={NO_TAB_FILTER}
+    home={home}
+    live={{
+      arrivals: { seq: 0, items: [] },
+      curves: new Map(),
+      health: "live",
+      launches: [],
+      setPools: noop,
+      stats: new Map(),
+      trails: new Map(),
+    }}
+    nowMs={0}
+    onMore={noop}
+    onViewed={noop}
+    pops={new Map()}
+    presses={0}
+    read={read}
+    tap={noop}
+    trading={false}
+    view="grid"
+  />;
+}
+
+test("an empty desktop Launches grid shows Blast Girl and its lane message", () => {
+  const html = renderToStaticMarkup(<DesktopGrid />);
+  assert.match(html, mascot);
+  assert.match(html, /New launches land here live/);
+  assert.doesNotMatch(renderToStaticMarkup(<DesktopGrid pending />), mascot);
+});
+
+test("a remembered lane is the server's first frame: the desktop grid and the phone pager", () => {
+  const html = renderToStaticMarkup(<DesktopGrid prefs={{ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" }} />);
+  assert.match(html, /Graduations land here live/);
+  assert.doesNotMatch(html, /New launches land here live/);
+  assert.match(html, /aria-label="Lane" data-i="2"/, "the lane control's thumb sits on Graduated");
+  assert.match(html, /role="radio" aria-checked="true"[^>]*>Graduated</);
+
+  const pages = ["New", "Graduating", "Graduated"].map((label) => ({ key: label, label, rows: label }));
+  const phone = renderToStaticMarkup(<PhoneListCard heading="Launches" page={2} pages={pages} view="grid" />);
+  assert.match(phone, /class="ln-pg nosb [^"]+" data-start="2"/, "the pager is shifted to its page before any script runs");
+  assert.doesNotMatch(phone, /style=/, "no inline style: the CSP drops it from server HTML");
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard heading="Launches" page={0} pages={pages} view="grid" />), /data-start/, "the first lane needs no shift");
+});
+
+test("the settled phone grid shows the mascot inside its swipeable lane", () => {
+  const pages = [
+    { key: "new", label: "New", rows: null },
+    { key: "graduating", label: "Graduating", rows: null, emptyGridTitle: "Coins past 40% land here live" },
+  ];
+  const props = { heading: "Launches", pages, page: 1 };
+  const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
+  assert.match(html, mascot);
+  assert.match(html, /Coins past 40% land here live/);
+  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Graduating"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
+  assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
+});
+
+test("a failed refresh needs a live result for the selected lane", () => {
+  const failed = { isError: true, isPlaceholderData: false };
+  const live = {
+    views: { graduating: { coins: new Map(), order: { "5m": [], "1h": [], "6h": [], "24h": [] }, seq: 1 } },
+    trails: new Map(),
+    arrivals: { seq: 0, items: [] },
+    laneless: false,
+  };
+
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "graduating"), true);
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "new"), false);
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "stale" }, "graduating"), false);
+});

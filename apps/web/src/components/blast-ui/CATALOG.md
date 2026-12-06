@@ -466,6 +466,7 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-graduating` | Graduating lane, a coin just landed (title glows) | desktop |
 | `desktop-lane-graduated` | Graduated lane, more loading | desktop |
 | `desktop-lane-empty` | Empty lane | desktop |
+| `desktop-lane-graduating-empty` | Empty Graduating lane | desktop |
 | `desktop-lane-loading` | Lane loading its first rows | desktop |
 | `desktop-lane-no-match` | Filter on, nothing matches (board) | desktop |
 | `desktop-lane-filter-on` | New lane filters on, none match | desktop |
@@ -594,6 +595,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | --- | --- | --- |
 | `phone-filter-sheet` | New lane filters, as on the board | phone |
 | `phone-filter-sheet-set` | New lane filters set: Reset shows | phone |
+| `phone-filter-sheet-desktop-values` | New lane filters picked on the desktop: 25+ holders and a typed $12.5K cap show as their own chips | phone |
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |

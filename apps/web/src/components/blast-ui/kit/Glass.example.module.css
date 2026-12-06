@@ -12,7 +12,7 @@
 
 .panel {
   padding: 16px;
-  border-radius: var(--rd-l, 12px);
+  border-radius: var(--rd-l, 0.75rem);
 }
 
 /* Set inline on the board's header dock; the row class lifts it over the kit's `.k-dock` gap. */

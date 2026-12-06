@@ -137,6 +137,8 @@ function useCreationForm() {
   const [pendingReview, setPendingReview] = useVestingAccountState<CreationReviewState | null>(owner, null);
   const [checking, setChecking] = useVestingAccountState(owner, false);
   const [error, setError] = useVestingAccountState<string | null>(owner, null);
+  /** A no in the wallet: a calm status line in the review, never an error. */
+  const [cancelled, setCancelled] = useVestingAccountState<string | null>(owner, null);
   const [submitted, setSubmitted] = useState(false);
   const previousWallet = useRef(wallet.wallet);
   const currentWallet = useRef(wallet.wallet);
@@ -166,6 +168,7 @@ function useCreationForm() {
     draftRevision.current++;
     setReview(null);
     setError(null);
+    setCancelled(null);
     setDraft((previous) => ({ ...previous, ...patch }));
   }
   function chooseCoin(selected: WalletCoinView) {
@@ -203,6 +206,7 @@ function useCreationForm() {
       return;
     }
     setError(null);
+    setCancelled(null);
     setPreparing(true);
     const revision = draftRevision.current;
     await reportVestingAction(
@@ -250,6 +254,7 @@ function useCreationForm() {
       return;
     }
     setError(null);
+    setCancelled(null);
     await reportVestingAction(async () => {
       const result = await wallet.execute(review.attempt).catch((caught: unknown) => {
         if (caught instanceof VestingSubmissionPendingError) setPendingReview(review);
@@ -257,7 +262,7 @@ function useCreationForm() {
         throw caught;
       });
       finish(result);
-    }, setError);
+    }, setError, undefined, setCancelled);
   }
   function finish(result: CreationReviewState["attempt"]) {
     if (result.state === "submitted" || (result.state === "confirmed" && !result.schedule_id)) {
@@ -297,6 +302,7 @@ function useCreationForm() {
     prepare,
     confirm,
     error,
+    cancelled,
     walletNotice,
   };
 }
@@ -347,6 +353,7 @@ export function CreateVesting() {
         pending={form.pending}
         confirm={form.confirm}
         error={form.error}
+        cancelled={form.cancelled}
       />
       {form.wallet.node}
     </div>
@@ -679,7 +686,7 @@ function VestingCoinPicker({
       />
       <p>Select any coin from your wallet or search by its full type.</p>
       {open && owner && balances.isPending ? (
-        <CoinRowsLoading label="Loading your coins" count={2} />
+        <CoinRowsLoading label="Loading your coins" count={2} typeLine />
       ) : null}
       {balances.isError ? (
         <p role="alert">
@@ -708,6 +715,7 @@ function VestingCoinPicker({
           onPick={(coin) => void pick(coin)}
           purpose="vesting"
           balancesKnown={!!owner && balances.isSuccess}
+          balancesPending={!!owner && balances.isPending}
           quickChoices={PUBLIC_PREFERRED_COINS}
         />
       ) : null}

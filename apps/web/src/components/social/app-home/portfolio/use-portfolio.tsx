@@ -102,6 +102,52 @@ export type Portfolio = Readonly<{
 type Selling = Readonly<{ key: string; pct: PortfolioSellPct | null }>;
 
 /**
+ * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
+ * so and re-plans (the cut for earlier sales stays: this failure says nothing about them, and a newer read or an
+ * "all sold" press clears it). False when something was sent or handed on.
+ */
+function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
+  if (outcome.kind === "cancelled") {
+    kitToast({ tone: "neutral", text: outcome.message }, { id: `sell:${job.key}` });
+    return true;
+  }
+  if (outcome.kind !== "failed") return false;
+  replan(job.key);
+  kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
+  return true;
+}
+
+/** The sale's own toast when the swap path did not already show one. */
+function soldToast(job: SellJob, sent: boolean) {
+  kitToast({
+    text: sent ? <>Selling <KitToastStrong>{job.coin.symbol}</KitToastStrong></> : <>Sold <KitToastStrong>{job.coin.symbol}</KitToastStrong></>,
+    num: true,
+    action: { label: "View", href: job.href },
+  }, { id: `sell:${job.key}` });
+}
+
+/** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
+async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], nowMs: number, coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
+  const row = boardCoin(board?.board, coin.coin_type, coinKey);
+  if (row) return boardPlan(row, nowMs, coinKey);
+  if (coin.presale_id) return { route: "sheet" };
+  // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
+  const stale = fresh ? { staleTime: 0 } : {};
+  const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
+  if (!launchId) return { route: "swap" };
+  const pool = await client.fetchQuery({ ...curvePoolQuery(launchId), ...stale });
+  const out = payOfQuote(pool.quoteType, coinKey);
+  return out ? { route: "curve", launchId, out } : { route: "sheet" };
+}
+
+/** A sale the quick path cannot take opens the trade sheet on the coin, else its page. */
+function sellFallback(job: SellJob, trade: PortfolioInput["trade"], run: ReturnType<typeof useShellActions>, push: (href: string) => void) {
+  const tradeCoin = { coin_type: job.coin.coin_type, symbol: job.coin.symbol, name: job.coin.symbol, decimals: job.coin.decimals, icon_url: job.coin.icon_url, usd_price: null, presale_id: null };
+  if (trade) return trade("sell", tradeCoin);
+  if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) push(job.href);
+}
+
+/**
  * Home's portfolio: the shell's read moved by live prices (the price stream for every held coin the
  * tab can afford, and the board's own rows), each holding's sell row signing on the shared trade
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
@@ -164,19 +210,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     });
   };
 
-  /** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
-  const planOf = async (coin: PortfolioCoin, fresh = false): Promise<SellPlan> => {
-    const row = boardCoin(board?.board, coin.coin_type, coinKey);
-    if (row) return boardPlan(row, nowMs, coinKey);
-    if (coin.presale_id) return { route: "sheet" };
-    // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
-    const stale = fresh ? { staleTime: 0 } : {};
-    const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
-    if (!launchId) return { route: "swap" };
-    const pool = await client.fetchQuery({ ...curvePoolQuery(launchId), ...stale });
-    const out = payOfQuote(pool.quoteType, coinKey);
-    return out ? { route: "curve", launchId, out } : { route: "sheet" };
-  };
+  const planOf = (coin: PortfolioCoin, fresh = false) => readPlan(client, board, nowMs, coin, fresh);
 
   const resolve = async (coin: PortfolioCoin): Promise<SellPlan> => {
     const known = plans.get(coin.coin_type);
@@ -236,31 +270,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       left.delete(job.key);
       return left;
     });
-    if (outcome.kind === "failed") {
-      // The cut for earlier sales stays: this failure says nothing about them, and a newer read or an
-      // "all sold" press clears it.
-      replan.current(job.key);
-      kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
-      return;
-    }
+    if (unsentSell(job, outcome, (key) => replan.current(key))) return;
     setSelling((current) => current?.key === job.key ? null : current);
-    if (outcome.kind === "fallback") {
-      const tradeCoin = { coin_type: job.coin.coin_type, symbol: job.coin.symbol, name: job.coin.symbol, decimals: job.coin.decimals, icon_url: job.coin.icon_url, usd_price: null, presale_id: null };
-      if (trade) return trade("sell", tradeCoin);
-      if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) router.push(job.href);
-      return;
-    }
+    if (outcome.kind === "fallback") return sellFallback(job, trade, run, (href) => router.push(href));
     // A pending sale is cut too, so 50% twice never sells it all; a failed sale or a newer read undoes the cut.
     setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
-    if (outcome.toasted) return;
-    kitToast({
-      text: outcome.sent
-        ? <>Selling <KitToastStrong>{job.coin.symbol}</KitToastStrong></>
-        : <>Sold <KitToastStrong>{job.coin.symbol}</KitToastStrong></>,
-      num: true,
-      action: { label: "View", href: job.href },
-    }, { id: `sell:${job.key}` });
+    if (!outcome.toasted) soldToast(job, outcome.sent);
   }, [refresh, run, router, trade]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
@@ -353,15 +369,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const wallet = signedIn && state.status === "ready" ? phoneWallet(state, hidden) : null;
-  const phone: Portfolio["phone"] = wallet ? {
-    // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
-    total: figures?.total ?? wallet.value,
-    today: wallet.today,
-    ...partialNote(figures),
-    balances: walletBalances(state.status === "ready" ? state.summary : null, coins, hidden),
-    profileHref,
-  } : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, profileHref) : null;
 
   return {
     state,
@@ -371,6 +379,20 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     open,
     setOpen,
     toggle: () => setOpen(!open),
+  };
+}
+
+/** The phone sheet once the read is in. */
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, profileHref: string): Portfolio["phone"] {
+  if (state.status !== "ready") return null;
+  const wallet = phoneWallet(state, hidden);
+  return {
+    // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
+    total: figures?.total ?? wallet.value,
+    today: wallet.today,
+    ...partialNote(figures),
+    balances: walletBalances(state.summary, coins, hidden),
+    profileHref,
   };
 }
 

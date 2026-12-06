@@ -7,6 +7,7 @@ import { PARTNER_ENDPOINT_POLICIES } from "@blast/server/modules/partner-api-key
 import { createPartnerV1Read } from "@blast/server/modules/partner-api/v1/route.ts";
 import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 
 installRuntimeConfig();
 
@@ -61,7 +62,7 @@ const cases: ReadonlyArray<readonly [string, RateBucket]> = [
 ];
 
 test("endpoint budgets follow verified keys across IPs and isolate partners sharing a NAT", async () => {
-  const limiter = new MemoryRateLimiter({ policies: {
+  const limiter = new MemoryRateLimiter({ clock: frozenClock(), policies: {
     ...PARTNER_ENDPOINT_POLICIES,
     launchpad_search: { ...PARTNER_ENDPOINT_POLICIES.launchpad_search, windows: [{ limit: 1, windowSeconds: 60 }] },
   } });
@@ -77,7 +78,7 @@ test("endpoint budgets follow verified keys across IPs and isolate partners shar
 
 test("DeFiLlama routes use the real verified-key endpoint binding across IPs", async () => {
   assert.equal(PARTNER_ENDPOINT_POLICIES.defillama_read.subjectScope, "api_key");
-  const limiter = new MemoryRateLimiter({ policies: {
+  const limiter = new MemoryRateLimiter({ clock: frozenClock(), policies: {
     ...PARTNER_ENDPOINT_POLICIES,
     defillama_read: { ...PARTNER_ENDPOINT_POLICIES.defillama_read, windows: [{ limit: 1, windowSeconds: 60 }] },
   } });

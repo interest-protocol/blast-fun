@@ -40,27 +40,36 @@ jobs:
         with:
           bun-version: "1.4.2"
       - name: Install locked dependencies
+        id: install
         run: |
           npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
+      # Every check below runs once dependencies are installed, whatever an earlier check reported,
+      # so one red step cannot hide another (a failing unit test used to skip react-doctor, the build and types).
       - name: Check lint and package boundaries
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint
       - name: Run unit and synthetic partner tests
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
         run: |
           npm test
           npm run test:partner-live
       - name: Check React diagnostics on changed lines
         # Changed-line diagnostics need the PR's own base; the PR run already did them.
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
         working-directory: apps/web
         run: |
           # The merge commit's first parent is main as GitHub merged it; the event's base.sha
           # stays at the PR's last base update and falls outside the depth-2 checkout once main moves.
           npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$(git rev-parse HEAD^1)" \
             --no-parallel --blocking warning --no-supply-chain --no-telemetry
+      - name: Check React complexity against its ledger
+        # Same base as the step above. apps/web/doctor.config.mjs leaves complexity to this step, which
+        # judges every changed file against scripts/react-doctor-complexity-legacy.json.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: node scripts/react-doctor-gate.mjs --base "$(git rev-parse HEAD^1)"
       - name: Build web and verify production boundaries
-        if: github.event_name != 'pull_request' || github.base_ref != 'main'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && (github.event_name != 'pull_request' || github.base_ref != 'main') }}
         env:
           BLAST_DEPLOYMENT_TARGET: local
           NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
@@ -71,4 +80,5 @@ jobs:
           CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
             --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
       - name: Check workspace types
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run typecheck

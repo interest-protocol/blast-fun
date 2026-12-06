@@ -102,7 +102,8 @@ export type CommitResult =
   | Readonly<{ status: "sent"; digest: string; amount: string; why: SocialIntentWhyResult | null; registered: boolean }>
   | Readonly<{ status: "pending"; digest: string; message: string }>
   | Readonly<{ status: "blocked"; reasons: readonly CommitBlocker[] }>
-  | Readonly<{ status: "refused"; message: string }>
+  /** `cancelled`: the trader said no in the wallet; nothing was sent, and it is no failure. */
+  | Readonly<{ status: "refused"; message: string; cancelled?: true }>
   | Readonly<{ status: "failed"; message: string; digest: string | null; code?: "insufficient_balance" }>;
 
 /** The Blast wallet the commit would come from is not the one signing (or not there yet). */
@@ -279,6 +280,6 @@ function notSigned(unsigned: Unsigned): CommitResult {
   }
 
   return unsigned.reason === "rejected"
-    ? { status: "refused", message: diagnosticMessage(COMMIT_SIGNATURE_REFUSED, { code: "wallet_rejected" }) }
+    ? { status: "refused", message: COMMIT_SIGNATURE_REFUSED, cancelled: true }
     : { status: "refused", message: diagnosticMessage("Your wallet could not sign it. Nothing was sent.", { code: "sign_failed" }) };
 }

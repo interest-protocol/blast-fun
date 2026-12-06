@@ -3,9 +3,10 @@ import { fromBase64 } from "@mysten/sui/utils";
 import { createMainnetClient, executeSponsored } from "#web/components/social/sponsored-transaction.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { VestingAttempt } from "@blast/core/modules/vesting/model.ts";
-import { VestingReviewRequiredError, VestingSubmissionPendingError } from "./vesting-errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
+import { VestingReviewRequiredError, VestingSubmissionPendingError, WalletRejectedError } from "./vesting-errors.ts";
 
-export { VestingReviewRequiredError, VestingSubmissionPendingError };
+export { VestingReviewRequiredError, VestingSubmissionPendingError, WalletRejectedError };
 
 const client = createMainnetClient();
 
@@ -49,7 +50,7 @@ export async function executeReviewedVesting(
       );
     const bytes = fromBase64(attempt.transaction_bytes);
     setPhase("Awaiting wallet approval…");
-    const signature = await signTransaction(bytes);
+    const signature = await signReviewed(signTransaction, bytes);
     // Wallet approval can take longer than the sponsor reservation's lifetime.
     if (Date.now() >= attempt.expires_at_ms)
       throw new VestingReviewRequiredError(
@@ -68,10 +69,21 @@ export async function executeReviewedVesting(
     // A lost response can follow execution. Never ask to sign again before checking the original digest.
     const current = await refresh(attempt).catch(() => null);
     if (current && current.state !== "submitted") return current;
+    if (error instanceof WalletRejectedError) throw error;
     const message = error instanceof Error ? error.message : "Could not complete the transaction.";
     if (submissionStarted && !(error instanceof VestingReviewRequiredError))
       throw new VestingSubmissionPendingError(message, { cause: error });
     throw new VestingReviewRequiredError(message, { cause: error });
+  }
+}
+
+/** The wallet's signature. Only this sign call is read for a refusal: later Sui and network errors carry the same words. */
+async function signReviewed(signTransaction: (bytes: Uint8Array) => Promise<string>, bytes: Uint8Array): Promise<string> {
+  try {
+    return await signTransaction(bytes);
+  } catch (error) {
+    if (isWalletRejection(error)) throw new WalletRejectedError({ cause: error });
+    throw error;
   }
 }
 

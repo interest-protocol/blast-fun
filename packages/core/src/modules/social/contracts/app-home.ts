@@ -38,6 +38,12 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
  *
+ * `hot` is the HOT flame, and the server alone decides it: a coin is hot when
+ * its last five minutes carry enough separate buyers, dollars and trades, at
+ * a pace past the coin's own hour (`home/heat.ts`). It is not a rank, so a
+ * column can show no flame, one, or every row. The heat read is optional: if
+ * it fails, every row answers `false` and the columns are unaffected.
+ *
  * A row's `top_holders` is the Discover aggregate as of its read. The live
  * top-10 and dev shares are not on this read: the browser takes them from the
  * indexer's `coin_stats.health` frame (blast-infra 1a).
@@ -89,6 +95,7 @@ export const appHomeCoinSchema = homeCoinSchema.extend({
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
+  hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
   pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });

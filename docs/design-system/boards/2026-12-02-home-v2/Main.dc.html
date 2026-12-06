@@ -1037,7 +1037,8 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @media (prefers-contrast:more){.k-dock :is(.pf-b,.k-chip,.k-btn.line,.k-seg){box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.4)} }
 @media (prefers-reduced-motion:reduce){.k-dock :is(.pf-b,.k-chip,.k-btn.line){transition:none} }
 /* Rich lane rows (Jose, 2026-12-01): New and Graduating get two lines and no line chart. Line 1: ticker, copy address,
-   verified, HOT (1h volume in the lane's top 3). Line 2: price, age or bonding, and the links the coin has. Right: MC and
+   verified, HOT (the server's call: real buyers, dollars and trades in the last 5 minutes, at a pace past the
+   coin's own hour). Line 2: price, age or bonding, and the links the coin has. Right: MC and
    24h change, which flashes on a real trade. The row is a div with a stretched link, so the small buttons are real buttons. */
 .lr2{min-height:64px}
 .lr2-lnk{position:absolute;inset:0;z-index:0;border-radius:inherit}

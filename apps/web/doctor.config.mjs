@@ -23,6 +23,14 @@ const config = {
   ignore: {
     overrides: verifiedChunks,
   },
+  // Complexity still runs and still reports; only the CI failure check leaves it to
+  // scripts/react-doctor-gate.mjs, which judges each changed file against its per-function ledger.
+  // So `npm run doctor:react` no longer fails on complexity: run the gate too (see its header).
+  surfaces: {
+    ciFailure: {
+      excludeRules: ["react-doctor/no-high-complexity-react-function"],
+    },
+  },
 };
 
 export default config;

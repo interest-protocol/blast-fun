@@ -175,6 +175,8 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   });
   await home.row("AUG").waitFor();
   const pop = await openPopover(home.page, dockButton(home.page, /^Quick buy amount/), "Quick buy");
+  const slippages = await pop.getByRole("radio", { name: /^Slippage/ }).evaluateAll((radios) => radios.map((radio) => radio.getAttribute("aria-label")));
+  assert.deepEqual(slippages, ["Slippage 0.5%", "Slippage 1%", "Slippage 3%", "Slippage 5%"], "the menu stops at the 5% a quote accepts");
   // Slippage first: a preset amount closes the popover.
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
   await pop.getByRole("radio", { name: "2 SUI" }).click();
