@@ -98,6 +98,25 @@ test("Undo waiting behind a reset save cannot write into a replacement account",
 });
 
 for (const publishing of [false, true]) {
+  test(`Retry confirms a committed save without writing again (${publishing ? "first buy" : "coin draft"})`, async (t) => {
+    const initial = launching({ publishing });
+    launchStore.reset(initial);
+    let writes = 0;
+    const recovered = { ...stored(), draft: initial.draft, publishing, version: initial.version + 1 };
+    const answer = Promise.resolve(Response.json(recovered));
+    const save = await saver(t, async () => {
+      writes++;
+      throw new Error("lost acknowledgement");
+    }, answer);
+    await assert.rejects(save(), /couldn’t save/);
+    await save();
+    assert.equal(writes, 1, "the current version confirmed content, not permission for another PUT");
+    assert.equal(launchStore.get().version, recovered.version);
+    assert.deepEqual(launchStore.get().draft, initial.draft);
+    assert.equal(launchStore.get().dirty, false);
+    assert.equal(launchStore.get().saveConflict, false);
+  });
+
   test(`An ordinary save can recover after a lost PUT and offline read (${publishing ? "first buy" : "coin draft"})`, async (t) => {
     const initial = launching({ publishing });
     launchStore.reset(initial);

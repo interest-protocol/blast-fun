@@ -340,10 +340,22 @@ function activeDraftWrite(guarded: boolean): DraftWrite | null {
 async function reconcilePreviousWrite(
   api: Api, previous: DraftWrite, inSession: () => boolean, admit: () => boolean,
   guarded: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const body = await readAfterLostWrite(api, previous, inSession);
   if (!admit()) throw undoUnavailable();
-  if (body) applyReconciledPredecessor(body, previous, guarded);
+  if (!body) return false;
+  const current = launchStore.get();
+  if (!guarded && body.version > previous.version && body.published_launch_id === null
+    && current.publishedLaunchId === null && body.publishing === previous.publishing
+    && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
+    && matchesStoredDraft(body.draft, current.draft)) {
+    // Nothing remains to save. Confirm a stored result without treating the new
+    // version as permission to retry the uncertain write or rebase local typing.
+    if (!adoptLaunchDraft(body, "save", false)) holdDraftSave();
+    return true;
+  }
+  applyReconciledPredecessor(body, previous, guarded);
+  return false;
 }
 
 async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal | undefined, guarded: boolean, recovery: UndoRecovery) {
@@ -387,8 +399,9 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       const guarded = Boolean(stillCurrent);
       const previous = uncertain.current && sameDraftSession(uncertain.current) ? uncertain.current : null;
       if (previous) {
-        await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
+        const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
         uncertain.current = null;
+        if (confirmed) return;
       }
       if (!admit()) throw undoUnavailable();
       const write = activeDraftWrite(guarded);
