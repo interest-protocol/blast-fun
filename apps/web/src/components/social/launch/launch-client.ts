@@ -39,9 +39,11 @@ export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Pr
   return call(options, socialLaunchDraftPath(draftId), { method: "GET" }, launchDraftResponseSchema);
 }
 
-export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft, showImages?: LaunchShowImages): Promise<LaunchApiResult<LaunchDraftResponse>> {
+type DraftSaveOptions = Readonly<{ show_images?: LaunchShowImages; reset_receipt?: string; after_reset?: string }>;
+
+export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft, change: DraftSaveOptions): Promise<LaunchApiResult<LaunchDraftResponse>> {
   return call(options, socialLaunchDraftPath(draftId), {
-    method: "PUT", json: { version, draft, ...(showImages ? { show_images: showImages } : {}) },
+    method: "PUT", json: { version, draft, ...change },
   }, launchDraftResponseSchema);
 }
 

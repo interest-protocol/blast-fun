@@ -251,49 +251,92 @@ function draftResponse(initial: LaunchState, draft: LaunchState["draft"], versio
   } satisfies LaunchDraftResponse);
 }
 
-for (const outcome of ["committed", "commits after GET", "not committed", "another tab", "unreadable"] as const) {
+for (const outcome of ["committed", "committed before late Undo", "not committed", "another tab reset", "lost Undo reply"] as const) {
   test(`Queued Undo reconciles a reset with a lost reply when the write ${outcome}`, async (t) => {
-    const initial = typed();
+    const logoUrl = "https://blob.example/pip.webp";
+    const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+    const initial = typed({ logoUrl, cover });
     const reset = Promise.withResolvers<Response>();
     const calls: string[] = [];
+    let receipt: string | null = null;
+    let storedReceipt: string | null = null;
+    let storedVersion = initial.version;
+    let blank = initial.draft;
     const page = await mountPage(t, initial, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
         if (init?.method === "GET") {
           calls.push("GET");
-          if (outcome === "committed") return draftResponse(initial, blank, 3);
-          if (outcome === "another tab") return draftResponse(initial, { ...blank, name: "Other tab" }, 3);
-          if (outcome === "unreadable") return new Response(null, { status: 503 });
-          return draftResponse(initial, initial.draft, 2);
+          return draftResponse(initial, blank, storedVersion);
         }
-        const { version, draft } = JSON.parse(String(init?.body));
+        const { version, draft, reset_receipt, after_reset, show_images } = JSON.parse(String(init?.body));
         calls.push(`PUT ${version} ${draft.name}`);
-        if (calls.length === 1) return reset.promise;
-        if (outcome === "commits after GET" && version === 2) {
-          const conflict = await draftResponse(initial, blank, 3).json();
+        if (calls.length === 1) {
+          assert.match(reset_receipt, /^[0-9a-f-]{36}$/);
+          assert.deepEqual(show_images, { logo: false, cover: false });
+          receipt = reset_receipt;
+          blank = draft;
+          return reset.promise;
+        }
+        assert.equal(after_reset, receipt);
+        assert.deepEqual(show_images, { logo: true, cover: true });
+        if (outcome === "lost Undo reply" && calls.length === 2) throw new Error("lost Undo reply");
+        if (version !== storedVersion && !(version + 1 === storedVersion && after_reset === storedReceipt)) {
+          const conflict = await draftResponse(initial, blank, storedVersion).json();
           return Response.json({ error: { code: "draft_conflict", draft: conflict } }, { status: 409 });
         }
-        return draftResponse(initial, draft, version + 1);
+        const restored = await draftResponse(initial, draft, ++storedVersion).json();
+        return Response.json({ ...restored, logo_url: logoUrl, cover });
       },
     }) });
     await page.press();
-    const blank = launchStore.get().draft;
     let refused!: Promise<void>;
     await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
     await waitFor(() => calls.length, "the reset PUT is on the wire");
-    await (await page.offer())!.press();
+    const undo = (await page.offer())!.press;
+    if (outcome !== "committed before late Undo") await undo();
+    if (outcome !== "not committed") {
+      storedVersion++;
+      storedReceipt = outcome === "another tab reset" ? crypto.randomUUID() : receipt;
+    }
     await act(async () => { reset.reject(new Error("lost reply")); await refused; });
-    const expected = outcome === "not committed";
-    await waitFor(() => expected ? launchStore.get().version === 3 : refusal(), "Undo settles");
-    const attempted = expected || outcome === "commits after GET";
-    assert.deepEqual(calls, attempted ? ["PUT 2 ", "GET", "PUT 2 Pip"] : ["PUT 2 ", "GET"]);
-    assert.equal(launchStore.get().draft.name, "Pip", "unconfirmed restoration stays available to copy");
-    assert.equal(launchStore.get().saveConflict, !expected && outcome !== "unreadable");
-    assert.equal(launchStore.get().staleDraft, false);
-    if (expected) assert.equal(launchStore.get().dirty, false);
-
+    if (outcome === "committed before late Undo") await undo();
+    const expected = outcome !== "another tab reset";
+    await waitFor(() => expected ? liveToast("launch-undo-save") : refusal(), "Undo settles");
+    const recovery = outcome === "lost Undo reply" ? ["GET", "PUT 2 Pip"] : [];
+    assert.deepEqual(calls, ["PUT 2 ", "PUT 2 Pip", ...recovery]);
+    assert.equal(launchStore.get().draft.name, "Pip");
+    assert.equal(launchStore.get().logoUrl, logoUrl);
+    assert.deepEqual(launchStore.get().cover, cover);
+    assert.equal(launchStore.get().saveConflict, !expected);
+    assert.equal(launchStore.get().dirty, !expected);
   });
 }
+
+test("A lost first reset can restore the existing draft without authorizing another create", async (t) => {
+  const initial = typed({ version: 0 });
+  const reset = Promise.withResolvers<Response>();
+  const writes: { version: number; reset_receipt?: string; after_reset?: string }[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      assert.equal(init?.method, "PUT");
+      writes.push(JSON.parse(String(init?.body)) as (typeof writes)[number]);
+      return writes.length === 1 ? reset.promise : Promise.resolve(draftResponse(initial, initial.draft, 2));
+    },
+  }) });
+  await page.press();
+  let refused!: Promise<void>;
+  await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
+  await waitFor(() => writes.length, "the only create was sent");
+  await (await page.offer())!.press();
+  await act(async () => { reset.reject(new Error("lost reply")); await refused; });
+  await waitFor(() => liveToast("launch-undo-save"), "Undo confirms the existing draft");
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1]?.version, 0);
+  assert.equal(writes[1]?.after_reset, writes[0]?.reset_receipt);
+  assert.equal(launchStore.get().dirty, false);
+});
 
 for (const outcome of ["saved", "retry", "retry reply lost", "foreign", "offline"] as const) {
   test(`An Undo with no PUT reply clears the reopen barrier only after recovery (${outcome})`, async (t) => {
@@ -624,7 +667,13 @@ test("Reset starts saving immediately and guards reload until the images and fie
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0]?.show_images, { logo: false, cover: false });
   assert.equal(calls[0]?.draft.name, "");
-  const wouldUnload = () => window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
+  const wouldUnload = () => {
+    const event = new window.Event("beforeunload", { cancelable: true });
+    Object.defineProperty(event, "returnValue", { value: false, writable: true });
+    const allowed = window.dispatchEvent(event);
+    assert.equal(event.returnValue, !allowed, "the same warning also supplies the legacy Chromium signal");
+    return allowed;
+  };
   assert.equal(wouldUnload(), false);
   await page.unmount();
   assert.equal(wouldUnload(), false, "closing the new page could still interrupt the reset");
@@ -960,7 +1009,7 @@ test("Undo can recover the old fields for copying after the reset save conflicts
 });
 
 test("A version installed after reconciliation cannot become the Undo PUT base", async (t) => {
-  const initial = typed();
+  const initial = typed({ dirty: true });
   const first = Promise.withResolvers<Response>();
   const calls: string[] = [];
   const alternate = await draftResponse(initial, { ...initial.draft, name: "Elsewhere" }, 4).json() as LaunchDraftResponse;
@@ -982,10 +1031,10 @@ test("A version installed after reconciliation cannot become the Undo PUT base",
     queueMicrotask(() => adoptLaunchDraft(alternate, "save"));
   });
   t.after(unsubscribe);
-  await page.press();
   let refused!: Promise<void>;
   await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
-  await waitFor(() => calls.length, "reset started");
+  await waitFor(() => calls.length, "the ordinary autosave started before reset");
+  await page.press();
   await (await page.offer())!.press();
   await act(async () => { first.reject(new Error("lost reply")); await refused; });
   await waitFor(refusal, "the write cannot proceed against the new version");

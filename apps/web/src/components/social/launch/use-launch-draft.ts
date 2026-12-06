@@ -133,7 +133,10 @@ export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; sign
 }
 
 type DraftSession = Pick<LaunchState, "accountId" | "draftId" | "draftEpoch">;
-type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing" | "pendingImages"> & { draftId: string };
+type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing" | "pendingImages" | "pendingReset"> & {
+  draftId: string;
+  afterReset: string | null;
+};
 
 function sameDraftSession(session: DraftSession): boolean {
   const { accountId, draftId, draftEpoch } = launchStore.get();
@@ -241,7 +244,10 @@ export function pendingLaunchWrites(owner: string | null): Promise<void> | null 
 
 /** An explicit save can outlive the editor when the creator navigates away. */
 export async function saveWithReloadWarning(save: () => Promise<void>): Promise<void> {
-  const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+  const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
   window.addEventListener("beforeunload", warnBeforeUnload);
   try {
     await save();
@@ -263,7 +269,11 @@ async function sendDraftWrite(api: Api, write: DraftWrite, signal?: AbortSignal)
   launchStore.set({ dirty: true });
   const images = write.pendingImages;
   const showImages = images ? { logo: images.logoUrl !== null, cover: images.cover !== null } : undefined;
-  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft, showImages), signal);
+  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft, {
+    show_images: showImages,
+    reset_receipt: write.pendingReset ?? undefined,
+    after_reset: write.afterReset ?? undefined,
+  }), signal);
   return { write, answer };
 }
 
@@ -279,6 +289,9 @@ async function confirmLostUndo(
     if (!matchesLocalDraft(body, launchStore.get())) holdDraftSave();
     return { write: { ...write, draft: launchStore.get().draft }, answer: { status: "ok", body, httpStatus: 200 } };
   }
+  // Retry only the original compare-and-set. The server, not this read,
+  // decides whether the intervening version belongs to our reset.
+  if (write.afterReset && body.version === write.version + 1 && !body.publishing && body.published_launch_id === null) return null;
   applyReconciledPredecessor(body, write, true);
   return null;
 }
@@ -351,17 +364,19 @@ async function applySaveAnswer(
   throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
 }
 
-function activeDraftWrite(guarded: boolean, predecessorVersion?: number): DraftWrite | null {
-  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft, pendingImages } = launchStore.get();
+type DraftSaveAnchor = Readonly<{ version?: number; afterReset: string | null }>;
+
+function activeDraftWrite(guarded: boolean, anchor: DraftSaveAnchor): DraftWrite | null {
+  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft, pendingImages, pendingReset } = launchStore.get();
   if (!draftId || phase !== "ready" || (!dirty && version > 0) || publishedLaunchId !== null) return null;
-  if (guarded && version === 0) {
+  if (guarded && version === 0 && !anchor.afterReset) {
     // The current cookie can't authorize creating a row for a captured account.
     // Leave creation to autosave while its owner is still editing this form.
     throw undoUnavailable("Your draft is back on screen. Keep this page open while it autosaves.");
   }
   if (publishing && !dirty) return null;
-  if (predecessorVersion !== undefined && version !== predecessorVersion) holdDraftSave();
-  return { accountId, draftId, draftEpoch, version, draft, publishing, pendingImages };
+  if (anchor.version !== undefined && version !== anchor.version) holdDraftSave();
+  return { accountId, draftId, draftEpoch, version, draft, publishing, pendingImages, pendingReset, afterReset: anchor.afterReset };
 }
 
 async function reconcilePreviousWrite(
@@ -393,6 +408,23 @@ async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal
   return guarded ? recoverLostUndo(api, attempt, recovery) : attempt;
 }
 
+async function draftSaveAnchor(
+  api: Api, uncertain: RefObject<DraftWrite | null>, inSession: () => boolean, admit: () => boolean, guarded: boolean,
+): Promise<DraftSaveAnchor | null> {
+  const previous = uncertain.current;
+  if (!previous || !sameDraftSession(previous)) return { afterReset: null };
+  // The server can confirm this exact reset and save the new state in one
+  // compare-and-set. Do not treat any other advanced version as our own.
+  if (previous.pendingReset) return { version: previous.version, afterReset: previous.pendingReset };
+  const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
+  uncertain.current = null;
+  return confirmed ? null : { version: previous.version, afterReset: null };
+}
+
+function editorCreationSignal(write: DraftWrite, editor: AbortController | null): AbortSignal | undefined {
+  return write.version === 0 && !write.afterReset ? editor?.signal ?? AbortSignal.abort() : undefined;
+}
+
 /**
  * Saves the typed draft, one save at a time, after a pause in typing; the
  * returned `save` resolves once the store holds a stored version.
@@ -416,16 +448,12 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     return queueLaunchWrite(session.accountId, async () => {
       if (!admit()) return missedDraftSave(guarded);
       if (launchStore.get().saveConflict) throw draftSaveConflict();
-      const previous = uncertain.current && sameDraftSession(uncertain.current) ? uncertain.current : null;
-      if (previous) {
-        const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
-        uncertain.current = null;
-        if (confirmed) return;
-      }
+      const anchor = await draftSaveAnchor(api, uncertain, inSession, admit, guarded);
+      if (!anchor) return;
       if (!admit()) throw undoUnavailable();
-      const write = activeDraftWrite(guarded, previous?.version);
+      const write = activeDraftWrite(guarded, anchor);
       if (!write) return;
-      const signal = write.version === 0 ? editor.current?.signal ?? AbortSignal.abort() : undefined;
+      const signal = editorCreationSignal(write, editor.current);
       if (signal?.aborted) return;
       const remember = (pending: DraftWrite) => {
         uncertain.current = pending;
@@ -435,7 +463,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (!inSession()) return missedDraftSave(guarded);
       if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
       if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
-      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || anchor.version !== undefined);
     });
   }, [api, captureScope, toast]);
 

@@ -47,7 +47,7 @@ import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
-import { CREATE_LOGO_FOLDER, CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
+import { CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
@@ -74,6 +74,7 @@ import type { StoredCover } from "@blast/server/modules/social/sales/contracts.t
 import { SALE_COVER_IMAGE, draftCoverFolder, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
+import { disposeDetachedLaunchMedia, draftLogoFolder, ownedDraftLogo, removeLaunchMediaObject as removeMediaObject } from "./media.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
@@ -420,16 +421,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return row;
   }
 
-  async function removeMediaObject(store: LaunchAssetRemover | null, url: string | null, operation: "cover_remove" | "logo_remove"): Promise<void> {
-    if (!url) return;
-    try {
-      if (!store) throw new Error("no store");
-      await store.remove(url);
-    } catch {
-      recordMetric("social.launch", { operation, outcome: "failed" });
-    }
-  }
-
   async function requireMediaVersion(row: LaunchDraftRow, version: number): Promise<void> {
     if (row.coinType !== null || row.publication !== null) throw new SocialRouteError("draft_published");
     if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
@@ -502,12 +493,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return respond(changed, rulesNow);
   }
 
-  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, editsImages: boolean): Promise<LaunchDraftResponse> {
-    // Text-only retries can confirm equal content. That comparison alone
-    // cannot confirm an image change.
-    if (!editsImages && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(stored);
+  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, ordinarySave: boolean): Promise<LaunchDraftResponse> {
+    // Equal text alone cannot confirm a reset receipt or an image change.
+    if (ordinarySave && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(stored);
     if (stored.coinType !== null || stored.publication !== null) {
-      const rescued = editsImages ? null : await changedFirstBuy(context, stored, version, draft);
+      const rescued = ordinarySave ? await changedFirstBuy(context, stored, version, draft) : null;
       if (rescued) return rescued;
       if (stored.version === version || stored.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
     }
@@ -765,25 +755,28 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           exactKeys(body, ["version", "edit_after_failure"]);
           return context.json(await editAfterFailure(context, versionOf(body.version)));
         }
-        exactKeys(body, ["version", "draft"], ["show_images"]);
+        exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
         const showImages = body.show_images === undefined ? undefined : socialInput(launchShowImagesSchema, body.show_images);
+        const resetReceipt = socialInput(z.uuid().optional(), body.reset_receipt);
+        const afterReset = socialInput(z.uuid().optional(), body.after_reset);
         if (showImages && version === 0) throw new SocialRouteError("invalid_request");
         const supportsRecipient = supportsCreatorRecipient(context.request);
         if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages, resetReceipt, afterReset }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
           if (outcome.kind === "conflict") return {
             status: 200,
-            body: await respondToSaveConflict(context, outcome.stored, version, draft, Boolean(showImages)),
+            body: await respondToSaveConflict(context, outcome.stored, version, draft, !(showImages || resetReceipt || afterReset)),
           };
-          return { status: version === 0 ? 201 : 200, body: await respond(outcome.row) };
+          if (outcome.retired) await disposeDetachedLaunchMedia(draftId, outcome.retired, dependencies.logoStore(), dependencies.coverStore());
+          return { status: version === 0 && !afterReset ? 201 : 200, body: await respond(outcome.row) };
         }, { operation: version === 0 ? "create" : "save" });
         return context.json(answer.body, answer.status);
       }),
@@ -809,13 +802,17 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const row = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
-          const prefix = draftImageKeyPrefix(CREATE_LOGO_FOLDER, sanitized.bytes);
-          const currentKey = existing.logoUrl?.split("/").slice(-2).join("/");
-          const reused = currentKey?.startsWith(prefix) === true;
-          const url = reused ? existing.logoUrl : await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized, newDraftImageKey(prefix));
+          const folder = draftLogoFolder(draftId);
+          const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
+          const current = existing.logoUrl ?? existing.detachedLogoUrl;
+          const reused = current?.split("/").at(-1)?.startsWith(prefix.slice(folder.length + 1)) === true;
+          const url = reused ? current : await storeSquareImage(store, folder, sanitized, newDraftImageKey(prefix));
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
           const changed = await context.transaction((social) => setLaunchLogo(social, accountId, draftId, url, supportsCreatorRecipient(context.request), version), { label: "social.launch_logo" });
           if (!changed && !reused) await removeMediaObject(store, url, "logo_remove");
+          if (changed && existing.detachedLogoUrl !== url) {
+            await removeMediaObject(store, ownedDraftLogo(draftId, existing.detachedLogoUrl), "logo_remove");
+          }
           return changed;
         }, { operation: "logo" });
         if (!row) {
@@ -849,16 +846,17 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           if (!cover) throw new SocialRouteError("cover_upload_unavailable");
           return coverChange(context, accountId, draftId, cover, version, store);
         }, { operation: "cover" });
-        if (changed.replaced?.key !== changed.row.cover?.key) {
-          await removeMediaObject(store, changed.replaced?.url ?? null, "cover_remove");
-        }
+        await Promise.all(changed.retired.map((url) => removeMediaObject(store, url, "cover_remove")));
         return context.json(await respond(changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const version = mediaVersionOf(context.request) ?? (await ownedDraft(context)).version;
         const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, null, version), { operation: "cover_delete" });
-        if (changed.replaced) await removeMediaObject(dependencies.coverStore(), changed.replaced.url, "cover_remove");
+        if (changed.retired.length) {
+          const store = dependencies.coverStore();
+          await Promise.all(changed.retired.map((url) => removeMediaObject(store, url, "cover_remove")));
+        }
         return context.json(await respond(changed.row));
       }),
     }),
@@ -885,6 +883,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
+        if (outcome.kind === "recorded") await disposeDetachedLaunchMedia(row.draftId, outcome.retired, dependencies.logoStore(), dependencies.coverStore());
         return context.json(await respond(outcome.row));
       }),
     }),

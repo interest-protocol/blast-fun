@@ -72,7 +72,7 @@ export type LaunchState = Readonly<{
   /** Images still awaiting the same save acknowledgement as the form fields. */
   pendingImages: LaunchDraftImages | null;
   /** An explicit reset waiting to be saved, ahead of the typing debounce. */
-  pendingReset: symbol | null;
+  pendingReset: string | null;
   coinType: string | null;
   publishing: boolean;
   accountId: string | null;
@@ -464,7 +464,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
   launchStore.set({
     amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
-    pendingReset: state.dirty ? Symbol() : null,
+    pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   goToLaunchStep("coin");
   return before;
