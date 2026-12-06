@@ -128,11 +128,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFli
     usesExactBalance: false,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: () => {
-      if (!base.cta.enabled || bps === null || !matches) return;
       if (!viewer.signedIn) {
         signIn();
         return;
       }
+      if (!base.cta.enabled || bps === null || !matches) return;
       clearMoved();
       controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: bps });
       controller.submit({ confirmInWallet: true });

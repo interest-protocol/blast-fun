@@ -327,10 +327,12 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
-            <h3 className="sw-gh">
-              {group.id === "new" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
-              {group.title}
-            </h3>
+            {shownScope === "all" ? (
+              <h3 className="sw-gh">
+                {group.id === "new" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
+                {group.title}
+              </h3>
+            ) : null}
             {group.rows.map((row) => (
               <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} />

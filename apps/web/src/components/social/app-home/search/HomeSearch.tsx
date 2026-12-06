@@ -33,11 +33,6 @@ function storage(): Storage | null {
 const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
-/** Opens the visible Home dialog from the rail. */
-export function openHomeSearch(): void {
-  document.querySelector<HTMLButtonElement>("[data-home-search-trigger]")?.click();
-}
-
 /** Home Search with keyboard navigation and locally remembered recent picks. */
 export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -71,11 +66,6 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
     enterHeld.current = false;
     openHeld();
   }, [settled, open]);
-
-  // The lit row stays in view.
-  useEffect(() => {
-    if (open) document.getElementById(searchOptionId(listId, lit))?.scrollIntoView?.({ block: "nearest" });
-  }, [open, listId, lit, raw, topic, count]);
 
   const openChange = (next: boolean) => {
     if (next && !open) {

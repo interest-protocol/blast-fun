@@ -288,7 +288,13 @@
     block-size: 0.875rem;
   }
 
+  .pickerScopes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   [data-blast-ui] .dialog :global(.sw-row) {
+    inline-size: 100%;
     text-align: start;
   }
 

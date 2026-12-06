@@ -5,15 +5,8 @@ import { useState } from "react";
 
 import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
-import {
-  DesktopFilterPopover,
-  DesktopSearch,
-  DesktopSortPopover,
-  HOME_RANGES,
-  TRENDING_SORTS,
-  trendingRanges,
-  type DesktopRangeValues,
-} from "./DesktopSearch.tsx";
+import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
+import { HOME_RANGES, TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
 import {
   DESKTOP_TAB_KEYS,
   DESKTOP_TAB_ORDER,
