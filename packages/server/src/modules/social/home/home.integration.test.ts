@@ -158,13 +158,14 @@ type Fixture = Readonly<{
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Readonly<{
   elapsedMs?: () => number;
+  nowMs?: number;
   cached?: boolean;
   trackedPoolMarket?: (now: number) => ReturnType<NonNullable<SocialHomeRouteDependencies["trackedPoolMarket"]>>;
   trackedPoolLaunches?: SocialHomeRouteDependencies["trackedPoolLaunches"];
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  const now = Date.now();
+  const now = options.nowMs ?? Date.now();
   checkpoint = 50_000;
   const mayaBuy1 = buy(W.mayaA, ORBIT, 40, now - 50 * MINUTE);
   const leoSell = sell(W.leo, ORBIT, 40, now - 9 * MINUTE);
@@ -964,6 +965,28 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
+    const hashiVolume = async (window = "24h") => {
+      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(hashi.coinType)}&window=${window}`), "home-coins-page");
+      return byId.coins.find((coin) => coin.coin_type === hashi.coinType)?.dex_volume;
+    };
+    assert.equal(await hashiVolume(), undefined, "older shared coverage does not count for Hashi");
+    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coin_coverage
+      (coin_type text PRIMARY KEY, checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+    CREATE VIEW chain_read_v1.dex_swap_volume_coin_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coin_coverage;
+    GRANT SELECT ON chain_read_v1.dex_swap_volume_coin_coverage TO blast_replica, blast_web`);
+    assert.equal(await hashiVolume(), undefined, "the current writer has yet to reach the coin");
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [hashi.coinType, marketCheckpoint, now - 2 * HOUR]);
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'bluefin',$2,$3,'31')`, [hashi.coinType, now, marketCheckpoint]);
+    assert.deepEqual(await hashiVolume(), { usd: "31", usd_complete: false, venues: {
+      cetus: { usd: null, usd_complete: false }, bluefin: { usd: "31", usd_complete: false },
+    } });
+    assert.deepEqual(await hashiVolume("1h"), { usd: "31", usd_complete: true, venues: {
+      cetus: { usd: "0", usd_complete: true }, bluefin: { usd: "31", usd_complete: true },
+    } });
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [hashi.coinType]);
+    await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_coin_coverage");
+
     // The rank counts the last 24 hours, so its tracked swaps are covered once coverage starts a day back.
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - DAY]);
     const coveredRank = await shadow();
@@ -1712,6 +1735,35 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
       };
     },
   });
+});
+
+test("Hashi BTC uses its USDC pool identity and starts its Home history at registration", { skip }, () => {
+  const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
+  const start = hashi.trackingStartedAtMs;
+  const firstPrice = start + 5 * MINUTE;
+  const clock = start + 15 * MINUTE;
+  const step = 5 * MINUTE;
+  return withFixture(async ({ admin, coins }) => {
+    await seedChainRead(admin, {
+      prices: [{ coin_type: hashi.coinType, usd_price: "44000", as_of_ms: clock, source: "pyth" }],
+      price_history: [
+        [clock - DAY - MINUTE, "30000"],
+        [start - MINUTE, "35000"],
+        [firstPrice, "40000"],
+        [clock, "44000"],
+      ].map(([at, price]) => ({
+        coin_type: hashi.coinType, resolution: "5m" as const, bucket_ms: Math.floor(Number(at) / step) * step,
+        usd_price: String(price), as_of_ms: Number(at), source: "pyth",
+      })),
+    });
+    const page = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(hashi.coinType)}&rolling_change=1&mobile_market=1`), "home-coins-page");
+    const coin = page.coins[0];
+    assert.ok(coin);
+    assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
+      [hashi.coinType, "bluefin", 8, "USDC", 6]);
+    assert.deepEqual([coin.change_24h_bps, coin.change_24h_from_ms, coin.mobile_market?.change_1h_bps], [1000, firstPrice, null]);
+    assert.deepEqual(coin.spark, [[firstPrice, "40000"], [clock, "44000"]]);
+  }, { nowMs: clock });
 });
 
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {

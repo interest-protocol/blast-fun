@@ -546,7 +546,7 @@ test("Trending lists ecosystem coins after the Blast coins with activity, half a
   try {
     assert.ok(urls.length > 0 && urls.every((url) => new URL(url, "https://blast.test").searchParams.get("ranked") === "1"), "Trending asks for the count");
     // A coin with a tracked pool (WAL, DEEP, …) already has its own Home row, so it is never an ecosystem row too.
-    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE", "KSTL"]);
+    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "BLUE", "NS", "KSTL"]);
     const tracked = new Set<string>(INDEXED_POOL_COINS.map((each) => each.symbol));
     assert.deepEqual(listed().filter((symbol) => tracked.has(symbol)), []);
     await page.click("Open BLUE in Focus");
@@ -581,7 +581,7 @@ test("All ecosystem coins lists every curated coin without a tracked pool a page
     assert.deepEqual(rows().map((row) => row.querySelector("strong")?.textContent), ECOSYSTEM_LIST_COINS.slice(0, 10).map((each) => each.symbol));
     const figure = (symbol: string) => rows().find((row) => row.querySelector("strong")?.textContent === symbol)!.textContent;
     assert.match(figure("USDsui"), /\$0\.9998/);
-    assert.doesNotMatch(figure("hashiBTC"), /\$/, "no market price, no figure");
+    assert.doesNotMatch(figure("BLUE"), /\$/, "no market price, no figure");
     assert.ok(region()!.querySelector(`[aria-label="Page ${Math.ceil(ECOSYSTEM_LIST_COINS.length / 10)}"]`), "every coin is a page away");
     await page.click("Open USDsui in Focus");
     const snapshot = page.store.getSnapshot();
@@ -615,10 +615,10 @@ test("an added coin keeps its row's identity: a curated symbol, and a search res
     ? Response.json({ coins: [{ coin_type: zap, symbol: "ZAP", name: "Zap", decimals: 9, icon_url: null, usd_price: null, presale_id: null }], next_cursor: null })
     : Response.json({ ...answer, coins: [active, coin], ranked: 1 }));
   try {
-    // Hashi BTC's struct is `BTC` (as is suiWBTC's); the panel reads as hashiBTC before, and without, its own read.
-    await page.click("Open hashiBTC in Focus");
-    assert.ok(document.querySelector('[aria-label="Remove hashiBTC panel"]'));
-    assert.equal(document.querySelector('[aria-label="Remove BTC panel"]'), null);
+    // USDsui's curated casing survives opening the panel before its own read.
+    await page.click("Open USDsui in Focus");
+    assert.ok(document.querySelector('[aria-label="Remove USDsui panel"]'));
+    assert.equal(document.querySelector('[aria-label="Remove USDSUI panel"]'), null);
     const search = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
     // React loaded before this DOM existed, so it watches a text field's value from focus to keyup (its old-browser
     // path, which also calls attachEvent) rather than on `input`.
@@ -675,9 +675,9 @@ test("a held ranking keeps its ecosystem rows in place until Update ranking", as
     ranked = 2;
     await act(async () => { await page.client.refetchQueries(); });
     await page.settle();
-    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE", "KSTL"], "no row moves under the pointer");
+    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "BLUE", "NS", "KSTL"], "no row moves under the pointer");
     await page.click("Update ranking");
-    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE"]);
+    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "BLUE", "NS"]);
   } finally {
     await page.dispose();
   }
@@ -692,9 +692,9 @@ test("a pointer over the list holds its ecosystem rows in place until it leaves"
     ranked = 2;
     await act(async () => { await page.client.refetchQueries(); });
     await page.settle();
-    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE", "KSTL"], "no row moves under the pointer");
+    assert.deepEqual(listed(), ["ACTV", "SUI", "USDC", "USDsui", "BLUE", "NS", "KSTL"], "no row moves under the pointer");
     await act(async () => { row.dispatchEvent(new page.dom.window.MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })); });
-    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE"]);
+    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "BLUE", "NS"]);
   } finally {
     await page.dispose();
   }
@@ -714,7 +714,7 @@ test("New lists ecosystem coins after every Blast coin, with or without a launch
     assert.deepEqual(listed(), ["ACTV", "KSTL"], "page 1 of 2 holds Blast coins only");
     assert.equal(urls.filter((url) => url.searchParams.get("sort") === "newest" && url.searchParams.has("ranked")).length, 0, "New does not ask for the count");
     await page.click("Next page");
-    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "hashiBTC", "BLUE"]);
+    assert.deepEqual(listed(), ["ACTV", "KSTL", "SUI", "USDC", "USDsui", "BLUE", "NS"]);
   } finally {
     await page.dispose();
   }

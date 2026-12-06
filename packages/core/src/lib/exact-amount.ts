@@ -151,7 +151,7 @@ function trimZeros(text: string): string {
 
 /** `value` exactly, trailing zeros dropped, never grouped: `412.38`, `0.000001`, `7`. */
 export function exactText(value: Exact): string {
-  return trimZeros(fixedExact(value, value.scale, "floor"));
+  return trimZeros(fixedExact(value, Math.max(0, value.scale), "floor"));
 }
 
 /** `value` to `places` (rounded half up, or floored), as `digits[.digits]` with every place kept. */

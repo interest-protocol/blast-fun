@@ -1,5 +1,4 @@
 import pg from "pg";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -11,14 +10,14 @@ const TRACKED_POOL_VALUES = INDEXED_POOL_COINS.map((coin) => {
   const separator = coin.poolKey.indexOf(":");
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
-  const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId];
-  return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals})`;
+  const fields = [coin.coinType, coin.symbol, coin.name, coin.logoUrl, venue, poolId, coin.quote.coinType, coin.quote.symbol];
+  return `(${fields.map(pg.escapeLiteral).join(",")},${coin.decimals},${coin.quote.decimals})`;
 }).join(",\n");
 
 const TRACKED_POOL_SOURCE = `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
-      ${pg.escapeLiteral(SUI_COIN_TYPE)},'SUI',9,TRUE,NULL,NULL,NULL,NULL
-    FROM (VALUES ${TRACKED_POOL_VALUES}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,sale_decimals)`;
+      t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL
+    FROM (VALUES ${TRACKED_POOL_VALUES}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`;
 
 /**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra

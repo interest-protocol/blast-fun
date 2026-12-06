@@ -9,7 +9,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { blastV1Coin, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -205,12 +205,18 @@ export type FactsRow = Readonly<{
 type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
+const TRACKING_STARTS = new Map<string, number>(INDEXED_POOL_COINS.flatMap((coin) =>
+  "trackingStartedAtMs" in coin ? [[coin.coinType, coin.trackingStartedAtMs] as const] : []));
+
 function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
   const clock = `${params.add(0)}::bigint`;
   const windowFrom = `${params.add(0)}::bigint`;
   const cutoff = `${clock} - ${HOME_WINDOW_MS["24h"]}`;
   const source = scopedHomeCoinsSql(scope, params);
   const shorter = options.includeRollingChange ? clock : undefined;
+  const trackingStart = "coalesce(tracking.started_at_ms, 0)";
+  const trackedCoinTypes = params.add([...TRACKING_STARTS.keys()]);
+  const trackedCoinStarts = params.add([...TRACKING_STARTS.values()]);
   // Only Trending's presales carry savers. `OFFSET 0` keeps the lateral a subquery, so the view's
   // grouping runs per sale on its index instead of over every watchlist row.
   const savers = scope.kind === "discover" && scope.presales ? {
@@ -251,6 +257,8 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
       SELECT min(gp.created_at_ms) FROM chain_read_v1.pools gp WHERE gp.coin_type = p.sale_token AND gp.venue <> 'blast_curve'
     ), lc.migrated_ms)::text END AS graduated_ms${savers.columns}${recentlyTraded}
   FROM ${source} p
+  LEFT JOIN unnest(${trackedCoinTypes}::text[], ${trackedCoinStarts}::bigint[]) AS tracking(coin_type, started_at_ms)
+    ON tracking.coin_type = p.sale_token
   LEFT JOIN LATERAL (
     SELECT max(l.timestamp_ms) FILTER (WHERE l.state = 'opened') AS opened_ms,
       max(l.timestamp_ms) FILTER (WHERE l.state = 'migrated') AS migrated_ms
@@ -261,7 +269,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   LEFT JOIN chain_read_v1.presale_coin_supply ps ON p.presale_id IS NOT NULL AND ps.coin_type = p.sale_token
   LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON TRUE
   LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE
-  LEFT JOIN LATERAL (${rollingPriceAtSql("p.sale_token", cutoff, shorter)}) open_24h ON TRUE
+  LEFT JOIN LATERAL (${rollingPriceAtSql("p.sale_token", cutoff, shorter, trackingStart)}) open_24h ON TRUE
   ${lastPrice}
   LEFT JOIN LATERAL (
     SELECT ch.holders, ch.timestamp_ms FROM chain_read_v1.coin_holder_history ch
@@ -534,8 +542,8 @@ type MobileMarketInputs = Readonly<{
  * at or before its start, however long the coin was quiet before it, as the day does.
  */
 const MOBILE_MARKET_SQL = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
-  FROM unnest($1::text[], $2::text[]) AS coin(coin_type, presale_id)
-  LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint")}) opening ON TRUE
+  FROM unnest($1::text[], $2::text[], $4::bigint[]) AS coin(coin_type, presale_id, tracking_start_ms)
+  LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint", undefined, "coin.tracking_start_ms")}) opening ON TRUE
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("coin.presale_id")}
   ) vesting ON coin.presale_id IS NOT NULL`;
@@ -547,6 +555,7 @@ async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow
     trading.map((coin) => coin.coin_type),
     trading.map((coin) => coin.presale_id),
     hourStart,
+    trading.map((coin) => TRACKING_STARTS.get(coin.coin_type) ?? 0),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
 }
@@ -583,7 +592,7 @@ function tradeCoverageOf(facts: FactsRow): TradeCoverage {
 function dayChangeOf(facts: FactsRow, price: ReturnType<typeof observedHomePrice>, clockMs: number | undefined) {
   // A dated current mark can be the only observable price, including a just-opened pool.
   const singlePrice = facts.price_24h_usd === null && clockMs !== undefined && facts.lifecycle === "migrated" &&
-    price && price.asOfMs > clockMs - HOME_WINDOW_MS["24h"] && price.asOfMs <= clockMs
+    price && price.asOfMs >= (TRACKING_STARTS.get(facts.coin_type) ?? 0) && price.asOfMs > clockMs - HOME_WINDOW_MS["24h"] && price.asOfMs <= clockMs
     ? price
     : null;
   const openUsd = facts.price_24h_usd ?? singlePrice?.price ?? null;
@@ -1010,9 +1019,14 @@ export async function assembleCoins(
  */
 async function readSparks(db: ReadableDatabase, facts: readonly FactsRow[], clockMs: number): Promise<ReadonlyMap<string, readonly PricePoint[]>> {
   if (facts.length === 0) return new Map();
-  const keys = facts.map((row) => ({ presaleId: row.presale_id, coinType: row.coin_type, launchedMs: row.launched_ms === null ? null : Number(row.launched_ms) }));
+  const keys = facts.map((row) => ({
+    presaleId: row.presale_id,
+    coinType: row.coin_type,
+    launchedMs: row.launched_ms === null ? null : Number(row.launched_ms),
+    trackingStartMs: TRACKING_STARTS.get(row.coin_type),
+  }));
   const histories = await readPriceHistories(db, keys, { window: "24h", clockMs, points: HOME_SPARK_POINTS });
-  return new Map(histories.flatMap((history) => ([[history.presale_id ?? history.coin_type, history.points] as const])));
+  return new Map(histories.map((history) => [history.presale_id ?? history.coin_type, history.points]));
 }
 
 /** One confirmed amount per returned coin, with its actual quote asset and its dollar value when priced. */
