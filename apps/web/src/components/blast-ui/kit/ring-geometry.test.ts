@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ringPath } from "./Tile";
+import { ringPath } from "./ring-geometry.ts";
 
 /**
  * The ring is drawn in `Tile.tsx` but sized in `kit.css`, and `kit.css` is generated from the

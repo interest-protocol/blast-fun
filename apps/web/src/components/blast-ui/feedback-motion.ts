@@ -84,6 +84,7 @@ export function useHeightSettle<T extends HTMLElement>(value: string, { pick, du
     if (!changed || element === null || was === null || now === null) return;
     if (Math.abs(now - was) < floor || instantFeedback() || !element.animate) return;
     element.dataset.heightSettling = "";
+    // react-doctor-disable-next-line react-doctor/no-layout-property-animation -- The centred dialog must grow without shifting a control under the pointer. Heights are measured once; keyboard and reduced motion skip this.
     const animation = element.animate([{ height: `${was}px` }, { height: `${now}px` }], { duration, easing: EASE_IN_OUT });
     const settled = () => delete element.dataset.heightSettling;
     animation.onfinish = settled;

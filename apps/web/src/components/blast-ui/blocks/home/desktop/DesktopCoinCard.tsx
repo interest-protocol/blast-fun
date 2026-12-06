@@ -49,7 +49,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   return (
-    <div className={clsx("gc", arrived)} role="listitem">
+    <li className={clsx("gc", arrived)}>
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
       <span className="gc-b">
         <CardImage busy={busy} coin={coin} quickBuy={quickBuy} onQuickBuy={onQuickBuy} />
@@ -97,13 +97,13 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
           {coin.age ? <span aria-hidden="true"> · <span>{coin.age}</span></span> : null}
         </span>
       </span>
-    </div>
+    </li>
   );
 }
 
 /** The grid of cards (`gc-grid`): as many columns as fit at the card's own width (kit.css). */
 export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <div aria-label={label} className="gc-grid" role="list">{children}</div>;
+  return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} role="list">{children}</ul>;
 }
 
 /** The card's spoken name, in the board's order. */

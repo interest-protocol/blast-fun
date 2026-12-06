@@ -7,7 +7,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
-import { hasSpark } from "#web/components/blast-ui/kit/Sparkline.tsx";
+import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { Trail } from "./app-home-live.ts";

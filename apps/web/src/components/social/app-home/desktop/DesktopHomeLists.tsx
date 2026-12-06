@@ -317,8 +317,7 @@ function followingEmpty(signedOut: boolean, failed: boolean, filtered: boolean):
   return filtered ? "No match" : "Follow traders to see their coins";
 }
 
-/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
-export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+function useFollowingRead() {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
@@ -327,6 +326,12 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
     ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", HOME_DEFAULT_WINDOW, FOLLOWING_READ_LIMIT),
     enabled,
   }, client);
+  return { viewer, enabled, read };
+}
+
+/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
+export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+  const { viewer, enabled, read } = useFollowingRead();
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
   const { figuresOf, pops } = useRowFigures(all, HOME_DEFAULT_WINDOW);

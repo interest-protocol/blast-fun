@@ -51,6 +51,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
   const field = useId();
   const noteId = useId();
   const balance = balances[coin];
+  const unaffordable = new Set(over);
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup initialFocus={() => document.querySelector<HTMLElement>(`[aria-labelledby="${CSS.escape(payLabel)}"] [aria-checked="true"]`)}>
@@ -103,8 +104,8 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             options={presets.map((preset) => ({
               value: preset,
               label: <>{preset}<CoinMark coin={coin} size={14} /></>,
-              "aria-label": over.includes(preset) ? `${preset} ${coin}, more than you have` : `${preset} ${coin}`,
-              off: over.includes(preset),
+              "aria-label": unaffordable.has(preset) ? `${preset} ${coin}, more than you have` : `${preset} ${coin}`,
+              off: unaffordable.has(preset),
             }))}
             value={presets.find((preset) => Number(amount) === Number(preset))}
           />

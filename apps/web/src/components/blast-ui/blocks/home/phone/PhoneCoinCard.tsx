@@ -6,7 +6,8 @@ import { useEffect, useRef, type RefObject } from "react";
 
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";

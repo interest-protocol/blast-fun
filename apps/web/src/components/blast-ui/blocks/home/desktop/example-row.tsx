@@ -46,10 +46,11 @@ export function TabsRowExample(start: TabsRowStart) {
   const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
   const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
   const [orderOpen, setOrderOpen] = useState(start.orderOpen ?? false);
-  const [order, setOrder] = useState<readonly DesktopHomeTab[]>(start.order ?? DESKTOP_TAB_ORDER);
-  // A frame that opens on a changed order opens with the keys that order would have: dealt by
-  // place, not carried by the tab.
-  const [keys, setKeys] = useState(() => keysInOrder(DESKTOP_TAB_ORDER, start.order ?? DESKTOP_TAB_ORDER, DESKTOP_TAB_KEYS));
+  // The key stays with its position, so order and keys change as one state.
+  const [{ order, keys }, setArrangement] = useState(() => {
+    const order = start.order ?? DESKTOP_TAB_ORDER;
+    return { order, keys: keysInOrder(DESKTOP_TAB_ORDER, order, DESKTOP_TAB_KEYS) };
+  });
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const trending = tab === "trending";
@@ -74,23 +75,19 @@ export function TabsRowExample(start: TabsRowStart) {
           changed,
           open: orderOpen,
           onOpenChange: setOrderOpen,
-          onMove: (id, to) => setOrder((now) => {
-            const next = now.filter((other) => other !== id);
+          onMove: (id, to) => setArrangement((now) => {
+            const next = now.order.filter((other) => other !== id);
             next.splice(to, 0, id);
             // The screen deals the keys by place on a move; the frame has to show the same thing.
-            setKeys((held) => keysInOrder(now, next, held));
-            return next;
+            return { order: next, keys: keysInOrder(now.order, next, now.keys) };
           }),
           onKeyChange: (id, key) => {
             if (!/^[A-Z0-9]$/.test(key)) return `${key} is taken. Pick another key`;
             const holder = order.find((other) => other !== id && keys[other] === key);
-            setKeys((now) => ({ ...now, [id]: key, ...(holder ? { [holder]: now[id] } : {}) }));
+            setArrangement((now) => ({ ...now, keys: { ...now.keys, [id]: key, ...(holder ? { [holder]: now.keys[id] } : {}) } }));
             return null;
           },
-          onReset: () => {
-            setOrder(DESKTOP_TAB_ORDER);
-            setKeys(DESKTOP_TAB_KEYS);
-          },
+          onReset: () => setArrangement({ order: DESKTOP_TAB_ORDER, keys: DESKTOP_TAB_KEYS }),
         }} />
     </div>
   );

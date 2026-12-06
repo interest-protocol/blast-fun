@@ -8,7 +8,8 @@ import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
-import { hasSpark, Sparkline } from "../../../kit/Sparkline.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
@@ -149,16 +150,17 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity ?? <NoFigure note="No pool for this coin yet" />}</span> : null}
       <span className="tr-n tr-hold" role="cell">{row.holders ?? <NoFigure note="Holders not counted yet" />}</span>
-      <span className="tr-n tr-tx" role="cell">
-        {row.trades ? (
-          <>
-            <span><span aria-hidden="true"><RollText text={row.trades.text} tick={tick} /></span><span className="vh">{row.trades.say}</span></span>
-            {row.trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(row.trades.buyPct, 0), 100))} /></span>}
-          </>
-        ) : <NoFigure note="No separate trade count in this window" />}
-      </span>
+      <TradesCell tick={tick} trades={row.trades} />
     </div>
   );
+}
+
+function TradesCell({ tick, trades }: Readonly<{ tick: number; trades: DesktopTrendingRow["trades"] }>) {
+  if (!trades) return <span className="tr-n tr-tx" role="cell"><NoFigure note="No separate trade count in this window" /></span>;
+  return <span className="tr-n tr-tx" role="cell">
+    <span><span aria-hidden="true"><RollText text={trades.text} tick={tick} /></span><span className="vh">{trades.say}</span></span>
+    {trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(trades.buyPct, 0), 100))} /></span>}
+  </span>;
 }
 
 /** The move over one window, or the dash (or "New") with its reason when there is none to show. */

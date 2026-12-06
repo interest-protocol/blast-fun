@@ -58,18 +58,6 @@
       "cyclomatic": 25,
       "cognitive": 20,
       "nesting": 1
-    },
-    "LaunchesPanel": {
-      "cyclomatic": 16,
-      "cognitive": 18,
-      "nesting": 3
-    }
-  },
-  "src/components/social/app-home/portfolio/use-portfolio.tsx": {
-    "usePortfolio": {
-      "cyclomatic": 15,
-      "cognitive": 17,
-      "nesting": 2
     }
   },
   "src/components/social/app-home/wallet/use-wallet-withdraw.ts": {
