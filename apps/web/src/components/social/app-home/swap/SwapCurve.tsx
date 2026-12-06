@@ -21,7 +21,6 @@ import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/tra
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { AMOUNT_REFUSALS, parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
-import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
@@ -29,7 +28,7 @@ import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
-import { curveControls, curveUsd, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -40,6 +39,7 @@ type CurveSwapProps = Readonly<{
   coin: WalletCoinView;
   pair: SwapPair;
   field: TradeAmount;
+  slippageBps: number | null;
   /** The curve was read: its quote coin, and whether it still trades (a migrated coin goes to the swap). */
   onCurve: (curve: Curve) => void;
   onFlip: (next: TradeAmount) => void;
@@ -72,12 +72,17 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const curve = session.curve.status === "ok" ? session.curve.curve : null;
+  const bps = slippageBps === null ? null : BigInt(slippageBps);
+  const quote = curve === null ? null : quoteCoinOf(curve.launch.quoteType, []);
+  const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
+  const payType = pair.pay.coinType;
+  const getType = pair.get?.coinType;
 
   const onCurveRef = useRef(onCurve);
   useEffect(() => {
@@ -85,22 +90,22 @@ function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, chi
   }, [onCurve]);
   useEffect(() => {
     if (session.curve.status === "ok") onCurveRef.current(session.curve.curve);
-  }, [session.curve]);
+  }, [session.curve, payType, getType]);
 
   // The controller follows the typed amount while nothing is in flight or done.
   useEffect(() => {
     const current = controller.getState();
-    if (!["editing", "blocked", "failed", "rejected"].includes(current.phase)) return;
-    if (current.input.amount === field.typed && current.input.direction === direction) return;
-    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
-  }, [controller, direction, field.typed]);
+    if (bps === null || !matches || !["editing", "blocked", "failed", "rejected"].includes(current.phase)) return;
+    if (current.input.amount === field.typed && current.input.direction === direction && current.input.slippageBps === bps) return;
+    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: bps });
+  }, [controller, direction, field.typed, bps, matches]);
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
 
   const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
   const amountAtoms = parsed.ok ? parsed.atomic : null;
-  const estimate = curve === null || amountAtoms === null ? null : curveEstimate(curve, direction, amountAtoms);
+  const estimate = curve === null || !matches || amountAtoms === null || bps === null ? null : curveEstimate(curve, direction, amountAtoms, bps);
   const balance = payBalance(session.balances, direction, pair);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
@@ -115,15 +120,16 @@ function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, chi
 
   const controls: SwapControls = {
     ...base,
+    curveQuote: quote === null ? undefined : { side: direction === "buy" ? "pay" : "get", coinType: quote.coinType },
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: balance === null && session.balancesPending === true,
     usesExactBalance: false,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: () => {
-      if (!base.cta.enabled) return;
+      if (!base.cta.enabled || bps === null || !matches) return;
       clearMoved();
-      controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
+      controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: bps });
       controller.submit({ confirmInWallet: true });
     },
     flip: () => {
@@ -188,12 +194,12 @@ function curveStatus(read: Session["curve"]): CurveControlsInput["curve"] {
 }
 
 /** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */
-function curveEstimate(curve: Curve, direction: CurveDirection, atoms: bigint): CurveEstimate | null {
+function curveEstimate(curve: Curve, direction: CurveDirection, atoms: bigint, slippageBps: bigint): CurveEstimate | null {
   if (curve.launch.lifecycle !== "Live") return null;
   try {
     const out = direction === "buy" ? previewBuy(curve.launch, atoms).memeOutNet : previewSell(curve.launch, atoms, curve.launch.sellBurnBps).quoteOutNet;
     const decimals = direction === "buy" ? curve.decimals : curve.quote.decimals;
-    const min = minimumOut(out, DEFAULT_SLIPPAGE_BPS);
+    const min = minimumOut(out, slippageBps);
     return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }) };
   } catch {
     return null;

@@ -12,3 +12,24 @@
 .volume.volume.volume input { color-scheme: light; color: revert; background-color: revert; border-color: revert; }
 .soundRow.soundRow.soundRow { grid-template-columns: minmax(0, 1fr) auto; }
 .actions.actions.actions { margin-top: 0; }
+
+
+[data-blast-ui] .paySegment.paySegment > button[aria-checked="false"] {
+  color: var(--c-muted, #98989F);
+}
+
+.paySegment > button[aria-checked="false"] .payIcon {
+  filter: grayscale(1);
+  opacity: 0.62;
+}
+
+.payLabel {
+  display: grid;
+  gap: 0.0625rem;
+  text-align: start;
+}
+
+.payLabel > span {
+  font-size: 0.75rem;
+  font-weight: 500;
+}

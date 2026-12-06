@@ -66,3 +66,47 @@
 .results[aria-busy="true"] { opacity: .5; }
 .status { min-height: 1.25rem; margin: 0.375rem 0.625rem; font-size: 0.75rem; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .results { transition: none; } }
+
+/* Home uses a centered modal, including when its phone tab bar opens Search. */
+.sheet.sheet.home {
+  width: min(35rem, calc(100% - 2rem));
+  align-self: center;
+  margin: 0;
+  border-radius: var(--r-md);
+}
+
+.home .head {
+  position: relative;
+  padding: 1rem 3.75rem 0 1rem;
+}
+
+.home .head h2 {
+  margin: 0;
+  font-size: 1.3125rem;
+  line-height: 1.625rem;
+}
+
+.home .head button {
+  inset-block-start: 0.625rem;
+  inset-inline-end: 0.625rem;
+}
+
+.home .box {
+  margin-block-start: 0.75rem;
+}
+
+.home .clear[disabled] {
+  visibility: hidden;
+}
+
+.home .res {
+  display: block;
+  block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem));
+  min-block-size: 0;
+  padding-block-end: 0.625rem;
+  scrollbar-gutter: stable;
+}
+
+.home::before {
+  display: none;
+}

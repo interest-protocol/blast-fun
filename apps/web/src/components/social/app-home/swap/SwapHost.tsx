@@ -18,6 +18,9 @@ import { useQuery } from "@tanstack/react-query";
 import { use, useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
+import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
+import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
+import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SwapDialog, type SwapDialogView, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
@@ -32,13 +35,17 @@ import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useSwapFormControls } from "../../coins/SwapForm.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useHomeTradingPortfolio } from "../use-trading-portfolio.ts";
+import { trendingPageOptions } from "../use-trending-page.ts";
+import { useTrendingRead } from "../use-trending-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, choosePair, COUNT_SECONDS, DONE_CLOSE_MS, focusKey, OPEN_AMOUNT, openingPair, payBalance, pickerView, portfolioCoinViews, PRESETS,
-  quickPicks, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
+  actionView, canPickCoin, choosePair, COUNT_SECONDS, DONE_CLOSE_MS, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
+  type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { CurveSwap } from "./SwapCurve.tsx";
+import { trendingSwapMarkets } from "./swap-market-model.ts";
 import { curveCandidate, curveRoute, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import { useSwapTrading, type SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -46,8 +53,9 @@ type SwapRequest = SwapOpen & Readonly<{ id: number }>;
 export type SwapHostProps = Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
-  /** The screen's trending coins with their live figures: the picker's Trending and the bought coin's price line. */
+  /** Eligible board rows with live figures for the picker and bought coin's price. */
   markets?: readonly SwapMarket[];
+  trendingLimit?: number;
   /** A trade filled: the screen's celebration. */
   onTraded?: (end: SwapTradeEnd) => void;
 }>;
@@ -71,13 +79,13 @@ export function useSwap() {
   return { open, host: { request, onClose } } as const;
 }
 
-export function SwapHost({ request, onClose, markets = [], onTraded }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets = [], trendingLimit = HOME_PAGE_DEFAULT, onTraded }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
   const [recent, setRecent] = useState<readonly WalletCoinView[]>([]);
   if (shown === null) return null;
-  return <SwapSession key={shown.id} active={request !== null} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} />;
+  return <SwapSession key={shown.id} active={request !== null} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit} />;
 }
 
 type Picking = Readonly<{ side: SwapSide; query: string }>;
@@ -87,6 +95,7 @@ type SessionProps = Readonly<{
   active: boolean;
   onClose: () => void;
   markets: readonly SwapMarket[];
+  trendingLimit: number;
   recent: readonly WalletCoinView[];
   onRecent: (coin: WalletCoinView) => void;
   onTraded?: (end: SwapTradeEnd) => void;
@@ -95,6 +104,7 @@ type SessionProps = Readonly<{
 /** The dialog's own state (the pair, the amount, the picker), and the controller that trades the pair. */
 type ViewState = SessionProps & Readonly<{
   held: readonly WalletCoinView[];
+  trending: readonly SwapMarket[];
   pair: SwapPair;
   setPair: (pair: SwapPair) => void;
   field: TradeAmount;
@@ -102,6 +112,9 @@ type ViewState = SessionProps & Readonly<{
   picking: Picking | null;
   setPicking: Dispatch<SetStateAction<Picking | null>>;
   turns: number;
+  slippage: string;
+  slippageBps: number | null;
+  setSlippage: (draft: string) => void;
 }>;
 
 /**
@@ -117,7 +130,17 @@ function SwapSession(props: SessionProps) {
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [turns, setTurns] = useState(0);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
-  const route = useCurveRoute(pair, request, active, migrated);
+  const { read: ranking } = useTrendingRead({
+    ...trendingPageOptions("24h", "trending", props.trendingLimit, active && picking !== null),
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+  const trending = useMemo(() => ranking.data ? trendingSwapMarkets(ranking.data.coins, ranking.dataUpdatedAt) : [], [ranking.data, ranking.dataUpdatedAt]);
+  const route = useCurveRoute(pair, request, active, migrated, [...props.markets, ...trending]);
+  const [slippageDraft, setSlippage] = useState<string | null>(null);
+  const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
+  const slippage = slippageDraft ?? String(defaultBps / 100);
+  const slippageBps = slippageDraft === null ? defaultBps : parseSwapSlippage(slippageDraft);
 
   const ended = (end: SwapTradeEnd) => {
     if (end.status === "pending") onClose();
@@ -128,7 +151,7 @@ function SwapSession(props: SessionProps) {
     setField(next);
     setTurns((count) => count + 1);
   };
-  const state: ViewState = { ...props, held, pair, setPair, field, setField, picking, setPicking, turns };
+  const state: ViewState = { ...props, held, trending, pair, setPair, field, setField, picking, setPicking, turns, slippage, slippageBps, setSlippage };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -144,7 +167,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <CurveSwap coin={route.coin} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair}>
+      <CurveSwap coin={route.coin} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </CurveSwap>
     );
@@ -154,11 +177,14 @@ function SwapSession(props: SessionProps) {
 }
 
 /** The route: the coin's curve when it has a live launch, read once per coin (the opener's launch id needs no read). */
-function useCurveRoute(pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>): CurveRoute {
+function useCurveRoute(pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>, markets: readonly SwapMarket[]): CurveRoute {
   const setup = use(CurveTradeSetupContext);
   const client = useAppQueryClient();
   const candidate = curveCandidate(pair);
-  const given = candidate === null ? null : givenLaunchId(request, candidate.coin.coinType);
+  const given = candidate === null ? null
+    : givenLaunchId(request, candidate.coin.coinType)
+      ?? markets.find(({ coin }) => coin.coin_type === candidate.coin.coinType)?.coin.launch_id
+      ?? null;
   const enabled = setup?.availability.status === "available";
   const lookup = useQuery({
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: candidate?.coin.coinType ?? "", presale_id: null }),
@@ -183,25 +209,46 @@ function AggregatorSwap({ state, ended, flipTo }: Readonly<{ state: ViewState; e
   const { trading, walletFee } = useSwapTrading(active, ended);
   // With no coin to get yet, the controller reads the pay side only (a pair of one coin asks no quote).
   const controls = useSwapFormControls({
-    active, inCoin: pair.pay, outCoin: pair.get ?? pair.pay, field, onField: setField, detail: false, onDetail: () => undefined,
+    active: active && state.slippageBps !== null, inCoin: pair.pay, outCoin: pair.get ?? pair.pay, field, onField: setField, detail: false, onDetail: () => undefined,
+    slippageBps: state.slippageBps ?? undefined,
     focus: focusKey(pair), onFlip: flipTo, onPick: () => undefined, trading, walletFee, hidden: amountsHidden, focusAmount: false,
   });
   return <SwapView controls={controls} state={state} />;
 }
 
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
-  const { active, onClose, markets, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
+  const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
   const { amountsHidden } = useShellPrefs();
   const [counting, setCounting] = useCountdown(active, controls, onClose);
-  const searchResults = useSearchResults(useSettledQuery(picking?.query ?? "", active && picking !== null), active);
+  const query = picking?.query.trim() ?? "";
+  const settled = useSettledQuery(query, active && picking !== null);
+  const settledResults = useSearchResults(settled, active);
+  const searchResults = query === settled ? settledResults : null;
 
-  const known = new Map([...held, ...recent, ...markets.map((market) => tradableCoinView(market.coin)), ...(searchResults ?? []), ...quickPicks(pair.pay, markets, held)].map((coin) => [coin.coinType, coin]));
+  const pairFor = (side: SwapSide) => ({
+    current: side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null,
+    opposite: side === "pay" ? pair.get?.coinType ?? null : pair.pay.coinType,
+    oppositeQuote: controls.curveQuote?.side === side ? controls.curveQuote.coinType : undefined,
+  });
+  const available = [...markets, ...trending];
+  const picks = quickPicks(pair.pay, markets, held)
+    .filter((coin) => canPickCoin(coin.coinType, { ...pairFor("get"), markets: available }));
   const choose = (key: string, side: SwapSide) => {
-    const coin = known.get(key) ?? (key === pair.pay.coinType ? pair.pay : key === pair.get?.coinType ? pair.get : undefined);
-    if (!coin) return;
-    const next = choosePair(pair, side, held.find((each) => each.coinType === coin.coinType) ?? coin);
-    setPair(next.pair);
-    if (next.clear) setField(typedAmount("", next.pair.pay.decimals));
+    if (controls.locked || counting !== null || !canPickCoin(key, { ...pairFor(side), markets: available })) return;
+    const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
+    if (coin === null) return;
+    const next = choosePair(pair, side, coin);
+    const candidate = curveCandidate(next.pair);
+    const market = available.find(({ coin: traded }) => traded.coin_type === candidate?.coin.coinType);
+    const quote = market?.quoteCoinType ? quoteCoinOf(market.quoteCoinType, held) : null;
+    const adjusted = candidate !== null && quote !== null ? withQuoteCoin(next.pair, candidate.direction, quote) : null;
+    const selectedPair = adjusted ?? next.pair;
+    setPair(selectedPair);
+    if (adjusted !== null && candidate !== null && pair.pay.coinType !== adjusted.pay.coinType) {
+      setField(typedAmount(switchedAmount(adjusted, candidate.direction), adjusted.pay.decimals));
+    } else if (next.clear) {
+      setField(typedAmount("", selectedPair.pay.decimals));
+    }
     onRecent(coin);
     setPicking(null);
   };
@@ -213,26 +260,27 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const selected = selectedSellPreset(field, controls.inCoin);
 
   const kind = swapKind(pair);
-  const market = pair.get ? markets.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
+  const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
   const { action, line, announce } = actionView(pair, controls, counting);
   const typed = amountTyped(field.typed);
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
     price,
-    picker: picking === null ? null : pickerView({ side: picking.side, query: picking.query, current: picking.side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null, recent, held, markets, results: searchResults, hidden: amountsHidden }),
+    picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, results: searchResults, hidden: amountsHidden }),
     pay: payView(pair, controls, field.typed, amountsHidden),
-    get: getSide(pair, controls.panels, market, typed, quickPicks(pair.pay, markets, held)),
+    get: getSide(pair, controls.panels, market, typed, picks),
     flip: { off: pair.get === null || counting !== null || controls.locked, turns },
     presets: PRESETS.map(([label]) => label),
     preset: PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
-    line,
-    action,
+    slippage: { value: state.slippage, error: state.slippageBps === null ? SLIPPAGE_ERROR : null, readOnly: controls.locked || controls.waiting || controls.review !== null || counting !== null },
+    line: state.slippageBps === null ? null : line,
+    action: state.slippageBps === null ? { ...action, off: true } : action,
     announce,
   };
 
   const onPress = () => {
-    if (action.off || action.status !== "idle" || counting !== null) return;
+    if (view.action.off || action.status !== "idle" || counting !== null) return;
     // Sign-in and a review's Confirm press at once; a trade counts down first, with Undo.
     if (controls.cta.action !== "trade" || controls.review !== null) controls.press();
     else setCounting(COUNT_SECONDS);
@@ -251,8 +299,9 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       onQuery={(text) => setPicking((current) => current && { ...current, query: text })}
       onQueryEnter={() => {
         const first = view.picker?.groups[0]?.rows[0];
-        if (first && picking) choose(first.coin.key, picking.side);
+        if (first && picking?.query.trim()) choose(first.coin.key, picking.side);
       }}
+      onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
       onUndo={() => setCounting(null)}
       open={active}
       view={view}

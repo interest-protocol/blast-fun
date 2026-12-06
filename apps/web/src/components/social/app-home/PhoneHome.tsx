@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -37,10 +37,11 @@ import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
+import { appHomeQuery } from "./app-home-client";
 import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { HomeRetry } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
@@ -56,6 +57,9 @@ import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage } from "./use-trending-page.ts";
 import { useQuickBuy } from "./use-quick-buy";
+import { boardCoins } from "./desktop/desktop-home-model";
+import { SwapHost, useSwap } from "./swap";
+import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/index.ts";
 import { openWallet, useWalletOpen, WalletHost } from "./wallet/index.ts";
@@ -99,19 +103,32 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
   const [board, setBoard] = useState<PortfolioInput["board"]>(null);
+  const swap = useSwap();
+  const client = useAppQueryClient();
+  const { refresh: traded } = useShellPortfolioContext();
+  const launchRead = useQuery({
+    ...appHomeQuery(LAUNCHES_WINDOW),
+    enabled: swap.host.request !== null && home.tab !== "launches" && board?.board == null,
+    initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
+    initialDataUpdatedAt: initialAt,
+  }, client);
+  const markets = useMemo(() => boardCoins(board?.board ?? launchRead.data?.columns ?? null, board?.figuresOf ?? liveFigures, nowMs).markets,
+    [board, launchRead.data, nowMs]);
+  const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts } as const;
+  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts, onSwap } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} portfolio={portfolio.state} unreadPosts={unreadPosts}>
+          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} unreadPosts={unreadPosts}>
             <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
           </PhoneScreen>}
+    <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
     {runner}
@@ -177,6 +194,7 @@ type TabProps = Readonly<{
   /** The live portfolio summary: the header's wallet pill. */
   portfolio: PortfolioSummaryState;
   unreadPosts: boolean;
+  onSwap: () => void;
 }>;
 
 type ScreenProps = Readonly<{
@@ -190,6 +208,7 @@ type ScreenProps = Readonly<{
   sheet?: ReactNode;
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
+  onSwap: () => void;
   portfolio: PortfolioSummaryState;
   unreadPosts: boolean;
 }>;
@@ -201,7 +220,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const gate = useSignInGate();
@@ -248,11 +267,11 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, po
     <div className={styles.over} ref={setOver}>
       {pill}
       <PhoneTabBar
-        current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={() => run("openTrade")} searchHref={HOME_PATH}
+        current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} open={menu}
           onQuickBuy={() => { setMenu(false); run("openQuickBuy"); }}
-          avatar={avatar}
+          avatar={avatar.src} avatarCard={avatar.card}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
           quickBuy={{ amount: home.quick.amount, coin: home.quick.pay === "sui" ? "SUI" : "USDC", low }}
         />}
@@ -300,7 +319,7 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
-function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, initial, initialAt, live: streaming, onBoard }: TabProps & Readonly<{
+function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -364,7 +383,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   return <PhoneScreen
-    unreadPosts={unreadPosts}
+    unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
@@ -376,6 +395,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       onReset={on ? () => choose(NO_CHOICE) : null}
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
       open={sheet}
+      marketCap={{ bounds: choice.rows, onChange: (rows) => choose({ ...choice, rows }) }}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
     />}
@@ -394,7 +414,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
-function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, live }: TabProps & Readonly<{ live: boolean }>) {
+function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, live }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
@@ -409,7 +429,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
   return <PhoneScreen
-    unreadPosts={unreadPosts}
+    unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
@@ -468,7 +488,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
 }
 
 /** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts }: TabProps) {
+function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap }: TabProps) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -498,7 +518,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
   return <PhoneScreen
-    unreadPosts={unreadPosts}
+    unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("following", verified, home.lane, home.sort), on: verified, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}

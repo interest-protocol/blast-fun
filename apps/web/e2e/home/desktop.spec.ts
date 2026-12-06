@@ -67,6 +67,47 @@ test("desktop: Launches' Filters narrow every lane by market cap, and Reset brin
   await home.row("MOON").waitFor();
 });
 
+test("desktop: dragging both market cap handles filters the Launches board", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  await row("AUG").waitFor();
+  const filters = page.getByRole("button", { name: /^Filters(: .*)?$/ });
+  await openPopover(page, filters, "Filters");
+  const cap = page.getByRole("group", { name: "Market cap", exact: true });
+  const min = cap.getByRole("slider", { name: "Minimum market cap" });
+  const max = cap.getByRole("slider", { name: "Maximum market cap" });
+  await min.waitFor();
+  const boxes = await cap.getByRole("slider").evaluateAll((inputs) =>
+    inputs.map((input) => {
+      const { x, y, width, height } = input.parentElement!.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+  const [left, right] = boxes.map((box) => box.x + box.width / 2);
+  const y = boxes[0].y + boxes[0].height / 2;
+  for (const [start, fraction] of [[left, 0.34], [right, 0.4]]) {
+    await page.mouse.move(start, y);
+    await page.mouse.down();
+    await page.mouse.move(left + (right - left) * fraction, y, { steps: 10 });
+    await page.mouse.up();
+  }
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await cap.waitFor({ state: "hidden" });
+  await row("MOON").waitFor({ state: "hidden" });
+  await row("AUG").waitFor({ state: "hidden" });
+  await row("SNOW").waitFor();
+
+  await openPopover(page, filters, "Filters");
+  await min.focus();
+  await page.keyboard.press("Home");
+  assert.equal(await cap.getByRole("textbox", { name: "Min", exact: true }).inputValue(), "1K");
+  await max.focus();
+  await page.keyboard.press("End");
+  assert.equal(await cap.getByRole("textbox", { name: "Max", exact: true }).inputValue(), "50M");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await row("MOON").waitFor();
+  await row("AUG").waitFor();
+});
+
 test("desktop: Show more grows the lanes by four rows a press", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();

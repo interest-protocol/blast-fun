@@ -12,14 +12,14 @@ import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName } from "@blast/core/web/format.ts";
 import { CloseIcon, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { Sheet } from "#web/components/blast-ui/Sheet.tsx";
-import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
+import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
+import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
@@ -177,6 +177,7 @@ function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ lo
  * opening a result closes it, and focus returns to where it was.
  */
 export function SearchSheet() {
+  const home = isHomePath(usePathname());
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -341,7 +342,7 @@ export function SearchSheet() {
 
   return (
     <Sheet
-      className={styles.sheet}
+      className={clsx(styles.sheet, home && styles.home)}
       initialFocus={() => input.current}
       labelledBy={`${ids}-title`}
       onKeyDown={(event) => {
@@ -353,7 +354,12 @@ export function SearchSheet() {
       onRequestClose={close}
       open={open}
     >
-      <span hidden id={`${ids}-title`}>Search</span>
+      {home ? (
+        <div className={styles.head}>
+          <h2 id={`${ids}-title`}>Search</h2>
+          <SheetClose onClick={close} />
+        </div>
+      ) : <span hidden id={`${ids}-title`}>Search</span>}
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -382,9 +388,12 @@ export function SearchSheet() {
           inputMode="search"
           value={raw}
         />
-        {raw ? <IconButton size="xs" onClick={() => { setRaw(""); setHighlight(0); input.current?.focus(); }} aria-label="Clear search" title="Clear search"><CloseIcon /></IconButton> : null}
+        {home || raw ? (
+          <IconButton aria-hidden={!raw || undefined} aria-label="Clear search" className={styles.clear} disabled={!raw} size="xs" title="Clear search"
+            onClick={() => { setRaw(""); setHighlight(0); input.current?.focus(); }}><CloseIcon /></IconButton>
+        ) : null}
       </FieldGroup>
-      {groups.length || empty || failed || loading ? (
+      {home || groups.length || empty || failed || loading ? (
         <div className={styles.res} ref={results}>
           {noCoins ? <p className={styles.noCoins} role="status">{noCoinMatchText(read.term)}</p> : null}
           <div aria-busy={busy} aria-label="Results" className={styles.results} id={`${ids}-results`} inert={busy} role="listbox">

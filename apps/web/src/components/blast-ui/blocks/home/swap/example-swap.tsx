@@ -71,7 +71,7 @@ function row(symbol: Symbol, current: Symbol | null): SwapPickRow {
 }
 
 function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPicker {
-  const chips = (["SUI", "USDC", "PRISM", "DRIFT"] as const).map((s) => ({ coin: SWAP_COINS[s], current: s === current }));
+  const chips = (["SUI", "USDC"] as const).map((s) => ({ coin: SWAP_COINS[s], current: s === current }));
   if (query === "st") return { side, query, chips, groups: [{ id: "results", title: "Results", rows: (["AUG", "STONE", "ZEST"] as const).map((s) => row(s, current)) }], empty: false };
   if (query) return { side, query, chips, groups: [], empty: true };
   return {
@@ -83,6 +83,8 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
       { id: "recent", title: "Recent", rows: (["STONE", "SNOW"] as const).map((s) => row(s, current)) },
       { id: "yours", title: "Yours", rows: (["AUG", "STONE", "USDC", "VELA", "SNOW", "SUN", "SUI", "DRIFT", "CLOUD"] as const).map((s) => row(s, current)) },
       { id: "trending", title: "Trending", rows: (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] as const).map((s) => row(s, current)) },
+      { id: "new", title: "New Launches", rows: (["MINT", "ZEST", "NIGHT"] as const).map((s) => row(s, current)) },
+      { id: "graduated", title: "Graduated", rows: (["PRISM", "MOON", "QUILL"] as const).map((s) => row(s, current)) },
     ],
   };
 }
@@ -100,6 +102,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   flip: { off: true, turns: 0 },
   presets: PRESETS,
   preset: null,
+  slippage: { value: "0.5", error: null, readOnly: false },
   line: null,
   action: { label: "Select a coin", off: true, status: "idle", counting: false },
   announce: "",
@@ -120,7 +123,7 @@ export const SWAP_VIEWS = {
   empty: EMPTY_VIEW,
   buy: BUY_VIEW,
   pickPay: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI") },
-  pickGet: { ...BUY_VIEW, title: "Get", picker: picker("get", "STONE") },
+  pickGet: { ...BUY_VIEW, title: "Select coin", picker: picker("get", "STONE") },
   search: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI", "st") },
   searchNone: { ...EMPTY_VIEW, title: "Pay with", picker: picker("pay", "SUI", "zzz") },
   short: {
@@ -148,6 +151,6 @@ export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS
   const none = () => undefined;
   return (
     <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-      onPress={none} onQuery={none} onQueryEnter={none} onUndo={none} open={open} view={view} />
+      onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} onUndo={none} open={open} view={view} />
   );
 }

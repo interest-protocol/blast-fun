@@ -506,7 +506,7 @@ The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, them
 
 [blocks/home/desktop/DesktopSearch.tsx](blocks/home/desktop/DesktopSearch.tsx) · examples [blocks/home/desktop/DesktopSearch.example.tsx](blocks/home/desktop/DesktopSearch.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopSearch`
 
-Home's search field (`hm-srch`): a combobox over coins, people and posts with the "/" chip.
+Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -527,7 +527,7 @@ Home's search field (`hm-srch`): a combobox over coins, people and posts with th
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
-| `desktop-tabs-order-changed` | Tabs popover, order and a key changed | desktop |
+| `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
 
 ### DesktopTrending
 
@@ -593,7 +593,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | --- | --- | --- |
 | `phone-filter-sheet` | New lane filters, as on the board | phone |
 | `phone-filter-sheet-set` | New lane filters set: Reset shows | phone |
-| `phone-filter-sheet-desktop-values` | New lane filters picked on the desktop: 25+ holders and a typed $12.5K cap show as their own chips | phone |
+| `phone-filter-sheet-desktop-values` | New lane filters picked on the desktop: 25+ holders and a $12.5K minimum cap | phone |
 | `phone-filter-sheet-graduating` | Graduating lane filters | phone |
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |
@@ -792,7 +792,7 @@ The desktop Posts tab's right rail (`hp-rail`, hidden by kit.css under 960 px): 
 
 [blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
 
-The search panel under Home's field (`sr-pop`): topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Hotkeys button.
+The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Hotkeys button.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -805,7 +805,7 @@ The search panel under Home's field (`sr-pop`): topic tabs, the grouped results 
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-The desktop Swap dialog (`sw-dlg`), the board's one form for Swap and for buying a coin: You pay, the flip, You get, the presets, the line and the trade button; or, while a side is being picked, search, quick chips and the Recent, Yours and Trending groups.
+Home's Swap dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |

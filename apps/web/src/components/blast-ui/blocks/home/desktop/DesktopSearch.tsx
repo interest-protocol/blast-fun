@@ -1,112 +1,111 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
-import { FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "../../../kit/Field.tsx";
+import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
+import { capNumber } from "../dollar-text.ts";
+import { HomeMoneyRange, MARKET_CAP_RANGE, type MoneyRange } from "../HomeMoneyRange.tsx";
 import styles from "./DesktopSearch.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 export type DesktopSearchProps = Readonly<{
   query: string;
   onQueryChange: (query: string) => void;
-  /** The results under the field are showing. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The key that jumps to the field from anywhere on the page ("/"); its chip sits in the field. */
+  onOpenChangeComplete?: (open: boolean) => void;
   hotkey?: string;
   /** The results listbox's id and its highlighted option's id, for the combobox. */
   listId?: string;
   activeId?: string;
-  /** Arrow keys and Enter for the results; Escape closes on its own. */
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
-  /** The results panel, drawn under the field while open. */
   children?: ReactNode;
 }>;
 
-/**
- * Home's search field (`hm-srch`): a combobox over coins, people and posts with the "/" chip.
- * The hotkey (any case) focuses it from anywhere outside a text field, dialog or popover; Escape closes
- * the results and hands focus back, and focus or a press leaving the field and its results closes them.
- */
-export function DesktopSearch({ query, onQueryChange, open, onOpenChange, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
-  const wrap = useRef<HTMLDivElement>(null);
+/** Home's Search launcher and centered results dialog. */
+export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
   const input = useRef<HTMLInputElement>(null);
-  /** Where focus was when the hotkey jumped here; Escape gives it back so the page's keys work again. */
+  const trigger = useRef<HTMLButtonElement>(null);
   const from = useRef<HTMLElement | null>(null);
+  const changeOpen = (next: boolean) => {
+    if (next && !open) {
+      from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
+    }
+    onOpenChange(next);
+  };
+  const jump = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (!hotkey || open || event.key.toUpperCase() !== hotkey.toUpperCase() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.repeat || event.isComposing || typing(event.target) || overlaid(event.target)) return;
+    if (!trigger.current?.getClientRects().length) return;
+    event.preventDefault();
+    changeOpen(true);
+  });
 
   useEffect(() => {
     if (!hotkey) return;
-    const jump = (event: globalThis.KeyboardEvent) => {
-      if (event.key.toUpperCase() !== hotkey.toUpperCase() || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.repeat || event.isComposing || typing(event.target) || overlaid(event.target)) return;
-      event.preventDefault();
-      from.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-      input.current?.focus();
-      onOpenChange(true);
-    };
-    // Capture: the field claims its key before the shell's "/" (which opens the app's search sheet) sees it.
-    // So it must itself stay out of dialogs and popovers (the Hotkeys board takes keys to rebind them).
-    document.addEventListener("keydown", jump, true);
-    return () => document.removeEventListener("keydown", jump, true);
-  }, [hotkey, onOpenChange]);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) onOpenChange(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open, onOpenChange]);
+    // The Home shortcut wins over the shell's search shortcut when its launcher is visible.
+    const handleKey = (event: globalThis.KeyboardEvent) => jump(event);
+    document.addEventListener("keydown", handleKey, true);
+    return () => document.removeEventListener("keydown", handleKey, true);
+  }, [hotkey]);
 
   return (
-    <div className="hm-sw" ref={wrap}
-      // A press on the panel's plain parts (a heading, the key legend) keeps focus in the field.
-      onMouseDown={(event) => {
-        if (event.target instanceof Element && !event.target.closest("input, button, a, [tabindex]")) event.preventDefault();
-      }}
-      onBlur={(event) => {
-        if (wrap.current?.contains(event.relatedTarget as Node | null)) return;
-        // Focus left on its own: Escape later has nowhere to give it back to.
-        from.current = null;
-        if (open) onOpenChange(false);
-      }}>
-      <FieldBox className={open ? "hm-srch hm-sf is-open" : "hm-srch hm-sf"} size="md">
+    <KitDialog open={open} onOpenChange={changeOpen} onOpenChangeComplete={(next) => {
+      const field = input.current;
+      if (next && field && !field.closest('[role="dialog"]')?.contains(document.activeElement)) {
+        field.focus({ preventScroll: true });
+      }
+      onOpenChangeComplete?.(next);
+    }}>
+      <KitDialogTrigger
+        aria-keyshortcuts={hotkey}
+        className={`hm-srch k-field md ${styles.searchTrigger}`}
+        data-home-search-trigger={listId}
+        ref={trigger}
+      >
         <SearchIcon />
-        <FieldBoxInput aria-activedescendant={open && activeId ? activeId : ""} aria-autocomplete="list" aria-controls={listId}
-          aria-expanded={open} aria-keyshortcuts={hotkey} aria-label="Search coins, people and posts" autoComplete="off"
-          placeholder="Search coins, people" ref={input} role="combobox" spellCheck={false} value={query}
-          onChange={(event) => {
-            onQueryChange(event.target.value.slice(0, 64));
-            if (!open) onOpenChange(true);
-          }}
-          onFocus={() => {
-            if (!open) onOpenChange(true);
-          }}
-          onKeyDown={(event) => {
-            // During composition Escape only cancels the composition (Safari flags it with keyCode 229 only).
-            if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-              event.preventDefault();
-              onOpenChange(false);
-              const back = from.current;
-              from.current = null;
-              if (back?.isConnected) back.focus();
-              else input.current?.blur();
-              return;
-            }
-            onKeyDown?.(event);
-          }} />
+        <span>Search coins, people</span>
         {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
-      </FieldBox>
-      {open ? children : null}
-    </div>
+      </KitDialogTrigger>
+      <KitDialogPopup
+        className={styles.searchDialog}
+        finalFocus={() => from.current?.isConnected ? from.current : trigger.current}
+        initialFocus={input}
+        wide
+      >
+        <KitDialogHeader title="Search" />
+        <FieldBox size="md">
+          <SearchIcon />
+          <FieldBoxInput
+            aria-activedescendant={activeId}
+            aria-autocomplete="list"
+            aria-controls={listId}
+            aria-expanded={listId ? open : undefined}
+            aria-label="Search coins, people and posts"
+            autoComplete="off"
+            enterKeyHint="go"
+            onChange={(event) => onQueryChange(event.target.value.slice(0, 64))}
+            onKeyDown={onKeyDown}
+            placeholder="Search coins, people and posts"
+            ref={input}
+            role={listId ? "combobox" : undefined}
+            spellCheck={false}
+            value={query}
+          />
+        </FieldBox>
+        {children}
+      </KitDialogPopup>
+    </KitDialog>
   );
 }
 
@@ -119,7 +118,7 @@ function typing(target: EventTarget | null): boolean {
  * (Base UI's `data-closed`) still holds focus for its exit, but it no longer takes keys.
  */
 function overlaid(target: EventTarget | null): boolean {
-  if (document.querySelector('dialog[open], [aria-modal="true"]')) return true;
+  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]')) return true;
   return target instanceof Element && target.closest(':is([role="dialog"], [role="menu"], [role="listbox"]):not([data-closed])') !== null;
 }
 
@@ -141,21 +140,18 @@ export type DesktopSortProps<V extends string> = Readonly<{
   onChange: (value: V) => void;
 }>;
 
-/** A range filter's look: its name, the ends of its track and the hint in its boxes. */
-export type DesktopRange = Readonly<{ id: string; label: string; low: string; high: string; placeholder: string }>;
-
 /** Every Home list but Trending: market cap and the day's volume. */
-export const HOME_RANGES: readonly DesktopRange[] = [
-  { id: "mc", label: "Market cap", low: "$1K", high: "$50M+", placeholder: "e.g. 10K, 1M" },
-  { id: "vol", label: "Volume 24h", low: "$0", high: "$500K+", placeholder: "e.g. 5K, 100K" },
+export const HOME_RANGES: readonly MoneyRange[] = [
+  MARKET_CAP_RANGE,
+  { id: "vol", label: "Volume 24h", low: 0, high: 500_000, placeholder: "e.g. 5K, 100K" },
 ];
 
 /** Trending holds Sui coins too, so its ranges run to billions, and it adds liquidity; volume is over its timeframe. */
-export function trendingRanges(timeframe: string): readonly DesktopRange[] {
+export function trendingRanges(timeframe: string): readonly MoneyRange[] {
   return [
-    { id: "mc", label: "Market cap", low: "$1K", high: "$10B+", placeholder: "e.g. 10K, 1B" },
-    { id: "vol", label: `Volume ${timeframe}`, low: "$0", high: "$500M+", placeholder: "e.g. 5K, 10M" },
-    { id: "liq", label: "Liquidity", low: "$0", high: "$100M+", placeholder: "e.g. 5K, 1M" },
+    { id: "mc", label: "Market cap", low: 1_000, high: 10_000_000_000, placeholder: "e.g. 10K, 1B" },
+    { id: "vol", label: `Volume ${timeframe}`, low: 0, high: 500_000_000, placeholder: "e.g. 5K, 10M" },
+    { id: "liq", label: "Liquidity", low: 0, high: 100_000_000, placeholder: "e.g. 5K, 1M" },
   ];
 }
 
@@ -163,7 +159,7 @@ export function trendingRanges(timeframe: string): readonly DesktopRange[] {
 export type DesktopRangeValues = Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>;
 
 export type DesktopFilterPopoverProps<V extends string> = Readonly<{
-  ranges: readonly DesktopRange[];
+  ranges: readonly MoneyRange[];
   values: DesktopRangeValues;
   onRangeChange: (id: string, end: "min" | "max", text: string) => void;
   /** Verified teams only; leave out to hide the switch (Trending). */
@@ -184,10 +180,10 @@ export type DesktopFilterPopoverProps<V extends string> = Readonly<{
  */
 export function DesktopFilterPopover<V extends string>({ ranges, values, onRangeChange, verifiedOnly, onVerifiedOnlyChange, sort, onReset, open, onOpenChange }: DesktopFilterPopoverProps<V>) {
   const id = useId();
-  const rangeOn = ranges.some((range) => !!values[range.id]?.min || !!values[range.id]?.max);
+  const rangeOn = ranges.some(({ id: key }) => capNumber(values[key]?.min) !== null || capNumber(values[key]?.max) !== null);
   const sorted = sort && sort.value !== sort.options[0]?.value ? sort.options.find((option) => option.value === sort.value) : undefined;
-  const label = filterLabel({ sorted: sorted?.label, sortable: !!sort, verifiedOnly: !!verifiedOnly, rangeOn });
-  const on = sort ? !!sorted : !!verifiedOnly || rangeOn;
+  const label = filterLabel({ sorted: sorted?.label, verifiedOnly: !!verifiedOnly, rangeOn });
+  const on = !!sorted || !!verifiedOnly || rangeOn;
   const [own, setOwn] = useState(false);
   const shown = open ?? own;
   const actions = useRef<HTMLDivElement>(null);
@@ -214,22 +210,8 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
             </div>
           ) : null}
           {ranges.map((range) => (
-            <div aria-labelledby={`${id}-${range.id}`} className="flt-g" key={range.id} role="group">
-              <div className="flt-hd">
-                <span className={`k-flabel ${styles.soft}`} id={`${id}-${range.id}`}>{range.label}</span>
-                <span className="num flt-val">Any</span>
-              </div>
-              <span aria-hidden="true" className="flt-rng"><i /><b className={styles.lo} /><b className={styles.hi} /></span>
-              <span aria-hidden="true" className="flt-ends num"><span>{range.low}</span><span>{range.high}</span></span>
-              <div className={styles.pair}>
-                {(["min", "max"] as const).map((end) => (
-                  <FieldGroup htmlFor={`${id}-${range.id}-${end}`} key={end} label={end === "min" ? "Min" : "Max"} tone="soft">
-                    <FieldInput autoComplete="off" id={`${id}-${range.id}-${end}`} inputMode="decimal" num placeholder={range.placeholder} size="md"
-                      value={values[range.id]?.[end] ?? ""} onChange={(event) => onRangeChange(range.id, end, event.target.value.trim())} />
-                  </FieldGroup>
-                ))}
-              </div>
-            </div>
+            <HomeMoneyRange bounds={values[range.id]} key={range.id} range={range}
+              onChange={(end, text) => onRangeChange(range.id, end, text)} />
           ))}
           {verifiedOnly !== undefined ? (
             <div className="flt-ver">
@@ -257,9 +239,8 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
 }
 
 /** The Filters button's spoken name, as the board words it. */
-function filterLabel({ sorted, sortable, verifiedOnly, rangeOn }: Readonly<{ sorted?: string; sortable: boolean; verifiedOnly: boolean; rangeOn: boolean }>): string {
-  if (sortable) return sorted ? `Filters: sorted by ${sorted}` : "Filters";
-  const parts = [verifiedOnly ? "verified teams only" : "", rangeOn ? "range set" : ""].filter(Boolean);
+function filterLabel({ sorted, verifiedOnly, rangeOn }: Readonly<{ sorted?: string; verifiedOnly: boolean; rangeOn: boolean }>): string {
+  const parts = [sorted ? `sorted by ${sorted}` : "", verifiedOnly ? "verified teams only" : "", rangeOn ? "range set" : ""].filter(Boolean);
   return parts.length ? `Filters: ${parts.join(", ")}` : "Filters";
 }
 

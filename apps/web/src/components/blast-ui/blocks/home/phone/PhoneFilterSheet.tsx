@@ -7,6 +7,8 @@ import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
+import { capNumber, capText } from "../dollar-text.ts";
+import { HomeMoneyRange, MARKET_CAP_RANGE } from "../HomeMoneyRange.tsx";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { ListGlyph, RowChevron } from "./phone-icons.tsx";
 import styles from "./PhoneFilterSheet.module.css";
@@ -30,6 +32,11 @@ export type PhoneFilterSheetProps = Readonly<{
   /** A Launches lane's filter rows, from `LANE_FILTERS`, each with its chosen value. */
   rows?: readonly PhoneFilterRow[];
   onRow?: (key: string, value: string) => void;
+  /** A Launches lane's saved choices, with its market-cap amounts in whole dollars. */
+  marketCap?: Readonly<{
+    bounds: Readonly<Record<string, string>>;
+    onChange: (bounds: Readonly<Record<string, string>>) => void;
+  }>;
   /** The New lane's Known dev box; null hides it. */
   known?: PhoneFilterToggle | null;
   /** Following's verified-teams-only switch; null hides it. */
@@ -37,6 +44,11 @@ export type PhoneFilterSheetProps = Readonly<{
   /** Some filter is set: Reset shows beside Apply. It clears this list's filters, then the sheet closes. */
   onReset?: (() => void) | null;
 }>;
+
+function laneCapText(text: string | undefined) {
+  const value = capNumber(text);
+  return value === null ? undefined : capText(value);
+}
 
 /** Chip labels in their own span, as the board renders each one. */
 function chips(options: readonly LaneFilterOption[]) {
@@ -48,7 +60,7 @@ function chips(options: readonly LaneFilterOption[]) {
  * sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
-export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, known, verified, onReset }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, known, verified, onReset }: PhoneFilterSheetProps) {
   const sortLabel = useId();
   const verifiedLabel = useId();
   // Each row's value when the sheet opened. A chip of its own stays while the sheet is open, so picking
@@ -76,7 +88,16 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
               <ChipGroup aria-labelledby={sortLabel} className="tr-srt" onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
             </div>
           ) : null}
-          {rows.map((row) => (
+          {marketCap ? <HomeMoneyRange bounds={{ min: laneCapText(marketCap.bounds.mcMin), max: laneCapText(marketCap.bounds.mcMax) }} range={MARKET_CAP_RANGE}
+            onChange={(end, text) => {
+              const key = end === "min" ? "mcMin" : "mcMax";
+              const amount = capNumber(text);
+              const bounds = { ...marketCap.bounds };
+              if (amount === null) delete bounds[key];
+              else bounds[key] = String(amount);
+              marketCap.onChange(bounds);
+            }} /> : null}
+          {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
               <span aria-hidden="true" className={`k-flabel ${styles.label}`}><span>{row.label}</span></span>
               <ChipGroup

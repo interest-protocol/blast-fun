@@ -61,6 +61,14 @@ export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]):
   return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
 }
 
+/** Curve quotes and execution must use the exact coin types displayed by the form. */
+export function curvePairMatchesQuote(pair: SwapPair, direction: CurveDirection, quoteType: string, curveType: string): boolean {
+  if (pair.get === null) return false;
+  const quote = direction === "buy" ? pair.pay : pair.get;
+  const asset = direction === "buy" ? pair.get : pair.pay;
+  return sameType(quote.coinType, quoteType) && sameType(asset.coinType, curveType);
+}
+
 /**
  * The pair with the curve coin's other side set to its quote coin: the curve takes only its own
  * quote, so a dialog opened paying USDC on a SUI curve pays SUI. Null when the pair already fits.

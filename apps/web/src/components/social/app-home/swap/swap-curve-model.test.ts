@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curveRoute, curveUsd, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin,
+  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -58,6 +58,15 @@ test("the other side becomes the curve's quote coin; a fitting pair is left alon
   assert.deepEqual(withQuoteCoin({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN), { pay: MOON, get: SUI_COIN });
   assert.equal(switchedAmount({ pay: SUI_COIN, get: MOON }, "buy"), "10");
   assert.equal(switchedAmount({ pay: USDC_COIN, get: MOON }, "buy"), "");
+});
+
+test("a quote or execution can use only the displayed paid and received coin types", () => {
+  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", "0x2::sui::SUI", MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: USDC_COIN, get: MOON }, "buy", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", SUI_COIN_TYPE, USDC_COIN_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: SUI_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: null }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {

@@ -54,7 +54,7 @@ export function TabsRowExample(start: TabsRowStart) {
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
   const trending = tab === "trending";
-  const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]) || order.some((id) => keys[id] !== DESKTOP_TAB_KEYS[id]);
+  const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]);
   return (
     <div className={styles.row}>
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
@@ -81,13 +81,10 @@ export function TabsRowExample(start: TabsRowStart) {
             // The screen deals the keys by place on a move; the frame has to show the same thing.
             return { order: next, keys: keysInOrder(now.order, next, now.keys) };
           }),
-          onKeyChange: (id, key) => {
-            if (!/^[A-Z0-9]$/.test(key)) return `${key} is taken. Pick another key`;
-            const holder = order.find((other) => other !== id && keys[other] === key);
-            setArrangement((now) => ({ ...now, keys: { ...now.keys, [id]: key, ...(holder ? { [holder]: now.keys[id] } : {}) } }));
-            return null;
-          },
-          onReset: () => setArrangement({ order: DESKTOP_TAB_ORDER, keys: DESKTOP_TAB_KEYS }),
+          onReset: () => setArrangement((now) => ({
+            order: DESKTOP_TAB_ORDER,
+            keys: keysInOrder(now.order, DESKTOP_TAB_ORDER, now.keys),
+          })),
         }} />
     </div>
   );

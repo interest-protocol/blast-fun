@@ -25,7 +25,7 @@ import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#we
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { DesktopFilterPopover, HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { DEFAULT_HOTKEYS, keysInOrder, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
 import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -42,15 +42,15 @@ import { openBuy } from "../buy-dialog";
 import { tickerBuy } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
-import { focusHomeSearch, HomeSearch, isHomeSearchOpen } from "../search";
+import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
 import { openWallet, WalletHost } from "../wallet";
-import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, withRange } from "./desktop-home-model";
-import { DEFAULT_DESKTOP_PREFS, keysFrom, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
+import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, shownRows, withRange } from "./desktop-home-model";
+import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
 
@@ -87,7 +87,7 @@ export type DesktopHomeProps = Readonly<{
  * focus until the exit ends; a key then is not typing.
  */
 function keysQuiet(target: EventTarget | null): boolean {
-  if (isHomeSearchOpen() || document.querySelector('dialog[open], [aria-modal="true"]')) return true;
+  if (document.querySelector('dialog[open], [aria-modal="true"], [role="dialog"][data-open]')) return true;
   if (!(target instanceof HTMLElement) || target.closest("[data-closed]")) return false;
   if (target.closest('[role="dialog"]')) return true;
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
@@ -166,18 +166,16 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     onHelp: () => setDockOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
-  const keyChange = (changed: DesktopHomeTab, key: string) => {
-    const next = setHotkey(keys, `t:${changed}`, key);
-    if ("why" in next) return next.why;
-    saveDesktopPrefs({ keys: next.keys });
-    return null;
+  const saveTabOrder = (next: readonly DesktopHomeTab[]) => {
+    // The shortcut chosen in Hotkeys stays with its position in the strip.
+    saveDesktopPrefs({ tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) } });
   };
   const ordered = tabs.some((each, index) => each !== DESKTOP_TAB_ORDER[index]);
 
   const railItems: readonly DesktopRailItem[] = [
     { id: "home", label: "Home", icon: <HomeIcon />, href: HOME_PATH },
     { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
-    { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: focusHomeSearch },
+    { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: openHomeSearch },
   ];
   const account: readonly DesktopAccountItem[] = [
     ...(viewer.callsign ? [{ label: "Profile", href: profilePath(viewer.callsign), icon: <ProfileIcon /> }] : []),
@@ -210,7 +208,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.kit} data-kit="">
       <KitDefs />
       <DesktopRail
-        active="home" avatar={avatar} blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
+        active="home" avatar={avatar.src} avatarCard={avatar.card} blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
         onFeedback={() => setFeedback(true)} onMoreOpenChange={setMoreOpen} profileHref={viewer.callsign ? profilePath(viewer.callsign) : null}
         theme={{ current: dark ? "dark" : "light", onToggle: () => applyTheme(dark ? "light" : "dark", document.activeElement) }}
       />
@@ -219,7 +217,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
-          account={viewer.signedIn ? { avatar, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
+          account={viewer.signedIn ? { avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>
@@ -233,15 +231,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
-                onMove: (moved, to) => {
-                  // The keys move with the places, not with the tabs: see `keysInOrder`.
-                  const next = moveTab(tabs, moved, to);
-                  saveDesktopPrefs({ tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) } });
-                },
-                onKeyChange: keyChange,
-                // A tab key an action took meanwhile clashes: then every key goes back to the board's.
-                onReset: () => saveDesktopPrefs({ tabs: DEFAULT_DESKTOP_PREFS.tabs, keys: keysFrom({ ...keys, tabs: DEFAULT_HOTKEYS.tabs }) }),
-                changed: ordered || hotkeysChanged({ actions: DEFAULT_HOTKEYS.actions, tabs: keys.tabs }),
+                onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
+                onReset: () => saveTabOrder(DEFAULT_DESKTOP_PREFS.tabs),
+                changed: ordered,
                 open: orderOpen,
                 onOpenChange: setOrderOpen,
               }}
@@ -282,7 +274,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </div>
     </div>
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
-    <SwapHost {...swap.host} markets={markets} onTraded={traded} />
+    <SwapHost {...swap.host} markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
     {runner}
     {portfolio.runner}

@@ -4,14 +4,14 @@ import test from "node:test";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  actionView, boardLine, choosePair, openingPair, payBalance, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
+  actionView, boardLine, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, SUI_COIN, swapKind, swapTitle, usdFigure, USDC_COIN, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
 const tradeCoin = (symbol: string) => ({ coin_type: `0x${symbol.length.toString(16)}a::${symbol.toLowerCase()}::${symbol}`, symbol, name: symbol, decimals: 6, icon_url: null, usd_price: null, presale_id: null });
 const coin = (symbol: string, atoms = 0n, value: number | null = null): WalletCoinView => ({ ...tradableCoinView(tradeCoin(symbol)), atoms, amount: Number(atoms) / 1e6, value });
 const STONE = coin("STONE");
-const market = (symbol: string, change: string): SwapMarket => ({ coin: tradeCoin(symbol), marketCap: "$40.6K", price: "$0.01", change: { text: change, dir: change.startsWith("+") ? "up" : "down" } });
+const market = (symbol: string, change: string, column: SwapMarket["column"] = "new"): SwapMarket => ({ coin: tradeCoin(symbol), column, marketCap: "$40.6K", price: "$0.01", change: { text: change, dir: change.startsWith("+") ? "up" : "down" } });
 
 const idle: ControlsState = { cta: { label: "Buy STONE", enabled: true, busy: false, action: "trade" }, successful: false, waiting: false, review: null, warning: null, quoteError: null, cost: "Pay 10 SUI for at least 655,290 STONE. Blast fee 0.3%." };
 
@@ -23,7 +23,7 @@ test("kind and title follow the coins: buy a coin, sell a coin, else swap", () =
   assert.equal(swapTitle({ pay: STONE, get: SUI_COIN }, null), "Sell STONE");
   assert.equal(swapTitle({ pay: SUI_COIN, get: null }, null), "Swap");
   assert.equal(swapTitle({ pay: SUI_COIN, get: STONE }, "pay"), "Pay with");
-  assert.equal(swapTitle({ pay: SUI_COIN, get: STONE }, "get"), "Get");
+  assert.equal(swapTitle({ pay: SUI_COIN, get: STONE }, "get"), "Select coin");
 });
 
 test("openers: Swap pays SUI with nothing to get, Buy gets the coin, Sell pays it for SUI", () => {
@@ -50,24 +50,64 @@ test("recent keeps four, newest first, without repeats", () => {
   assert.deepEqual(withRecent(list, list[2]!).map((c) => c.symbol), ["C", "E", "D", "B"]);
 });
 
-test("picker: Recent, Yours over $1 by value, Trending you do not hold by move; chips SUI, USDC and two trending", () => {
+test("picker groups eligible markets by category and keeps base shortcuts separate", () => {
   const held = [coin("AUG", 1n, 4298), coin("DUST", 1n, 0.5), coin("STONE", 1n, 2677)];
-  const markets = [market("MOON", "+15.2%"), market("STONE", "+2.9%"), market("PRISM", "+16.1%"), market("ZEST", "−13.7%")];
-  const view = pickerView({ side: "pay", query: "", current: SUI_COIN.coinType, recent: [STONE], held, markets, results: null, hidden: false });
-  assert.deepEqual(view.groups.map((g) => [g.id, g.rows.map((r) => r.coin.symbol)]), [
-    ["recent", ["STONE"]], ["yours", ["AUG", "STONE"]], ["trending", ["PRISM", "MOON", "ZEST"]],
+  const markets = [
+    market("MOON", "+15.2%"), market("STONE", "+2.9%"), market("PRISM", "+16.1%", "graduated"), market("ZEST", "−13.7%", "graduating"),
+    { ...market("USDC", "+40%"), coin: { ...tradeCoin("USDC"), coin_type: USDC_COIN.coinType } },
+  ];
+  const view = pickerView({ side: "pay", query: "", current: SUI_COIN.coinType, opposite: null, recent: [STONE], held, markets, trending: [markets[1]!, markets[0]!, markets[4]!, markets[2]!], results: null, hidden: false });
+  assert.deepEqual(view.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [
+    ["Trending", ["MOON", "PRISM"]], ["New Launches", ["MOON", "STONE"]], ["Graduated", ["PRISM"]],
+    ["Recent", ["STONE"]], ["Yours", ["AUG", "STONE"]],
   ]);
-  assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false], ["PRISM", false], ["MOON", false]]);
-  const aug = view.groups[1]!.rows[0]!;
-  assert.equal(aug.label, "AUG, AUG, you hold $4,298");
-  assert.equal(view.groups[2]!.rows[0]!.label, "PRISM, PRISM, market cap $40.6K");
+  assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);
+  assert.equal(view.groups[4]!.rows[0]!.label, "AUG, AUG, you hold $4,298");
+  assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
 });
 
 test("picker search: results, else the no-match state once the route answered", () => {
-  const found = pickerView({ side: "get", query: "sto", current: null, recent: [], held: [], markets: [], results: [STONE], hidden: false });
+  const found = pickerView({ side: "get", query: "sto", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [STONE], hidden: false });
   assert.deepEqual(found.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [["Results", ["STONE"]]]);
-  assert.equal(pickerView({ side: "get", query: "zzz", current: null, recent: [], held: [], markets: [], results: null, hidden: false }).empty, false, "still asking");
-  assert.equal(pickerView({ side: "get", query: "zzz", current: null, recent: [], held: [], markets: [], results: [], hidden: false }).empty, true);
+  assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: null, hidden: false }).empty, false, "still asking");
+  assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [], hidden: false }).empty, true);
+});
+
+test("either base shortcut can be selected without a balance or a quick-pick entry", () => {
+  const pair = { pay: SUI_COIN, get: STONE };
+  const input = { held: [], recent: [], markets: [], results: [] };
+  const usdc = pickedCoin(USDC_COIN.coinType, pair, input);
+  assert.equal(usdc, USDC_COIN);
+  assert.deepEqual(choosePair(pair, "pay", usdc!), { pair: { pay: USDC_COIN, get: STONE }, clear: true });
+  assert.equal(pickedCoin(SUI_COIN.coinType, { pay: USDC_COIN, get: STONE }, input), SUI_COIN);
+});
+
+test("a known bonding-curve coin is not offered against a different non-base coin", () => {
+  const moon = market("MOON", "+1%");
+  const curve = { ...moon, coin: { ...moon.coin, launch_id: "curve" } };
+  const input = { side: "get" as const, query: "moon", current: null, recent: [], held: [], markets: [curve], trending: [], results: [tradableCoinView(curve.coin)], hidden: false };
+  assert.equal(pickerView({ ...input, opposite: STONE.coinType }).empty, true);
+  assert.equal(pickerView({ ...input, opposite: SUI_COIN.coinType }).groups[0]?.rows[0]?.coin.symbol, "MOON");
+});
+
+test("a known curve and a curve discovered in the wallet offer only their canonical quote coin", () => {
+  const marketRow = market("STONE", "+1%");
+  const marketStone = { ...marketRow, coin: { ...marketRow.coin, launch_id: "curve" }, quoteCoinType: USDC_COIN.coinType };
+  const input = {
+    side: "pay" as const, query: "", current: USDC_COIN.coinType, opposite: STONE.coinType,
+    recent: [], held: [], markets: [], trending: [], results: [], hidden: false,
+  };
+  assert.deepEqual(pickerView({ ...input, markets: [marketStone] }).chips.map(({ coin }) => coin.symbol), ["USDC"]);
+  assert.deepEqual(pickerView({ ...input, oppositeQuote: USDC_COIN.coinType }).chips.map(({ coin }) => coin.symbol), ["USDC"]);
+});
+
+test("valid slippage becomes exact basis points and invalid values cannot quote", () => {
+  for (const [draft, bps] of [["0.5", 50], [".01", 1], ["1.25", 125], ["5.", 500]] as const) {
+    assert.equal(parseSwapSlippage(draft), bps);
+  }
+  for (const draft of ["", "0", "0.001", "5.01", "-1", "1e0", "1%", "1,00"]) {
+    assert.equal(parseSwapSlippage(draft), null);
+  }
 });
 
 test("quick picks leave out the pay coin", () => {
