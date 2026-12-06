@@ -366,7 +366,7 @@ test("Launch preserves unconfirmed local fields when its pre-publish save times 
   assert.equal(launchStore.get().draft, initial.draft);
 });
 
-for (const replacement of ["account", "same draft"] as const) {
+for (const replacement of ["account", "same draft", "stored draft changed"] as const) {
   test(`a launch press does not reach the wallet after opening a replacement editor (${replacement}) during save`, async (t) => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
     Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
@@ -403,8 +403,16 @@ for (const replacement of ["account", "same draft"] as const) {
     const launch = () => host.querySelector("button")?.click();
     await act(async () => { launch(); });
     assert.equal(saves, 1, "the first attempt is waiting for its draft save");
-    launchStore.reset(launching(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
+    if (replacement === "stored draft changed") {
+      adoptLaunchDraft({ ...stored(), draft: { ...stored().draft, name: "Other tab" }, publishing: false }, "conflict");
+    } else {
+      launchStore.reset(launching(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
+    }
     firstSave.resolve();
+    if (replacement === "stored draft changed") {
+      await waitFor(() => launchStore.get().publishError, "the current sheet explains that the draft changed");
+      assert.match(launchStore.get().publishError ?? "", /Review it before launching/);
+    }
 
     // An explicit new press can start again after the superseded attempt
     // settles. Hold its save as well so it cannot make its own wallet request.

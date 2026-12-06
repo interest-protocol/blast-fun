@@ -592,6 +592,48 @@ for (const kind of ["logo", "cover"] as const) {
   });
 }
 
+test("A timed-out cover upload blocks the queued removal and retains the local draft", async (t) => {
+  const initial = typed();
+  const pendingUpload = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      const method = init?.method ?? "GET";
+      calls.push(method);
+      if (method === "POST") {
+        started.resolve();
+        return pendingUpload.promise;
+      }
+      return Promise.resolve(draftResponse(initial, initial.draft, 3));
+    },
+  }) });
+  const createObjectURL = URL.createObjectURL;
+  URL.createObjectURL = () => "blob:local-image";
+  t.after(() => { URL.createObjectURL = createObjectURL; });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let upload!: Promise<void>;
+  await act(async () => {
+    upload = page.upload("cover", new File(["image"], "coin.png", { type: "image/png" }));
+    await started.promise;
+  });
+  let removal!: Promise<void>;
+  await act(async () => { removal = page.removeCover(); });
+  await act(async () => {
+    t.mock.timers.tick(DRAFT_REQUEST_TIMEOUT_MS);
+    await Promise.all([upload, removal]);
+  });
+  assert.deepEqual(calls, ["PUT", "POST"]);
+  assert.equal(launchStore.get().saveConflict, true);
+  assert.equal(launchStore.get().draft.name, initial.draft.name);
+  await act(async () => {
+    pendingUpload.resolve(draftResponse(initial, initial.draft, 4));
+    await assert.rejects(page.flush(), /Copy your unsaved edits/);
+  });
+  assert.equal(launchStore.get().version, 3, "the late reply does not reopen the editor");
+});
+
 for (const externalText of [false, true]) {
   test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
     const initial = typed();

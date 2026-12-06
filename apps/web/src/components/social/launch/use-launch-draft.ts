@@ -444,6 +444,12 @@ function canUpdateMedia(inSession: () => boolean): boolean {
   return inSession() && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
 }
 
+function holdUnconfirmedMedia(answer: WriteResponse): void {
+  // Aborting a client request doesn't stop a media write already on the server.
+  // Keep the editor open for copying rather than sending another write or launch.
+  if (writeIsUncertain(answer)) launchStore.set({ saveConflict: true, dirty: true });
+}
+
 async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boolean, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
   if (file.size > (kind === "logo" ? CREATE_LOGO_MAX_BYTES : SALE_COVER_MAX_BYTES)) {
     toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error" });
@@ -465,6 +471,7 @@ async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boo
       const answer = await draftRequestWithin(api, (options) => kind === "logo"
         ? uploadLaunchLogo(options, draftId, file) : uploadLaunchCover(options, draftId, file));
       if (!inSession()) return;
+      holdUnconfirmedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else reportImageFailure(answer, kind, toast);
     } catch (error) {
@@ -492,6 +499,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       if (!canUpdateMedia(inSession) || launchStore.get().version === 0) return;
       const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId));
       if (!inSession()) return;
+      holdUnconfirmedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
     });
@@ -568,10 +576,17 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     if (launching.current || launchStore.get().saveConflict) return;
     launching.current = true;
     launchStore.set({ publishError: null, sheetOpen: true, publishStep: "publish_coin" });
-    const { accountId, draftId, editorEpoch } = launchStore.get();
-    const sameDraft = () => {
+    const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
+    const sameEditor = () => {
       const current = launchStore.get();
       return current.editorEpoch === editorEpoch && current.accountId === accountId && current.draftId === draftId;
+    };
+    const sameDraft = () => sameEditor() && launchStore.get().draftEpoch === draftEpoch;
+    const canReportFailure = () => {
+      if (!sameEditor()) return false;
+      if (sameDraft()) return true;
+      launchStore.set({ publishError: "The saved draft changed. Review it before launching." });
+      return false;
     };
     let saveFailedBeforeLaunch = false;
     const saveForLaunch = () => save().catch((error: unknown) => {
@@ -585,7 +600,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         void queries.invalidateQueries({ queryKey: queryKeys.feed.all });
       })
       .catch(async (error: unknown) => {
-        if (!sameDraft()) return;
+        if (!canReportFailure()) return;
         if (saveFailedBeforeLaunch && launchStore.get().dirty && !launchStore.get().saveConflict) {
           // No publication reached the server. Keep the unconfirmed text and
           // its save queue intact so Retry can reconcile instead of reloading.
@@ -593,7 +608,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           return;
         }
         const answer = draftId && !launchStore.get().saveConflict ? await fetchLaunchDraft(api(), draftId) : null;
-        if (!sameDraft()) return;
+        if (!canReportFailure()) return;
         if (launchStore.get().saveConflict) {
           launchStore.set({ publishError: draftSaveConflict().message });
           return;
