@@ -158,6 +158,23 @@ for (const publishing of [false, true]) {
   });
 }
 
+test("A guarded action confirms a matching committed result after an ordinary save loses its acknowledgement", async (t) => {
+  const initial = launching({ publishing: false });
+  launchStore.reset(initial);
+  let writes = 0;
+  const saved = { ...stored(), draft: initial.draft, publishing: false, version: 4 };
+  const save = await saver(t, async () => {
+    writes++;
+    throw new Error("lost acknowledgement");
+  }, Promise.resolve(Response.json(saved)));
+  await assert.rejects(save(), /couldn’t save/);
+  await save(() => true);
+  assert.equal(writes, 1, "matching text confirms an outcome but does not permit a new guarded PUT");
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().saveConflict, false);
+});
+
 test("a save the stored draft refuses outright is not retried, and the stored amount comes back", async (t) => {
   launchStore.reset(launching());
   const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } });

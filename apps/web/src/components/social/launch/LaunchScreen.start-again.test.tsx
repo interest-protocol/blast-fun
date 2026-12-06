@@ -525,12 +525,12 @@ for (const mediaFirst of [true, false]) {
         return mediaFirst ? draftResponse(initial, draft, 4) : reply.promise;
       },
     }) });
-    await page.press();
-    const undo = (await page.offer())!.press;
     let removing!: Promise<void>;
     const queueRemoval = () => act(async () => { removing = page.removeCover(); });
     if (mediaFirst) await queueRemoval();
-    else await undo();
+    await page.press();
+    const undo = (await page.offer())!.press;
+    if (!mediaFirst) await undo();
     await waitFor(() => calls.length, "the first operation is on the wire");
     if (mediaFirst) await undo();
     else await queueRemoval();
@@ -592,6 +592,55 @@ for (const kind of ["logo", "cover"] as const) {
   });
 }
 
+test("Cover removal reconciles an unconfirmed text save before advancing the server version", async (t) => {
+  const initial = typed({ dirty: true });
+  const original = { ...initial.draft, name: "Original" };
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      const method = init?.method ?? "GET";
+      calls.push(method);
+      if (calls.length === 1) throw new Error("lost acknowledgement");
+      if (method === "GET") return draftResponse(initial, original, 2);
+      return draftResponse(initial, initial.draft, method === "PUT" ? 3 : 4);
+    },
+  }) });
+  await act(async () => { await assert.rejects(page.flush(), /couldn’t save/); });
+  await act(async () => { await page.removeCover(); });
+  assert.deepEqual(calls, ["PUT", "GET", "PUT", "DELETE"]);
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().draft.name, initial.draft.name);
+  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().saveConflict, false);
+});
+
+test("Confirmed media can update the preview but not the version of unconfirmed text", async (t) => {
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ cover });
+  const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
+  const removed = Promise.withResolvers<Response>();
+  const page = await mountPage(t, { ...initial, stored: { ...known, cover } }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      assert.equal(init?.method, "DELETE");
+      return removed.promise;
+    },
+  }) });
+  let removing!: Promise<void>;
+  await act(async () => { removing = page.removeCover(); });
+  await act(async () => {
+    typeLaunchField("name", (draft) => ({ ...draft, name: "Same text in this response" }));
+    removed.resolve(draftResponse(initial, launchStore.get().draft, 4));
+    await removing;
+  });
+  assert.equal(launchStore.get().cover, null);
+  assert.equal(launchStore.get().version, 2);
+  assert.equal(launchStore.get().draft.name, "Same text in this response");
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().saveConflict, false);
+});
+
 test("A timed-out cover upload blocks the queued removal and retains the local draft", async (t) => {
   const initial = typed();
   const pendingUpload = Promise.withResolvers<Response>();
@@ -638,22 +687,26 @@ for (const externalText of [false, true]) {
   test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
     const initial = typed();
     const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
+    const deletion = Promise.withResolvers<Response>();
     const calls: string[] = [];
     const page = await mountPage(t, { ...initial, stored: known }, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
         if (init?.method === "DELETE") {
           calls.push("DELETE");
-          return draftResponse(initial, externalText ? { ...initial.draft, name: "Other tab" } : initial.draft, 4);
+          return deletion.promise;
         }
         const outgoing = JSON.parse(String(init?.body));
         calls.push(`PUT ${outgoing.version}`);
         return draftResponse(initial, outgoing.draft, 5);
       },
     }) });
+    let removing!: Promise<void>;
+    await act(async () => { removing = page.removeCover(); });
     await page.press();
     const offer = await page.offer();
-    await act(async () => { await page.removeCover(); });
+    const saved = externalText ? { ...initial.draft, name: "Other tab" } : initial.draft;
+    await act(async () => { deletion.resolve(draftResponse(initial, saved, 4)); await removing; });
     assert.equal(launchStore.get().version, externalText ? 2 : 4);
     await offer!.press();
     await waitFor(() => externalText ? refusal() : launchStore.get().version === 5, "Undo finished");

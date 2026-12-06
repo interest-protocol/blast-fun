@@ -344,7 +344,7 @@ async function reconcilePreviousWrite(
   if (!admit()) throw undoUnavailable();
   if (!body) return false;
   const current = launchStore.get();
-  if (!guarded && body.version > previous.version && body.published_launch_id === null
+  if (body.version > previous.version && body.published_launch_id === null
     && current.publishedLaunchId === null && body.publishing === previous.publishing
     && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
     && matchesStoredDraft(body.draft, current.draft)) {
@@ -426,9 +426,10 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
   if (current.saveConflict || body.draft_id !== current.draftId || body.version < current.version) return;
   const sameText = current.stored !== null && matchesStoredDraft(body.draft, current.stored.draft);
   if (current.dirty && !sameText) {
-    // Matching local text might be a lost confirmation. Leave the version and
-    // the local form alone so the save queue can verify it directly.
-    if (!matchesStoredDraft(body.draft, current.draft)) launchStore.set({ saveConflict: true });
+    // Display confirmed media, but let the save queue verify matching local
+    // text directly before adopting the version or declaring it saved.
+    if (matchesStoredDraft(body.draft, current.draft)) launchStore.set({ logoUrl: body.logo_url, cover: body.cover });
+    else launchStore.set({ saveConflict: true });
     return;
   }
   adoptLaunchDraft(body, sameText ? "save" : "conflict");
@@ -494,8 +495,15 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     const { draftId } = session;
     const scope = captureScope();
     const inSession = () => scope() && sameDraftSession(session);
-    if (!draftId) return Promise.resolve();
+    if (!draftId || !canUpdateMedia(inSession)) return Promise.resolve();
+    const saved = session.dirty ? save() : null;
     return queueLaunchWrite(session.accountId, async () => {
+      try {
+        await saved;
+      } catch {
+        if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: "Save your draft, then try again." });
+        return;
+      }
       if (!canUpdateMedia(inSession) || launchStore.get().version === 0) return;
       const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId));
       if (!inSession()) return;
@@ -503,7 +511,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
     });
-  }, [api, captureScope, toast]);
+  }, [api, captureScope, save, toast]);
   return { upload, removeCover };
 }
 
