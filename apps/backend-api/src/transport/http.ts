@@ -20,7 +20,7 @@ export function createTransportHttp(
   onAfterResponseFailure: () => void,
 ) {
   const admission = createTransportAdmission(options);
-  const background = createAfterResponseScheduler(onAfterResponseFailure);
+  const background = createAfterResponseScheduler(onAfterResponseFailure, options.maxLaunchMediaJobs);
   const healthy = createHealthProbe(options.ready);
   const { livenessPath, readinessPath, handler, dispose } = createProbeHttp(
     async () => (await healthy()) && !admission.isDraining(),

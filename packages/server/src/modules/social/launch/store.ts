@@ -28,6 +28,7 @@ export type LaunchDraftRow = Readonly<{
   creatorX: LaunchCreatorX | null;
   publication: LaunchPublication | null;
   publishedLaunchId: string | null;
+  creationStamp: string;
   createdAtMs: number;
   updatedAtMs: number;
 }>;
@@ -49,14 +50,16 @@ type RawRow = {
   creator_x_commitment: Buffer | null;
   publication: LaunchPublication | null;
   published_launch_id: string | null;
+  creation_stamp: string;
   created_at_ms: string;
   updated_at_ms: string;
 };
 
 const TABLE = "social_launch_drafts";
+const creationStamp = "extract(epoch FROM created_at)";
 const COLUMNS = `draft_id::text, version, body, logo_url, reset_media->>'logo_url' AS detached_logo_url, cover_key, cover_url, cover_width, cover_height, cover_source_width,
   cover_source_height, coin_type, creator_x_subject, creator_x_commitment, publication, published_launch_id,
-  (extract(epoch FROM created_at) * 1000)::bigint::text AS created_at_ms,
+  ${creationStamp}::text AS creation_stamp, (${creationStamp} * 1000)::bigint::text AS created_at_ms,
   (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms`;
 
 const toRow = (row: RawRow): LaunchDraftRow => ({
@@ -72,6 +75,7 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
     : null,
   publication: row.publication,
   publishedLaunchId: row.published_launch_id,
+  creationStamp: row.creation_stamp,
   createdAtMs: Number(row.created_at_ms),
   updatedAtMs: Number(row.updated_at_ms),
 });
@@ -255,16 +259,17 @@ const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_
   ${carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 AND version = $5
     AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)}
-    AND (NOT $6::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
+    AND ${creationStamp} = $6::numeric
+    AND (NOT $7::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
   RETURNING ${COLUMNS}`;
 
-/** Reuse needs the same object on the locked row, not just the same version. */
+/** A delayed upload must still target the original draft; reuse also needs the same object. */
 export async function setLaunchLogo(
   social: ModuleTransaction<"social">,
-  input: { accountId: string; draftId: string; url: string; supportsRecipient: boolean; version: number; source: "reuse" | "upload" },
+  input: { accountId: string; draftId: string; url: string; supportsRecipient: boolean; version: number; creationStamp: string; source: "reuse" | "upload" },
 ): Promise<LaunchDraftRow | null> {
-  const { accountId, draftId, url, supportsRecipient, version, source } = input;
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version, source === "reuse"]);
+  const { accountId, draftId, url, supportsRecipient, version, creationStamp, source } = input;
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version, creationStamp, source === "reuse"]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -282,7 +287,7 @@ type LaunchCoverOutcome =
 
 export type LaunchCoverChange =
   | Readonly<{ kind: "remove" }>
-  | Readonly<{ kind: "reuse" | "upload"; cover: StoredCover }>;
+  | Readonly<{ kind: "reuse" | "upload"; cover: StoredCover; creationStamp: string }>;
 
 /** Changes the cover only at the expected version, under the row's lock. */
 export async function setLaunchCover(
@@ -300,7 +305,9 @@ export async function setLaunchCover(
   if (!before[0]) return { kind: "not_found" };
   if (before[0].coin_type !== null || before[0].publication !== null) return { kind: "published" };
   const cover = change.kind === "remove" ? null : change.cover;
-  if (before[0].version !== version || (change.kind === "reuse" && before[0].cover_url !== change.cover.url)) {
+  if (before[0].version !== version ||
+      (change.kind !== "remove" && before[0].creation_stamp !== change.creationStamp) ||
+      (change.kind === "reuse" && before[0].cover_url !== change.cover.url)) {
     return { kind: "conflict", stored: toRow(before[0]) };
   }
   const { rows } = await social.write<RawRow>(TABLE, COVER_SQL, [

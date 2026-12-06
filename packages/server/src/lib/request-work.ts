@@ -53,9 +53,13 @@ function workOwner() {
 type Reservation = AfterResponseReservation & { start(): void };
 type AfterResponseLane = "standard" | "launch-media";
 
-/** Two reserved-or-running jobs per lane, no queue. Accepted work survives stop(). */
-export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
+/** Bounded reserved-or-running jobs per lane, no queue. Accepted work survives stop(). */
+export function createAfterResponseScheduler(
+  onFailure: () => void = () => {},
+  maxLaunchMediaJobs = 2,
+) {
   let accepting = true;
+  const capacity: Record<AfterResponseLane, number> = { standard: 2, "launch-media": maxLaunchMediaJobs };
   const occupied: Record<AfterResponseLane, number> = { standard: 0, "launch-media": 0 };
   const active = () => occupied.standard + occupied["launch-media"];
   const idle = new Set<() => void>();
@@ -68,7 +72,7 @@ export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
   }
   return {
     reserve(lane: AfterResponseLane = "standard"): Reservation | null {
-      if (!accepting || occupied[lane] === 2) return null;
+      if (!accepting || occupied[lane] >= capacity[lane]) return null;
       occupied[lane]++;
       let state: "reserved" | "attached" | "running" | "released" = "reserved";
       let task: (() => Promise<unknown>) | undefined;

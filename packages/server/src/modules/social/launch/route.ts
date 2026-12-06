@@ -819,7 +819,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           return context.transaction(async (social) => {
             const changed = await setLaunchLogo(social, {
               accountId, draftId, url, version, supportsRecipient: supportsCreatorRecipient(context.request),
-              source: reused ? "reuse" : "upload",
+              source: reused ? "reuse" : "upload", creationStamp: existing.creationStamp,
             });
             if (!changed && !reused) await retireRefusedLaunchMedia(social, draftId, "logo", url);
             return changed;
@@ -852,11 +852,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
           const current = existing.cover;
           if (current?.key.startsWith(prefix)) {
-            return coverChange(context, accountId, draftId, { kind: "reuse", cover: { ...current, source: sanitized.source } }, version);
+            return coverChange(context, accountId, draftId, {
+              kind: "reuse", cover: { ...current, source: sanitized.source }, creationStamp: existing.creationStamp,
+            }, version);
           }
           const cover = await storeCover(store, folder, sanitized, newDraftImageKey(prefix));
           if (!cover) throw new SocialRouteError("cover_upload_unavailable");
-          return coverChange(context, accountId, draftId, { kind: "upload", cover }, version);
+          return coverChange(context, accountId, draftId, { kind: "upload", cover, creationStamp: existing.creationStamp }, version);
         }, { operation: "cover" });
         await cleanMedia(context);
         return context.json(await respond(changed.row));

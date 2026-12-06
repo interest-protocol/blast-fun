@@ -667,8 +667,8 @@ test("delayed cleanup cannot delete a re-upload of the same cover", { skip }, ()
     assert.deepEqual([...objects], [saved.cover?.url]);
   }));
 
-for (const media of ["logo", "cover"] as const) {
-  test(`reusing a ${media} cannot restore a retired file to a recreated draft at the same version`, { skip }, () =>
+for (const [media, source] of [["logo", "reuse"], ["logo", "upload"], ["cover", "reuse"], ["cover", "upload"]] as const) {
+  test(`delayed ${media} ${source} cannot change a recreated draft at the same version`, { skip }, () =>
     withDatabase(async ({ routes: make, png }) => {
       const objects = new Set<string>();
       const store: LaunchAssetStore & LaunchAssetRemover = {
@@ -682,12 +682,17 @@ for (const media of ["logo", "cover"] as const) {
       const routes = make({ logoStore: () => store, coverStore: () => store });
       const id = uuid(0x10b1);
       const draftPath = path(id);
-      const submit = (version: number) => routes.draft.PUT(
-        request(KAI.did, draftPath, { method: "PUT", json: { version, draft: named({ name: version ? "Recreated" : "Pip" }) } }), testClient(),
+      const submit = (version: number, draft = named()) => routes.draft.PUT(
+        request(KAI.did, draftPath, { method: "PUT", json: { version, draft } }), testClient(),
       );
-      const buildBody = async () => media === "logo"
-        ? new Response(Uint8Array.from(png), { headers: { "content-type": "image/png" } })
-        : new Response(await coverForm("#ffa500"));
+      const buildBody = async (color?: string) => {
+        if (media === "cover") return new Response(await coverForm(color ?? "#ffa500"));
+        const { default: sharp } = await import("sharp");
+        const bytes = color
+          ? await sharp({ create: { width: 64, height: 64, channels: 3, background: color } }).png().toBuffer()
+          : png;
+        return new Response(Uint8Array.from(bytes), { headers: { "content-type": "image/png" } });
+      };
       const send = (version: number, body: Response, stream = body.body) => {
         const method = media === "logo" ? "PUT" : "POST";
         const upload = request(KAI.did, `${path(id, `/${media}`)}&version=${version}`, {
@@ -707,7 +712,7 @@ for (const media of ["logo", "cover"] as const) {
 
       const paused = Promise.withResolvers<void>();
       const resume = Promise.withResolvers<void>();
-      const body = await buildBody();
+      const body = await buildBody(source === "upload" ? "#663399" : undefined);
       const bytes = new Uint8Array(await body.arrayBuffer());
       const delayed = send(reused.version, body, new ReadableStream({
         async pull(controller) {
@@ -717,6 +722,7 @@ for (const media of ["logo", "cover"] as const) {
           controller.close();
         },
       }, { highWaterMark: 0 }));
+      let replacementUrl: string | null;
       try {
         await Promise.race([
           paused.promise,
@@ -724,11 +730,11 @@ for (const media of ["logo", "cover"] as const) {
         ]);
         assert.equal((await routes.draft.DELETE(request(KAI.did, draftPath, { method: "DELETE" }), testClient())).status, 204);
         assert.equal(objects.size, 0);
-        const replacement = await ok<LaunchDraftResponse>(await submit(0), 201);
-        const edited = await ok<LaunchDraftResponse>(await submit(replacement.version));
-        const recreated = await ok<LaunchDraftResponse>(await routes.draft.PUT(
-          request(KAI.did, draftPath, { method: "PUT", json: { version: edited.version, draft: named({ name: "Recreated", tagline: "Different draft" }) } }), testClient(),
-        ));
+        const replacement = await ok<LaunchDraftResponse>(await submit(0, named({ name: "Recreated" })), 201);
+        const withImage = await ok<LaunchDraftResponse>(await send(replacement.version, await buildBody("#224488")));
+        replacementUrl = urlOf(withImage);
+        assert.ok(replacementUrl);
+        const recreated = await ok<LaunchDraftResponse>(await submit(withImage.version, named({ name: "Recreated", tagline: "Different draft" })));
         assert.equal(recreated.version, reused.version);
       } finally {
         resume.resolve();
@@ -737,8 +743,8 @@ for (const media of ["logo", "cover"] as const) {
       await refusal(await delayed, 409, "draft_conflict");
       const saved = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, draftPath), testClient()));
       assert.equal(saved.version, reused.version);
-      assert.equal(urlOf(saved), null);
-      assert.equal(objects.size, 0);
+      assert.equal(urlOf(saved), replacementUrl);
+      assert.deepEqual([...objects], [replacementUrl]);
     }));
 }
 
