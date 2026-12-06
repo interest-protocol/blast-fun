@@ -105,15 +105,15 @@ test("amount errors show once the creator types one, and first buy is never hidd
 
 test("a stored draft keeps its amounts, gets them when stored empty, and keeps a cleared field cleared", () => {
   launchStore.reset({ ...fresh(), phase: "loading" });
-  adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 900, graduation_target: 2_500 }), false);
+  adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 900, graduation_target: 2_500 }), "read");
   assert.equal(launchStore.get().amountsFor, null);
 
   launchStore.reset({ ...fresh(), phase: "loading" });
-  adoptLaunchDraft(stored(3), false);
+  adoptLaunchDraft(stored(3), "read");
   assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE);
 
   launchStore.reset(fresh({ amountsFor: null, version: 3, touched: new Set(["graduation_target"]) }));
-  adoptLaunchDraft(stored(4), true);
+  adoptLaunchDraft(stored(4), "save");
   assert.equal(launchStore.get().amountsFor, null);
 });
 

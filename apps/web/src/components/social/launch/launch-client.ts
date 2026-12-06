@@ -42,18 +42,18 @@ export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, vers
   return call(options, socialLaunchDraftPath(draftId), { method: "PUT", json: { version, draft } }, launchDraftResponseSchema);
 }
 
-export function uploadLaunchLogo(options: LaunchApiOptions, draftId: string, file: Blob): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftLogoPath(draftId), { method: "PUT", raw: file }, launchDraftResponseSchema);
+export function uploadLaunchLogo(options: LaunchApiOptions, draftId: string, version: number, file: Blob): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  return call(options, `${socialLaunchDraftLogoPath(draftId)}?version=${version}`, { method: "PUT", raw: file }, launchDraftResponseSchema);
 }
 
-export function uploadLaunchCover(options: LaunchApiOptions, draftId: string, file: File): Promise<LaunchApiResult<LaunchDraftResponse>> {
+export function uploadLaunchCover(options: LaunchApiOptions, draftId: string, version: number, file: File): Promise<LaunchApiResult<LaunchDraftResponse>> {
   const form = new FormData();
   form.set("cover", file, file.name || "cover");
-  return call(options, socialLaunchDraftCoverPath(draftId), { method: "POST", form }, launchDraftResponseSchema);
+  return call(options, `${socialLaunchDraftCoverPath(draftId)}?version=${version}`, { method: "POST", form }, launchDraftResponseSchema);
 }
 
-export function removeLaunchCover(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftCoverPath(draftId), { method: "DELETE" }, launchDraftResponseSchema);
+export function removeLaunchCover(options: LaunchApiOptions, draftId: string, version: number): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  return call(options, `${socialLaunchDraftCoverPath(draftId)}?version=${version}`, { method: "DELETE" }, launchDraftResponseSchema);
 }
 
 /** One step of the publish plan, after the preceding transaction confirmed. */

@@ -29,7 +29,7 @@ import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
 import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
+import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
@@ -156,11 +156,12 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       primary: () => web,
     });
     const logos = new Map<string, Buffer>();
-    const logoStore: CreateLogoStore = {
+    const logoStore: LaunchAssetStore & LaunchAssetRemover = {
       async write(pathname, bytes) {
         logos.set(pathname, bytes);
         return { url: `https://blob.example/${pathname}` };
       },
+      async remove(url) { logos.delete(new URL(url).pathname.slice(1)); },
     };
     const readDatabase = () => autocommitReader(web, "social", { label: "social.launch-test" });
     const routes = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => createSocialLaunchRoutes({
@@ -239,6 +240,163 @@ test("drafts save, resume and answer their issues against the deployed rules", {
     // Another account reaches none of it.
     await refusal(await routes.draft.GET(request(MIRA.did, path(id)), testClient()), 404, "not_found");
     assert.deepEqual((await ok<{ drafts: unknown[] }>(await routes.list.GET(request(MIRA.did, path()), testClient()))).drafts, []);
+  }));
+
+async function coverForm(background: string): Promise<FormData> {
+  const { default: sharp } = await import("sharp");
+  const cover = await sharp({ create: { width: 384, height: 128, channels: 3, background } }).png().toBuffer();
+  const form = new FormData();
+  form.set("cover", new Blob([Uint8Array.from(cover)], { type: "image/png" }), "cover.png");
+  return form;
+}
+
+for (const media of ["cover", "logo"] as const) {
+  test(`a delayed ${media} upload cannot write after a reloaded editor removes the cover`, { skip }, () =>
+    withDatabase(async ({ routes: make, png }) => {
+      const storageStarted = Promise.withResolvers<void>();
+      const finishStorage = Promise.withResolvers<void>();
+      const coverObjects = new Set<string>();
+      const logoObjects = new Set<string>();
+      let deferStorage = false;
+      const write = async (key: string) => {
+        if (deferStorage) {
+          storageStarted.resolve();
+          await finishStorage.promise;
+        }
+        return { url: `https://blob.example/${key}` };
+      };
+      const routes = make({
+        coverStore: () => ({
+          async write(key) {
+            const result = await write(key);
+            coverObjects.add(result.url);
+            return result;
+          },
+          async remove(url) { coverObjects.delete(url); },
+        }),
+        logoStore: () => ({
+          async write(key) {
+            const result = await write(key);
+            logoObjects.add(result.url);
+            return result;
+          },
+          async remove(url) { logoObjects.delete(url); },
+        }),
+      });
+      const id = uuid(0x10a);
+      const created = await ok<LaunchDraftResponse>(await routes.draft.PUT(
+        request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft: named() } }), testClient(),
+      ), 201);
+
+      const coverPath = path(id, "/cover");
+      const uploadCover = async (version: number, background: string) => routes.cover.POST(
+        request(KAI.did, `${coverPath}&version=${version}`, { method: "POST", body: await coverForm(background) }), testClient(),
+      );
+      const removeCover = (version: number) => routes.cover.DELETE(
+        request(KAI.did, `${coverPath}&version=${version}`, { method: "DELETE" }), testClient(),
+      );
+      const original = await ok<LaunchDraftResponse>(await uploadCover(created.version, "#ffa500"));
+      assert.ok(original.cover);
+
+      let retainedLogoUrl: string | null = null;
+      if (media === "logo") {
+        const secondDraft = await finishedDraft(routes, png, uuid(0x10c));
+        retainedLogoUrl = secondDraft.logo_url;
+        assert.ok(retainedLogoUrl);
+      }
+      deferStorage = true;
+      // The cover case sends an explicit version. The legacy logo client relies on the server's initial read.
+      const upload = media === "cover"
+        ? uploadCover(original.version, "#05a7ff")
+        : routes.logo.PUT(request(KAI.did, path(id, "/logo"), { method: "PUT", body: Uint8Array.from(png), headers: { "content-type": "image/png" } }), testClient());
+
+      try {
+        await Promise.race([
+          storageStarted.promise,
+          upload.then((response) => assert.fail(`Upload finished before storage with status ${response.status}`)),
+        ]);
+        const reopened = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+        assert.deepEqual(reopened.cover, original.cover);
+        const removed = await ok<LaunchDraftResponse>(await removeCover(reopened.version));
+        assert.equal(removed.version, original.version + 1);
+        assert.equal(removed.cover, null);
+      } finally {
+        finishStorage.resolve();
+        await upload;
+      }
+      const expired = await refusal(await upload, 409, "draft_conflict");
+      assert.equal((expired.draft as LaunchDraftResponse).version, original.version + 1);
+      const staleRemoval = await refusal(await removeCover(original.version), 409, "draft_conflict");
+      assert.equal((staleRemoval.draft as LaunchDraftResponse).version, original.version + 1);
+      const saved = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+      assert.equal(saved.version, original.version + 1);
+      assert.equal(saved.cover, null);
+      assert.equal(saved.logo_url, null);
+      assert.equal(coverObjects.size, 0, "a refused upload cannot leave a draft cover in storage");
+      assert.deepEqual([...logoObjects], retainedLogoUrl ? [retainedLogoUrl] : [], "only the refused logo is removed");
+    }));
+}
+
+test("delayed cleanup cannot delete a re-upload of the same cover", { skip }, () =>
+  withDatabase(async ({ routes: make }) => {
+    const removing = Promise.withResolvers<void>();
+    const finishRemoval = Promise.withResolvers<void>();
+    const objects = new Set<string>();
+    let cleanupCalls = 0;
+    let delayCleanup = false;
+    const routes = make({ coverStore: () => ({
+      async write(key) {
+        const url = `https://blob.example/${key}`;
+        objects.add(url);
+        return { url };
+      },
+      async remove(url) {
+        cleanupCalls++;
+        if (delayCleanup) {
+          removing.resolve();
+          await finishRemoval.promise;
+        }
+        objects.delete(url);
+      },
+    }) });
+    const id = uuid(0x10b);
+    const created = await ok<LaunchDraftResponse>(await routes.draft.PUT(
+      request(KAI.did, path(id), { method: "PUT", json: { version: 0, draft: named() } }), testClient(),
+    ), 201);
+    const coverPath = path(id, "/cover");
+    const upload = async (version: number) => ok<LaunchDraftResponse>(await routes.cover.POST(
+      request(KAI.did, `${coverPath}&version=${version}`, { method: "POST", body: await coverForm("#ffa500") }), testClient(),
+    ));
+    const original = await upload(created.version);
+    assert.ok(original.cover);
+    const sameImage = await upload(original.version);
+    assert.deepEqual(sameImage.cover, original.cover, "no second key when these pixels are still attached");
+    assert.equal(sameImage.version, original.version + 1);
+    assert.deepEqual([...objects], [original.cover.url]);
+    assert.equal(cleanupCalls, 0);
+    delayCleanup = true;
+    const removal = routes.cover.DELETE(
+      request(KAI.did, `${coverPath}&version=${sameImage.version}`, { method: "DELETE" }), testClient(),
+    );
+    let replacement: LaunchDraftResponse;
+    try {
+      await Promise.race([
+        removing.promise,
+        removal.then((response) => assert.fail(`Removal finished before storage cleanup with status ${response.status}`)),
+      ]);
+      const reopened = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+      assert.equal(reopened.cover, null);
+      replacement = await upload(reopened.version);
+      assert.ok(replacement.cover);
+    } finally {
+      finishRemoval.resolve();
+      await removal;
+    }
+    await ok<LaunchDraftResponse>(await removal);
+    const saved = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.deepEqual(saved.cover, replacement.cover);
+    assert.notEqual(saved.cover?.url, original.cover.url);
+    assert.deepEqual([...objects], [saved.cover?.url]);
   }));
 
 test("an unknown key or an out-of-bound value is refused before anything is stored", { skip }, () =>

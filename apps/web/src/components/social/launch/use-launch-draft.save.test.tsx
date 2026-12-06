@@ -5,9 +5,9 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
-import { adoptLaunchDraft, useLaunchSave } from "./use-launch-draft.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
+import { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -41,17 +41,22 @@ const stored = (): LaunchDraftResponse => ({
  * refusal answers the save itself; a read after it answers the stored draft,
  * the way the server does.
  */
-async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>, readFails = false): Promise<() => Promise<void>> {
+async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }> | (() => Promise<Response>), read: "ok" | "failure" | Promise<Response> = "ok"): Promise<SaveLaunch> {
   const api = () => ({
     getAccessToken: () => Promise.resolve("token"),
-    fetch: ((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(init?.method === "GET"
-      ? new Response(readFails ? "" : JSON.stringify(stored()), { status: readFails ? 503 : 200, headers: { "content-type": "application/json" } })
-      : new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } }))) as typeof fetch,
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = { "content-type": "application/json" };
+      if (init?.method !== "GET") return typeof answer === "function" ? answer() : Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers }));
+      if (typeof read !== "string") return read;
+      return Promise.resolve(read === "ok"
+        ? new Response(JSON.stringify(stored()), { status: 200, headers })
+        : new Response(null, { status: 503, headers }));
+    },
   });
-  let save: (() => Promise<void>) | null = null;
+  let save: SaveLaunch | null = null;
   function Probe() {
     const state = launchStore.get();
-    save = useLaunchSave(api, { draft: state.draft, dirty: false, phase: state.phase });
+    save = useLaunchSave(api, { ...state, dirty: false });
     return <output />;
   }
   const host = document.createElement("div");
@@ -66,11 +71,108 @@ test("a conflicting save stops the launch waiting on it instead of launching the
   launchStore.reset(launching());
   const save = await saver(t, { status: 409, body: { error: { code: "draft_conflict", draft: stored() } } });
 
-  // The shown draft becomes the stored one, so the creator sees what is saved;
-  // the save rejects, which is what keeps `runLaunch` from signing it.
-  await assert.rejects(save(), /changed in another tab/);
-  assert.equal(launchStore.get().version, 9);
-  assert.equal(launchStore.get().draft.first_buy, 100);
+  // The creator keeps the unsaved amount available to copy, but cannot sign it.
+  await assert.rejects(save(), /Copy your unsaved edits/);
+  assert.equal(launchStore.get().version, 3);
+  assert.equal(launchStore.get().draft.first_buy, 1);
+  assert.equal(launchStore.get().saveConflict, true);
+});
+
+test("Undo waiting behind a reset save cannot write into a replacement account", async (t) => {
+  launchStore.reset(launching({ publishing: false }));
+  const reset = Promise.withResolvers<Response>();
+  const calls: number[] = [];
+  const save = await saver(t, () => {
+    calls.push(launchStore.get().version);
+    return reset.promise;
+  });
+  const saved = save();
+  await waitFor(() => calls.length, "the reset request left the page");
+  const { accountId } = launchStore.get();
+  const undo = assert.rejects(save(() => launchStore.get().accountId === accountId), /draft changed/);
+  launchStore.reset(launching({ accountId: "replacement", publishing: false }));
+  reset.resolve(new Response(JSON.stringify(stored()), { status: 200, headers: { "content-type": "application/json" } }));
+  await Promise.all([saved, undo]);
+  assert.equal(launchStore.get().dirty, true, "the replacement account's edits were not sent");
+  assert.equal(calls.length, 1, "only the already-started reset request was sent");
+});
+
+for (const publishing of [false, true]) {
+  test(`Retry confirms a committed save without writing again (${publishing ? "first buy" : "coin draft"})`, async (t) => {
+    const initial = launching({ publishing });
+    launchStore.reset(initial);
+    let writes = 0;
+    const recovered = { ...stored(), draft: initial.draft, publishing, version: initial.version + 1 };
+    const answer = Promise.resolve(Response.json(recovered));
+    const save = await saver(t, async () => {
+      writes++;
+      throw new Error("lost acknowledgement");
+    }, answer);
+    await assert.rejects(save(), /couldn’t save/);
+    await save();
+    assert.equal(writes, 1, "the current version confirmed content, not permission for another PUT");
+    assert.equal(launchStore.get().version, recovered.version);
+    assert.deepEqual(launchStore.get().draft, initial.draft);
+    assert.equal(launchStore.get().dirty, false);
+    assert.equal(launchStore.get().saveConflict, false);
+  });
+
+  test(`An ordinary save can recover after a lost PUT and offline read (${publishing ? "first buy" : "coin draft"})`, async (t) => {
+    const initial = launching({ publishing });
+    launchStore.reset(initial);
+    let writes = 0;
+    let reads = 0;
+    const recoveredRead = Response.json({ ...stored(), publishing, draft: initial.draft, version: 3 });
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "GET") {
+          if (++reads === 1) return new Response(null, { status: 503 });
+          return recoveredRead;
+        }
+        const { version, draft } = JSON.parse(String(init?.body));
+        if (++writes === 1) throw new Error("offline");
+        return Response.json({ ...stored(), publishing, draft, version: version + 1 });
+      },
+    });
+    let flush!: SaveLaunch;
+    function Probe() {
+      flush = useLaunchSave(api, { ...launchStore.get(), dirty: false });
+      return <output />;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(() => act(async () => root.unmount()));
+    await act(async () => root.render(<Probe />));
+    await assert.rejects(flush(), /couldn’t save/);
+    await assert.rejects(flush(), /couldn’t be confirmed/);
+    assert.equal(launchStore.get().staleDraft, false);
+    if (!publishing) launchStore.set({ staleDraft: true });
+    launchStore.edit((draft) => publishing ? { ...draft, first_buy: 42 } : { ...draft, name: "Online again" });
+    await flush();
+    assert.equal(reads, 2);
+    assert.equal(publishing ? launchStore.get().draft.first_buy : launchStore.get().draft.name, publishing ? 42 : "Online again");
+    assert.equal(launchStore.get().staleDraft, !publishing, "ordinary save doesn't clear a prior publish hold");
+    assert.equal(launchStore.get().version, 4);
+    assert.equal(launchStore.get().dirty, false);
+  });
+}
+
+test("A guarded action confirms a matching committed result after an ordinary save loses its acknowledgement", async (t) => {
+  const initial = launching({ publishing: false });
+  launchStore.reset(initial);
+  let writes = 0;
+  const saved = { ...stored(), draft: initial.draft, publishing: false, version: 4 };
+  const save = await saver(t, async () => {
+    writes++;
+    throw new Error("lost acknowledgement");
+  }, Promise.resolve(Response.json(saved)));
+  await assert.rejects(save(), /couldn’t save/);
+  await save(() => true);
+  assert.equal(writes, 1, "matching text confirms an outcome but does not permit a new guarded PUT");
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().saveConflict, false);
 });
 
 test("a save the stored draft refuses outright is not retried, and the stored amount comes back", async (t) => {
@@ -88,7 +190,7 @@ test("a save the stored draft refuses outright is not retried, and the stored am
 
 test("a refused draft whose stored version cannot be read holds the launch instead of showing amounts nobody saved", async (t) => {
   launchStore.reset(launching());
-  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, true);
+  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, "failure");
 
   // The page is left showing the refused first buy, so the draft is marked
   // unreadable: `runLaunch` stops on it rather than signing this amount, and
@@ -96,10 +198,245 @@ test("a refused draft whose stored version cannot be read holds the launch inste
   await assert.rejects(save(), /already on chain/);
   assert.equal(launchStore.get().staleDraft, true);
   assert.equal(launchStore.get().draft.first_buy, 1);
-  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().dirty, true, "the refused first buy was never saved");
 
   // Reading the stored draft is what clears it.
-  adoptLaunchDraft(stored(), false);
+  adoptLaunchDraft(stored(), "read");
   assert.equal(launchStore.get().staleDraft, false);
   assert.equal(launchStore.get().draft.first_buy, 100);
 });
+
+test("a published save refusal holds New coin while the stored draft is still loading", async (t) => {
+  launchStore.reset(launching({ publishing: false }));
+  const response = Promise.withResolvers<Response>();
+  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, response.promise);
+  const refused = assert.rejects(save(), /already on chain/);
+  try {
+    await waitFor(() => launchStore.get().staleDraft, "the save refusal's reset hold", 2_000);
+    assert.equal(startLaunchAgain(), null);
+    assert.equal(launchStore.get().draft.first_buy, 1);
+  } finally {
+    response.resolve(new Response(JSON.stringify(stored()), { headers: { "content-type": "application/json" } }));
+    await refused;
+  }
+  assert.equal(launchStore.get().publishing, true);
+  assert.equal(startLaunchAgain(), null);
+});
+
+test("a failed publish holds New coin until the saved draft can be reconciled", async (t) => {
+  const initial = launching({ publishing: false });
+  launchStore.reset({ ...initial, stored: { ...stored(), draft: initial.draft, version: initial.version, publishing: false } });
+  let canRead = false;
+  let removal: Promise<void> | undefined;
+  const coverReply = Promise.withResolvers<Response>();
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") return coverReply.promise;
+      assert.equal(init?.method, "GET");
+      return Promise.resolve(new Response(canRead ? JSON.stringify({ ...stored(), publishing: false }) : "", {
+        status: canRead ? 200 : 503,
+        headers: { "content-type": "application/json" },
+      }));
+    },
+  });
+  function Probe() {
+    // The test DOM cannot open a wallet. The launch fails, but its real
+    // reconciliation still needs the saved draft before New coin is safe.
+    const save = () => Promise.resolve();
+    const launch = useLaunchPublish(api, save, { current: null });
+    const { removeCover } = useLaunchImages(api, save);
+    return <>
+      <button onClick={launch} type="button">Launch</button>
+      <button onClick={() => { removal = removeCover(); }} type="button">Remove cover</button>
+    </>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+
+  async function attempt() {
+    await act(async () => host.querySelector("button")?.click());
+    await waitFor(() => launchStore.get().publishError, "publish failure");
+    await act(async () => launchStore.set({ sheetOpen: false }));
+  }
+  await act(async () => host.querySelectorAll("button")[1]?.click());
+  assert.ok(removal);
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, true);
+  assert.equal(startLaunchAgain(), null);
+  assert.equal(launchStore.get().draft.first_buy, 1);
+
+  await act(async () => {
+    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: launching().draft, publishing: false }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    await removal;
+  });
+  assert.equal(launchStore.get().version, 4, "the older cover write was acknowledged");
+  assert.equal(launchStore.get().staleDraft, true, "that write cannot resolve publish state");
+  assert.equal(startLaunchAgain(), null);
+
+  canRead = true;
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, false);
+  assert.equal(launchStore.get().draft.first_buy, 100);
+  assert.ok(startLaunchAgain(), "the server confirmed this draft is still editable");
+});
+
+test("an older draft response cannot reopen publishing, but a newer server row can", () => {
+  const editable = { ...stored(), publishing: false };
+  launchStore.reset(launching({ version: editable.version, dirty: false }));
+  assert.equal(adoptLaunchDraft(editable, "save"), false, "publishing can start at the same version");
+  assert.equal(launchStore.get().publishing, true);
+  assert.equal(startLaunchAgain(), null);
+
+  const reopened = { ...editable, version: editable.version + 1 };
+  assert.equal(adoptLaunchDraft(reopened, "read"), true, "the service reopened the draft in a newer version");
+  assert.equal(launchStore.get().publishing, false);
+  assert.equal(adoptLaunchDraft(stored(), "save"), false, "an older save cannot resurrect that publication");
+  assert.equal(launchStore.get().publishing, false);
+
+  const launchId = `0x${"a".repeat(64)}`;
+  launchStore.set({ publishing: true, publishedLaunchId: launchId });
+  assert.equal(adoptLaunchDraft({ ...reopened, publishing: true }, "save"), false);
+  assert.equal(launchStore.get().publishedLaunchId, launchId, "a late reply cannot unpublish a finished launch");
+});
+
+for (const change of ["replacement draft", "same-draft conflict"] as const) {
+  test(`An upload waiting for a save doesn't attach after a ${change}`, async (t) => {
+    const first = launching({ publishing: false });
+    launchStore.reset(first);
+    const saving = Promise.withResolvers<void>();
+    let upload!: Promise<void>;
+    let calls = 0;
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async () => { calls++; return Response.json(stored()); },
+    });
+    function Probe() {
+      const images = useLaunchImages(api, () => saving.promise);
+      return <button type="button" onClick={() => { upload = images.upload("logo", new File(["image"], "pip.png", { type: "image/png" })); }}>Upload</button>;
+    }
+    const createObjectURL = URL.createObjectURL;
+    const revokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => "blob:first-draft";
+    URL.revokeObjectURL = () => undefined;
+    t.after(() => {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+    const host = document.createElement("div");
+    const view = createRoot(host);
+    t.after(() => act(async () => view.unmount()));
+    await act(async () => view.render(<Probe />));
+    await act(async () => host.querySelector("button")?.click());
+    assert.equal(launchStore.get().logoPreview, "blob:first-draft");
+    if (change === "replacement draft") {
+      launchStore.reset(launching({ draftId: "00000000-0000-4000-8000-000000000302", logoPreview: "blob:second-draft", publishing: false }));
+    } else {
+      adoptLaunchDraft({ ...stored(), publishing: false }, "conflict");
+    }
+    saving.resolve();
+    await upload;
+    assert.equal(calls, 0);
+    assert.equal(launchStore.get().logoPreview, change === "replacement draft" ? "blob:second-draft" : null);
+  });
+}
+
+test("Launch preserves unconfirmed local fields when its pre-publish save times out", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
+    else Reflect.deleteProperty(navigator, "locks");
+  });
+  const initial = launching({ publishing: false });
+  launchStore.reset(initial);
+  const started = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return Promise.resolve(Response.json({ ...stored(), publishing: false, version: initial.version }));
+      started.resolve();
+      return new Promise<Response>(() => {});
+    },
+  });
+  function Probe() {
+    const save = useLaunchSave(api, { ...launchStore.get(), dirty: false });
+    const launch = useLaunchPublish(api, save, { current: null });
+    return <button onClick={launch} type="button">Launch</button>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(async () => { host.querySelector("button")?.click(); await started.promise; });
+  await act(async () => { t.mock.timers.tick(DRAFT_REQUEST_TIMEOUT_MS); });
+  assert.match(launchStore.get().publishError ?? "", /couldn’t save/);
+  assert.deepEqual(calls, ["PUT"]);
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().draft, initial.draft);
+});
+
+for (const replacement of ["account", "same draft", "stored draft changed"] as const) {
+  test(`a launch press does not reach the wallet after opening a replacement editor (${replacement}) during save`, async (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+    Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
+      else Reflect.deleteProperty(navigator, "locks");
+    });
+    const firstSave = Promise.withResolvers<void>();
+    const nextSave = Promise.withResolvers<void>();
+    let saves = 0;
+    let requests = 0;
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: () => {
+        requests++;
+        return Promise.resolve(new Response(null, { status: 503 }));
+      },
+    });
+    const save = () => ++saves === 1 ? firstSave.promise : nextSave.promise;
+    function Probe() {
+      const launch = useLaunchPublish(api, save, { current: null });
+      return <button onClick={launch} type="button">Launch</button>;
+    }
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    t.after(async () => {
+      launchStore.reset(launching());
+      nextSave.resolve();
+      await act(async () => root.unmount());
+    });
+
+    launchStore.reset(launching());
+    await act(async () => root.render(<Probe />));
+    const launch = () => host.querySelector("button")?.click();
+    await act(async () => { launch(); });
+    assert.equal(saves, 1, "the first attempt is waiting for its draft save");
+    if (replacement === "stored draft changed") {
+      adoptLaunchDraft({ ...stored(), draft: { ...stored().draft, name: "Other tab" }, publishing: false }, "conflict");
+    } else {
+      launchStore.reset(launching(replacement === "account" ? { accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false } : { dirty: false }));
+    }
+    firstSave.resolve();
+    if (replacement === "stored draft changed") {
+      await waitFor(() => launchStore.get().publishError, "the current sheet explains that the draft changed");
+      assert.match(launchStore.get().publishError ?? "", /Review it before launching/);
+    }
+
+    // An explicit new press can start again after the superseded attempt
+    // settles. Hold its save as well so it cannot make its own wallet request.
+    await waitFor(() => {
+      launch();
+      return saves === 2;
+    }, "the replacement draft can be launched explicitly");
+    assert.equal(requests, 0, "the first press made neither a wallet request nor a draft refetch for the replacement account");
+  });
+}

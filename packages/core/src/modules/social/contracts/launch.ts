@@ -22,6 +22,9 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  *   WebP, at most 2 MiB), stored as a 512 px WebP; answers the draft.
  * - `POST /api/social/me/launches/{id}/cover` (multipart `cover`) and
  *   `DELETE`: the 3:1 cover the coin page shows; answers the draft.
+ *   All three media writes accept `?version=` and refuse a stale revision
+ *   with `409 draft_conflict` and the saved draft in `error.draft`. For older
+ *   clients the server checks the version it read before working on the media.
  * - `POST /api/social/me/launches/{id}/publish` `{ version, step, creator,
  *   coin?, fee? }`: one transaction of the plan, built by the server from the
  *   stored draft (sponsored for a Blast wallet), or `409 publish_unavailable`.

@@ -1,51 +1,72 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
-import type { SocialViewer } from "../SignInGate";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
+import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
+import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
-/** The draft on screen is an edit the server refused, and what it holds is unknown. */
+export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
+/** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
 type Api = (signal?: AbortSignal) => LaunchApiOptions;
+export type SaveLaunch = (stillCurrent?: () => boolean) => Promise<void>;
+
+function regressesDraft(body: LaunchDraftResponse, current: LaunchState, frozen: boolean): boolean {
+  // Publishing can start and finish without bumping the version. Reopening an
+  // unsuccessful publication does bump it, so only a newer row can unfreeze it.
+  return body.version < current.version
+    || (current.publishedLaunchId !== null && body.published_launch_id !== current.publishedLaunchId)
+    || (current.publishing && !frozen && body.version === current.version);
+}
 
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
-export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean): void {
+export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "save" | "conflict", newerLocalEdits?: boolean): boolean {
   const current = launchStore.get();
-  // A launch already publishing keeps its coin: its stored draft is frozen.
+  if (current.saveConflict) return false;
+  const sameDraft = current.draftId === body.draft_id;
+  if (!sameDraft && source !== "read") return false;
   const frozen = body.publishing || body.published_launch_id !== null;
+  if (sameDraft && regressesDraft(body, current, frozen)) return false;
+  const keepTyping = source === "save";
   const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
-  const replaced = !(keepTyping && current.dirty);
+  const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
   launchStore.set({
     phase: "ready",
-    staleDraft: false,
+    staleDraft: sameDraft && source !== "read" && current.staleDraft,
     draftId: body.draft_id,
     version: body.version,
+    stored: body,
+    draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules: body.rules,
     logoUrl: body.logo_url,
     publishing: body.publishing,
     cover: body.cover,
     publishedLaunchId: body.published_launch_id,
     // A swapped coin is saved back, so the stored draft stops holding it.
-    ...(replaced ? { draft, dirty: draft !== body.draft } : {}),
+    ...(replaced ? { draft, dirty: draft !== body.draft } : { dirty: true }),
     // A loaded draft keeps its own amounts. One stored before its price arrived gets them now, and saves them.
-    ...(keepTyping ? {} : { amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
+    // It is also somebody else's work — the first load, or another tab's draft —
+    // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
+    // is this page's own draft coming back, and keeps the mark.
+    ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
   });
+  return true;
 }
 
 /** The page's calls with the viewer's current credentials. */
@@ -57,145 +78,447 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
   return useCallback((signal?: AbortSignal): LaunchApiOptions => ({ getAccessToken: () => tokens.current?.() ?? Promise.resolve(null), signal }), []);
 }
 
-async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
+async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
+  const epoch = launchStore.get().editorEpoch;
+  const inEditor = () => {
+    const current = launchStore.get();
+    return !signal.aborted && current.accountId === owner && current.editorEpoch === epoch && !current.saveConflict;
+  };
   const latest = await fetchLatestLaunchDraftId(api(signal));
-  if (signal.aborted) return;
+  if (!inEditor()) return;
   if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const draft = await fetchLaunchDraft(api(signal), latest.body);
-  if (signal.aborted) return;
-  if (draft.status === "ok") adoptLaunchDraft(draft.body, false);
+  if (!inEditor()) return;
+  if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
   else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
-/** Loads the account's newest unpublished draft once the account is known; a visitor is asked to sign in. */
+function hasHeldDraft(owner: string | null): boolean {
+  const draft = launchStore.get();
+  return owner !== null && draft.accountId === owner && draft.saveConflict;
+}
+
+/** Initializes the editor and loads the owner's draft unless local work is being held for copying. */
 export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; ready: boolean; accountId: string | null; api: Api }>): void {
   const { context, signedIn, sessionPending, ready, accountId, api } = input;
-  useEffect(() => {
-    if (!context.publish.available) return;
-    if (!signedIn && !sessionPending) {
-      launchStore.reset({ ...initialLaunchState(context), phase: "visitor" });
+  const owner = signedIn && ready ? accountId : null;
+  useLayoutEffect(() => {
+    const current = launchStore.get();
+    if (owner !== null && current.accountId === owner && current.phase === "ready" && current.dirty) {
+      // The old editor's save queue is gone. Keep its unconfirmed text without
+      // trusting the new editor to retry at a version it didn't reconcile.
+      if (!current.saveConflict || current.sheetOpen) launchStore.set({ saveConflict: true, sheetOpen: false });
       return;
     }
-    if (!ready || !accountId) return;
+    const initial = initialLaunchState(context);
+    const phase = initial.phase === "loading" && !signedIn && !sessionPending ? "visitor" : initial.phase;
+    launchStore.reset({ ...initial, accountId: owner, phase });
+  }, [context, owner, signedIn, sessionPending]);
+  useEffect(() => {
+    if (!context.publish.available || !owner || hasHeldDraft(owner)) return;
     const controller = new AbortController();
-    launchStore.reset({ ...initialLaunchState(context), accountId });
-    void loadNewest(api, controller.signal);
+    void loadNewest(api, controller.signal, owner);
     return () => controller.abort();
-  }, [context, signedIn, sessionPending, ready, accountId, api]);
+  }, [context, owner, api]);
+}
+
+type DraftSession = Pick<LaunchState, "accountId" | "draftId" | "draftEpoch">;
+type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing"> & { draftId: string };
+
+function sameDraftSession(session: DraftSession): boolean {
+  const { accountId, draftId, draftEpoch } = launchStore.get();
+  return accountId === session.accountId && draftId === session.draftId && draftEpoch === session.draftEpoch;
+}
+
+function undoUnavailable(message = "The draft changed before Undo could finish saving.") {
+  return new PublicError(message, { code: "draft_undo_unavailable" });
+}
+
+function draftSaveConflict(diagnostic?: ErrorDiagnostic): PublicError {
+  return new PublicError("The saved draft changed. Copy your unsaved edits before reloading it.", { ...diagnostic, code: "draft_conflict" });
+}
+
+function holdDraftSave(diagnostic?: ErrorDiagnostic): never {
+  launchStore.set({ saveConflict: true, dirty: true });
+  throw draftSaveConflict(diagnostic);
+}
+
+function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draft"]): boolean {
+  try {
+    return sameLaunchDraft(parseLaunchDraft(left), parseLaunchDraft(right));
+  } catch {
+    return false;
+  }
+}
+
+/** Bound the whole wait, including credentials and a response body that never finishes. */
+async function draftRequestWithin<Body>(
+  api: Api, request: (options: LaunchApiOptions) => Promise<LaunchApiResult<Body>>, parent?: AbortSignal,
+): Promise<LaunchApiResult<Body>> {
+  const controller = new AbortController();
+  let stop!: (result: LaunchApiResult<Body>) => void;
+  const stopped = new Promise<LaunchApiResult<Body>>((resolve) => { stop = resolve; });
+  const cancel = () => {
+    stop({ status: "error", code: "network_unavailable" });
+    controller.abort();
+  };
+  if (parent?.aborted) cancel();
+  else parent?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, DRAFT_REQUEST_TIMEOUT_MS);
+  try {
+    if (controller.signal.aborted) return await stopped;
+    const { signal } = controller;
+    return await Promise.race([request({ ...api(signal), signal }), stopped]);
+  } finally {
+    clearTimeout(timer);
+    parent?.removeEventListener("abort", cancel);
+  }
+}
+
+async function readAfterLostWrite(api: Api, write: DraftWrite, inSession: () => boolean): Promise<LaunchDraftResponse | null> {
+  const answer = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, write.draftId));
+  if (!inSession()) throw undoUnavailable();
+  if (answer.status !== "ok") {
+    if (write.version === 0 && answer.status === "refused" && answer.code === "not_found") return null;
+    throw new PublicError("The saved draft couldn’t be confirmed. Check your connection, then edit again to retry.", answer);
+  }
+  if (answer.body.draft_id !== write.draftId || answer.body.version < write.version) {
+    throw undoUnavailable("The saved version could not be confirmed.");
+  }
+  return answer.body;
+}
+
+function applyReconciledPredecessor(
+  body: LaunchDraftResponse, write: DraftWrite, guarded: boolean,
+): void {
+  // A read with a different version can confirm content, but not authorize a write.
+  if (body.version !== write.version || launchStore.get().version !== write.version) holdDraftSave();
+  if (body.published_launch_id !== null || (body.publishing && (guarded || !write.publishing))) {
+    if (!matchesStoredDraft(body.draft, launchStore.get().draft)) holdDraftSave();
+    adoptLaunchDraft(body, "read");
+    throw new PublicError("This draft has started launching and can no longer be restored.", { code: "draft_published" });
+  }
+  if (body.publishing) {
+    const current = launchStore.get().draft;
+    if (!matchesStoredDraft({ ...body.draft, first_buy: current.first_buy }, current)) holdDraftSave();
+  }
+  if (!adoptLaunchDraft(body, "save")) throw undoUnavailable("The saved version could not be confirmed.");
+}
+
+function missedDraftSave(guarded: boolean): void {
+  if (guarded) throw undoUnavailable();
+}
+
+const pendingWrites = new Map<string | null, Promise<void>>();
+
+function queueLaunchWrite(owner: string | null, write: () => Promise<void>): Promise<void> {
+  const operation = (pendingWrites.get(owner) ?? Promise.resolve()).then(write, write);
+  pendingWrites.set(owner, operation);
+  const settled = () => {
+    if (pendingWrites.get(owner) === operation) pendingWrites.delete(owner);
+  };
+  void operation.then(settled, settled);
+  return operation;
+}
+
+export function pendingLaunchWrites(owner: string | null): Promise<void> | null {
+  return owner === null ? null : pendingWrites.get(owner) ?? null;
+}
+
+type WriteResponse = Awaited<ReturnType<typeof saveLaunchDraft>>;
+const writeIsUncertain = (answer: WriteResponse) => answer.status !== "ok"
+  && (answer.code === "network_unavailable" || answer.code === "invalid_response" || (answer.httpStatus ?? 0) >= 500);
+
+type SaveAttempt = Readonly<{ write: DraftWrite; answer: WriteResponse }>;
+
+async function sendDraftWrite(api: Api, write: DraftWrite, signal?: AbortSignal): Promise<SaveAttempt> {
+  if (launchStore.get().saveConflict || launchStore.get().version !== write.version) holdDraftSave();
+  // Another response may carry the stored body while this write is still out.
+  // Keep the local body authoritative until this acknowledgement is accepted.
+  launchStore.set({ dirty: true });
+  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft), signal);
+  return { write, answer };
+}
+
+async function confirmLostUndo(
+  api: Api, write: DraftWrite, recovery: UndoRecovery,
+): Promise<SaveAttempt | null> {
+  const body = await readAfterLostWrite(api, write, recovery.inSession);
+  if (!body) return null;
+  if (!recovery.admit()) throw undoUnavailable();
+  if (!body.publishing && body.published_launch_id === null && body.version > write.version
+    && matchesStoredDraft(body.draft, write.draft)) {
+    // A read can confirm the desired state, but it cannot rebase unsaved edits.
+    if (!matchesStoredDraft(body.draft, launchStore.get().draft)) holdDraftSave();
+    return { write: { ...write, draft: launchStore.get().draft }, answer: { status: "ok", body, httpStatus: 200 } };
+  }
+  applyReconciledPredecessor(body, write, true);
+  return null;
+}
+
+type UndoRecovery = Readonly<{
+  inSession: () => boolean;
+  admit: () => boolean;
+  remember: (write: DraftWrite) => void;
+}>;
+
+async function recoverLostUndo(api: Api, first: SaveAttempt, recovery: UndoRecovery): Promise<SaveAttempt> {
+  const { inSession, admit, remember } = recovery;
+  const confirmed = await confirmLostUndo(api, first.write, recovery);
+  if (confirmed) return confirmed;
+  if (!admit()) throw undoUnavailable();
+  // Only retry the same version, once. CAS still protects an advance after the read.
+  const retry = await sendDraftWrite(api, { ...first.write, draft: launchStore.get().draft });
+  if (!inSession() || !writeIsUncertain(retry.answer)) return retry;
+  remember(retry.write);
+  return await confirmLostUndo(api, retry.write, recovery) ?? retry;
+}
+
+async function reloadPublishedDraft(
+  api: Api, current: DraftWrite, answer: Exclude<WriteResponse, { status: "ok" }>, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
+): Promise<never> {
+  launchStore.set({ staleDraft: true });
+  const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
+  if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
+  const local = launchStore.get();
+  if (local.saveConflict || ((preserveLocal || local.draft !== current.draft)
+    && (stored.status !== "ok" || !matchesStoredDraft(stored.body.draft, local.draft)))) holdDraftSave(answer);
+  if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
+  toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
+  throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
+}
+
+function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): boolean {
+  const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId } = launchStore.get();
+  if (saveConflict || !dirty || answer.draft_id !== draftId || answer.version >= version) return false;
+  if (!stored || stored.draft_id !== draftId || stored.version !== version || publishing !== write.publishing || publishedLaunchId !== null) return false;
+  if (!matchesStoredDraft(stored.draft, write.draft)) return false;
+  // Do not install the older acknowledgement's metadata or rebase a retry.
+  launchStore.set({ dirty: draft !== write.draft });
+  return true;
+}
+
+function rejectSupersededUndo(answer: WriteResponse): void {
+  if (answer.status === "ok") return;
+  if (answer.status === "refused" && (answer.code === "draft_conflict" || answer.code === "draft_published")) holdDraftSave(answer);
+  throw undoUnavailable();
+}
+
+async function applySaveAnswer(
+  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
+): Promise<void> {
+  if (answer.status === "ok") {
+    // Adopting and clearing dirty is one update. A stale answer may not do either.
+    const newerLocalEdits = launchStore.get().draft !== current.draft;
+    if (!adoptLaunchDraft(answer.body, "save", newerLocalEdits) && !confirmFromNewerRow(current, answer.body)) holdDraftSave();
+    return;
+  }
+  // An edit refused for a published coin cannot be retried.
+  if (answer.status === "refused" && answer.code === "draft_published") {
+    return reloadPublishedDraft(api, current, answer, toast, preserveLocal);
+  }
+  launchStore.set({ dirty: true });
+  if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave(answer);
+  throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
+}
+
+function activeDraftWrite(guarded: boolean, predecessorVersion?: number): DraftWrite | null {
+  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft } = launchStore.get();
+  if (!draftId || phase !== "ready" || (!dirty && version > 0) || publishedLaunchId !== null) return null;
+  if (guarded && version === 0) {
+    // The current cookie can't authorize creating a row for a captured account.
+    // Leave creation to autosave while its owner is still editing this form.
+    throw undoUnavailable("Your draft is back on screen. Keep this page open while it autosaves.");
+  }
+  if (publishing && !dirty) return null;
+  if (predecessorVersion !== undefined && version !== predecessorVersion) holdDraftSave();
+  return { accountId, draftId, draftEpoch, version, draft, publishing };
+}
+
+async function reconcilePreviousWrite(
+  api: Api, previous: DraftWrite, inSession: () => boolean, admit: () => boolean,
+  guarded: boolean,
+): Promise<boolean> {
+  const body = await readAfterLostWrite(api, previous, inSession);
+  if (!admit()) throw undoUnavailable();
+  if (!body) return false;
+  const current = launchStore.get();
+  if (body.version > previous.version && body.published_launch_id === null
+    && current.publishedLaunchId === null && body.publishing === previous.publishing
+    && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
+    && matchesStoredDraft(body.draft, current.draft)) {
+    // Nothing remains to save. Confirm a stored result without treating the new
+    // version as permission to retry the uncertain write or rebase local typing.
+    if (!adoptLaunchDraft(body, "save", false)) holdDraftSave();
+    return true;
+  }
+  applyReconciledPredecessor(body, previous, guarded);
+  return false;
+}
+
+async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal | undefined, guarded: boolean, recovery: UndoRecovery) {
+  const attempt = await sendDraftWrite(api, write, signal);
+  if (!recovery.inSession() || !writeIsUncertain(attempt.answer)) return attempt;
+  recovery.remember(attempt.write);
+  return guarded ? recoverLostUndo(api, attempt, recovery) : attempt;
 }
 
 /**
  * Saves the typed draft, one save at a time, after a pause in typing; the
  * returned `save` resolves once the store holds a stored version.
  */
-export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase">): () => Promise<void> {
+export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase" | "saveConflict">): SaveLaunch {
   const toast = useToast();
-  const saving = useRef<Promise<void> | null>(null);
-  const save = useCallback(async (): Promise<void> => {
-    // react-doctor-disable-next-line react-doctor/async-await-in-loop -- Draft versions share one save queue; each caller must wait for the current write before reading its version.
-    while (saving.current) await saving.current;
-    const current = launchStore.get();
-    if (!current.draftId || current.phase !== "ready" || (!current.dirty && current.version > 0)) return;
-    // A publishing draft sends only the first buy it was allowed to change, and
-    // never an unchanged draft: the server refuses anything else as published.
-    if (current.publishing && (current.publishedLaunchId !== null || !current.dirty)) return;
-    saving.current = (async () => {
-      launchStore.set({ dirty: false });
-      const answer = await saveLaunchDraft(api(), current.draftId!, current.version, current.draft);
-      // An answer for another account's or another draft's page (reset or reloaded meanwhile) is stale.
-      if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
-      if (answer.status === "ok") {
-        // The draft changed while the save was out (default amounts filled): keep it and save it next.
-        if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
-        return adoptLaunchDraft(answer.body, true);
+  const captureScope = useCaptureViewerScope();
+  const uncertain = useRef<DraftWrite | null>(null);
+  const editor = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    editor.current = controller;
+    return () => controller.abort();
+  }, []);
+  const save = useCallback<SaveLaunch>((stillCurrent) => {
+    const session = launchStore.get();
+    const scope = captureScope();
+    const inSession = () => scope() && sameDraftSession(session);
+    const admit = () => inSession() && (!stillCurrent || stillCurrent());
+    const guarded = Boolean(stillCurrent);
+    return queueLaunchWrite(session.accountId, async () => {
+      if (!admit()) return missedDraftSave(guarded);
+      if (launchStore.get().saveConflict) throw draftSaveConflict();
+      const previous = uncertain.current && sameDraftSession(uncertain.current) ? uncertain.current : null;
+      if (previous) {
+        const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
+        uncertain.current = null;
+        if (confirmed) return;
       }
-      // A refused edit is kept for the next try, except one the stored draft
-      // refused outright: retried every pause it would only keep the page
-      // waiting for a save that cannot land, and block launching with it. The
-      // stored draft goes back on screen, so nothing shows an amount the
-      // server does not hold.
-      if (answer.status === "refused" && answer.code === "draft_published") {
-        const stored = await fetchLaunchDraft(api(), current.draftId!);
-        if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
-        // Until the stored amounts are back on screen the page shows an amount
-        // the server refused, so launching is held rather than left to sign it.
-        if (stored.status === "ok") adoptLaunchDraft(stored.body, false);
-        else launchStore.set({ staleDraft: true });
-        toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
-        throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
-      }
-      launchStore.set({ dirty: true });
-      if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
-        adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);
-        toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
-        // The shown draft is the server's, not what was typed: a launch waiting on
-        // this save stops here rather than signing amounts nobody confirmed.
-        throw new PublicError("This draft changed in another tab. Check it, then launch again.", { code: "draft_conflict" });
-      }
-      throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
-    })().finally(() => {
-      saving.current = null;
+      if (!admit()) throw undoUnavailable();
+      const write = activeDraftWrite(guarded, previous?.version);
+      if (!write) return;
+      const signal = write.version === 0 ? editor.current?.signal ?? AbortSignal.abort() : undefined;
+      if (signal?.aborted) return;
+      const remember = (pending: DraftWrite) => {
+        uncertain.current = pending;
+        launchStore.set({ dirty: true });
+      };
+      const attempt = await sendWithRecovery(api, write, signal, guarded, { inSession, admit, remember });
+      if (!inSession()) return missedDraftSave(guarded);
+      if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
+      if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
     });
-    return saving.current;
-  }, [api, toast]);
+  }, [api, captureScope, toast]);
 
-  const { draft, dirty, phase } = state;
+  const { draft, dirty, phase, saveConflict } = state;
   useEffect(() => {
-    if (!dirty || phase !== "ready") return;
+    if (!dirty || saveConflict || phase !== "ready") return;
     const timer = setTimeout(() => {
       void save().catch(() => undefined);
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [draft, dirty, phase, save]);
+  }, [draft, dirty, phase, saveConflict, save]);
   return save;
 }
 
-function handleImageAnswer(answer: Awaited<ReturnType<typeof uploadLaunchLogo>>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
-  if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
-  else {
-    const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-    toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
+function adoptMediaResponse(body: LaunchDraftResponse): void {
+  const current = launchStore.get();
+  if (current.saveConflict || body.draft_id !== current.draftId || body.version < current.version) return;
+  const sameText = current.stored !== null && matchesStoredDraft(body.draft, current.stored.draft);
+  if (current.dirty && !sameText) {
+    // Display confirmed media, but let the save queue verify matching local
+    // text directly before adopting the version or declaring it saved.
+    if (matchesStoredDraft(body.draft, current.draft)) launchStore.set({ logoUrl: body.logo_url, cover: body.cover });
+    else launchStore.set({ saveConflict: true });
+    return;
+  }
+  adoptLaunchDraft(body, sameText ? "save" : "conflict");
+}
+
+function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
+  const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
+  const sub = diagnosticMessage(invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment.", answer);
+  toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
+}
+
+function canUpdateMedia(inSession: () => boolean): boolean {
+  const current = launchStore.get();
+  return inSession() && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
+}
+
+function holdBlockedMedia(answer: WriteResponse): void {
+  // The draft may be newer than this editor after a timeout or a version conflict.
+  // Keep the editor open for copying until the creator reloads the saved draft.
+  if (writeIsUncertain(answer) || (answer.status === "refused" && answer.code === "draft_conflict")) {
+    launchStore.set({ saveConflict: true, dirty: true });
   }
 }
 
-async function uploadImage(api: Api, save: () => Promise<void>, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
+async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boolean, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
   if (file.size > (kind === "logo" ? CREATE_LOGO_MAX_BYTES : SALE_COVER_MAX_BYTES)) {
-    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error" });
+    const sub = diagnosticMessage("Choose a smaller file.", { code: kind === "logo" ? "invalid_logo" : "invalid_cover" });
+    toast(kind === "logo" ? "Use a logo under 2 MB" : "Use a cover under 4 MB", { tone: "error", sub });
     return;
   }
-  const owner = launchStore.get().accountId;
-  if (launchStore.get().publishing) return;
+  const session = launchStore.get();
+  const { draftId } = session;
+  const inSession = () => scope() && sameDraftSession(session);
+  if (!draftId || !canUpdateMedia(inSession)) return;
   const preview = URL.createObjectURL(file);
-  launchStore.set(kind === "logo" ? { logoPreview: preview, dirty: true } : { coverPreview: preview, dirty: true });
-  try {
-    await save();
-    if (launchStore.get().accountId !== owner) return;
-    const draftId = launchStore.get().draftId!;
-    const answer = kind === "logo" ? await uploadLaunchLogo(api(), draftId, file) : await uploadLaunchCover(api(), draftId, file);
-    if (launchStore.get().accountId !== owner) return;
-    handleImageAnswer(answer, kind, toast);
-  } catch (error) {
-    toast("The image didn’t upload", { tone: "error", sub: publicErrorMessage(error, "Try again in a moment.", "upload_failed") });
-  } finally {
-    URL.revokeObjectURL(preview);
-    if (launchStore.get().accountId === owner) launchStore.set(kind === "logo" ? { logoPreview: null } : { coverPreview: null });
-  }
+  const previewKey = kind === "logo" ? "logoPreview" : "coverPreview";
+  launchStore.set({ [previewKey]: preview, dirty: true });
+  const saved = save();
+  // Reserve the next slot before autosave can enter between the save and upload.
+  await queueLaunchWrite(session.accountId, async () => {
+    try {
+      await saved;
+      if (!canUpdateMedia(inSession)) return;
+      const { version } = launchStore.get();
+      if (version === 0) return;
+      const answer = await draftRequestWithin(api, (options) => kind === "logo"
+        ? uploadLaunchLogo(options, draftId, version, file) : uploadLaunchCover(options, draftId, version, file));
+      if (!inSession()) return;
+      holdBlockedMedia(answer);
+      if (answer.status === "ok") adoptMediaResponse(answer.body);
+      else reportImageFailure(answer, kind, toast);
+    } catch (error) {
+      if (inSession()) toast("The image didn’t upload", { tone: "error", sub: publicErrorMessage(error, "Try again in a moment.", "upload_failed") });
+    } finally {
+      URL.revokeObjectURL(preview);
+      // A second upload in this editor may already own the preview.
+      if (launchStore.get()[previewKey] === preview) launchStore.set({ [previewKey]: null });
+    }
+  });
 }
 
 /** The logo and the cover: shown at once from the picked file, uploaded once the draft is stored. */
 export function useLaunchImages(api: Api, save: () => Promise<void>) {
   const toast = useToast();
-  const upload = useCallback((kind: "logo" | "cover", file: File) => uploadImage(api, save, toast, kind, file), [api, save, toast]);
-  const removeCover = useCallback(async () => {
-    const owner = launchStore.get().accountId;
-    const { draftId, version } = launchStore.get();
-    if (!draftId || version === 0) return;
-    const answer = await removeLaunchCover(api(), draftId);
-    if (launchStore.get().accountId !== owner) return;
-    if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
-    else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
-  }, [api, toast]);
+  const captureScope = useCaptureViewerScope();
+  const upload = useCallback((kind: "logo" | "cover", file: File) => uploadImage(api, save, captureScope(), toast, kind, file), [api, save, captureScope, toast]);
+  const removeCover = useCallback(() => {
+    const session = launchStore.get();
+    const { draftId } = session;
+    const scope = captureScope();
+    const inSession = () => scope() && sameDraftSession(session);
+    if (!draftId || !canUpdateMedia(inSession)) return Promise.resolve();
+    const saved = session.dirty ? save() : null;
+    return queueLaunchWrite(session.accountId, async () => {
+      try {
+        await saved;
+      } catch (error) {
+        if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: publicErrorMessage(error, "Save your draft, then try again.", "draft_save_failed") });
+        return;
+      }
+      const { version } = launchStore.get();
+      if (!canUpdateMedia(inSession) || version === 0) return;
+      const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId, version));
+      if (!inSession()) return;
+      holdBlockedMedia(answer);
+      if (answer.status === "ok") adoptMediaResponse(answer.body);
+      else toast("The cover couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
+    });
+  }, [api, captureScope, save, toast]);
   return { upload, removeCover };
 }
 
@@ -203,10 +526,15 @@ async function runLaunch(
   api: Api,
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,
+  sameDraft: () => boolean,
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
+  const requireSameDraft = () => {
+    if (!sameDraft()) throw new PublicError("The launch draft changed. Reopen the original draft to resume.");
+  };
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
+  requireSameDraft();
   const current = launchStore.get();
   if (current.staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
@@ -219,10 +547,12 @@ async function runLaunch(
     import("../create/create-publish-wallet.ts"),
     import("../sponsored-transaction.ts"),
   ]);
+  requireSameDraft();
   const options = api();
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
   const signer = await loadPublishSigner(options, current.selfAddress, privy, "wallet");
   return navigator.locks.request(launchProgressKey(draftId, signer.address), { ifAvailable: true }, async (lock) => {
+    requireSameDraft();
     if (!lock) throw new PublicError("This draft is already launching in another tab. Finish there first.", { code: "publish_in_progress" });
     return publishLaunch({
       api: options,
@@ -233,18 +563,19 @@ async function runLaunch(
       creator: signer.address,
       fee: signer.fee,
       sign: (bytes) => {
-        if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        requireSameDraft();
         // Every step signs through here, and a draft can go stale while an
         // earlier one is still with the wallet: no step is signed against a
         // draft whose stored version could not be read.
+        if (launchStore.get().saveConflict) throw draftSaveConflict();
         if (launchStore.get().staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
         return signer.sign(bytes);
       },
       onConfirmed: (step, digest) => {
-        if (launchStore.get().accountId === current.accountId) onConfirmed(step, digest);
+        if (sameDraft()) onConfirmed(step, digest);
       },
       progress: (publishStep) => {
-        if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        requireSameDraft();
         launchStore.set({ publishStep });
       },
     });
@@ -257,23 +588,52 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
   const launching = useRef(false);
   const captureConfirmation = usePublishConfirmationToast();
   return useCallback(() => {
-    if (launching.current) return;
+    if (launching.current || launchStore.get().saveConflict) return;
     launching.current = true;
     launchStore.set({ publishError: null, sheetOpen: true, publishStep: "publish_coin" });
-    const owner = launchStore.get().accountId;
-    void runLaunch(api, save, privy.current, captureConfirmation())
+    const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
+    const sameEditor = () => {
+      const current = launchStore.get();
+      return current.editorEpoch === editorEpoch && current.accountId === accountId && current.draftId === draftId;
+    };
+    const sameDraft = () => sameEditor() && launchStore.get().draftEpoch === draftEpoch;
+    const canReportFailure = () => {
+      if (!sameEditor()) return false;
+      if (sameDraft()) return true;
+      launchStore.set({ publishError: diagnosticMessage("The saved draft changed. Review it before launching.", { code: "draft_stale" }) });
+      return false;
+    };
+    let saveFailedBeforeLaunch = false;
+    const saveForLaunch = () => save().catch((error: unknown) => {
+      saveFailedBeforeLaunch = true;
+      throw error;
+    });
+    void runLaunch(api, saveForLaunch, privy.current, sameDraft, captureConfirmation())
       .then((launchId) => {
-        if (launchStore.get().accountId !== owner) return;
+        if (!sameDraft()) return;
         launchStore.set({ publishedLaunchId: launchId, publishing: true });
         void queries.invalidateQueries({ queryKey: queryKeys.feed.all });
       })
       .catch(async (error: unknown) => {
-        if (launchStore.get().accountId !== owner) return;
-        const draftId = launchStore.get().draftId;
-        const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
-        if (launchStore.get().accountId !== owner) return;
-        if (answer?.status === "ok") adoptLaunchDraft(answer.body, false);
-        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed") });
+        if (!canReportFailure()) return;
+        if (saveFailedBeforeLaunch && launchStore.get().dirty && !launchStore.get().saveConflict) {
+          // No publication reached the server. Keep the unconfirmed text and
+          // its save queue intact so Retry can reconcile instead of reloading.
+          launchStore.set({ publishError: publicErrorMessage(error, "Your draft couldn’t save. Try again.", "draft_save_failed") });
+          return;
+        }
+        const answer = draftId && !launchStore.get().saveConflict ? await fetchLaunchDraft(api(), draftId) : null;
+        if (!canReportFailure()) return;
+        if (launchStore.get().saveConflict) {
+          launchStore.set({ publishError: draftSaveConflict(error instanceof PublicError ? error : undefined).message });
+          return;
+        }
+        const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
+        launchStore.set({
+          // A failed publish may already have changed server state.
+          ...(draftId && !reconciled ? { staleDraft: true } : {}),
+          publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed"),
+        });
       })
       .finally(() => {
         launching.current = false;

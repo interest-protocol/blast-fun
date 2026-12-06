@@ -10,6 +10,7 @@ const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the
  * while Launch is open, loading or already launching.
  */
 export function launchBlockedReason(state: LaunchState, issues: readonly LaunchIssue[]): string | null {
+  if (state.saveConflict) return "Resolve the saved-draft conflict before launching.";
   if (state.phase !== "ready" || state.publishing) return null;
   const { draft } = state;
   const missing = [

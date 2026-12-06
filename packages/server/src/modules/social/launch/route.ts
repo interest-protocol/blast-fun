@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
@@ -47,7 +47,7 @@ import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/spo
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
 import { CREATE_LOGO_FOLDER, CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
-import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
+import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
@@ -83,7 +83,7 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** The released mainnet deployment launches are built against, or null before one exists. */
   deployment: () => BlastDeployment | null;
   canPublish: (deployment: BlastDeployment, venue: LaunchVenue) => Promise<boolean>;
-  logoStore: () => CreateLogoStore | null;
+  logoStore: () => (LaunchAssetStore & LaunchAssetRemover) | null;
   coverStore: () => SaleCoverStore | null;
   template: MemeTemplate | null;
   /** The account's wallet addresses (the publishing wallet must be one of them). */
@@ -150,6 +150,25 @@ function exactKeys(body: Record<string, unknown>, required: readonly string[], o
 }
 
 const versionOf = (value: unknown): number => socialInput(z.number().int().min(0).max(2_147_483_647), value);
+
+/**
+ * A 128-bit content fingerprint followed by a fresh 128-bit suffix fits the
+ * existing hex key format. Compare the fingerprint only with the object the
+ * draft already references. Reusing an unattached key would race deletion.
+ */
+function draftImageKeyPrefix(folder: string, bytes: Buffer): string {
+  return `${folder}/${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}`;
+}
+
+function newDraftImageKey(prefix: string): string {
+  return `${prefix}${randomBytes(16).toString("hex")}.webp`;
+}
+
+function mediaVersionOf(request: Request): number | null {
+  const value = new URL(request.url).searchParams.get("version");
+  if (value === null) return null;
+  return versionOf(Number(socialInput(z.string().regex(/^[1-9]\d{0,9}$/), value)));
+}
 
 function draftOf(value: unknown): LaunchDraft {
   try {
@@ -400,21 +419,30 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return row;
   }
 
-  async function removeReplaced(replaced: StoredCover | null, current: StoredCover | null): Promise<void> {
-    if (!replaced || replaced.key === current?.key) return;
+  async function removeMediaObject(store: LaunchAssetRemover | null, url: string | null, operation: "cover_remove" | "logo_remove"): Promise<void> {
+    if (!url) return;
     try {
-      const store = dependencies.coverStore();
       if (!store) throw new Error("no store");
-      await store.remove(replaced.url);
+      await store.remove(url);
     } catch {
-      recordMetric("social.launch", { operation: "cover_remove", outcome: "failed" });
+      recordMetric("social.launch", { operation, outcome: "failed" });
     }
   }
 
-  async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null) {
-    const changed = await context.transaction((social) => setLaunchCover(social, accountId, draftId, cover, supportsCreatorRecipient(context.request)), { label: "social.launch_cover" });
-    if (!changed) throw new SocialRouteError("not_found");
-    return changed;
+  async function requireMediaVersion(row: LaunchDraftRow, version: number): Promise<void> {
+    if (row.coinType !== null || row.publication !== null) throw new SocialRouteError("draft_published");
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+  }
+
+  async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null, version: number, stored?: SaleCoverStore) {
+    const changed = await context.transaction((social) => setLaunchCover(social, accountId, draftId, cover, supportsCreatorRecipient(context.request), version), { label: "social.launch_cover" });
+    if (changed.kind === "changed") return changed;
+    // Remove only a fresh upload rejected by the database. A thrown transaction
+    // error is deliberately left alone because commit can be uncertain.
+    if (stored) await removeMediaObject(stored, cover?.url ?? null, "cover_remove");
+    if (changed.kind === "not_found") throw new SocialRouteError("not_found");
+    if (changed.kind === "published") throw new SocialRouteError("draft_published");
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(changed.stored) } });
   }
 
   /** Name, ticker, line and tagline are public on-chain or on the page: none may hold a blocked term. */
@@ -769,21 +797,30 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     logo: Object.freeze({
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
+        const existing = await ownedDraft(context);
+        const version = mediaVersionOf(context.request) ?? existing.version;
+        await requireMediaVersion(existing, version);
         const store = dependencies.logoStore();
         if (!store) throw new SocialRouteError("logo_upload_unavailable");
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
         const bytes = await readSocialBody(context.request, CREATE_LOGO_IMAGE.maxBytes);
         const accountId = context.account!.account_id;
-        const existing = await ownedDraft(context);
-        if (existing.coinType !== null || existing.publication !== null) throw new SocialRouteError("draft_published");
         const row = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
-          const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
+          const prefix = draftImageKeyPrefix(CREATE_LOGO_FOLDER, sanitized.bytes);
+          const currentKey = existing.logoUrl?.split("/").slice(-2).join("/");
+          const reused = currentKey?.startsWith(prefix) === true;
+          const url = reused ? existing.logoUrl : await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized, newDraftImageKey(prefix));
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
-          return context.transaction((social) => setLaunchLogo(social, accountId, draftId, url, supportsCreatorRecipient(context.request)), { label: "social.launch_logo" });
+          const changed = await context.transaction((social) => setLaunchLogo(social, accountId, draftId, url, supportsCreatorRecipient(context.request), version), { label: "social.launch_logo" });
+          if (!changed && !reused) await removeMediaObject(store, url, "logo_remove");
+          return changed;
         }, { operation: "logo" });
-        if (!row) throw new SocialRouteError("draft_published");
+        if (!row) {
+          await requireMediaVersion(await ownedDraft(context), version);
+          throw new SocialRouteError("draft_published");
+        }
         return context.json(await respond(row));
       }),
     }),
@@ -791,25 +828,36 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     cover: Object.freeze({
       POST: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
+        const existing = await ownedDraft(context);
+        const version = mediaVersionOf(context.request) ?? existing.version;
+        await requireMediaVersion(existing, version);
         const store = dependencies.coverStore();
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
         const accountId = context.account!.account_id;
-        await ownedDraft(context);
         const changed = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(upload.bytes, upload.declared, SALE_COVER_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_cover", { extra: { reason: sanitized.reason } });
-          const cover = await storeCover(store, draftCoverFolder(draftId), sanitized);
+          const folder = draftCoverFolder(draftId);
+          const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
+          const current = existing.cover;
+          if (current?.key.startsWith(prefix)) {
+            return coverChange(context, accountId, draftId, { ...current, source: sanitized.source }, version);
+          }
+          const cover = await storeCover(store, folder, sanitized, newDraftImageKey(prefix));
           if (!cover) throw new SocialRouteError("cover_upload_unavailable");
-          return coverChange(context, accountId, draftId, cover);
+          return coverChange(context, accountId, draftId, cover, version, store);
         }, { operation: "cover" });
-        await removeReplaced(changed.replaced, changed.row.cover);
+        if (changed.replaced?.key !== changed.row.cover?.key) {
+          await removeMediaObject(store, changed.replaced?.url ?? null, "cover_remove");
+        }
         return context.json(await respond(changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, null), { operation: "cover_delete" });
-        await removeReplaced(changed.replaced, null);
+        const version = mediaVersionOf(context.request) ?? (await ownedDraft(context)).version;
+        const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, null, version), { operation: "cover_delete" });
+        if (changed.replaced) await removeMediaObject(dependencies.coverStore(), changed.replaced.url, "cover_remove");
         return context.json(await respond(changed.row));
       }),
     }),

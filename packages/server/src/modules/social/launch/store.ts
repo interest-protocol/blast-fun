@@ -209,11 +209,12 @@ export async function changeLaunchFirstBuy(
 }
 
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
+  WHERE draft_id = $1 AND account_id = $2 AND version = $5
+    AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
 
-/** Sets the logo (a new version); null when the draft is not the account's or its coin exists. */
-export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, supportsRecipient: boolean): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient]);
+/** Sets the logo only at the expected version of an editable, owned draft. */
+export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, supportsRecipient: boolean, version: number): Promise<LaunchDraftRow | null> {
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -222,22 +223,30 @@ const COVER_SQL = `UPDATE ${TABLE}
     version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 RETURNING ${COLUMNS}`;
 
-/** Sets (or, with null, removes) the cover under the row's lock; answers the row and the cover it replaced. */
+type LaunchCoverOutcome =
+  | Readonly<{ kind: "changed"; row: LaunchDraftRow; replaced: StoredCover | null }>
+  | Readonly<{ kind: "conflict"; stored: LaunchDraftRow }>
+  | Readonly<{ kind: "not_found" }>
+  | Readonly<{ kind: "published" }>;
+
+/** Changes the cover only at the expected version, under the row's lock. */
 export async function setLaunchCover(
   social: ModuleTransaction<"social">,
   accountId: string,
   draftId: string,
   cover: StoredCover | null,
   supportsRecipient: boolean,
-): Promise<Readonly<{ row: LaunchDraftRow; replaced: StoredCover | null }> | null> {
+  version: number,
+): Promise<LaunchCoverOutcome> {
   const { rows: before } = await social.read<RawRow>(`${READ_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`, [draftId, accountId, supportsRecipient]);
-  if (!before[0]) return null;
-  if (before[0].publication !== null) throw new SocialRouteError("draft_published");
+  if (!before[0]) return { kind: "not_found" };
+  if (before[0].coin_type !== null || before[0].publication !== null) return { kind: "published" };
+  if (before[0].version !== version) return { kind: "conflict", stored: toRow(before[0]) };
   const { rows } = await social.write<RawRow>(TABLE, COVER_SQL, [
     draftId, accountId, cover?.key ?? null, cover?.url ?? null, cover?.width ?? null, cover?.height ?? null,
     cover?.source?.width ?? null, cover?.source?.height ?? null,
   ]);
-  return rows[0] ? { row: toRow(rows[0]), replaced: toRow(before[0]).cover } : null;
+  return rows[0] ? { kind: "changed", row: toRow(rows[0]), replaced: toRow(before[0]).cover } : { kind: "not_found" };
 }
 
 const COIN_SQL = `UPDATE ${TABLE} SET coin_type = $3, updated_at = clock_timestamp()
