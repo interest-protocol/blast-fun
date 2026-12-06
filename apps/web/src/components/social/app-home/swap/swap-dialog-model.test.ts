@@ -58,7 +58,7 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
   ];
   const view = pickerView({ side: "pay", query: "", current: SUI_COIN.coinType, opposite: null, recent: [STONE], held, markets, trending: [markets[1]!, markets[0]!, markets[4]!, markets[2]!], results: null, hidden: false });
   assert.deepEqual(view.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [
-    ["Trending", ["MOON", "PRISM"]], ["New Launches", ["MOON", "STONE"]], ["Graduated", ["PRISM"]],
+    ["Trending", ["MOON", "PRISM"]], ["New", ["MOON", "STONE"]], ["Graduated", ["PRISM"]],
     ["Recent", ["STONE"]], ["Yours", ["AUG", "STONE"]],
   ]);
   assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);

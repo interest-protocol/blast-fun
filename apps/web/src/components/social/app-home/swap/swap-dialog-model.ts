@@ -216,7 +216,7 @@ export function pickerView(input: PickerInput): SwapPicker {
   }
   const groups: SwapPickGroup[] = [
     { id: "trending", title: "Trending", rows: trending.map((market) => row(marketCoin(market))) },
-    { id: "new", title: "New Launches", rows: markets.filter((market) => market.column === "new").map((market) => row(marketCoin(market))) },
+    { id: "new", title: "New", rows: markets.filter((market) => market.column === "new").map((market) => row(marketCoin(market))) },
     { id: "graduated", title: "Graduated", rows: markets.filter((market) => market.column === "graduated").map((market) => row(marketCoin(market))) },
     { id: "recent", title: "Recent", rows: input.recent.filter(canPick).slice(0, 3).map(row) },
     { id: "yours", title: "Yours", rows: yoursOf(input.held).filter(canPick).map(row) },

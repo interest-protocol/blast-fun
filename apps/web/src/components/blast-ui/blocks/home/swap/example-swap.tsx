@@ -83,7 +83,7 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
       { id: "recent", title: "Recent", rows: (["STONE", "SNOW"] as const).map((s) => row(s, current)) },
       { id: "yours", title: "Yours", rows: (["AUG", "STONE", "USDC", "VELA", "SNOW", "SUN", "SUI", "DRIFT", "CLOUD"] as const).map((s) => row(s, current)) },
       { id: "trending", title: "Trending", rows: (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] as const).map((s) => row(s, current)) },
-      { id: "new", title: "New Launches", rows: (["MINT", "ZEST", "NIGHT"] as const).map((s) => row(s, current)) },
+      { id: "new", title: "New", rows: (["MINT", "ZEST", "NIGHT"] as const).map((s) => row(s, current)) },
       { id: "graduated", title: "Graduated", rows: (["PRISM", "MOON", "QUILL"] as const).map((s) => row(s, current)) },
     ],
   };

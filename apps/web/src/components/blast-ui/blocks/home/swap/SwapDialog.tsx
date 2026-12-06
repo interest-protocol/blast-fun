@@ -277,9 +277,9 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
 }
 
 const PICKER_SCOPES = [
-  { value: "all", label: "All coins" },
+  { value: "all", label: "All" },
   { value: "trending", label: "Trending" },
-  { value: "new", label: "New Launches" },
+  { value: "new", label: "New" },
   { value: "graduated", label: "Graduated" },
 ] as const;
 
