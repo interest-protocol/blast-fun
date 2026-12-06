@@ -167,6 +167,20 @@ function SearchPendingStatus({ loading, hasResults, openingCoin }: Readonly<{ lo
   return <>{loading ? hasResults ? <div className={styles.status}><LoadingIndicator label={message} /></div> : <SearchResultsLoading /> : null}</>;
 }
 
+function SearchHeading({ home, id, close }: Readonly<{ home: boolean; id: string; close: () => void }>) {
+  if (!home) return <span hidden id={id}>Search</span>;
+  return <div className={styles.head}>
+    <h2 id={id}>Search</h2>
+    <SheetClose onClick={close} />
+  </div>;
+}
+
+function SearchClear({ home, empty, clear }: Readonly<{ home: boolean; empty: boolean; clear: () => void }>) {
+  if (!home && empty) return null;
+  return <IconButton aria-hidden={empty || undefined} aria-label="Clear search" className={styles.clear} disabled={empty} size="xs" title="Clear search"
+    onClick={clear}><CloseIcon /></IconButton>;
+}
+
 /**
  * The search sheet (canonical UI §12), opened by the rail's Search, the phone
  * top bar's search icon and `/` (the shell's `openSearch`). A combobox: focus
@@ -354,12 +368,7 @@ export function SearchSheet() {
       onRequestClose={close}
       open={open}
     >
-      {home ? (
-        <div className={styles.head}>
-          <h2 id={`${ids}-title`}>Search</h2>
-          <SheetClose onClick={close} />
-        </div>
-      ) : <span hidden id={`${ids}-title`}>Search</span>}
+      <SearchHeading close={close} home={home} id={`${ids}-title`} />
       <FieldGroup className={styles.box}>
         <span aria-hidden="true" className={styles.icon}><SearchIcon /></span>
         <TextField
@@ -388,10 +397,7 @@ export function SearchSheet() {
           inputMode="search"
           value={raw}
         />
-        {home || raw ? (
-          <IconButton aria-hidden={!raw || undefined} aria-label="Clear search" className={styles.clear} disabled={!raw} size="xs" title="Clear search"
-            onClick={() => { setRaw(""); setHighlight(0); input.current?.focus(); }}><CloseIcon /></IconButton>
-        ) : null}
+        <SearchClear clear={() => fill("")} empty={!raw} home={home} />
       </FieldGroup>
       {home || groups.length || empty || failed || loading ? (
         <div className={styles.res} ref={results}>

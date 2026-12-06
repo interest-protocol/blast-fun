@@ -26,7 +26,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
-import { useSocialViewer } from "../../SignInGate.tsx";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
 import { curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
@@ -74,6 +74,7 @@ function keepLive() {}
 
 function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
+  const signIn = useOpenSignIn();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
@@ -128,6 +129,10 @@ function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFli
     panels: { inUsd: usd, out: base.out, outUsd: usd },
     press: () => {
       if (!base.cta.enabled || bps === null || !matches) return;
+      if (!viewer.signedIn) {
+        signIn();
+        return;
+      }
       clearMoved();
       controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: bps });
       controller.submit({ confirmInWallet: true });

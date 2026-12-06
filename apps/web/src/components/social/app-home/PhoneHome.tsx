@@ -103,7 +103,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
   const [board, setBoard] = useState<PortfolioInput["board"]>(null);
-  const swap = useSwap();
+  const swap = useSwap({ guestPreview: true });
   const client = useAppQueryClient();
   const { refresh: traded } = useShellPortfolioContext();
   const launchRead = useQuery({

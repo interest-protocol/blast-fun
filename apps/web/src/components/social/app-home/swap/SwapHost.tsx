@@ -62,19 +62,19 @@ export type SwapHostProps = Readonly<{
 
 /**
  * Opens the Swap dialog: `open()` (Swap), `open({ to })` (buy that coin), `open({ from })` (sell it).
- * Signed out, it runs the shell's sign-in instead. Pass `host` to `<SwapHost />`.
+ * Signed out, it runs the shell's sign-in unless this entry point already offers a guest preview.
  */
-export function useSwap() {
+export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: boolean }> = {}) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const [request, setRequest] = useState<SwapRequest | null>(null);
   const open = useCallback((what: SwapOpen = {}) => {
-    if (!viewer.signedIn) {
+    if (!viewer.signedIn && !guestPreview) {
       signIn();
       return;
     }
     setRequest({ ...what, id: Date.now() });
-  }, [viewer.signedIn, signIn]);
+  }, [viewer.signedIn, guestPreview, signIn]);
   const onClose = useCallback(() => setRequest(null), []);
   return { open, host: { request, onClose } } as const;
 }
@@ -220,6 +220,8 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
   const { amountsHidden } = useShellPrefs();
   const [counting, setCounting] = useCountdown(active, controls, onClose);
+  const choosingLocked = controls.locked || counting !== null;
+
   const query = picking?.query.trim() ?? "";
   const settled = useSettledQuery(query, active && picking !== null);
   const settledResults = useSearchResults(settled, active);
@@ -234,7 +236,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const picks = quickPicks(pair.pay, markets, held)
     .filter((coin) => canPickCoin(coin.coinType, { ...pairFor("get"), markets: available }));
   const choose = (key: string, side: SwapSide) => {
-    if (controls.locked || counting !== null || !canPickCoin(key, { ...pairFor(side), markets: available })) return;
+    if (choosingLocked || !canPickCoin(key, { ...pairFor(side), markets: available })) return;
     const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
     if (coin === null) return;
     const next = choosePair(pair, side, coin);
@@ -270,12 +272,10 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, results: searchResults, hidden: amountsHidden }),
     pay: payView(pair, controls, field.typed, amountsHidden),
     get: getSide(pair, controls.panels, market, typed, picks),
-    flip: { off: pair.get === null || counting !== null || controls.locked, turns },
+    flip: { off: pair.get === null || choosingLocked, turns },
     presets: PRESETS.map(([label]) => label),
     preset: PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
-    slippage: { value: state.slippage, error: state.slippageBps === null ? SLIPPAGE_ERROR : null, readOnly: controls.locked || controls.waiting || controls.review !== null || counting !== null },
-    line: state.slippageBps === null ? null : line,
-    action: state.slippageBps === null ? { ...action, off: true } : action,
+    ...slippageView(state, controls, choosingLocked, action, line),
     announce,
   };
 
@@ -293,7 +293,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       onChoose={choose}
       onFlip={() => { if (!view.flip.off) controls.flip(); }}
       onOpenChange={(open) => { if (!open) onClose(); }}
-      onPick={(side) => { if (counting === null && !controls.locked) setPicking({ side, query: "" }); }}
+      onPick={(side) => { if (!choosingLocked) setPicking({ side, query: "" }); }}
       onPreset={pickPreset}
       onPress={onPress}
       onQuery={(text) => setPicking((current) => current && { ...current, query: text })}
@@ -307,6 +307,21 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       view={view}
     />
   );
+}
+
+function slippageView(
+  state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"], line: SwapDialogView["line"],
+): Pick<SwapDialogView, "slippage" | "line" | "action"> {
+  const valid = state.slippageBps !== null;
+  return {
+    slippage: {
+      value: state.slippage,
+      error: valid ? null : SLIPPAGE_ERROR,
+      readOnly: locked || controls.waiting || controls.review !== null,
+    },
+    line: valid ? line : null,
+    action: valid ? action : { ...action, off: true },
+  };
 }
 
 /** The trade countdown: it ticks once a second and presses at zero; closing cancels it, and a done trade closes the dialog. */

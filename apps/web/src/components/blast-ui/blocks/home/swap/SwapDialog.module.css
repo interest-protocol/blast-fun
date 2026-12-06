@@ -94,6 +94,24 @@
   gap: 0.5rem;
 }
 
+.pickerScopes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+[data-blast-ui] .pickerScopes button {
+  min-block-size: 2rem;
+  padding-inline: 0.625rem;
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .pickerScopes button {
+    min-block-size: 2.75rem;
+  }
+}
+
 [data-blast-ui] .dialog .pickList {
   display: flex;
   flex: 1;

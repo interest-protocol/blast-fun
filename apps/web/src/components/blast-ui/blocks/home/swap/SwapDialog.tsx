@@ -2,10 +2,10 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import { useCallback, useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
-import { Chip } from "../../../kit/Chip.tsx";
+import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
@@ -194,7 +194,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountField
         aria-describedby={lineId}
         id={payId}
-        label="You pay"
+        label="Sell"
         onChange={(event) => on.onAmount(event.target.value)}
         readOnly={counting}
         ref={payRef}
@@ -276,6 +276,15 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
   );
 }
 
+const PICKER_SCOPES = [
+  { value: "all", label: "All coins" },
+  { value: "trending", label: "Trending" },
+  { value: "new", label: "New Launches" },
+  { value: "graduated", label: "Graduated" },
+] as const;
+
+type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
+
 function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Readonly<{
   picker: SwapPicker;
   onQuery: (query: string) => void;
@@ -284,9 +293,13 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
   queryRef: React.RefObject<HTMLInputElement | null>;
 }>) {
   const listRef = useRef<HTMLDivElement>(null);
+  const [scope, setScope] = useState<PickerScope>("all");
+  const browsing = !picker.query.trim();
+  const shownScope = browsing ? scope : "all";
+  const groups = shownScope === "all" ? picker.groups : picker.groups.filter(({ id }) => id === shownScope);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
-  }, [picker.query]);
+  }, [picker.query, shownScope]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
@@ -307,8 +320,12 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
           </Chip>
         ))}
       </div>
+      <ChipGroup aria-label="Browse coins" className={styles.pickerScopes} onValueChange={(next) => {
+        setScope(next);
+        if (!browsing) onQuery("");
+      }} options={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
-        {picker.groups.map((group) => (
+        {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
             <h3 className="sw-gh">
               {group.id === "new" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
@@ -329,6 +346,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
             ))}
           </section>
         ))}
+        {browsing && groups.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
         {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
       </div>
     </div>
