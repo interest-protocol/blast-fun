@@ -205,7 +205,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="ghost">Reset draft</Button>;
+  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
 /** The shared page header and body for all four draft steps. */
