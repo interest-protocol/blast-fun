@@ -408,11 +408,18 @@ test("connected activity stream capacity is explicit and bounded by the relay bu
 test("the API can configure Launch image cleanup capacity", () => {
   const environment = {
     ...base,
-    BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE: quotaNamespace(base.BLAST_REDIS_NAMESPACE, deploymentIdentity(base)),
+    BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE: quotaNamespace(
+      base.BLAST_REDIS_NAMESPACE,
+      deploymentIdentity(base),
+    ),
   };
   assert.equal(backendConfig(environment).maxLaunchMediaJobs, undefined);
   for (const limit of ["1", "4"]) {
-    assert.equal(backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit }).maxLaunchMediaJobs, Number(limit));
+    assert.equal(
+      backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit })
+        .maxLaunchMediaJobs,
+      Number(limit),
+    );
   }
   for (const limit of ["0", "", "2.5", "5", "NaN"]) {
     assert.throws(
