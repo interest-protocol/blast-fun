@@ -288,7 +288,7 @@ function TradeReadStatus({ activity, filters, kolAvailable, ranking, following }
   if (!activity.value) return <p role="status" className={styles.note}>Chart trades unavailable for this market.</p>;
   return <>
     {filters.groups.kol && !kolAvailable && <p role="status" className={styles.note}>KOL list is not configured yet.</p>}
-    {activity.value.as_of.lag_ms > 60_000 && <p role="status" className={styles.note}>Trade indexing is delayed; recent trades may be missing.</p>}
+    {activity.value.as_of.lag_ms > 60_000 && <p role="status" className={styles.note}>Trade data is delayed; recent trades may be missing.</p>}
     {filters.groups.top && (ranking.pending ? <div role="status" aria-label="Loading top traders"><SkeletonText>Top traders</SkeletonText></div> : ranking.unavailable ? <p role="status" className={styles.note}>Top traders unavailable. <Button variant="ghost" size="sm" type="button" onClick={ranking.retry}>Retry rankings</Button></p> : null)}
     {filters.groups.following && <FollowingTradeStatus {...following} />}
   </>;

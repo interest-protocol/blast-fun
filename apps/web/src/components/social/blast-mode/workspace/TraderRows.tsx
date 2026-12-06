@@ -292,8 +292,7 @@ function TraderHoldings({
         trader.holdings_total !== undefined &&
         trader.holdings_total > (holdings?.length ?? 0) && (
           <p className={rowStyles.note}>
-            Showing {holdings?.length ?? 0} of {trader.holdings_total} indexed
-            holdings.
+            Showing {holdings?.length ?? 0} of {trader.holdings_total} holdings.
           </p>
         )}
     </>

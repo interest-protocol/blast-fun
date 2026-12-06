@@ -20,14 +20,14 @@ export type ThesesState = Readonly<{
 export const INITIAL_THESES: ThesesState = { section: { status: "loading" }, loadingMore: false, moreError: null };
 
 const REASONS: Readonly<Record<string, string>> = {
-  "replica-lag": "the read replica is behind",
-  "indexer-lag": "the indexer is behind the chain",
-  "replica-unavailable": "the read replica did not answer",
-  "primary-unavailable": "the primary database did not answer",
-  "social-unavailable": "the primary database did not answer",
-  "no-checkpoint": "the indexer has not committed a checkpoint yet",
-  "network-mismatch": "the database indexes another network",
-  "deployment-mismatch": "the database indexes another deployment",
+  "replica-lag": "live data is behind",
+  "indexer-lag": "live data is behind the chain",
+  "replica-unavailable": "live data did not answer",
+  "primary-unavailable": "live data did not answer",
+  "social-unavailable": "live data did not answer",
+  "no-checkpoint": "live data is still catching up",
+  "network-mismatch": "live data is for another network",
+  "deployment-mismatch": "live data is for another Blast deployment",
   unconfigured: "thesis are not configured here",
   "contract-violation": "the answer did not pass validation",
 };

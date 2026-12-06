@@ -250,7 +250,7 @@ function FreshnessNote({ asOf }: Readonly<{ asOf: AsOf | null | undefined }>) {
   if (!asOf || asOf.lag_ms <= SOCIAL_FEED_DELAYED_LAG_MS) return null;
   return (
     <p className={styles.delayed} role="status">
-      <strong>Activity is delayed.</strong> The chain is being indexed {Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing for a moment, and everything shown stays accurate.
+      <strong>Activity is delayed.</strong> Live data is {Math.round(asOf.lag_ms / 60_000)} min behind; recent trades may be missing for a moment, and everything shown stays accurate.
     </p>
   );
 }

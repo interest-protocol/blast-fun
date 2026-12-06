@@ -69,7 +69,7 @@ export function MarketStats(props: Readonly<{ page: CoinPage; expected?: Expecte
             : readableUsd(day.volumeUsd)
           : unavailable}
       </Stat>
-      {coin && holders != null ? <Stat term="Indexed holders">{holders.toLocaleString("en-US")}</Stat> : null}
+      {coin && holders != null ? <Stat term="Holders">{holders.toLocaleString("en-US")}</Stat> : null}
     </dl>
   );
 }

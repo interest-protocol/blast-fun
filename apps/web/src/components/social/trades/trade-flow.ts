@@ -1,4 +1,4 @@
-import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
+import { diagnosticFor, diagnosticMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -94,7 +94,9 @@ function unsignedFailure(unsigned: Unsigned, trade: SocialTrade): TradeResult {
   const cancelled = unsigned.reason === "rejected";
   const code = cancelled ? "rejected" : "sign_failed";
   const message = cancelled ? TRADE_NOT_SIGNED : "Your wallet could not sign. Reconnect it and retry. Nothing was sent.";
-  return { status: "failed", message: publicErrorMessage(unsigned.error, message, code), code, trade };
+  // "Nothing was sent" is true at every unsigned point and the server cannot say it, so the
+  // sentence is kept and only the diagnostic is taken. Same class as the buyer vesting card.
+  return { status: "failed", message: diagnosticFor(message, unsigned.error, code), code, trade };
 }
 
 /** Decode the server's transaction only when its sender and digest match the trade. */

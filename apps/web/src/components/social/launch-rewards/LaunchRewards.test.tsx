@@ -101,7 +101,7 @@ test("empty is said only after a read that answered empty; a failed read offers 
   assert.match(empty, /No holder rewards yet/);
   const down = await mount("down", t);
   // The error says why, then how to recover.
-  assert.match(down, /Launchpad creator fees could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
+  assert.match(down, /Launchpad creator fees could not loadNothing changed: live data could not answer\. Try again in a moment\./);
   assert.doesNotMatch(down, /No creator fees yet/);
 });
 
@@ -338,7 +338,7 @@ test("LP-17: no section only after every read answered empty; a pending read is 
   await act(async () => walletless.container.remove());
 
   const down = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: "down", capHeld: false }, { claims: fakeClaims().claims });
-  assert.match(down.container.textContent ?? "", /Launchpad creator rights could not loadNothing changed: blast-infra could not answer \(unavailable\)\. Try again in a moment\./);
+  assert.match(down.container.textContent ?? "", /Launchpad creator rights could not loadNothing changed: live data could not answer\. Try again in a moment\./);
   assert.equal(rightsButtons().length, 1, "the wallet's launch is still offered");
   await act(async () => down.container.remove());
 

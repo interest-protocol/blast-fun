@@ -228,7 +228,7 @@ export function IndexedPoolTrades({ trades, units }: Readonly<{
   </EmptyState>;
   if (!rows.length) {
     if (failure) return failure;
-    return trades.pending ? <TradeListSkeleton /> : <EmptyState title="No swaps indexed yet">New swaps will appear here.</EmptyState>;
+    return trades.pending ? <TradeListSkeleton /> : <EmptyState title="No swaps yet">New swaps will appear here.</EmptyState>;
   }
   return <><TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
     units={units} explorer={explorer} next={null} quotes={quotes} hold={(keep) => setHeld(keep ? view : null)} />{failure}</>;

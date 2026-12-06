@@ -6,6 +6,8 @@ export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: strin
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   account_switch_failed: "Could not switch accounts. Try again.",
+  vesting_index_unavailable: "Vesting history is not ready yet.",
+  vesting_authority_unavailable: "Cancellation authority cannot be verified yet.",
   music_playback_failed: "Playback failed. Turn music off and back on to retry.",
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",
@@ -132,6 +134,26 @@ export class PublicError extends Error {
 
 export function publicErrorMessage(error: unknown, fallback = "That action could not finish. Try again.", code = "request_failed"): string {
   return error instanceof PublicError ? error.message : diagnosticMessage(fallback, { code });
+}
+
+/**
+ * Our own sentence, carrying the error's diagnostic.
+ *
+ * `publicErrorMessage` prefers the error's message, which is right whenever the server's
+ * wording is the better one. It is wrong when our sentence states something the server
+ * cannot know — that the balances on screen are the last known ones, that nothing was
+ * sent — because a `PublicError` then replaces that assurance and the reader loses it.
+ * Use this where the sentence carries a local fact; use `publicErrorMessage` otherwise.
+ */
+export function diagnosticFor(message: string, error: unknown, code = "request_failed"): string {
+  // The error's own code is closer to the cause, so it wins — unless it is the generic
+  // default, which says nothing the caller has not already classified better
+  // ("wallet_rejected", "sign_failed"). The reference is kept either way: support needs it.
+  const specific = error instanceof PublicError && error.code !== "request_failed";
+  return diagnosticMessage(message, {
+    code: specific ? (error as PublicError).code : code,
+    ...(error instanceof PublicError && error.requestId ? { requestId: error.requestId } : {}),
+  });
 }
 
 export function responseError(payload: unknown, response: Response, fallback = "That action could not finish. Try again."): PublicError {
