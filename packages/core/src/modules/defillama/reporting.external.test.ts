@@ -218,6 +218,15 @@ test(
     const writer = pool(primaryPort, "reporting", "def_writer");
     const reader = pool(primaryPort, "reporting", "def_reader");
     const snapshot = await collectDay(source, profile, day, end + 1000);
+    await sourceOwner.query("CREATE ROLE def_primary_source LOGIN NOINHERIT; GRANT blast_defillama_source TO def_primary_source");
+    const primarySource = pool(primaryPort, "source", "def_primary_source");
+    const primaryOptions = { allowPrimarySource: true };
+    assert.deepEqual(await collectDay(primarySource, profile, day, end + 1000, primaryOptions), snapshot);
+    await assert.rejects(collectDay(primarySource, profile, day, end + 1000), /physical read replica/);
+    const reportingOnly = pool(primaryPort, "source", "def_reader");
+    await assert.rejects(collectDay(reportingOnly, profile, day, end + 1000, primaryOptions), /permission denied/);
+    assert.equal((await primarySource.query("SELECT current_user")).rows[0].current_user, "def_primary_source");
+    assert.equal((await reportingOnly.query("SELECT current_user")).rows[0].current_user, "def_reader");
     assert.equal(snapshot.contracts.length, 202);
     assert.equal(snapshot.items.find((i) => i.component === "migration")?.metrics.fees, "33");
     const collection = snapshot.items.find((i) => i.component === "vault_collections")!;
