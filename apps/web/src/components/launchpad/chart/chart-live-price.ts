@@ -6,7 +6,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
 
-export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true }>) |
+export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>) |
   Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
@@ -55,7 +55,7 @@ export function useChartPrice(poolKey: string | null, checkpoint: number | null 
 }
 
 /** A fresh empty history is a different result from a price read that has not answered yet. */
-export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string): ChartPriceRead | null {
+export function useChartPriceRead(poolKey: string | null, checkpoint: number | null = null, ownLaunch?: string, opening?: ChartPriceUpdate): ChartPriceRead | null {
   const launch = useContext(ChartPriceLaunch);
   const launchId = ownLaunch ?? (launch && launch.poolKey === poolKey ? launch.launchId : null);
   const ownTrade = useSyncExternalStore(subscribeOwnTrades, () => launchId === null ? null : ownTrades.get(launchId) ?? null, noPrice);
@@ -64,7 +64,14 @@ export function useChartPriceRead(poolKey: string | null, checkpoint: number | n
     : () => {}, [poolKey]);
   const read = useSyncExternalStore(subscribe, () => chartPriceRead(poolKey), noPrice);
   if (!read || (read.provenance.checkpoint ?? -1) < (ownTrade ?? -1)) return null;
-  if (read.price === null) return checkpoint === null || (read.provenance.checkpoint ?? -1) >= checkpoint ? read : null;
+  if (read.price === null) {
+    const through = read.provenance.checkpoint ?? -1;
+    if (through < (checkpoint ?? -1)) return null;
+    if (ownTrade === null && opening && through >= (opening.provenance.checkpoint ?? 0)) {
+      return { ...opening, provenance: read.provenance, coveredByLive: read.coveredByLive };
+    }
+    return read;
+  }
   return priceCoversHeader(read, checkpoint) ? read : null;
 }
 

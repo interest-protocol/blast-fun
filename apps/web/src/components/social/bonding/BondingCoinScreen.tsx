@@ -208,7 +208,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
-  const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
+  const asOf = read?.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
@@ -485,6 +485,16 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
+/** The indexed curve prices an untraded coin before the chart has a close. */
+function openingCurvePrice(page: CoinPage): ChartPriceUpdate | undefined {
+  const { curve, source } = page;
+  if (source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
+      curve.data.launch.lifecycle !== "live") return undefined;
+  const price = curve.data.launch.economics.price;
+  if (price === null) return undefined;
+  return { price, poolKey: source.poolKey, provenance: curve.provenance, cursor: null, quiet: true };
+}
+
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
@@ -494,7 +504,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it.
-  const priceRead = useChartPriceRead(poolKey, null, page.launchId);
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page));
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);

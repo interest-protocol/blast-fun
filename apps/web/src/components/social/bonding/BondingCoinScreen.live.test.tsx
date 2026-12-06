@@ -518,10 +518,16 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
   await waitFor(() => /\+12\.50%/.test(row()), "the newer streamed move", 5_000);
 });
 
-test("the market cap leads in USD whichever currency the price line shows", async (t) => {
-  const page = { ...coinScreenFixture("live"), launchId: "market-cap-launch" };
-  assert.ok(page.curve.state === "available");
-  const curve = page.curve;
+test("an untraded curve leads with its opening market cap until the chart receives a trade", async (t) => {
+  const fixture = coinScreenFixture("live");
+  assert.ok(fixture.curve.state === "available");
+  const { data } = fixture.curve;
+  const curve = { ...fixture.curve, data: {
+    ...data,
+    launch: { ...data.launch, economics: { ...data.launch.economics, price: "1" } },
+    stats: { ...data.stats, all: { ...data.stats.all, trades: 0 } },
+  } };
+  const page = { ...fixture, curve, launchId: "market-cap-launch" };
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const ask = { kind: "coin", id: quotePriceType(curve.data.launch.quoteType), window: "1h" } as const;
   const container = document.createElement("div");
@@ -542,7 +548,7 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
   // 1 quote atom per meme atom is 0.001 SUI a coin (6 and 9 decimals).
-  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: null, price: "1" }));
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, price: null, coveredByLive: true }));
   const row = () => container.querySelector('[class*="marketPrice"]')!;
   const label = () => row().querySelector("span")?.textContent;
   const lead = () => row().querySelector("strong")?.textContent;
@@ -555,6 +561,9 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   await act(async () => sui.click());
   assert.equal(lead(), "$2M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: "1:0:0:0", price: "2" }));
+  assert.equal(lead(), "$4M");
+  assert.match(small()!, /^Price 0\.002\s*SUI$/);
 });
 
 test("a bonding page shows the day move once in its header and keeps space only while it is pending", async (t) => {
