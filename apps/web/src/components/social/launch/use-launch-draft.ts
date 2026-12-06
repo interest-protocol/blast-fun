@@ -445,6 +445,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       window.removeEventListener("beforeunload", warnBeforeUnload);
       if (inReset()) launchStore.set({ pendingReset: null });
     });
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
   }, [dirty, phase, saveConflict, pendingReset, save, toast]);
 
   useEffect(() => {
