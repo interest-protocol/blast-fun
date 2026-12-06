@@ -72,6 +72,7 @@ async function main() {
     const frontendFeeHistory = parseFrontendFeeHistory(
       JSON.parse(process.env.DEFILLAMA_FRONTEND_FEE_HISTORY ?? "[]"),
     );
+    const allowPrimarySource = process.env.DEFILLAMA_SOURCE_ALLOW_PRIMARY === "true";
     const publisher = {
       source,
       reporting,
@@ -80,7 +81,7 @@ async function main() {
       options: {
         archive,
         frontendFeeHistory,
-        allowPrimarySource: process.env.DEFILLAMA_SOURCE_ALLOW_PRIMARY === "true",
+        allowPrimarySource,
         sourceFingerprint: sourceDeployment?.deployment,
       },
     };
@@ -88,7 +89,7 @@ async function main() {
       await publishDay(publisher, request.date);
     } else if (request.mode === "scheduled") {
       await publishScheduled(
-        publisher.options.allowPrimarySource,
+        allowPrimarySource,
         async () => publishHours(hourSteps(publisher), await unpublishedHours(publisher, request.hours), true),
         () => ensureDailySummary(publisher, utcDate(request.end - DAY_SECONDS)),
       );

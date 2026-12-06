@@ -197,9 +197,10 @@ lookahead. Metadata bounds history to 10,000 published dates and fails closed
 beyond that bound.
 
 Daily publications also store the [partner launchpad stats](../security/partner-read-api.md#daily-launchpad-stats)
-in their summary. The scheduled publisher revisits yesterday when its stats
-are missing. To populate an earlier day after upgrading the publisher, rerun
-`npm run defillama:publish -- YYYY-MM-DD` for that date. Each successful
+in their summary. The replica schedule revisits yesterday when its stats are
+missing. A shared-primary schedule repairs the oldest eligible day first.
+If a repair repeatedly fails, later days wait. Correct the missing source evidence
+and run `npm run defillama:publish -- YYYY-MM-DD` for the affected day. Each successful
 republication creates a revision using the existing immutable reporting store.
 
 The offline publisher normally reads finalized native BCS from a physical read
@@ -304,8 +305,8 @@ so an outage cannot replace a complete revision.
    a day's 24 hours from the same verified checkpoint floor. Compare the 24-hour
    range with the daily summary before switching the upstream adapter. Run
    `npm run defillama:publish -- --scheduled` at minute 15 every hour. It fills
-   missing hours in the last 24 completed hours and ensures the prior daily
-   summary exists.
+   missing hours in the last 24 completed hours. On a replica, it also checks
+   the previous UTC day’s summary.
    Enable the production schedule only after verified backfill and provisioning.
    On a shared primary, a failed hourly pass defers daily work. After a successful
    hourly pass the publisher checks the latest daily revision for each UTC date
