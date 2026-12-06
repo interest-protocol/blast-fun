@@ -13,6 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, describe, it } from "node:test";
 
 // The suite owns its database. The name carries this process's pid and the
@@ -25,7 +26,11 @@ import { after, before, describe, it } from "node:test";
 // to delete. If the name is already taken, `docker run` fails and there is no
 // id, so teardown touches nothing.
 const containerName = process.env.BACKUP_TEST_CONTAINER ?? `blast-db-backup-selftest-${process.pid}`;
-const script = new URL("./backup-public-schema.sh", import.meta.url).pathname;
+// fileURLToPath, not .pathname: in a checkout whose path holds a space,
+// .pathname keeps the percent-encoding and Docker binds a mount that does not
+// exist, so the whole Docker suite fails for a reason that has nothing to do
+// with the backup.
+const script = fileURLToPath(new URL("./backup-public-schema.sh", import.meta.url));
 // Empty means "let Docker choose and read it back". A value means the caller
 // wants that host port, so it has to be published explicitly -- otherwise the
 // fixture listens on a random port and the script dials the configured one.
@@ -126,6 +131,14 @@ function withFreshCluster(run) {
 //                                                          rejects it)
 //   undated   our name, no date at all        -> kept
 //   foreign   not ours at all                 -> kept
+//   prefixed  our name with something in front -> kept     (a substring test
+//                                                          would delete it:
+//                                                          it holds our name
+//                                                          and a valid date)
+//   nestedDir our exact filename, wrong folder -> kept     (pins the YYYY/MM
+//                                                          layout, which is
+//                                                          the only thing
+//                                                          rejecting it)
 //   weekly180 100 days old, under weekly/     -> kept     (would die on a
 //                                                          30-day window, so
 //                                                          it pins weekly/ to
@@ -148,6 +161,8 @@ const pruneKeys = {
   shortDate: "daily/2020/01/blast-public-2020T000000Z.dump",
   undated: "daily/2020/01/blast-public-whenever.dump",
   foreign: "daily/2020/01/someone-elses-notes.txt",
+  prefixedName: "daily/2020/01/manual-blast-public-20200101T000000Z.dump",
+  nestedDir: "daily/manual/blast-public-20200101T000000Z.dump",
   weekly180: `weekly/blast-public-${stamp(daysAgo(100))}T000000Z.dump`,
   weekly400: `weekly/blast-public-${stamp(daysAgo(400))}T000000Z.dump`,
 };
@@ -171,6 +186,18 @@ case " $* " in
       : `size=${headSize}`}
     echo "$size"; exit 0;;
   *" s3 cp "*)
+    # R2 does not implement GetObjectTagging, and a server-side s3 cp asks
+    # for the source object's tags unless told not to. The real bucket answers
+    # NotImplemented and the run dies after the daily copy has landed, with no
+    # completion marker. Reproduced here so the flag cannot be dropped.
+    case " $* " in
+      *" s3://"*"/weekly/"*)
+        case " $* " in
+          *" --copy-props none "*) ;;
+          *) echo "An error occurred (NotImplemented) when calling the GetObjectTagging operation" >&2
+             exit 1;;
+        esac;;
+    esac
     src=""
     for a in "$@"; do case "$a" in /*) [ -f "$a" ] && src="$a";; esac; done
     [ -n "$src" ] && wc -c < "$src" | tr -d ' ' > ${join(root, "last-upload-size")}
@@ -192,7 +219,7 @@ case " $* " in
     case "$prefix" in
       daily/) ${pruneOverflow
         ? 'keys="' + [1, 2, 3, 4, 5].map((n) => `daily/2020/0${n}/blast-public-20200${n}01T000000Z.dump`).join("	") + '"'
-        : 'keys="' + [pruneKeys.old, pruneKeys.day31, pruneKeys.day30, pruneKeys.day29, pruneKeys.sibling, pruneKeys.shortDate, pruneKeys.undated, pruneKeys.foreign].join("	") + '"'};;
+        : 'keys="' + [pruneKeys.old, pruneKeys.day31, pruneKeys.day30, pruneKeys.day29, pruneKeys.sibling, pruneKeys.shortDate, pruneKeys.undated, pruneKeys.foreign, pruneKeys.prefixedName, pruneKeys.nestedDir].join("	") + '"'};;
       weekly/) keys="${pruneKeys.weekly180}	${pruneKeys.weekly400}";;
       completed/*) ${markerPresent ? 'keys="$prefix"' : 'keys=""'};;
     esac
@@ -396,6 +423,14 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     assert.ok(!removed(pruneKeys.shortDate), "a four-digit stamp is not a YYYYMMDD date");
     assert.ok(!removed(pruneKeys.undated), "a key with no readable date must be left alone");
     assert.ok(!removed(pruneKeys.foreign), "an object this job did not write must be left alone");
+    assert.ok(
+      !removed(pruneKeys.prefixedName),
+      `a hand-uploaded copy whose name merely contains ours is not ours to delete:\n${run.calls}`,
+    );
+    assert.ok(
+      !removed(pruneKeys.nestedDir),
+      `our filename under a folder this job never writes to must be left alone:\n${run.calls}`,
+    );
     assert.ok(removed(pruneKeys.weekly400), "a 400-day-old weekly must go");
     assert.ok(!removed(pruneKeys.weekly180), "a 100-day-old weekly is inside the 180-day window");
     assert.ok(!/s3 rm \S*None/.test(run.calls), '"None" must not be treated as a key');
@@ -647,7 +682,12 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     // Empty is NOT in this list: `${BACKUP_DAILY_DAYS:-30}` treats empty as
     // unset and uses the default, which is what a blank Render variable should
     // do. The next test pins that.
-    for (const value of ["thirty", "0", "-1", "030", "30d", "1.5"]) {
+    // 36501 is the first value past the century ceiling. Without a ceiling,
+    // `days * 86400` wraps in signed 64-bit arithmetic and a window meant to
+    // keep everything puts the cutoff a few hours ago instead, which turns the
+    // prune into a delete-almost-everything -- so the ceiling is pinned with
+    // the rest of the malformed values, not separately.
+    for (const value of ["thirty", "0", "-1", "030", "30d", "1.5", "36501", "213503982334602"]) {
       const run = runBackup(root, {
         database: "backup_ok",
         extraEnv: { BACKUP_DAILY_DAYS: value },
@@ -655,7 +695,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       assert.notEqual(run.status, 0, `BACKUP_DAILY_DAYS=${JSON.stringify(value)} should have been refused`);
       assert.match(
         run.stdout,
-        /BACKUP_DAILY_DAYS must (be a whole number of days|not have a leading zero|be at least 7 days)/,
+        /BACKUP_DAILY_DAYS must (be a whole number of days|not have a leading zero|be at least 7 days|be at most 36500 days)/,
         `BACKUP_DAILY_DAYS=${JSON.stringify(value)} failed for the wrong reason:\n${run.stdout}`,
       );
       // Refused before anything was dumped or uploaded.
@@ -666,7 +706,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
   it("treats a blank retention window as unset and uses the default", () => {
     const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_DAILY_DAYS: "" } });
     assert.equal(run.status, 0, `a blank value should fall back to 30 days:\n${run.stdout}`);
-    assert.match(run.stdout, /daily\/: removed \d+, kept \d+ \(cutoff \d{8}, 30 days\)/);
+    assert.match(run.stdout, /daily\/: kept \d+, \d+ removed so far this run \(cutoff \d{8}, 30 days\)/);
   });
 
   // The cap is the only thing bounding how much a future bug in the date
@@ -681,11 +721,62 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       stubs: { pruneOverflow: true },
     });
     assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
-    const deletes = (run.calls.match(/s3 rm s3:\/\/blast-public-backups-test\/daily\//g) || []).length;
-    assert.equal(deletes, 3, `the cap should have stopped it after 3 deletes:\n${run.calls}`);
-    assert.match(run.stdout, /stopped pruning daily\/ after 3 deletions/);
-    // Five keys were offered; the two it did not reach are still there.
-    assert.ok(run.stdout.includes("ALERT"), "hitting the cap must alert, not just log");
+    // Every deletion anywhere in the bucket, not just under daily/. The cap is
+    // a per-run number, and counting one prefix cannot tell a shared budget
+    // from one budget per prefix: five expired daily keys and an expired weekly
+    // one, with a cap of 3, is 3 deletions shared and 4 if each prefix gets its
+    // own.
+    const deletes = (run.calls.match(/s3 rm s3:\/\/blast-public-backups-test\//g) || []).length;
+    assert.equal(deletes, 3, `the cap should have stopped the whole run after 3 deletes:\n${run.calls}`);
+    assert.match(run.stdout, /stopped pruning daily\/ after 3 deletions in this run/);
+    // The expired weekly is deletable on its own -- the 180-day window is long
+    // past -- so it surviving is the proof that the daily prune spent the
+    // budget the weekly prune then found empty.
+    assert.ok(
+      !run.calls.includes(`s3 rm s3://blast-public-backups-test/${pruneKeys.weekly400}`),
+      `the daily prune used the whole run's budget, so the weekly one had none left:\n${run.calls}`,
+    );
+    // The cap-specific message has to reach the webhook, not merely the log.
+    // `run.stdout.includes("ALERT")` passed here even when the cap branch only
+    // logged, because the missed-night check alerts in the same run and the
+    // assertion could not tell the two apart.
+    const capAlert = run.calls
+      .split("\n")
+      .filter((line) => line.startsWith("curl ") && line.includes("stopped pruning daily/"));
+    assert.equal(
+      capAlert.length,
+      1,
+      `the cap alert must be posted to the webhook, not just logged:\n${run.calls}`,
+    );
+  });
+
+  // The weekly tail only runs one day in seven, so this is the one branch a
+  // weekday run never touches -- which is exactly how it reached production
+  // review unexercised and failed on the first Sunday. The ISO day is read
+  // from the same image the script runs in, so both agree on what day it is.
+  it("writes the weekly copy in a way R2 actually accepts", () => {
+    const probe = spawnSync("docker", ["run", "--rm", "--entrypoint", "date", image, "-u", "+%u"], {
+      encoding: "utf8",
+    });
+    assert.equal(probe.status, 0, `could not read the day of week from the image:\n${probe.stderr}`);
+    const isoDow = probe.stdout.trim();
+    const run = runBackup(root, {
+      database: "backup_ok",
+      extraEnv: { BACKUP_WEEKLY_DOW: isoDow },
+    });
+    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+    // Loud rather than silent: if the UTC day flipped between the probe and the
+    // run, this fails instead of quietly asserting nothing.
+    assert.match(run.stdout, /weekly copy written/, `the weekly branch did not run:\n${run.stdout}`);
+    const weekly = run.calls
+      .split("\n")
+      .filter((line) => line.startsWith("aws ") && line.includes("/weekly/") && line.includes("s3 cp"));
+    assert.equal(weekly.length, 1, `expected exactly one weekly copy:\n${run.calls}`);
+    assert.match(
+      weekly[0],
+      /--copy-props none/,
+      "the weekly copy must copy bytes only; R2 has no object tagging",
+    );
   });
 
   it("says nothing was missed when yesterday's marker is really there", () => {

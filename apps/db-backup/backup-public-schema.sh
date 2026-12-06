@@ -77,6 +77,15 @@ for pair in "BACKUP_DAILY_DAYS=$daily_days" "BACKUP_WEEKLY_DAYS=$weekly_days"; d
     0*) fail "$pair_name must not have a leading zero: '$pair_value' would read as octal" ;;
   esac
   [ "$pair_value" -ge 7 ] || fail "$pair_name must be at least 7 days, not $pair_value"
+  # And an upper bound, because the floor alone does not stop the arithmetic
+  # from wrapping. `days * 86400` is signed 64-bit here, so a value in the
+  # hundreds of trillions overflows to a small number and the cutoff lands a
+  # few hours ago instead of a month -- a retention setting that reads as
+  # "keep for ever" would then delete almost everything, up to the cap.
+  # 36500 days is a century: anything above it is a typo, and it keeps the
+  # product twelve orders of magnitude clear of the overflow.
+  [ "$pair_value" -le 36500 ] \
+    || fail "$pair_name must be at most 36500 days (a century), not $pair_value"
 done
 weekly_dow="${BACKUP_WEEKLY_DOW:-7}"   # ISO day-of-week kept on the weekly tail
 aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
@@ -155,7 +164,8 @@ log "extensions: $extensions"
 # database, because `--schema=public` does not carry what they depend on. The
 # restore has to skip them, so the manifest records them, computed from the
 # live catalog each night rather than written down somewhere that can rot.
-cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
+read_cross_schema_views() {
+  psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
   --no-align --quiet --command \
   "WITH RECURSIVE outside AS (
      SELECT DISTINCT v.oid
@@ -189,10 +199,12 @@ cross_schema_views=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only \
        JOIN flagged f ON f.oid = d.refobjid AND d.refclassid = 'pg_class'::regclass
       WHERE vn.nspname = 'public' AND v.relkind IN ('v', 'm') AND v.oid <> f.oid
    )
-   SELECT to_json(coalesce(string_agg(DISTINCT c.relname, ',' ORDER BY c.relname), ''))
-     FROM flagged JOIN pg_class c ON c.oid = flagged.oid;") \
+   SELECT DISTINCT c.relname
+     FROM flagged JOIN pg_class c ON c.oid = flagged.oid
+    ORDER BY c.relname;"
+}
+views_before=$(read_cross_schema_views) \
   || fail 'could not list the views depending on another schema'
-log "views depending on another schema: $cross_schema_views"
 
 # Every role the archive refers to. A restore that keeps owners and grants dies
 # on the first role that does not exist and rolls everything back, so the
@@ -212,7 +224,8 @@ log "views depending on another schema: $cross_schema_views"
 # pg_dump writes `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin`, naming a role
 # no dependency row mentions. Scoped to `public` only, because a
 # `--schema=public` archive does not carry the globals.
-grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
+read_grant_roles() {
+  psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
   --quiet --command \
   "WITH referenced AS (
      SELECT DISTINCT d.refobjid::regrole::text AS role
@@ -241,10 +254,10 @@ grant_roles=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align \
        FROM pg_default_acl a JOIN pg_namespace n ON n.oid = a.defaclnamespace
       WHERE n.nspname = 'public'
    )
-   SELECT to_json(coalesce(string_agg(role, ',' ORDER BY role), ''))
-     FROM referenced;") \
+   SELECT role FROM referenced ORDER BY role;"
+}
+roles_before=$(read_grant_roles) \
   || fail 'could not list the roles the archive refers to'
-log "roles the archive refers to: $grant_roles"
 
 # ------------------------------------------------------------- 2. the dump
 # Owners and grants stay in the archive on purpose: a disaster restore wants
@@ -266,6 +279,56 @@ size=$(wc -c < "$archive" | tr -d ' ')
 log "archive is $size bytes"
 [ "$size" -ge "$min_bytes" ] \
   || fail "archive is $size bytes, below the $min_bytes floor"
+
+# ------------------------------------- 2b. the same two lists, read again
+# The catalog readings above happened before pg_dump took its snapshot, and
+# pg_dump's snapshot is its own. A migration landing in that gap can add a
+# grant to a role, or create a view onto another schema, that the archive then
+# contains and a single reading never saw. The table count does not change, so
+# nothing else would notice, and the restore dies on a role that does not exist
+# -- rolling the whole thing back, which is the one failure this manifest is
+# supposed to prevent.
+#
+# So both lists are read a second time, after the dump, and the manifest
+# carries the union of the two readings. A grant added during the dump is in
+# the second reading; one removed during the dump is still in the first. Listing
+# a role or view that no longer exists costs nothing: the runbook creates roles
+# it may not need, and a view name that is not in the archive matches nothing.
+#
+# What this still does not cover: a role granted and then dropped entirely
+# inside the dump window. Neither reading can see it, and no list can name a
+# role that no longer exists anywhere. That needs the dump and the catalog
+# queries to share one snapshot, which means holding an exported snapshot open
+# across pg_dump; not worth the machinery for a migration that both grants and
+# drops a role inside one dump.
+roles_after=$(read_grant_roles) \
+  || fail 'could not re-read the roles after the dump'
+views_after=$(read_cross_schema_views) \
+  || fail 'could not re-read the cross-schema views after the dump'
+
+# Dedup, sort and JSON-encode in one place, in SQL. The encoding has to happen
+# after the union, and doing it here rather than in the shell is why a role
+# named "Odd Role" cannot break the manifest: psql quotes the identifier,
+# to_json quotes it again for JSON, and neither step is hand-rolled.
+merge_json() {
+  # The query goes through a file, not --command. psql only interpolates
+  # :'raw' when it lexes the SQL itself, which it does for a file and does not
+  # for --command -- that lands as a syntax error on the colon. A file also
+  # keeps the exit status honest, where a pipe into psql would report the
+  # printf's.
+  printf '%s\n' \
+    "SELECT to_json(coalesce(string_agg(DISTINCT item, ',' ORDER BY item), ''))
+       FROM unnest(string_to_array(:'raw', chr(10))) AS t(item)
+      WHERE item <> '';" > "$workdir/merge.sql"
+  psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align --quiet \
+    --set=raw="$1" --file="$workdir/merge.sql"
+}
+grant_roles=$(merge_json "$roles_before
+$roles_after") || fail 'could not merge the two role readings'
+cross_schema_views=$(merge_json "$views_before
+$views_after") || fail 'could not merge the two view readings'
+log "roles the archive refers to: $grant_roles"
+log "views depending on another schema: $cross_schema_views"
 
 # ---------------------------------------------------- 3. read the dump back
 # Each check runs as its own command and its own result is tested. Nothing is
@@ -368,10 +431,17 @@ log 'upload verified'
 
 # A second copy on the weekly tail, so the 30-day daily rule cannot take the
 # last copy of a problem that went unnoticed for a month.
+#
+# --copy-props none because R2 does not implement GetObjectTagging, and a plain
+# server-side `s3 cp` asks for the source object's tags before copying it. The
+# first Sunday run proved it: the daily copy landed, the weekly copy failed with
+# `NotImplemented`, and the run aborted before writing its marker. The flag is
+# the AWS CLI's own way to say "copy the bytes, not the properties", which is
+# all this needs -- the upload sets no tags and no metadata of its own.
 if [ "$dow" = "$weekly_dow" ]; then
   # shellcheck disable=SC2086
   aws $aws_args s3 cp "$target" "s3://$BACKUP_R2_BUCKET/weekly/$object" \
-    --only-show-errors || fail 'weekly copy failed'
+    --copy-props none --only-show-errors || fail 'weekly copy failed'
   log 'weekly copy written'
 fi
 
@@ -440,6 +510,11 @@ case "$prune_cap" in
 esac
 [ "$prune_cap" -ge 1 ] || fail "BACKUP_PRUNE_CAP must be at least 1, not $prune_cap"
 
+# One budget for the whole run, shared by both prefixes. Per-prefix counters
+# would let a two-prefix run delete twice the stated cap, which makes the cap a
+# number that does not mean what it says.
+pruned_total=0
+
 prune() {
   prefix="$1"
   keep_days="$2"
@@ -465,7 +540,6 @@ prune() {
     return 0
   fi
 
-  prune_removed=0
   prune_kept=0
   # Keys are generated by this script, so they hold no whitespace and splitting
   # the tab-separated list on IFS is safe. Globbing is off for the loop, so a
@@ -473,13 +547,21 @@ prune() {
   set -f
   # shellcheck disable=SC2013
   for key in $(tr '\t' '\n' < "$prune_listing"); do
-    # Only this job's own archives. Anything else under the prefix is not ours
-    # to delete: a sibling file, a hand-uploaded copy, or the literal `None`
-    # that aws prints for an empty listing. This is a separate judgement from
-    # the date below, and has to be, or an unparseable name would be the only
-    # thing standing between a foreign object and deletion.
+    # Only this job's own archives, matched against the two key shapes this
+    # script actually writes and nothing else:
+    #   daily/YYYY/MM/blast-public-YYYYMMDDTHHMMSSZ.dump
+    #   weekly/blast-public-YYYYMMDDTHHMMSSZ.dump
+    # A substring test is not enough. `daily/2020/01/manual-blast-public-
+    # 20200101T000000Z.dump` contains `blast-public-` and ends in `.dump`, and
+    # a hand-uploaded copy under `daily/manual/` does too; both would have been
+    # deleted by a pattern that only looks for the name somewhere in the key.
+    # The comment two lines up says hand-uploaded copies are not ours to
+    # delete, so the pattern has to be the thing that enforces it. Spelling the
+    # timestamp out in digits also means the date below can no longer be
+    # anything but eight digits.
     case "$key" in
-      "$prefix"*"blast-public-"*.dump) ;;
+      daily/[0-9][0-9][0-9][0-9]/[0-9][0-9]/blast-public-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump) ;;
+      weekly/blast-public-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump) ;;
       *) prune_kept=$(( prune_kept + 1 )); continue ;;
     esac
     key_stamp=${key##*blast-public-}
@@ -496,13 +578,13 @@ prune() {
     # today's. Kept as the last line of defence if that ever changes.
     [ "$key" != "$key_prefix/$object" ] || continue
     if [ "$key_stamp" -lt "$cutoff" ]; then
-      if [ "$prune_removed" -ge "$prune_cap" ]; then
-        alert "stopped pruning $prefix after $prune_cap deletions; something is wrong or many nights were missed"
+      if [ "$pruned_total" -ge "$prune_cap" ]; then
+        alert "stopped pruning $prefix after $prune_cap deletions in this run; something is wrong or many nights were missed"
         break
       fi
       # shellcheck disable=SC2086
       if aws $aws_args s3 rm "s3://$BACKUP_R2_BUCKET/$key" --only-show-errors; then
-        prune_removed=$(( prune_removed + 1 ))
+        pruned_total=$(( pruned_total + 1 ))
       else
         log "could not remove $key"
       fi
@@ -511,7 +593,7 @@ prune() {
     fi
   done
   set +f
-  log "$prefix: removed $prune_removed, kept $prune_kept (cutoff $cutoff, $keep_days days)"
+  log "$prefix: kept $prune_kept, $pruned_total removed so far this run (cutoff $cutoff, $keep_days days)"
 }
 
 prune 'daily/' "$daily_days"

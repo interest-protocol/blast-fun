@@ -152,9 +152,18 @@ aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 cp s3://blast-public-backups-use/la
 `tables` should be 161, `liveRowCountsAfterDump` should show non-zero counts,
 `crossSchemaViews` should say `social_feed_entries`, and `roles` should list
 eleven roles, `cloud_admin` among them. Measured against production on
-2026-12-05: eleven, and the archive taken that evening carried ten, because it
-predates the `defaclrole` half of the query. Count them rather than trusting
-this number — the count has moved three times.
+2026-12-06: eleven. The archive taken on the evening of 2026-12-05 carried ten,
+because it predates the `defaclrole` half of the query; it still restores, but
+only if you already know the eleventh name, which is the opposite of what this
+manifest is for. Count them rather than trusting this number — the count has
+moved three times.
+
+**Sundays are a different code path.** The weekly copy only runs one day in
+seven, and the first time it ran it failed: a server-side `s3 cp` asks for the
+source object's tags, and R2 does not implement object tagging, so the run died
+after the daily copy had landed and wrote no completion marker. Fixed with
+`--copy-props none` and pinned by a test, but it is the reason the first Render
+run to watch closely is a Sunday one, not a weekday one.
 
 3. The log says either `yesterday's backup completed` or raises the
    missed-night alert. If it says it could not query the marker, the R2 token
@@ -345,6 +354,15 @@ grep -vwE "$views" ./all.txt > ./toc.txt
 
 ### Into a scratch database, to read the data
 
+This one-shot restore works on Neon, and only on Neon. A production archive
+carries `pg_attver` column options that stock PostgreSQL rejects outright, and
+under `--single-transaction` that single error rolls the whole thing back, so
+you get nothing rather than a partial database. If your scratch target is
+ordinary PostgreSQL -- Docker, Homebrew, a laptop -- skip this and follow
+[Restoring somewhere that is not Neon](#restoring-somewhere-that-is-not-neon),
+which strips those lines first. `--no-owner --no-privileges` there too if you
+only want to read the data.
+
 ```bash
 pg_restore --dbname "$TARGET_DATABASE_URL" --no-owner --no-privileges --single-transaction --use-list ./toc.txt ./restore.dump
 ```
@@ -405,10 +423,15 @@ grep -v ' DEFAULT ACL ' ./toc.txt > ./toc-no-default-acl.txt
    Losing them is harmless here: default privileges only affect objects created
    *later*, so they change nothing about the data being restored. Recreate them
    afterwards if you want, as the role that owns them.
-4. Restore everything except the skipped views, with owners and grants intact:
+4. Restore everything except the skipped views, with owners and grants intact.
+   Use the filtered list on Neon: the full `toc.txt` still holds the two
+   `DEFAULT ACL` entries step 3 took out, and under `--single-transaction` one
+   refusal takes the whole restore with it. On a target that can restore those
+   entries -- anywhere you hold superuser, including your own PostgreSQL --
+   use `./toc.txt` instead and keep them.
 
 ```bash
-pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./toc.txt ./restore.dump
+pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --use-list ./toc-no-default-acl.txt ./restore.dump
 ```
 
 5. Once `chain_read_v1` exists, restore the skipped views and their grants
@@ -445,6 +468,16 @@ A real 342 MiB archive was restored on 2026-12-05, into a disposable
 PostgreSQL 18 in Docker. It failed, twice, on things the small fixture cannot
 contain. Both are about Neon, not about the archive, and both have a fix.
 
+Re-run on 2026-12-06 against a fresh archive, following the commands on this
+page exactly as written and taking every name from the completion marker --
+roles, extensions and the deferred view list -- with nothing supplied from
+memory. All eleven roles came from the marker's `roles` field. Result: 161
+tables, all three row counts matching the marker exactly,
+`mission_control_profiles` owned by `neondb_owner`, and 1722 table grants
+restored. That is the
+bar: if following this page needs a name it does not give you, the page is
+wrong, not the operator.
+
 **1. `pg_attver`.** Neon registers a private per-column storage option, and
 `pg_dump` dumps it faithfully, so the archive contains 16 statements of the form
 `ALTER TABLE ONLY public.x ALTER COLUMN y SET (pg_attver=...)`. Stock PostgreSQL
@@ -471,12 +504,18 @@ psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f ./pre-dat
 ```
 
 ```bash
-pg_restore --dbname "$TARGET_DATABASE_URL" --section=data --use-list ./toc.txt ./restore.dump
+pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --section=data --use-list ./toc.txt ./restore.dump
 ```
 
 ```bash
-pg_restore --dbname "$TARGET_DATABASE_URL" --section=post-data --use-list ./toc.txt ./restore.dump
+pg_restore --dbname "$TARGET_DATABASE_URL" --single-transaction --section=post-data --use-list ./toc.txt ./restore.dump
 ```
+
+`--single-transaction` on both, for the same reason it is on the view pass: a
+section that fails part-way without it leaves its earlier entries committed, so
+running it again is not a clean retry -- the second attempt meets the rows and
+objects the first one already wrote. With it, each section either lands whole or
+leaves nothing behind, and the retry is just the same command again.
 
 Why sections rather than one `sed` over the whole dump: the only text rewritten
 is the schema, which holds no row data, so no `sed` can ever touch a row that
@@ -546,13 +585,24 @@ docker run --rm -v "$PWD:/work" -w /work postgres:18-alpine pg_restore --version
 | `BACKUP_WEEKLY_DOW` | ISO day kept on the weekly tail, default 7 (Sunday) |
 | `BACKUP_DAILY_DAYS` | how long `daily/` objects are kept, default 30 |
 | `BACKUP_WEEKLY_DAYS` | how long `weekly/` objects are kept, default 180 |
+| `BACKUP_PRUNE_CAP` | most deletions allowed in one run, both prefixes together, default 40 |
 
-Both retention variables must be a plain number of days with no leading zero and
-at least 7, and the run refuses to start otherwise. That is not fussiness: in
-shell arithmetic a bare word reads as zero, which would put the cutoff at today
-and make every older backup a candidate for deletion, and `30d` is a syntax
-error that would abort the script part-way through a run. Leaving either blank
-is fine and means "use the default".
+Both retention variables must be a plain number of days, with no leading zero,
+at least 7 and at most 36500, and the run refuses to start otherwise. That is
+not fussiness: in shell arithmetic a bare word reads as zero, which would put
+the cutoff at today and make every older backup a candidate for deletion, and
+`30d` is a syntax error that would abort the script part-way through a run. The
+ceiling is there because the arithmetic wraps: a value in the hundreds of
+trillions overflows signed 64-bit and lands the cutoff a few hours ago, so a
+setting that reads as "keep for ever" would delete nearly everything. A century
+is well clear of that and well past any real retention. Leaving either blank is
+fine and means "use the default".
+
+`BACKUP_PRUNE_CAP` bounds deletions **per run, across both prefixes together**,
+not per prefix. If a run reaches it, it stops pruning, alerts, and still reports
+success -- the backup it just took is not thrown away over a retention problem.
+Hitting the cap means something is wrong or many nights were missed, so read the
+log before raising it.
 
 ### The backup role
 
