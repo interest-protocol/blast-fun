@@ -619,3 +619,14 @@ column's first card clears the step bar and starts level with the step's own
 first card. Without the shell skipping hidden surfaces the last two steps fail:
 the card lands at the top of the page and the step bar is drawn across it.
 `LAUNCH_REVIEW_FIXTURE_URL` points it at another port.
+
+A ninth case covers the "New coin" control, which offers the creator the page's
+own defaults and sits in the back row beside the Home link. It runs in its own
+390px context with touch on and `isMobile` off, starts a draft through
+`globalThis.launchFixture.store`, waits for the button, and then measures the
+row rather than trusting it: the row's height, both touch targets, the gap
+between them, and how much of each control's height actually answers a touch.
+Both controls are 44px tall on a 28px row, so each overhangs it and the sticky
+header takes the top of that overhang; the case holds the row at 28px, because
+growing it moves every phone layout below, and requires the new button to
+answer over at least as much of its height as the link that was already there.
