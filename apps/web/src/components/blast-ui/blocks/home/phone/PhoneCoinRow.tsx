@@ -94,7 +94,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
       </span>
-      <span className="num lr-end" id={id + "-figures"}>
+      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
         {change}
@@ -126,7 +126,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
           {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
         </span>
       </span>
-      <span className="num lr-end" id={id + "-figures"}>
+      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
         {marketCap ? (
           <span className="lr-mc">

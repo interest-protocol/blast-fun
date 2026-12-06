@@ -33,7 +33,7 @@ export type NoFigureProps = Readonly<{
 export function NoFigure({ note, text, className, explain = false }: NoFigureProps) {
   if (explain) return (
     <KitPopover>
-      <KitPopoverTrigger aria-label={note} className={clsx(className, styles.explain)} title={note}>
+      <KitPopoverTrigger aria-label={note} className={clsx(className, styles.explain)} data-figure-explanation="" title={note}>
         <span aria-hidden="true">{text ?? NO_FIGURE}</span>
       </KitPopoverTrigger>
       <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end" solid>{note}</KitPopoverPopup>
