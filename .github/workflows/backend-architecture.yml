@@ -2,7 +2,6 @@ name: Backend architecture
 
 on:
   pull_request:
-    # Retargeting main to another branch must restore full PR validation.
     types: [opened, synchronize, reopened, edited]
   merge_group:
   workflow_dispatch:
@@ -15,12 +14,14 @@ defaults:
     shell: bash
 
 concurrency:
-  group: backend-architecture-${{ github.event.pull_request.number || github.ref }}
+  # A title/body edit cannot cancel checks for the current code and base.
+  group: backend-architecture-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'edited' && !github.event.changes.base.ref.from) && '-metadata' || '' }}
   cancel-in-progress: true
 
 jobs:
   backend-architecture:
-    name: Backend architecture gate
+    if: ${{ github.event.action != 'edited' || github.event.changes.base.ref.from }}
+    name: ${{ (github.event.action != 'edited' || github.event.changes.base.ref.from) && 'Backend architecture gate' || 'PR metadata edit' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
