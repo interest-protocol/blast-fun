@@ -238,10 +238,20 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000107" }));
   const standing = startLaunchAgain();
   assert.ok(standing, "an offer made while the coin was still the creator's");
-  launchStore.set({ draft: standing.draft, publishedLaunchId: "00000000-0000-4000-8000-0000000002ac", reviewed: false, step: "coin", amountsTyped: false });
+  launchStore.set({ draft: standing.draft, publishedLaunchId: "00000000-0000-4000-8000-0000000002ac" });
+  const onChain = launchStore.get();
   assert.equal(restoreLaunchDraft(standing), false, "the undo stops at the launched coin, however little it would change");
   const launched = launchStore.get();
-  assert.deepEqual([launched.reviewed, launched.step, launched.amountsTyped], [false, "coin", false], "so its marks and its step are left as the chain found them");
+  assert.deepEqual(
+    [launched.reviewed, launched.step, launched.amountsFor, [...launched.touched]],
+    [onChain.reviewed, onChain.step, onChain.amountsFor, [...onChain.touched]],
+    "so its marks, the amount the price still owes and its open step are left as the chain found them",
+  );
+  assert.deepEqual(
+    [standing.reviewed !== onChain.reviewed, standing.step !== onChain.step, standing.amountsFor !== onChain.amountsFor, standing.touched.size !== onChain.touched.size],
+    [true, true, true, true],
+    "and the offer it refused would have moved every one of those four, so the check above is not an identity",
+  );
 });
 
 test("A picture on its own is not something the form can start again from", async (t) => {

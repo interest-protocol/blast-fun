@@ -411,9 +411,11 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   };
   const next = defaultLaunchDraft(state.rules);
   launchStore.edit(() => next);
-  // The store refuses the edit on a launching or launched draft. It also keeps
-  // the old object where the draft already reads as the defaults, which a
-  // cleared raise amount does, so the landing is judged by value.
+  // The store keeps the old object where the draft already reads as the
+  // defaults, which a cleared raise amount does, so the landing is judged by
+  // value and not by identity. Past the guard above the store takes every
+  // edit, so this cannot refuse today: it is a seatbelt against a new refusal
+  // in the store, and no test pins it.
   if (!sameLaunchDraft(state.draft, next)) return null;
   launchStore.set({ amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false });
   goToLaunchStep("coin");
@@ -426,13 +428,17 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
  * draft and the account it was made on, and a launching draft keeps what it is
  * launching — the store would otherwise let the one field a launch still
  * allows, the creator's first buy, be written back under it. A launched draft
- * refuses every edit, but refusing it here too is not for show: where the form
- * already reads as the offer, the value check below would pass on the store's
- * refusal and rewrite the marks and the open step of a coin on the chain.
+ * refuses every edit, and the page sets `publishing` alongside one, so that
+ * clause already covers every state the app can reach; the launched clause is
+ * this function not leaning on it. Without either, a form that already reads
+ * as the offer would pass the value check below on the store's own refusal,
+ * and the marks and the open step of a coin on the chain would be rewritten.
  */
 export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing || state.publishedLaunchId !== null) return false;
   launchStore.edit(() => before.draft);
+  // The same seatbelt, and the same caveat: unreachable past the guard above,
+  // so no test pins it.
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   launchStore.set({ amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed });
   goToLaunchStep(before.step);
