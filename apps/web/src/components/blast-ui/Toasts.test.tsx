@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { act, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { toast as sonner, type ToastT } from "sonner";
 
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
+import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 
 import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
@@ -128,29 +129,15 @@ test("OA-28 M1: a toast has a tick, bold title, subtitle, explorer link and dism
   assert.match(markup(latest()), />View transaction<svg/, "a link without its own words reads View transaction");
 });
 
-test("OA-28 M1: the dismiss button closes its own toast through sonner", () => {
-  const frame = globalThis.requestAnimationFrame;
-  const cancel = globalThis.cancelAnimationFrame;
-  // sonner tells its Toaster on the next frame; Node has none, so the frame runs at once.
-  globalThis.requestAnimationFrame = (callback) => {
-    callback(0);
-    return 1;
-  };
-  globalThis.cancelAnimationFrame = () => undefined;
-  try {
-    showToast("Stays", { href: "https://suiscan.xyz/mainnet/tx/1" });
-    const stays = latest();
-    showToast("Goes", { href: "https://suiscan.xyz/mainnet/tx/2" });
-    const goes = latest();
-    const button = findButton(goes.jsx as ReactElement);
-    button.props.onClick();
-    const active = sonner.getToasts().map((entry) => entry.id);
-    assert.ok(!active.includes(goes.id));
-    assert.ok(active.includes(stays.id));
-  } finally {
-    globalThis.requestAnimationFrame = frame;
-    globalThis.cancelAnimationFrame = cancel;
-  }
+test("OA-28 M1: the dismiss button closes its own toast through sonner", async () => {
+  showToast("Stays", { href: "https://suiscan.xyz/mainnet/tx/1" });
+  const stays = latest();
+  showToast("Goes", { href: "https://suiscan.xyz/mainnet/tx/2" });
+  const goes = latest();
+  await pressToastButton(goes, 'button[aria-label="Dismiss"]');
+  const active = sonner.getToasts().map((entry) => entry.id);
+  assert.ok(!active.includes(goes.id));
+  assert.ok(active.includes(stays.id));
 });
 
 test("pending feedback stays visible with a named status and no success icon", () => {
@@ -163,7 +150,7 @@ test("pending feedback stays visible with a named status and no success icon", (
   assert.doesNotMatch(html, /class="tick"/);
 });
 
-test("an error has an alert icon, separate recovery copy and a persistent, dismissible retry action", () => {
+test("an error has an alert icon, separate recovery copy and a persistent, dismissible retry action", async () => {
   let attempts = 0;
   showToast("Claim failed", { id: "claim-test", tone: "error", sub: "Nothing was claimed. Try again.", action: { label: "Retry", onClick: () => { attempts++; } } });
   const entry = latest();
@@ -175,24 +162,28 @@ test("an error has an alert icon, separate recovery copy and a persistent, dismi
   assert.match(html, /<b>Claim failed<\/b><span>Nothing was claimed\. Try again\.<\/span>/);
   assert.match(html, /class="retry"[^>]*>Retry<\/button>/);
   assert.match(html, /aria-label="Dismiss"/);
-  const frame = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = (callback) => { callback(0); return 1; };
-  try {
-    findButton(entry.jsx as ReactElement).props.onClick();
-    assert.equal(attempts, 1);
-    assert.ok(!sonner.getToasts().some((toast) => toast.id === entry.id));
-  } finally {
-    globalThis.requestAnimationFrame = frame;
-  }
+  await pressToastButton(entry, "button.retry");
+  assert.equal(attempts, 1);
+  assert.ok(!sonner.getToasts().some((toast) => toast.id === entry.id));
 });
 
-/** The dismiss button in a toast's element tree (`ToastBody` renders it directly). */
-function findButton(element: ReactElement): ReactElement<{ onClick: () => void }> {
-  const body = element as ReactElement<Record<string, unknown>>;
-  const tree = (body.type as (props: unknown) => ReactElement<{ children: ReactNode[] }>)(body.props);
-  const button = tree.props.children.find((child) => isValidElement(child) && child.type === "button");
-  assert.ok(isValidElement(button));
-  return button as ReactElement<{ onClick: () => void }>;
+/** Leave server-rendering tests in Node, and mount real controls for clicks. */
+let dom: ReturnType<typeof installTestDom> | undefined;
+async function pressToastButton(entry: ToastT, selector: string): Promise<void> {
+  dom ??= installTestDom();
+  const { createRoot } = await import("react-dom/client");
+  const host = dom.document.createElement("div");
+  dom.document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(entry.jsx as ReactElement));
+    const button = host.querySelector<HTMLButtonElement>(selector);
+    assert.ok(button);
+    await act(async () => button.click());
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 }
 
 const css = readFileSync(new URL("./Toasts.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
