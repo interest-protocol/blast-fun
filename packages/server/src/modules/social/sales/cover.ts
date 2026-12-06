@@ -1,5 +1,5 @@
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
@@ -46,8 +46,9 @@ export type SaleCoverStore = Pick<LaunchAssetStore, "write"> & LaunchAssetRemove
 
 
 /**
- * Writes a sanitized cover at `<folder>/<sha256>.webp` (its content address
- * in that folder) and answers where it is, with its upload's size, or null
+ * Writes a sanitized cover under the given folder using a content address by
+ * default, or a fresh key for a draft that may delete a previous upload while
+ * the same image is uploaded again. Returns its location and size, or null
  * when the store failed or answered anything but an https URL (the caller's
  * `cover_upload_unavailable`).
  */
@@ -55,8 +56,9 @@ export async function storeCover(
   store: Pick<LaunchAssetStore, "write">,
   folder: string,
   image: Readonly<{ bytes: Buffer; contentType: "image/webp"; source: StoredCover["source"] }>,
+  keyMode: "content" | "unique" = "content",
 ): Promise<StoredCover | null> {
-  const key = squareImagePath(folder, createHash("sha256").update(image.bytes).digest("hex"));
+  const key = squareImagePath(folder, keyMode === "unique" ? randomBytes(32).toString("hex") : createHash("sha256").update(image.bytes).digest("hex"));
   let url: string;
   try {
     url = (await store.write(key, image.bytes, image.contentType)).url;

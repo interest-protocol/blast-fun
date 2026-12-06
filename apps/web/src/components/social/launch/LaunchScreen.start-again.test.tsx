@@ -515,9 +515,9 @@ for (const mediaFirst of [true, false]) {
     const calls: string[] = [];
     const page = await mountPage(t, { ...initial, stored: row }, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
-      fetch: async (_url, init) => {
+      fetch: async (url, init) => {
         if (init?.method === "DELETE") {
-          calls.push("DELETE");
+          calls.push(`DELETE ${new URL(String(url), "https://blast.test").searchParams.get("version")}`);
           return mediaFirst ? reply.promise : draftResponse(initial, initial.draft, 4);
         }
         const { version, draft } = JSON.parse(String(init?.body));
@@ -534,13 +534,13 @@ for (const mediaFirst of [true, false]) {
     await waitFor(() => calls.length, "the first operation is on the wire");
     if (mediaFirst) await undo();
     else await queueRemoval();
-    assert.deepEqual(calls, mediaFirst ? ["DELETE"] : ["PUT 2"], "only the first operation can reach the server");
+    assert.deepEqual(calls, mediaFirst ? ["DELETE 2"] : ["PUT 2"], "only the first operation can reach the server");
     await act(async () => {
       reply.resolve(Response.json({ ...row, version: 3, cover: mediaFirst ? null : cover }));
       await removing;
     });
     await waitFor(() => launchStore.get().version === 4, "both edits finished");
-    assert.deepEqual(calls, mediaFirst ? ["DELETE", "PUT 3"] : ["PUT 2", "DELETE"]);
+    assert.deepEqual(calls, mediaFirst ? ["DELETE 2", "PUT 3"] : ["PUT 2", "DELETE 3"]);
     assert.equal(launchStore.get().cover, null);
     assert.equal(launchStore.get().draft.name, "Pip");
     assert.equal(launchStore.get().saveConflict, false);
@@ -558,7 +558,9 @@ for (const kind of ["logo", "cover"] as const) {
     const page = await mountPage(t, initial, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (url, init) => {
-        if (String(url).endsWith(`/${kind}`)) {
+        const path = new URL(String(url), "https://blast.test");
+        if (path.pathname.endsWith(`/${kind}`)) {
+          assert.equal(path.searchParams.get("version"), "3");
           calls.push("upload");
           return answer.promise;
         }
@@ -702,6 +704,30 @@ test("A timed-out cover upload blocks the queued removal and retains the local d
     await assert.rejects(page.flush(), /Copy your unsaved edits/);
   });
   assert.equal(launchStore.get().version, 3, "the late reply does not reopen the editor");
+});
+
+test("A cover version conflict keeps the local fields and pauses writes until reload", async (t) => {
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ cover });
+  const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
+  const calls: string[] = [];
+  const page = await mountPage(t, { ...initial, stored: { ...known, cover } }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      return Response.json({ error: {
+        code: "draft_conflict", draft: { ...known, version: 3, draft: { ...known.draft, name: "Other tab" } },
+      } }, { status: 409, headers: { "x-request-id": "cover-conflict-42" } });
+    },
+  }) });
+  await act(async () => { await page.removeCover(); });
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  assert.deepEqual(calls, ["DELETE"]);
+  assert.deepEqual(launchStore.get().cover, cover);
+  assert.equal(launchStore.get().draft.name, initial.draft.name);
+  assert.equal(launchStore.get().version, 2);
+  assert.equal(launchStore.get().saveConflict, true);
+  assert.match(document.body.textContent ?? "", /Reload saved draft/);
 });
 
 for (const externalText of [false, true]) {

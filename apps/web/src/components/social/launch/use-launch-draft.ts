@@ -446,10 +446,12 @@ function canUpdateMedia(inSession: () => boolean): boolean {
   return inSession() && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
 }
 
-function holdUnconfirmedMedia(answer: WriteResponse): void {
-  // Aborting a client request doesn't stop a media write already on the server.
-  // Keep the editor open for copying rather than sending another write or launch.
-  if (writeIsUncertain(answer)) launchStore.set({ saveConflict: true, dirty: true });
+function holdBlockedMedia(answer: WriteResponse): void {
+  // The draft may be newer than this editor after a timeout or a version conflict.
+  // Keep the editor open for copying until the creator reloads the saved draft.
+  if (writeIsUncertain(answer) || (answer.status === "refused" && answer.code === "draft_conflict")) {
+    launchStore.set({ saveConflict: true, dirty: true });
+  }
 }
 
 async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boolean, toast: ReturnType<typeof useToast>, kind: "logo" | "cover", file: File): Promise<void> {
@@ -471,10 +473,12 @@ async function uploadImage(api: Api, save: () => Promise<void>, scope: () => boo
     try {
       await saved;
       if (!canUpdateMedia(inSession)) return;
+      const { version } = launchStore.get();
+      if (version === 0) return;
       const answer = await draftRequestWithin(api, (options) => kind === "logo"
-        ? uploadLaunchLogo(options, draftId, file) : uploadLaunchCover(options, draftId, file));
+        ? uploadLaunchLogo(options, draftId, version, file) : uploadLaunchCover(options, draftId, version, file));
       if (!inSession()) return;
-      holdUnconfirmedMedia(answer);
+      holdBlockedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else reportImageFailure(answer, kind, toast);
     } catch (error) {
@@ -506,10 +510,11 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
         if (inSession()) toast("The cover couldn’t be removed", { tone: "error", sub: publicErrorMessage(error, "Save your draft, then try again.", "draft_save_failed") });
         return;
       }
-      if (!canUpdateMedia(inSession) || launchStore.get().version === 0) return;
-      const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId));
+      const { version } = launchStore.get();
+      if (!canUpdateMedia(inSession) || version === 0) return;
+      const answer = await draftRequestWithin(api, (options) => removeLaunchCover(options, draftId, version));
       if (!inSession()) return;
-      holdUnconfirmedMedia(answer);
+      holdBlockedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else toast("The cover couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
     });
