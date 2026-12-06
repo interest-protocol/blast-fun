@@ -25,12 +25,15 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "../social-
  */
 type Options = SocialApiOptions;
 
+// The shared API can add settings before this web build knows about them.
+const settingsResponse = socialSettingsResponseSchema.strip();
+
 export function fetchSettings(options: Options): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, socialSettingsResponseSchema);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, settingsResponse);
 }
 
 export function saveSettings(options: Options, patch: SettingsPatch): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, socialSettingsResponseSchema);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, settingsResponse);
 }
 
 export function requestWalletChallenge(options: Options, address: string): Promise<ApiResult<SocialWalletChallenge>> {

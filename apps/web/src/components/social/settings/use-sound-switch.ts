@@ -2,9 +2,11 @@
 
 import { diagnosticMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 
-import { useCallback, useEffect, useRef } from "react";
+import { createElement, useCallback, useEffect, useRef } from "react";
 
-import { markSoundSaved, useFeelSound } from "#web/components/blast-feel/index.ts";
+import { markSoundSaved, soundChangeMark, useFeelSound } from "#web/components/blast-feel/index.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -18,11 +20,12 @@ import { saveSettings } from "./settings-client";
  * either way: the reader asked for sound here, and this device honours it.
  */
 export function soundSaveFailureMessage(on: boolean, diagnostic: ErrorDiagnostic = {}): string {
-  return diagnosticMessage(`Sound is ${on ? "on" : "off"} on this device. Your account couldn’t save it, so another device keeps its own choice.`, diagnostic);
+  return diagnosticMessage(`Sound ${on ? "on" : "off"} here. Couldn’t sync.`, diagnostic);
 }
 
 /** The last sound save in flight: each waits for the one before, so the server sees them in the reader's order. */
 let saves: Promise<unknown> = Promise.resolve();
+const SOUND_SAVE_TOAST = "sound-save";
 
 /**
  * Keeps a sound choice on the signed-in account (`PUT /api/social/me/settings
@@ -90,12 +93,21 @@ export function useSoundSwitch(): (on: boolean) => void {
   return useCallback(
     (on: boolean) => {
       setSoundEnabled(on);
+      const change = soundChangeMark();
+      dismissToast(SOUND_SAVE_TOAST);
       const { signedIn, hasAccount, getAccessToken } = latest.current;
       if (!signedIn || !hasAccount || !getAccessToken) return;
       void saveAccountSound(getAccessToken, on).then((message) => {
-        if (message) toast(message);
-        // Saved: the account's settings read is out of date (the next one reads the new choice).
-        else void invalidateAfter(client, { kind: "settings" });
+        if (message) {
+          if (change !== soundChangeMark()) return;
+          toast(message, {
+            id: SOUND_SAVE_TOAST,
+            tone: "error",
+            titleContent: createElement(DiagnosticText, { message }),
+          });
+          return;
+        }
+        void invalidateAfter(client, { kind: "settings" });
       });
     },
     [client, setSoundEnabled, toast],

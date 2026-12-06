@@ -59,10 +59,10 @@ test("R3-12: turning sound off while signed in PUTs only { sound } to the settin
 
 test("R3-12: a refused or failed save keeps the device's choice and says the account did not", async () => {
   const limited = stub(429, { error: { code: "rate_limited", message: "x" } });
-  assert.equal(await saveAccountSound(async () => "tok", true, limited.fetch), "Sound is on on this device. Your account couldn’t save it, so another device keeps its own choice. Code: rate_limited.");
+  assert.equal(await saveAccountSound(async () => "tok", true, limited.fetch), "Sound on here. Couldn’t sync. Code: rate_limited.");
   const broken = stub(200, { nope: true });
-  assert.equal(await saveAccountSound(async () => "tok", false, broken.fetch), "Sound is off on this device. Your account couldn’t save it, so another device keeps its own choice. Code: invalid_response.");
-  assert.equal(soundSaveFailureMessage(false), "Sound is off on this device. Your account couldn’t save it, so another device keeps its own choice. Code: request_failed.");
+  assert.equal(await saveAccountSound(async () => "tok", false, broken.fetch), "Sound off here. Couldn’t sync. Code: invalid_response.");
+  assert.equal(soundSaveFailureMessage(false), "Sound off here. Couldn’t sync. Code: request_failed.");
 });
 
 test.after(() => {
