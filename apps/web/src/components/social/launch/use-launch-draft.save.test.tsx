@@ -71,11 +71,11 @@ test("a conflicting save stops the launch waiting on it instead of launching the
   launchStore.reset(launching());
   const save = await saver(t, { status: 409, body: { error: { code: "draft_conflict", draft: stored() } } });
 
-  // The shown draft becomes the stored one, so the creator sees what is saved;
-  // the save rejects, which is what keeps `runLaunch` from signing it.
-  await assert.rejects(save(), /changed in another tab/);
-  assert.equal(launchStore.get().version, 9);
-  assert.equal(launchStore.get().draft.first_buy, 100);
+  // The creator keeps the unsaved amount available to copy, but cannot sign it.
+  await assert.rejects(save(), /Copy your unsaved edits/);
+  assert.equal(launchStore.get().version, 3);
+  assert.equal(launchStore.get().draft.first_buy, 1);
+  assert.equal(launchStore.get().saveConflict, true);
 });
 
 test("Undo waiting behind a reset save cannot write into a replacement account", async (t) => {

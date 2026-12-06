@@ -186,6 +186,16 @@ test("Details carries the presale's links", () => {
   for (const label of ["Cover", "Short description", "Links"]) assert.match(html, new RegExp(label), label);
 });
 
+test("A save conflict disables picture changes but leaves text available to copy", () => {
+  const state = { ...ready(), saveConflict: true, coverPreview: "https://blob.example/cover.webp" };
+  const details = renderToStaticMarkup(<DetailsStep form={form(state)} onCover={() => undefined} onCoverRemove={() => undefined} />);
+  assert.match(details, /<button[^>]*disabled[^>]*>Remove<\/button>/);
+  assert.match(details, /<button[^>]*aria-label="Replace cover image"[^>]*disabled/);
+  assert.doesNotMatch(details, /<textarea[^>]*disabled/);
+  const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
+  assert.match(coin, /<button[^>]*aria-label="Replace logo"[^>]*disabled/);
+});
+
 test("Review lists every group and Launch waits for a finished draft", () => {
   const done = ready();
   assert.deepEqual(issuesOf(done), []);

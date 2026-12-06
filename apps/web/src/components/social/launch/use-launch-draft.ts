@@ -8,7 +8,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
-import { launchDraftResponseSchema, type LaunchDraftResponse, type LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
@@ -50,6 +50,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     staleDraft: sameDraft && source !== "read" && current.staleDraft,
     draftId: body.draft_id,
     version: body.version,
+    stored: body,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules: body.rules,
     logoUrl: body.logo_url,
@@ -76,32 +77,49 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
   return useCallback((signal?: AbortSignal): LaunchApiOptions => ({ getAccessToken: () => tokens.current?.() ?? Promise.resolve(null), signal }), []);
 }
 
-async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
+async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
+  const epoch = launchStore.get().editorEpoch;
+  const inEditor = () => {
+    const current = launchStore.get();
+    return !signal.aborted && current.accountId === owner && current.editorEpoch === epoch && !current.saveConflict;
+  };
   const latest = await fetchLatestLaunchDraftId(api(signal));
-  if (signal.aborted) return;
+  if (!inEditor()) return;
   if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const draft = await fetchLaunchDraft(api(signal), latest.body);
-  if (signal.aborted) return;
+  if (!inEditor()) return;
   if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
   else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
-/** Loads the account's newest unpublished draft once the account is known; a visitor is asked to sign in. */
+function hasHeldDraft(owner: string | null): boolean {
+  const draft = launchStore.get();
+  return owner !== null && draft.accountId === owner && draft.saveConflict;
+}
+
+/** Initializes the editor and loads the owner's draft unless local work is being held for copying. */
 export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; ready: boolean; accountId: string | null; api: Api }>): void {
   const { context, signedIn, sessionPending, ready, accountId, api } = input;
-  useEffect(() => {
-    if (!context.publish.available) return;
-    if (!signedIn && !sessionPending) {
-      launchStore.reset({ ...initialLaunchState(context), phase: "visitor" });
+  const owner = signedIn && ready ? accountId : null;
+  useLayoutEffect(() => {
+    const current = launchStore.get();
+    if (owner !== null && current.accountId === owner && current.phase === "ready" && current.dirty) {
+      // The old editor's save queue is gone. Keep its unconfirmed text without
+      // trusting the new editor to retry at a version it didn't reconcile.
+      if (!current.saveConflict || current.sheetOpen) launchStore.set({ saveConflict: true, sheetOpen: false });
       return;
     }
-    if (!ready || !accountId) return;
+    const initial = initialLaunchState(context);
+    const phase = initial.phase === "loading" && !signedIn && !sessionPending ? "visitor" : initial.phase;
+    launchStore.reset({ ...initial, accountId: owner, phase });
+  }, [context, owner, signedIn, sessionPending]);
+  useEffect(() => {
+    if (!context.publish.available || !owner || hasHeldDraft(owner)) return;
     const controller = new AbortController();
-    launchStore.reset({ ...initialLaunchState(context), accountId });
-    void loadNewest(api, controller.signal);
+    void loadNewest(api, controller.signal, owner);
     return () => controller.abort();
-  }, [context, signedIn, sessionPending, ready, accountId, api]);
+  }, [context, owner, api]);
 }
 
 type DraftSession = Pick<LaunchState, "accountId" | "draftId" | "draftEpoch">;
@@ -169,12 +187,22 @@ function missedDraftSave(guarded: boolean): void {
   if (guarded) throw undoUnavailable();
 }
 
-const pendingUndo = new Map<string, Promise<void>>();
+const pendingSaves = new Map<string, Set<Promise<void>>>();
 
-export function pendingLaunchUndoSave(owner?: string | null): Promise<unknown> | null {
-  if (owner === null) return null;
-  if (owner !== undefined) return pendingUndo.get(owner) ?? null;
-  return pendingUndo.size ? Promise.allSettled([...pendingUndo.values()]) : null;
+function trackLaunchSave(owner: string, operation: Promise<void>): void {
+  const saves = pendingSaves.get(owner) ?? new Set<Promise<void>>();
+  pendingSaves.set(owner, saves);
+  saves.add(operation);
+  const settled = () => {
+    saves.delete(operation);
+    if (!saves.size) pendingSaves.delete(owner);
+  };
+  void operation.then(settled, settled);
+}
+
+export function pendingLaunchSaves(owner: string | null): Promise<unknown> | null {
+  const saves = owner === null ? undefined : pendingSaves.get(owner);
+  return saves?.size ? Promise.allSettled(saves) : null;
 }
 
 type WriteResponse = Awaited<ReturnType<typeof saveLaunchDraft>>;
@@ -234,14 +262,14 @@ async function reloadPublishedDraft(api: Api, current: DraftWrite, answer: Write
   throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
 }
 
-function throwDraftConflict(draft: unknown, current: DraftWrite, toast: ReturnType<typeof useToast>): never {
-  const stored = launchDraftResponseSchema.safeParse(draft);
-  if (stored.success && stored.data.draft_id === current.draftId) {
-    if (!adoptLaunchDraft(stored.data, "conflict")) holdDraftSave();
-    toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
-  }
-  // Do not launch against amounts the creator didn't confirm.
-  throw new PublicError("This draft changed in another tab. Check it, then launch again.", { code: "draft_conflict" });
+function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): boolean {
+  const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId } = launchStore.get();
+  if (saveConflict || !dirty || draft !== write.draft || answer.draft_id !== draftId || answer.version >= version) return false;
+  if (!stored || stored.draft_id !== draftId || stored.version !== version || publishing !== write.publishing || publishedLaunchId !== null) return false;
+  if (!matchesStoredDraft(stored.draft, write.draft)) return false;
+  // Do not install the older acknowledgement's metadata or rebase a retry.
+  launchStore.set({ dirty: false });
+  return true;
 }
 
 function rejectSupersededUndo(answer: WriteResponse): void {
@@ -251,12 +279,12 @@ function rejectSupersededUndo(answer: WriteResponse): void {
 }
 
 async function applySaveAnswer(
-  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveConflict: boolean,
+  api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>,
 ): Promise<void> {
   if (answer.status === "ok") {
     // Adopting and clearing dirty is one update. A stale answer may not do either.
     const newerLocalEdits = launchStore.get().draft !== current.draft;
-    if (!adoptLaunchDraft(answer.body, "save", newerLocalEdits)) holdDraftSave();
+    if (!adoptLaunchDraft(answer.body, "save", newerLocalEdits) && !confirmFromNewerRow(current, answer.body)) holdDraftSave();
     return;
   }
   // An edit refused for a published coin cannot be retried.
@@ -264,10 +292,7 @@ async function applySaveAnswer(
     return reloadPublishedDraft(api, current, answer, toast);
   }
   launchStore.set({ dirty: true });
-  if (answer.status === "refused" && answer.code === "draft_conflict") {
-    if (preserveConflict) holdDraftSave();
-    throwDraftConflict(answer.error.draft, current, toast);
-  }
+  if (answer.status === "refused" && answer.code === "draft_conflict") holdDraftSave();
   throw new PublicError("Your draft couldn’t save. It will retry when you edit again.", answer);
 }
 
@@ -350,7 +375,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (!inSession()) return missedDraftSave(guarded);
       if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
       if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
-      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast);
     })().finally(() => {
       saving.current = null;
     });
@@ -360,11 +385,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
   const save = useCallback<SaveLaunch>((stillCurrent) => {
     const { accountId } = launchStore.get();
     const promise = flush(stillCurrent);
-    if (stillCurrent && accountId !== null) {
-      pendingUndo.set(accountId, promise);
-      const settled = () => { if (pendingUndo.get(accountId) === promise) pendingUndo.delete(accountId); };
-      void promise.then(settled, settled);
-    }
+    if (accountId !== null) trackLaunchSave(accountId, promise);
     return promise;
   }, [flush]);
 

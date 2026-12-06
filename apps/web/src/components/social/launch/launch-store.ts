@@ -4,7 +4,7 @@ import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
-import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
@@ -40,7 +40,7 @@ export type LaunchState = Readonly<{
   editorEpoch: number;
   /** Creator edits, not price-driven amount fills. */
   editRevision: number;
-  /** The route reopened while Undo was saving. Keep the prior editor out of the rail. */
+  /** The route reopened before the owner or their outstanding saves settled. Hide the prior rail. */
   reopening: boolean;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
@@ -51,7 +51,9 @@ export type LaunchState = Readonly<{
    * a stored draft with amounts loads.
    */
   amountsFor: string | null;
-  /** Edited since the last save went out. */
+  /** Latest admitted server response, including fields hidden by newer local edits. */
+  stored: LaunchDraftResponse | null;
+  /** Local content is not yet confirmed saved. */
   dirty: boolean;
   /**
    * An edit or publish attempt failed and the stored draft could not be
@@ -122,6 +124,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     draft,
     raiseMinimum: null,
     amountsFor: quote,
+    stored: null,
     dirty: false,
     staleDraft: false,
     saveConflict: false,
@@ -407,8 +410,14 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
   return !sameLaunchDraft({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }, defaults);
 }
 
-export function canRestartLaunchDraft(current: Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "saveConflict" | "publishing" | "publishedLaunchId">): boolean {
-  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
+type DraftEditAvailability = Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "publishing" | "publishedLaunchId">;
+
+function canRestoreLaunchDraft(current: DraftEditAvailability): boolean {
+  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
+}
+
+export function canRestartLaunchDraft(current: DraftEditAvailability & Pick<LaunchState, "saveConflict">): boolean {
+  return !current.saveConflict && canRestoreLaunchDraft(current);
 }
 
 /**
@@ -459,7 +468,8 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
  * and the marks and the open step of a coin on the chain would be rewritten.
  */
 export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
-  if (!canRestartLaunchDraft(state) || launchDraftStarted(state)
+  // A conflict blocks writes, not recovering the old fields for copying.
+  if (!canRestoreLaunchDraft(state) || launchDraftStarted(state)
     || state.draftId !== before.draftId || state.accountId !== before.accountId || state.draftEpoch !== before.draftEpoch) return false;
   launchStore.edit(() => before.draft);
   // The same seatbelt, and the same caveat: unreachable past the guard above,

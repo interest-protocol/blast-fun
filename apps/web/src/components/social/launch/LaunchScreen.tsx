@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchUndoSave, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchSaves, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -236,7 +236,7 @@ export function LaunchPageFrame({ state, save, off, children, before, after }: R
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
           <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
-            Your edits are still on this page. Copy anything you want to keep before reloading the saved draft.
+            Your edits are still on this page. Copy anything you want to keep before reloading the saved draft. Images can’t change until you reload.
           </EmptyState>
         ) : null}
         {children}
@@ -258,27 +258,29 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   const owner = viewer.signedIn
     ? accountState.status === "ready" ? accountState.account?.account_id ?? null : undefined
     : viewer.sessionPending ? undefined : null;
-  return <LaunchUndoReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchPageFrame state={initialLaunchState(context)}><LaunchLoadingFields /></LaunchPageFrame>}>
+  if (!context.publish.available) return <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />;
+  return <LaunchSaveReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchPageFrame state={initialLaunchState(context)}><LaunchLoadingFields /></LaunchPageFrame>}>
     <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />
-  </LaunchUndoReopen>;
+  </LaunchSaveReopen>;
 }
 
-/** Reopening waits for the old editor's Undo before resetting the store or loading its draft. */
-export function LaunchUndoReopen({ children, fallback, owner }: Readonly<{ children: ReactNode; fallback: ReactNode; owner?: string | null }>) {
-  const [pending, setPending] = useState(() => pendingLaunchUndoSave(owner));
+/** Opening while a save is out must not load a revision the previous editor is replacing. */
+export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ children: ReactNode; fallback: ReactNode; owner: string | null | undefined }>) {
+  const [pending, setPending] = useState(() => pendingLaunchSaves(owner ?? null));
   useEffect(() => {
     if (!pending) return;
     let mounted = true;
-    const resume = () => { if (mounted) setPending(null); };
+    const resume = () => { if (mounted) setPending(pendingLaunchSaves(owner ?? null)); };
     void pending.then(resume, resume);
     return () => { mounted = false; };
-  }, [pending]);
+  }, [owner, pending]);
+  const waiting = pending !== null || owner === undefined;
   useLayoutEffect(() => {
-    if (!pending) return;
+    if (!waiting) return;
     launchStore.set({ reopening: true });
     return () => launchStore.set({ reopening: false });
-  }, [pending]);
-  return <>{pending ? fallback : children}</>;
+  }, [waiting]);
+  return <>{waiting ? fallback : children}</>;
 }
 
 function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
@@ -287,12 +289,9 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   viewer: ReturnType<typeof useSocialViewer>;
 }>) {
   const { status, account } = accountState;
-  useLayoutEffect(() => {
-    launchStore.reset(initialLaunchState(context));
-  }, [context]);
   const state = useLaunchState();
   useRaiseMinimum(state);
-  const waiting = defaultsWait(state);
+  const waiting = state.saveConflict ? null : defaultsWait(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {

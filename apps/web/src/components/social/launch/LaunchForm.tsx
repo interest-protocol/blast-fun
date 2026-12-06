@@ -159,11 +159,11 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
     <Card id="coin" title="Coin">
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={`${cx("cr-logo")} ${lcx("lc-logo")}`} data-f="logo" onClick={() => file.current?.click()} variant="ghost">
+          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={`${cx("cr-logo")} ${lcx("lc-logo")}`} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()} variant="ghost">
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
           </IconButton>
-          <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={file} />
+          <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
           <CrErr message={shown(form, "logo")} path="logo" />
@@ -449,10 +449,10 @@ export function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: F
     <Card id="details" title="Details">
       <CrField label="Cover">
         <div className={cx("cr-cover-head")}>
-          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</Button>
-          {cover ? <Button onClick={onCoverRemove} size="sm">Remove</Button> : null}
+          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} disabled={form.state.saveConflict} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</Button>
+          {cover ? <Button disabled={form.state.saveConflict} onClick={onCoverRemove} size="sm">Remove</Button> : null}
         </div>
-        <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={file} />
+        <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
         {phone ? <PhoneCoverGuide /> : null}
         <div className={cx("cr-cover-frame", cover && "has-cover")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded cover, any https host */}

@@ -14,7 +14,7 @@ const { createRoot } = await import("react-dom/client");
 const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { LaunchPageFrame, LaunchUndoReopen } = await import("./LaunchScreen");
+const { LaunchPageFrame, LaunchSaveReopen } = await import("./LaunchScreen");
 const { adoptLaunchDraft, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
@@ -323,7 +323,7 @@ for (const outcome of ["saved", "retry", "retry reply lost", "foreign", "offline
     const host = dom.document.createElement("div");
     const root = createRoot(host);
     t.after(() => act(async () => root.unmount()));
-    await act(async () => root.render(<LaunchUndoReopen owner={initial.accountId} fallback={<output>Loading</output>}><output>Ready</output></LaunchUndoReopen>));
+    await act(async () => root.render(<LaunchSaveReopen owner={initial.accountId} fallback={<output>Loading</output>}><output>Ready</output></LaunchSaveReopen>));
     assert.equal(host.textContent, "Loading");
     await act(async () => {
       if (outcome === "offline") read.resolve(new Response(null, { status: 503 }));
@@ -396,6 +396,74 @@ test("A media response during Undo cannot replace the payload or mark an older a
   assert.equal(launchStore.get().saveConflict, true);
   await act(async () => assert.equal(adoptLaunchDraft({ ...advanced, version: 6 }, "read"), false));
   assert.equal(launchStore.get().draft.name, "Pip", "late reads can't discard a held local draft");
+});
+
+test("An older save acknowledgement keeps confirmed newer cover metadata without pausing", async (t) => {
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ dirty: true, cover });
+  const reply = Promise.withResolvers<Response>();
+  let write: LaunchState["draft"] | undefined;
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      write = JSON.parse(String(init?.body)).draft;
+      return reply.promise;
+    },
+  }) });
+  let saved!: Promise<void>;
+  await act(async () => { saved = page.flush(); });
+  await waitFor(() => write, "the save reaches the server");
+  const newer = await draftResponse(initial, write!, 4).json() as LaunchDraftResponse;
+  await act(async () => adoptLaunchDraft(newer, "save"));
+  const older = await draftResponse(initial, write!, 3).json() as LaunchDraftResponse;
+  await act(async () => { reply.resolve(Response.json({ ...older, cover })); await saved; });
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().cover, null, "the older acknowledgement cannot replace newer media");
+  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().saveConflict, false);
+});
+
+test("A reset conflict cannot overwrite a creator's queued restoration", async (t) => {
+  const initial = typed();
+  const reply = Promise.withResolvers<Response>();
+  let writes = 0;
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: () => { writes++; return reply.promise; },
+  }) });
+  await page.press();
+  let refused!: Promise<void>;
+  await act(async () => { refused = assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  await waitFor(() => writes, "the reset reaches the server");
+  await (await page.offer())!.press();
+  const other = await draftResponse(initial, { ...initial.draft, name: "Other tab" }, 3).json();
+  await act(async () => { reply.resolve(Response.json({ error: { code: "draft_conflict", draft: other } }, { status: 409 })); await refused; });
+  await waitFor(refusal, "the restored local draft could not save");
+  assert.equal(writes, 1);
+  assert.equal(launchStore.get().draft.name, "Pip");
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().saveConflict, true);
+});
+
+test("Undo can recover the old fields for copying after the reset save conflicts", async (t) => {
+  const initial = typed();
+  let writes = 0;
+  const other = await draftResponse(initial, { ...initial.draft, name: "Other tab" }, 3).json();
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async () => {
+      writes++;
+      return Response.json({ error: { code: "draft_conflict", draft: other } }, { status: 409 });
+    },
+  }) });
+  await page.press();
+  const offer = await page.offer();
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  await offer!.press();
+  await waitFor(refusal, "locally restored fields cannot be saved");
+  assert.equal(writes, 1);
+  assert.equal(launchStore.get().draft.name, "Pip");
+  assert.equal(launchStore.get().saveConflict, true);
 });
 
 test("A version installed after reconciliation cannot become the Undo PUT base", async (t) => {
@@ -563,59 +631,80 @@ for (const fill of [true, false]) {
   });
 }
 
-test("Reopening the same draft waits for the restoration to be saved before loading", async (t) => {
-  const initial = typed();
-  const reply = Promise.withResolvers<Response>();
-  const writes: LaunchState["draft"][] = [];
-  const page = await mountPage(t, initial, { api: () => ({
-    getAccessToken: () => Promise.resolve("token"),
-    fetch: (_url, init) => {
-      writes.push(JSON.parse(String(init?.body)).draft);
-      return reply.promise;
-    },
-  }) });
-  await page.press();
-  await (await page.offer())!.press();
-  await waitFor(() => writes.length, "Undo reached the service");
-  await page.unmount();
+for (const outcome of ["reset", "undo", "undo conflict", "offline Undo", "new typing after reset"] as const) {
+  test(`Same-owner reopening waits for the draft save and preserves held edits (${outcome})`, async (t) => {
+    const initial = typed();
+    const reply = Promise.withResolvers<Response>();
+    const writes: LaunchState["draft"][] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: (_url, init) => {
+        if (init?.method === "GET") return Promise.resolve(new Response(null, { status: 503 }));
+        writes.push(JSON.parse(String(init?.body)).draft);
+        return reply.promise;
+      },
+    }) });
+    await page.press();
+    if (outcome === "reset" || outcome === "new typing after reset") {
+      await act(async () => { void page.flush(); });
+    } else {
+      await (await page.offer())!.press();
+    }
+    await waitFor(() => writes.length, "the draft write reached the service");
+    if (outcome === "new typing after reset") {
+      await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Keep my new typing" })));
+    }
+    await page.unmount();
 
-  const host = dom.document.createElement("div");
-  const root = createRoot(host);
-  t.after(() => act(async () => root.unmount()));
-  const reads: string[] = [];
-  let server = { version: 2, draft: initial.draft };
-  const api = () => ({
-    getAccessToken: () => Promise.resolve("token"),
-    fetch: async (url: RequestInfo | URL) => {
-      if (String(url).endsWith(initial.draftId!)) {
-        reads.push("draft");
-        return draftResponse(initial, server.draft, server.version);
+    const host = dom.document.createElement("div");
+    const root = createRoot(host);
+    t.after(() => act(async () => root.unmount()));
+    const reads: string[] = [];
+    let server = { version: 2, draft: initial.draft };
+    const api = () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (url: RequestInfo | URL) => {
+        if (String(url).endsWith(initial.draftId!)) {
+          reads.push("draft");
+          return draftResponse(initial, server.draft, server.version);
+        }
+        reads.push("latest");
+        return Response.json({ drafts: [{
+          draft_id: initial.draftId, version: server.version, updated_at_ms: 0,
+          name: server.draft.name, symbol: server.draft.symbol, logo_url: null,
+        }] });
+      },
+    });
+    function Reopened() {
+      const state = useLaunchState();
+      useLaunchLoad({ context: initial.context, signedIn: true, sessionPending: false, ready: true, accountId: initial.accountId, api });
+      return <LaunchPageFrame state={state}><output>{state.phase === "ready" ? `Loaded v${state.version}` : "Opening draft"}</output></LaunchPageFrame>;
+    }
+    await act(async () => root.render(<LaunchSaveReopen owner={initial.accountId} fallback={<output>Loading</output>}><Reopened /></LaunchSaveReopen>));
+    assert.equal(host.textContent, "Loading");
+    assert.deepEqual(reads, [], "the reopened editor hasn't read a stale version");
+    assert.equal(launchStore.get().reopening, true, "the rail can't render the old draft");
+    await act(async () => {
+      server = { version: 3, draft: writes[0]! };
+      if (outcome === "undo conflict") {
+        const other = await draftResponse(initial, { ...initial.draft, name: "Other tab" }, 3).json();
+        reply.resolve(Response.json({ error: { code: "draft_conflict", draft: other } }, { status: 409 }));
+      } else if (outcome === "offline Undo") {
+        reply.reject(new Error("lost Undo reply"));
+      } else {
+        reply.resolve(draftResponse(initial, server.draft, server.version));
       }
-      reads.push("latest");
-      return Response.json({ drafts: [{
-        draft_id: initial.draftId, version: server.version, updated_at_ms: 0,
-        name: server.draft.name, symbol: server.draft.symbol, logo_url: null,
-      }] });
-    },
+    });
+    const held = outcome === "undo conflict" || outcome === "offline Undo" || outcome === "new typing after reset";
+    const version = outcome === "undo conflict" || outcome === "offline Undo" ? 2 : 3;
+    await waitFor(() => host.querySelector("output")?.textContent === `Loaded v${version}`, "the reopened editor is ready");
+    assert.deepEqual(reads, held ? [] : ["latest", "draft"]);
+    assert.equal(launchStore.get().reopening, false);
+    assert.equal(launchStore.get().draft.name, outcome === "reset" ? "" : outcome === "new typing after reset" ? "Keep my new typing" : "Pip");
+    assert.equal(launchStore.get().saveConflict, held);
+    assert.equal(host.querySelector('[role="alert"]')?.textContent?.includes("Copy anything") ?? false, held);
   });
-  function Reopened() {
-    const state = useLaunchState();
-    useLaunchLoad({ context: initial.context, signedIn: true, sessionPending: false, ready: true, accountId: initial.accountId, api });
-    return <output>{state.phase === "ready" ? `Loaded v${state.version}` : "Opening draft"}</output>;
-  }
-  await act(async () => root.render(<LaunchUndoReopen owner={initial.accountId} fallback={<output>Loading</output>}><Reopened /></LaunchUndoReopen>));
-  assert.equal(host.textContent, "Loading");
-  assert.deepEqual(reads, [], "the reopened editor hasn't read a stale version");
-  assert.equal(launchStore.get().reopening, true, "the rail can't render the old draft");
-  await act(async () => {
-    server = { version: 3, draft: writes[0]! };
-    reply.resolve(draftResponse(initial, server.draft, server.version));
-  });
-  await waitFor(() => host.textContent === "Loaded v3", "the reopened editor sees the acknowledged version");
-  assert.deepEqual(reads, ["latest", "draft"]);
-  assert.equal(launchStore.get().reopening, false);
-  assert.equal(launchStore.get().draft.name, "Pip");
-});
+}
 
 test("A late Undo response can't dirty a replacement session using the same account and draft ID", async (t) => {
   const initial = typed();
