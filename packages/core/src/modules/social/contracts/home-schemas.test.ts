@@ -12,6 +12,7 @@ import {
   homePublishedContracts,
   homeTraderSchema,
 } from "./home-schemas.ts";
+import { appHomeSchema } from "./app-home.ts";
 import { socialHomeActivityPath } from "./home.ts";
 
 test("home amounts validate nested wire values without coercing", () => {
@@ -149,7 +150,7 @@ test("trader holdings must identify a presale or a launch", () => {
   );
 });
 
-test("the published following contract accepts a coin without a presale, as Discover does", () => {
+function homeCoinFixture() {
   const activity = {
     scope: "pool",
     window: "24h",
@@ -167,7 +168,7 @@ test("the published following contract accepts a coin without a presale, as Disc
     latest_ms: null,
     preview: [],
   };
-  const coin = {
+  return {
     presale_id: null,
     coin_type: "coin",
     symbol: "COIN",
@@ -194,6 +195,10 @@ test("the published following contract accepts a coin without a presale, as Disc
     sale: null,
     top_holders: { holders: [], share_bps: null },
   };
+}
+
+test("the published following contract accepts a coin without a presale, as Discover does", () => {
+  const coin = homeCoinFixture();
   assert.equal(
     homePublishedContracts["home-coins-page"].definitions.coin.safeParse(coin)
       .success,
@@ -212,6 +217,33 @@ test("the published following contract accepts a coin without a presale, as Disc
     }).success,
     false,
   );
+});
+
+test("app Home accepts added coin fields and rejects malformed known fields", () => {
+  const coin = homeCoinFixture();
+  const appCoin = {
+    ...coin,
+    market_cap_usd: null,
+    volume_usd: "0.00",
+    last_trade_ms: null,
+    progress_bps: null,
+    known_deployer: false,
+    links: { x: null, telegram: null, website: null },
+    future_badge: true,
+  };
+  const page = {
+    window: "24h",
+    clock_ms: 0,
+    as_of: { checkpoint: 0, timestamp_ms: 0, lag_ms: 0 },
+    columns: { new: [appCoin], graduating: [], graduated: [] },
+  };
+
+  const parsed = appHomeSchema.parse(page);
+  assert.equal(parsed.columns.new[0]?.future_badge, true);
+  assert.equal(appHomeSchema.safeParse({
+    ...page,
+    columns: { ...page.columns, new: [{ ...appCoin, hot: "yes" }] },
+  }).success, false);
 });
 
 test("indexed market pool venues retain open-string read-model semantics", () => {
