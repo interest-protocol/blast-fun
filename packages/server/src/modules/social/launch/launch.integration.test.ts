@@ -1,6 +1,7 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -31,6 +32,7 @@ import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/mod
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
+import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
@@ -416,6 +418,58 @@ test("a publication written under rollback still retires detached files without 
     assert.equal(published.logo_url, draft.logo_url);
     assert.equal(covers.size, 0);
     assert.equal(logos.size, 1);
+    const down = await readFile(new URL("../../../../../core/src/modules/database/migrations/0178_launch_media_retirement.down.sql", import.meta.url), "utf8");
+    const connection = await admin.connect();
+    try {
+      await connection.query("BEGIN");
+      await connection.query(down);
+      assert.equal((await connection.query("SELECT to_regclass('social_launch_retired_media') AS journal")).rows[0].journal, null);
+    } finally {
+      await connection.query("ROLLBACK");
+      connection.release();
+    }
+  }));
+
+test("the cleanup sweep protects attached, detached and published images even with untrusted journal rows", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const removed: string[] = [];
+    const store = {
+      async write(key: string) { return { url: `https://blob.example/${key}` }; },
+      async remove(url: string) { removed.push(url); },
+    };
+    const routes = make({ logoStore: () => store, coverStore: () => store, reserveMediaCleanup: () => null });
+    const id = uuid(0x10fe);
+    const draft = await finishedDraft(routes, png, id);
+    const covered = await ok<LaunchDraftResponse>(await routes.cover.POST(request(KAI.did, `${path(id, "/cover")}&version=${draft.version}`, {
+      method: "POST", body: await coverForm("#663399"),
+    }), testClient()));
+    assert.ok(covered.cover && covered.logo_url);
+    const { cover, logo_url: logo } = covered;
+    const alias = logo.replace("blob.example", "other.example");
+    const wrongPath = logo.replace("/create-logos/", "/ignored/../create-logos/");
+    await admin.query(`INSERT INTO social_launch_retired_media (draft_id, kind, url)
+      VALUES ($1,'cover',$2),($1,'logo',$3),($1,'logo',$4),($1,'logo',$5)`,
+      [id, cover.url, logo, alias, wrongPath]);
+    const sweep = () => drainRetiredLaunchMedia({
+      transaction: (run, options) => withTransaction(admin, (tx) => run(tx.forModule("social"), tx), options),
+    }, store, store);
+    await sweep();
+    assert.deepEqual(removed, []);
+    assert.equal((await admin.query("SELECT count(*)::int AS count FROM social_launch_retired_media")).rows[0].count, 3,
+      "only the malformed entry was dropped");
+
+    await ok(await routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: covered.version, draft: draft.draft, show_images: { logo: true, cover: false } },
+    }), testClient()));
+    await sweep();
+    assert.deepEqual(removed, [], "the detached cover is still held for Undo");
+
+    await admin.query(`UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3,
+      published_at = clock_timestamp() WHERE draft_id = $1`, [id, COIN, OBJECT("1a")]);
+    await sweep();
+    assert.deepEqual(removed, [cover.url], "the abandoned cover can retire without another API request");
+    assert.deepEqual((await admin.query("SELECT url FROM social_launch_retired_media ORDER BY url")).rows.map((row) => row.url),
+      [logo, alias].sort(), "the published logo remains protected even through a journal alias");
   }));
 
 test("a reset receipt only authorizes its own version and never creates a row while restoring", { skip }, () =>

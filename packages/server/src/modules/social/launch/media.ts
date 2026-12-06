@@ -44,30 +44,55 @@ export async function scheduleRetiredLaunchMedia(
   reserve?: ReserveMediaCleanup,
 ): Promise<void> {
   if (!logoStore && !coverStore) return;
-  const cleanup = async () => {
-    // Lease and release in separate transactions. A failed deletion or worker
-    // exit leaves a retryable record without holding a lock during Blob I/O.
-    const batch = await context.transaction((social) => social.write<RetiredMedia>(TABLE, `UPDATE ${TABLE} AS media
-      SET retry_after = clock_timestamp() + INTERVAL '1 minute' FROM (
-      SELECT url FROM ${TABLE} WHERE retry_after <= statement_timestamp()
-        AND (CASE kind WHEN 'logo' THEN $1::boolean ELSE $2::boolean END)
-      ORDER BY retry_after, url LIMIT 4 FOR UPDATE SKIP LOCKED
-    ) AS ready WHERE media.url = ready.url RETURNING media.draft_id, media.url, media.kind`,
-    [logoStore !== null, coverStore !== null]), { label: "social.launch_media_retirement_lease" });
-    const removed = await Promise.all(batch.rows.map(async ({ draft_id, url, kind }) => {
-      const store = kind === "logo" ? logoStore : coverStore;
-      const folder = kind === "logo" ? draftLogoFolder(draft_id) : launchDraftCoverFolder(draft_id);
-      const owned = URL.canParse(url) && new URL(url).pathname.startsWith(`/${folder}/`);
-      // Discard a malformed journal entry, but never send it to Blob.
-      if (!owned || await removeLaunchMediaObject(store, url, kind === "logo" ? "logo_remove" : "cover_remove")) return url;
-      return null;
-    }));
-    const confirmed = removed.filter((url) => url !== null);
-    if (confirmed.length) {
-      await context.transaction((social) => social.write(TABLE, `DELETE FROM ${TABLE} WHERE url = ANY($1::text[])`, [confirmed]),
-        { label: "social.launch_media_retirement_finish" });
-    }
-  };
+  const cleanup = () => drainRetiredLaunchMedia(context, logoStore, coverStore);
   if (reserve) reserve()?.attach(cleanup);
   else await cleanup();
+}
+
+// Draft-owned keys can only attach to the draft ID in their path. Verify the
+// live reference, not the journal's assertion. Compare paths even if the
+// journal URL uses a different host. Finalized rows can't Undo detached media.
+const LEASE_SQL = `UPDATE ${TABLE} AS media
+  SET retry_after = clock_timestamp() + INTERVAL '1 minute' FROM (
+    SELECT candidate.url FROM ${TABLE} AS candidate
+    WHERE candidate.retry_after <= statement_timestamp()
+      AND (CASE candidate.kind WHEN 'logo' THEN $1::boolean ELSE $2::boolean END)
+      AND NOT EXISTS (
+        SELECT FROM social_launch_drafts AS draft WHERE draft.draft_id = candidate.draft_id
+          AND substring(candidate.url FROM '^https://[^/]+(/[^?#]+)') IN (
+            substring(draft.logo_url FROM '^https://[^/]+(/[^?#]+)'),
+            '/' || draft.cover_key,
+            CASE WHEN draft.published_launch_id IS NULL THEN substring(draft.reset_media->>'logo_url' FROM '^https://[^/]+(/[^?#]+)') END,
+            CASE WHEN draft.published_launch_id IS NULL THEN '/' || (draft.reset_media->>'cover_key') END
+          )
+      )
+    ORDER BY candidate.retry_after, candidate.url LIMIT 4 FOR UPDATE OF candidate SKIP LOCKED
+  ) AS ready WHERE media.url = ready.url RETURNING media.draft_id, media.url, media.kind`;
+
+const DRAFT_MEDIA_FILE = /^[0-9a-f]{64}\.webp$/;
+
+/** Lease and finish separately so a Blob failure never loses the journal. */
+export async function drainRetiredLaunchMedia(
+  context: Pick<SocialRequestContext, "transaction">,
+  logoStore: LaunchAssetRemover | null,
+  coverStore: LaunchAssetRemover | null,
+): Promise<void> {
+  const batch = await context.transaction((social) => social.write<RetiredMedia>(TABLE, LEASE_SQL,
+    [logoStore !== null, coverStore !== null]), { label: "social.launch_media_retirement_lease" });
+  const removed = await Promise.all(batch.rows.map(async ({ draft_id, url, kind }) => {
+    const store = kind === "logo" ? logoStore : coverStore;
+    const folder = kind === "logo" ? draftLogoFolder(draft_id) : launchDraftCoverFolder(draft_id);
+    const parsed = URL.canParse(url) ? new URL(url) : null;
+    const prefix = `/${folder}/`;
+    const owned = parsed && parsed.href === url && parsed.protocol === "https:" && !parsed.username && !parsed.password &&
+      !parsed.search && !parsed.hash && parsed.pathname.startsWith(prefix) && DRAFT_MEDIA_FILE.test(parsed.pathname.slice(prefix.length));
+    // Discard malformed entries without sending them to Blob.
+    if (!owned || await removeLaunchMediaObject(store, url, kind === "logo" ? "logo_remove" : "cover_remove")) return url;
+    return null;
+  }));
+  const confirmed = removed.filter((url) => url !== null);
+  if (confirmed.length) {
+    await context.transaction((social) => social.write(TABLE, `DELETE FROM ${TABLE} WHERE url = ANY($1::text[])`, [confirmed]),
+      { label: "social.launch_media_retirement_finish" });
+  }
 }

@@ -102,10 +102,13 @@ Use the same migration command from the PR or release commit's root
 ## Launch draft media
 
 The Render API retires draft-only media after sending the response. Postgres
-keeps pending deletes in `social_launch_retired_media`. Later draft media or
-publication requests retry a failed or interrupted deletion after its one-minute
-lease expires. Monitor the queue and `social.launch` removal failures if Blob
-is unavailable. Shared historical cover and logo keys are never queued.
+keeps pending deletes in `social_launch_retired_media`. Draft media and
+publication requests wake cleanup. Each API process also checks once per minute
+when Blob is configured, so deferred or interrupted deletion can resume without
+another request. A deletion can retry after its one-minute lease expires.
+Monitor the queue and `social.launch` removal failures if Blob is unavailable.
+The cleanup lease checks live draft references before deletion. Shared
+historical cover and logo keys are never queued.
 Cleanup has its own after-response slots per API process, separate from
 sponsorship. The default is two. Set `BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS` to
 an integer from one to four to override it.

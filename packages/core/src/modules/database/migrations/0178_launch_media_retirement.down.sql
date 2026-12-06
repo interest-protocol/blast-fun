@@ -6,7 +6,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM social_launch_retired_media) OR EXISTS (
     SELECT 1 FROM social_launch_drafts
     WHERE cover_key LIKE 'launch-draft-covers/%'
-      OR reset_media->>'cover_key' LIKE 'launch-draft-covers/%'
+      OR (published_launch_id IS NULL AND reset_media->>'cover_key' LIKE 'launch-draft-covers/%')
   ) THEN
     RAISE EXCEPTION 'Keep migration 0178 while retired media is pending or launch-only covers exist';
   END IF;
