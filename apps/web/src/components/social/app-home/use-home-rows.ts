@@ -33,7 +33,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWind
   return { figuresOf, pops: trades.state.pops };
 }
 
-/** The wallet's SUI and USDC in atoms, once the shell's portfolio read lands. */
+/** The active signing wallet's SUI and USDC in atoms, once its read is ready. */
 export function usePayBalances(): Readonly<Record<QuickPay, string>> | null {
   const balances = useHomeTradingPortfolio()?.balances ?? null;
   return useMemo(() => balances ? { sui: balances.sui.atoms, usdc: balances.usdc.atoms } : null, [balances]);

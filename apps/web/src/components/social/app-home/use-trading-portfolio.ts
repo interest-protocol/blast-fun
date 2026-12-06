@@ -11,6 +11,17 @@ import { useSocialAccount } from "../use-social-account";
 
 const noToken = async () => null;
 
+type AccountWallets = NonNullable<ReturnType<typeof useSocialAccount>["account"]>["wallets"];
+
+function useSigningWalletAddress(viewer: ReturnType<typeof useSocialViewer>, wallets: AccountWallets | undefined, enabled: boolean) {
+  const client = useAppQueryClient();
+  const needsIdentity = enabled && Boolean(wallets?.length);
+  const identity = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: needsIdentity }, client);
+  if (!needsIdentity || identity.isError) return undefined;
+  const candidate = identity.data?.address;
+  return wallets?.some((wallet) => wallet.address === candidate) ? candidate : undefined;
+}
+
 /** Use indexed holdings for the wallet that can sign. The portfolio total still includes linked wallets. */
 export function useHomeTradingPortfolio(enabled = true) {
   const viewer = useSocialViewer();
@@ -21,10 +32,8 @@ export function useHomeTradingPortfolio(enabled = true) {
   const accountWallets = account?.wallets;
   const oneEmbedded = accountWallets?.length === 1 && accountWallets[0]?.kind === "embedded";
   const canShare = oneEmbedded && viewer.sessionIdentity !== "wallet";
-  const needsScope = enabled && viewer.signedIn && !viewer.sessionPending && Boolean(accountWallets?.length) && !canShare;
-  const identity = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), token), enabled: needsScope }, client);
-  const candidate = identity.isError ? null : identity.data?.address;
-  const address = needsScope && accountWallets?.some((wallet) => wallet.address === candidate) ? candidate : undefined;
+  const canRead = enabled && viewer.signedIn && !viewer.sessionPending;
+  const address = useSigningWalletAddress(viewer, accountWallets, canRead && !canShare);
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address ?? undefined),
     enabled: Boolean(address),
@@ -36,7 +45,7 @@ export function useHomeTradingPortfolio(enabled = true) {
       return false;
     },
   }, client);
-  if (!enabled || !viewer.signedIn || viewer.sessionPending) return null;
+  if (!canRead) return null;
   const holdings = canShare ? portfolio : address ? scoped.data : null;
   return holdings?.wallet_sync?.status === "ready" ? holdings : null;
 }
