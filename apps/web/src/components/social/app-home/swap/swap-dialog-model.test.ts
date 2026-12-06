@@ -110,8 +110,11 @@ test("valid slippage becomes exact basis points and invalid values cannot quote"
   }
 });
 
-test("quick picks leave out the pay coin", () => {
-  assert.deepEqual(quickPicks(SUI_COIN, [market("PRISM", "+16%")], []).map((c) => c.symbol), ["USDC", "PRISM"]);
+test("quick picks leave out the pay coin and follow the first three eligible Trending ranks", () => {
+  const unsupported = market("SKIP", "+95%");
+  const ranked = [unsupported, market("PRISM", "+16%"), market("DRIFT", "-10%"), market("MOON", "+38%"), market("DUST", "+20%")];
+  const picks = quickPicks(SUI_COIN, ranked, [], (coinType) => coinType !== unsupported.coin.coin_type);
+  assert.deepEqual(picks.map((coin) => coin.symbol), ["USDC", "PRISM", "DRIFT", "MOON"]);
 });
 
 test("the V1 money sentence in the board's order", () => {

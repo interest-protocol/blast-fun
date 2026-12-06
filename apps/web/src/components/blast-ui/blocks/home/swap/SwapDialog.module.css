@@ -43,6 +43,13 @@
   margin-block: 0.5rem 0.25rem;
 }
 
+@media (width > 760px) {
+  /* Keep the receive panel still while the 28px shortcuts finish loading. */
+  [data-blast-ui] .dialog :global(.sw-get .k-amt-top) {
+    min-block-size: 1.25rem;
+  }
+}
+
 .foot {
   padding: 14px 8px 0;
 }

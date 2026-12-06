@@ -140,8 +140,6 @@ export function portfolioCoinViews(portfolio: SocialPortfolio | null): readonly 
   return [base(SUI_COIN, balances?.sui), base(USDC_COIN, balances?.usdc), ...coins].filter((coin): coin is WalletCoinView => coin !== null);
 }
 
-const changeNumber = (text: string) => Number(text.replace("−", "-").replace(/[^0-9.+-]/g, "")) || 0;
-
 type PickerInput = Readonly<{
   side: SwapSide;
   query: string;
@@ -231,10 +229,17 @@ export function searchCoins(input: Pick<PickerInput, "held" | "markets" | "resul
   return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && seen.add(coin.coinType)).slice(0, 12);
 }
 
-/** With no coin picked: SUI, USDC and three board movers, minus what you pay with. */
-export function quickPicks(pay: WalletCoinView, markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly WalletCoinView[] {
-  const movers = otherMarkets(markets, held).toSorted((a, b) => changeNumber(b.change?.text ?? "") - changeNumber(a.change?.text ?? ""));
-  return [SUI_COIN, USDC_COIN, ...movers.slice(0, 3).map(marketCoin)].filter((coin) => coin.coinType !== pay.coinType);
+/** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */
+export function quickPicks(
+  pay: WalletCoinView,
+  trending: readonly SwapMarket[],
+  held: readonly WalletCoinView[],
+  canPick: (coinType: string) => boolean,
+): readonly WalletCoinView[] {
+  const eligible = (coinType: string) => coinType !== pay.coinType && canPick(coinType);
+  const bases = [SUI_COIN, USDC_COIN].filter((coin) => eligible(coin.coinType));
+  const ranked = otherMarkets(trending, held).filter(({ coin }) => eligible(coin.coin_type)).slice(0, 3).map(marketCoin);
+  return [...bases, ...ranked];
 }
 
 /** A V1 panel's dollars (`≈ $32.00`) as the board writes them (`$32.00`); nothing typed is `$0.00`; no price is nothing. */

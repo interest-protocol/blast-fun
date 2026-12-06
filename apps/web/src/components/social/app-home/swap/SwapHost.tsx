@@ -10,9 +10,10 @@
  *
  * Requests: none while closed. Open, the identity read (cached 5 s) and the V1 controller's quotes
  * (the browser's route while typing, one sealed server quote per press); a search asks the coins
- * route once per settled query (250 ms) and shares the V1 picker's one-minute cache. A coin with no
- * launch id from its opener asks the shared curve-launch read once (cached per coin); a curve coin
- * reads its launch from Sui once per open (see `SwapCurve.tsx`).
+ * route once per settled query (250 ms) and shares the V1 picker's one-minute cache. The picker and
+ * desktop quick picks share Home's Trending read. A coin with no launch id from its opener asks the
+ * shared curve-launch read once (cached per coin); a curve coin reads its launch from Sui once per
+ * open (see `SwapCurve.tsx`).
  */
 import { useQuery } from "@tanstack/react-query";
 import { use, useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
@@ -56,6 +57,7 @@ export type SwapHostProps = Readonly<{
   /** Eligible board rows with live figures for the picker and bought coin's price. */
   markets?: readonly SwapMarket[];
   trendingLimit?: number;
+  desktopQuickPicks?: boolean;
   /** A trade filled: the screen's celebration. */
   onTraded?: (end: SwapTradeEnd) => void;
 }>;
@@ -79,13 +81,13 @@ export function useSwap({ guestPreview = false }: Readonly<{ guestPreview?: bool
   return { open, host: { request, onClose } } as const;
 }
 
-export function SwapHost({ request, onClose, markets = [], trendingLimit = HOME_PAGE_DEFAULT, onTraded }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets = [], trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
   const [recent, setRecent] = useState<readonly WalletCoinView[]>([]);
   if (shown === null) return null;
-  return <SwapSession key={shown.id} active={request !== null} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit} />;
+  return <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit} />;
 }
 
 type Picking = Readonly<{ side: SwapSide; query: string }>;
@@ -96,6 +98,7 @@ type SessionProps = Readonly<{
   onClose: () => void;
   markets: readonly SwapMarket[];
   trendingLimit: number;
+  desktopQuickPicks: boolean;
   recent: readonly WalletCoinView[];
   onRecent: (coin: WalletCoinView) => void;
   onTraded?: (end: SwapTradeEnd) => void;
@@ -130,8 +133,9 @@ function SwapSession(props: SessionProps) {
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [turns, setTurns] = useState(0);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
+  const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { read: ranking } = useTrendingRead({
-    ...trendingPageOptions("24h", "trending", props.trendingLimit, active && picking !== null),
+    ...trendingPageOptions("24h", "trending", props.trendingLimit, active && (picking !== null || choosingReceive)),
     refetchOnWindowFocus: false,
     retry: false,
   });
@@ -233,8 +237,8 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     oppositeQuote: controls.curveQuote?.side === side ? controls.curveQuote.coinType : undefined,
   });
   const available = [...markets, ...trending];
-  const picks = quickPicks(pair.pay, markets, held)
-    .filter((coin) => canPickCoin(coin.coinType, { ...pairFor("get"), markets: available }));
+  const receive = { ...pairFor("get"), markets: available };
+  const picks = quickPicks(pair.pay, trending, held, (coinType) => canPickCoin(coinType, receive));
   const choose = (key: string, side: SwapSide) => {
     if (choosingLocked || !canPickCoin(key, { ...pairFor(side), markets: available })) return;
     const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
