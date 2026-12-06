@@ -134,11 +134,11 @@ type FeedPaging = Readonly<{
  * A feed is read a screenful at a time and scrolled fast, so its end is asked for much further out
  * than a list of coins, where a first page that ends just below the fold must not read twice.
  */
-function useFeedEnd(feed: FeedPaging, shown: number) {
+function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
   const more = feed.hasNextPage && !feed.isFetchNextPageError;
   const { fetchNextPage } = feed;
   const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
-  return { more, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, shown, 800) };
+  return { more, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, `${generation}:${shown}`, 800) };
 }
 
 export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePostsInput) {
@@ -157,6 +157,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
   const [open, setOpen] = useState<string | null>(null);
   const [shared, setShared] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [generation, setGeneration] = useState(0);
 
   // The viewer's rockets on the posts shown: one batched read for all of them.
   const entryIds = useMemo(() => items.map((item) => item.entry_id), [items]);
@@ -209,11 +210,12 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  const { more, setMoreRow } = useFeedEnd(feed, items.length);
+  const { more, setMoreRow } = useFeedEnd(feed, items.length, generation);
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
   const showNew = useCallback(() => {
     const before = new Set(entryIds);
+    setGeneration((current) => current + 1);
     // The first page again, newest first: the pages after it are read again as the reader scrolls.
     client.setQueryData<FeedPages>(options.queryKey, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
     void refetch({ cancelRefetch: false }).then((answer) => {

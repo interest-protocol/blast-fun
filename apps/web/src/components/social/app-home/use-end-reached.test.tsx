@@ -27,7 +27,7 @@ class TestObserver {
   disconnect() { this.open = false; }
 }
 
-function List({ grow, shown }: Readonly<{ grow: (() => void) | null; shown: number }>) {
+function List({ grow, shown }: Readonly<{ grow: (() => void) | null; shown: number | string }>) {
   const end = useEndReached(grow, shown);
   return <div ref={end} />;
 }
@@ -72,6 +72,36 @@ test("the rows after a list are asked for once as its end comes into view, and a
 
   await act(async () => root.render(<List grow={null} shown={20} />));
   assert.equal(watching().length, 0, "with nothing left to ask for, nothing is watched");
+});
+
+test("a refreshed Posts page with the same count can ask for more exactly once", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  watchers = [];
+  const previous = globalThis.IntersectionObserver;
+  Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: TestObserver, writable: true });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: previous, writable: true });
+  });
+
+  let asked = 0;
+  const grow = () => { asked++; };
+  await act(async () => root.render(<List grow={grow} shown="0:20" />));
+  await act(async () => watching()[0]!.reach());
+  assert.equal(asked, 1);
+  await act(async () => root.render(<List grow={grow} shown="0:40" />));
+  const retired = watching()[0]!;
+  await act(async () => root.render(<List grow={null} shown="1:20" />));
+  assert.equal(watching().length, 0, "don't ask for older pages while refreshing the top");
+  await act(async () => root.render(<List grow={grow} shown="1:20" />));
+  await act(async () => retired.reach());
+  assert.equal(asked, 1, "an older observer notification must not spend the new page's request");
+  await act(async () => watching()[0]!.reach());
+  await act(async () => watching()[0]!.reach());
+  assert.equal(asked, 2, "the first refreshed page can ask once even though its count was seen before");
 });
 
 test("the list retries the failed page and keeps its button focused while waiting", async (t) => {
