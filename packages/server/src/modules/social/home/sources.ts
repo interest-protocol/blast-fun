@@ -105,12 +105,14 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * after the facts read, so the list can end a few short of the limit. Same
  * columns as `homeCoinSources`, plus `recently_traded`.
  *
- * `progress` narrows the set to the curves at `minBps` or more (and those
- * ready to migrate) and changes the limit: the app Home's Graduating column
- * passes it with `tradedIn` false, so the order is the fill alone, and twice
- * its 20 rows, so the market-cap dust test can drop some and still leave 20.
+ * `progress` changes the limit alone, never the set: the app Home's
+ * Graduating column passes it with `tradedIn` false, so the order is the fill
+ * alone, and takes twice its 20 rows, so the market-cap dust test and New's
+ * claim can drop some and still leave 20. No progress floor belongs here —
+ * the column answers "closest to graduating", and a floor shows nothing at
+ * all whenever no curve has reached it.
  */
-export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ minBps: number; limit: number }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ limit: number }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
   c.start_ms,c.end_ms,c.raise_target,c.total_commitments,c.participants,c.tracked_pool_only,c.recently_traded
   FROM (SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
@@ -121,8 +123,7 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
       AND lp.quote_type IS DISTINCT FROM ${testQuote}
       AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)
       AND NOT EXISTS (SELECT 1 FROM ${chainPriceOf("lp.quote_type")} qp
-        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})${progress ? `
-      AND (lp.lifecycle='migration_ready' OR lp.quote_reserve * 10000 >= lp.graduation_target * ${Math.trunc(progress.minBps)})` : ""}`, `,
+        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})`, `,
       ${tradedIn} AS recently_traded,
       CASE WHEN lp.lifecycle='migration_ready' THEN 1 ELSE lp.quote_reserve / nullif(lp.graduation_target, 0) END AS filled`)}) c
     WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)

@@ -12,7 +12,7 @@ const examples: KitExample[] = [
   },
   {
     id: "portfolio-wallet-down",
-    title: "Phone wallet money, a down day, no USDC",
+    title: "Phone wallet money, a down day, no USDC and an unpriced coin",
     frame: "phone",
     height: 844,
     render: () => <PortfolioWalletExample wallet={DOWN_DAY} />,

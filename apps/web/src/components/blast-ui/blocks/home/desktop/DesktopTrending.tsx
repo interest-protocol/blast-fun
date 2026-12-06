@@ -5,9 +5,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
@@ -17,7 +19,8 @@ import styles from "./DesktopTrending.module.css";
 export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hold" | "tx";
 
 /** A change cell: what it shows ("+4.2%", "–" for a coin younger than the window) and says. */
-export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string }>;
+/** A move over one window. `note` is set only when there is no move to show, and says why. */
+export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string }>;
 
 export type DesktopTrendingRow = Readonly<{
   coin: DesktopCoin;
@@ -38,7 +41,7 @@ export type DesktopTrendingRow = Readonly<{
   liquidity?: string | null;
   holders: string | null;
   /** Trades in the window, with the buy share (0 to 100) for the bar. */
-  trades: Readonly<{ text: string; buyPct: number; say: string }> | null;
+  trades: Readonly<{ text: string; buyPct: number | null; say: string }> | null;
   /** The bolt's amount; null leaves it out (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
   busy?: boolean;
@@ -50,8 +53,6 @@ export type DesktopTrendingProps = Readonly<{
   /** The picked timeframe ("1h") and the second change column's ("24h"). */
   timeframe: string;
   other: string;
-  /** The chart column's header (the board's "7d"). */
-  chartLabel: string;
   /** Leave Liquidity out: no read carries it. */
   liquidity: boolean;
   rows: readonly DesktopTrendingRow[];
@@ -68,20 +69,34 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
  * buy and sell bar. Each figure header sorts: highest first, lowest first, then the list's order.
  * kit.css drops columns as the table narrows.
  */
-export function DesktopTrending({ label, timeframe, other, chartLabel, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+/**
+ * What the price line's column is called.
+ *
+ * It used to take the window it draws, and the window it draws is a day, which is also one of the
+ * two change columns beside it: the table had two columns headed "24h", one a percentage and one a
+ * line. The board calls it "7d", which would tell them apart, but the read thins a day's prices into
+ * `HOME_SPARK_POINTS` and carries no week, so that word would print a day as a week. This one says
+ * what the column is rather than when, which is the thing its neighbours do not say.
+ */
+const CHART_HEAD = "Chart";
+
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+  const showLiquidity = liquidity && rows.some((row) => row.liquidity != null);
+  const showHolders = rows.some((row) => row.holders !== null);
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: chartLabel, cls: " tr-sp" },
+    { key: null, label: CHART_HEAD, cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
-    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
-    { key: "hold", label: "Holders", cls: " tr-hold" },
+    ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
+    ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
     { key: "tx", label: "Trades", cls: " tr-tx" },
   ];
   return (
-    <div aria-label={label} className={clsx("tr-tbl", !liquidity && styles.noLiq)} role="table">
+    // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
+    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span role="columnheader">Coin</span>
@@ -89,7 +104,7 @@ export function DesktopTrending({ label, timeframe, other, chartLabel, liquidity
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>
-      {rows.map((row) => <TrendingRow key={row.coin.key} liquidity={liquidity} onQuickBuy={onQuickBuy} row={row} />)}
+      {rows.map((row) => <TrendingRow key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
     </div>
   );
 }
@@ -103,7 +118,7 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress }>) {
+function TrendingRow({ row, liquidity, holders, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
   const tick = coin.tick ?? 0;
   return (
@@ -120,11 +135,11 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
           <span className="k-row-sub">{row.sub}</span>
         </span>
       </span>
-      <Figure className="tr-px" say={row.price?.say} text={row.price?.text} tick={tick} />
-      <span className="tr-n" role="cell">{row.c1 ? <Delta dir={row.c1.dir} label={row.c1.say} text={row.c1.text} /> : null}</span>
-      <span className="tr-n tr-c2" role="cell">{row.c2 ? <Delta dir={row.c2.dir} label={row.c2.say} text={row.c2.text} /> : null}</span>
+      <Figure className="tr-px" note="No price for this coin yet" say={row.price?.say} text={row.price?.text} tick={tick} />
+      <ChangeCell change={row.c1} className="tr-n" window="this window" />
+      <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
-        {coin.spark && coin.spark.length > 1 ? <Sparkline form="table-s" values={coin.spark} /> : null}
+        {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
         {quickBuy ? (
           <QuickBuyDock place="table">
@@ -134,24 +149,36 @@ function TrendingRow({ row, liquidity, onQuickBuy }: Readonly<{ row: DesktopTren
           </QuickBuyDock>
         ) : null}
       </span>
-      <Figure className="tr-vol" text={row.volume} tick={tick} />
-      <Figure text={coin.marketCap} tick={tick} />
+      <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
+      <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
-      <span className="tr-n tr-hold" role="cell">{row.holders}</span>
-      <span className="tr-n tr-tx" role="cell">
-        {row.trades ? (
-          <>
-            <span><span aria-hidden="true"><RollText text={row.trades.text} tick={tick} /></span><span className="vh">{row.trades.say}</span></span>
-            <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(row.trades.buyPct, 0), 100))} /></span>
-          </>
-        ) : null}
-      </span>
+      {holders ? <span className="tr-n tr-hold" role="cell">{row.holders}</span> : null}
+      <TradesCell tick={tick} trades={row.trades} />
     </div>
   );
 }
 
+function TradesCell({ tick, trades }: Readonly<{ tick: number; trades: DesktopTrendingRow["trades"] }>) {
+  if (!trades) return <span className="tr-n tr-tx" role="cell"><NoFigure note="No separate trade count in this window" /></span>;
+  return <span className="tr-n tr-tx" role="cell">
+    <span><span aria-hidden="true"><RollText text={trades.text} tick={tick} /></span><span className="vh">{trades.say}</span></span>
+    {trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(trades.buyPct, 0), 100))} /></span>}
+  </span>;
+}
+
+/** The move over one window, or the dash (or "New") with its reason when there is none to show. */
+function ChangeCell({ change, className, window }: Readonly<{ change: TrendingChange | null; className: string; window: string }>) {
+  return (
+    <span className={className} role="cell">
+      {change === null ? <NoFigure note={`No move read over ${window} yet`} />
+        : change.note ? <NoFigure note={change.note} text={change.text} />
+          : <Delta dir={change.dir} label={change.say} text={change.text} />}
+    </span>
+  );
+}
+
 /** A live figure cell: the digits that moved roll; the plain figure is what is spoken. */
-function Figure({ text, say, tick, className }: Readonly<{ text: string | null | undefined; say?: string; tick: number; className?: string }>): ReactNode {
+function Figure({ text, say, tick, className, note }: Readonly<{ text: string | null | undefined; say?: string; tick: number; className?: string; note: string }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">
       {text ? (
@@ -159,7 +186,7 @@ function Figure({ text, say, tick, className }: Readonly<{ text: string | null |
           <span aria-hidden="true"><RollText text={text} tick={tick} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : null}
+      ) : <NoFigure note={note} />}
     </span>
   );
 }

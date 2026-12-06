@@ -26,7 +26,7 @@ sc-for,sc-if{display:contents}
 
 /* Shell glass (rail). Page layers use the kit's .k-glass / .k-glass-thick. */
 /* Top bar: no divider line. The material fades out where the page meets it. */
-.bar::before{content:"";position:absolute;z-index:-1;inset:0 0 -24px 0;pointer-events:none;background:rgba(var(--c-bg-rgb,10,10,13),.78);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 50%,rgba(0,0,0,.55) 74%,transparent);mask-image:linear-gradient(180deg,#000 0,#000 50%,rgba(0,0,0,.55) 74%,transparent)}
+.bar::before{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;background:rgba(var(--c-bg-rgb,10,10,13),.78);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
 
 /* Motion: press answers at once, hovers are small and quick. */
 .press{transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),filter .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
@@ -75,14 +75,14 @@ sc-for,sc-if{display:contents}
 }
 
 @media (prefers-reduced-motion:reduce){
-.press:active{transform:none}
+.press:active{transform:none;opacity:.7}
 .go .chv{transition:none}
 .swap{animation:none}
 .ct-open svg{transition:none}
 .ct-card{animation:none}
 }
 @media (prefers-reduced-transparency:reduce){
-.bar::before{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none}
+.bar::before{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
 @media (prefers-contrast:more){
 }
@@ -162,7 +162,23 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 }
 .bm:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:2px}
 /* Launch list rows: at rest name, ticker, chart, MC and time; hover swaps the chart side for details and quick buy. */
-.lr-spark{flex:0 0 64px;width:64px;height:24px}
+/* The graduated row's name and its price line take their room before the day's chart keeps its
+   width. The name column's basis is its content, so a long name claims space; the chart's shrink
+   factor is weighted far above the column's, so the chart is what gives way, down to a 40px floor
+   (in a 400px lane a long name goes from 146px to 170px and the chart to 40px). Flex shrinking is
+   proportional, though, so the chart can never take quite all of a shortfall: the line gives up a
+   fraction of a pixel too, and a fraction is enough for an ellipsis ("RCLU..."). So the chart is
+   drawn only where an ordinary row never has to shrink it, and under 366px it goes rather than a
+   name, a ticker or a price: the day's shape is the percentage standing beside it already.
+   Today's three lanes are 356px, so Launches draws no chart here, while the wider Trending and
+   Following lists, which are inside no lane, draw it in full. The name's own floor is eight
+   capitals measured in the row's 15px/600 (76.8px); `ch` would have been 82px, the width of eight
+   digits, which no name is. A lane is the container those widths are read from, which is why it
+   declares one. */
+.lane-col{container-type:inline-size}
+.k-spark.lr-spark{flex:0 20 64px;width:64px;height:24px;min-width:40px}
+.k-row:has(>.k-spark)>.k-row-main{flex:1 1 auto;min-width:4.8rem}
+@container (max-width:365px){.k-row>.k-spark.lr-spark{display:none} }
 .lr-end{flex:0 0 auto;min-width:72px;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 .lr-mc{font-size:15px;font-weight:600;line-height:20px}
 .lr-ago{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
@@ -197,7 +213,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 @keyframes tk-up-b{0%,20%{box-shadow:inset 0 0 0 1px rgba(63,211,139,.7),0 0 18px rgba(63,211,139,.45)} }
 @keyframes tk-gold-a{0%,25%{box-shadow:inset 0 0 0 1px rgba(244,192,99,.85),0 0 24px rgba(244,192,99,.55)} }
 @keyframes tk-gold-b{0%,25%{box-shadow:inset 0 0 0 1px rgba(244,192,99,.85),0 0 24px rgba(244,192,99,.55)} }
-@media (prefers-reduced-motion:reduce){.tk-a,.tk-b,.tk[data-fx]{animation:none}.tk{transition:none}.tk:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.tk-a,.tk-b,.tk[data-fx]{animation:none}.tk{transition:none}.tk:active{transform:none;opacity:.7} }
 /* Graduation ring: the curve fill runs clockwise round the coin icon from the top. */
 .lr-ring{position:relative;flex:0 0 32px;width:32px;height:32px;margin:0 2px;display:inline-flex}
 .lr-rsvg{position:absolute;left:-4px;top:-4px;width:40px;height:40px;overflow:visible;pointer-events:none}
@@ -208,6 +224,11 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 /* Presale rows and cards: the sale type with one word, raised or goal with the coin logo, the clock, and Notify me. */
 .ps-sub{display:flex;align-items:center;gap:6px;min-width:0}
 /* In the narrow columns a presale row drops its ticker for the sale word (name and word stay whole). */
+/* The separator between a graduated row's ticker and its price. The line spaces its parts 6px
+   apart, which around a 3px separator reads as a 15px gap and cost the ticker its last letter in
+   a 356px lane, so a separated line sets its own, tighter space. */
+.k-sep{flex:0 0 auto}
+.ps-sub:has(>.k-sep){gap:4px}
 .ps-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ps-kw{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:18px}
 .ps-k{flex:0 0 auto;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -218,7 +239,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .ps-nfy-sp{flex:0 0 84px;width:84px}
 .k-qb>.ps-nfy{position:absolute;z-index:2;top:50%;right:10px;width:84px;margin-top:-16px}
 .hm-pop .ps-coin.pop{margin:0 3px 0 4px}
-@media (prefers-reduced-motion:reduce){.ps-nfy:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.ps-nfy:active{transform:none;opacity:.7} }
 /* Ring colour by fill. One pink hue whose saturation rises with the fill: grey (no colour)
    at the start, punch pink by 90%. The row sets --ring. 70-90%: drifts slowly between punch
    pink and its neighbours (magenta, coral) with a soft glow. 90-100%: a gold gradient that shimmers. */
@@ -233,7 +254,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 #lr-gold stop:nth-child(2){animation-delay:-.8s}
 #lr-gold stop:nth-child(3){animation-delay:-1.6s}
 @keyframes lr-shine{0%,100%{stop-color:#FFB23E}50%{stop-color:#FFF1B8}25%,75%{stop-color:#FFD45C} }
-@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,#lr-gold stop{animation:none} }
+@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,.lr-rsvg[data-t="3"] .fl,.lr-rsvg[data-t="4"] .fl,#lr-gold stop{animation:none} }
 /* Home filters: a drawn range over Min and Max, then a verified switch. The inputs are the real control. */
 .flt-g{display:flex;flex-direction:column;gap:8px}
 .flt-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
@@ -282,6 +303,11 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .mp:focus-visible,.am-b:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.mp:hover{background:rgba(var(--c-fg-rgb,255,255,255),.1)} }
 .am-host{position:relative;display:flex}
+/* The reader's own picture inside a round account control (the header's Account button, the rail's
+   profile link, the phone tab bar's profile tab). It fills the ball it sits in and takes its
+   shape, so one rule serves all three sizes; the glyph beside it in the markup is what shows for
+   a reader with no picture, or when theirs will not load. */
+.acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 .am-b{width:36px;height:36px;padding:0;border:0;border-radius:999px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--c-ink-2,#D1D1D6);background:radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))}
 .k-pop.am{width:220px;padding:6px;gap:0}
 /* Wallet popover (Jose, 2026-12-01): the portfolio pill opens total, SUI and USDC, then Deposit, Withdraw, Bridge. */
@@ -304,14 +330,27 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .wal-act:focus-visible,.wal-pf:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.wal-act:hover{background:rgba(var(--c-fg-rgb,255,255,255),.12)} }
 .wal-pf{align-self:center;padding:4px 8px;border-radius:var(--rd-s);font-size:14px;font-weight:600;color:var(--c-pink-text,#FF80B8);text-decoration:none}
-@media (prefers-reduced-motion:reduce){.mp:active,.wal-act:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.mp:active,.wal-act:active{transform:none;opacity:.7} }
 button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
 .bar.am-on{z-index:40!important}
 /* Lists header (Jose, 2026-11-22): tabs, then search; view, filters and reorder pushed to the right.
    The search grows from 200px to 300px; when the row runs out of room the right group wraps first. */
-.hm-lhd{position:relative;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:12px 8px}
+/* Pinned under the 64px bar, so the lists, the search and the filters stay reachable down a long
+   list. Its ::before carries the glass for the whole pinned stack: up 8px to meet the bar, out to
+   the 1180px gutter edge, and 20px below where the mask fades the rows out instead of cutting them. */
+.hm-lhd{position:sticky;top:64px;z-index:19;display:flex;flex-wrap:wrap;align-items:center;gap:12px 8px}
+.hm-lhd::before{content:"";position:absolute;z-index:-1;inset:-8px -40px -20px;pointer-events:none;background:rgba(var(--c-bg-rgb,10,10,13),.78);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent);mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent)}
+@media (prefers-reduced-transparency:reduce){
+.hm-lhd::before{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
+}
 .hm-srch{flex:1 1 200px;max-width:300px;min-width:0}
 .hm-lhd-r{flex:0 0 auto;margin-left:auto;padding-left:8px;display:flex;align-items:center;gap:8px}
+/* A tab's key is a reminder, not a label (Jose, 2026-12-04: shortcut keys may only show on
+   hover). It keeps its room while hidden, so no word moves when a hand arrives; it fades in for
+   the whole strip at once, since a reader looking for one key is looking for all four. */
+.hm-tabs>button>.k-key{opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1)}
+.hm-tabs:has(>button:focus-visible)>button>.k-key{opacity:1}
+@media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.k-key{opacity:1} }
 /* The Home search field opens its panel in place (V60); "/" (remappable) focuses it. */
 .hm-srch .k-key{margin-right:-2px}
 .hm-go{text-decoration:none;cursor:pointer}
@@ -357,7 +396,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-sc{display:flex;align-items:center;gap:8px}
 .tr-tbl{--tr:40px minmax(0,1fr) 96px 68px 68px 80px 84px 84px 80px 72px 84px}
 .tr-hd,.tr-r{display:grid;grid-template-columns:var(--tr);align-items:center;gap:10px;padding:0 10px}
-.tr-hd{position:sticky;top:64px;z-index:3;min-height:40px;margin:0 -8px;padding:0 18px;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);background:var(--c-card,#121217);box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
+.tr-hd{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:3;min-height:40px;margin:0 -8px;padding:0 18px;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);background:var(--c-card,#121217);box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
 .tr-hd>span{min-width:0;white-space:nowrap}
 .tr-h{display:flex;justify-content:flex-end}
 .tr-h.tr-sp{justify-content:flex-end}
@@ -402,9 +441,13 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-hd .k-btn{margin-right:-12px}
 .tb-hd .k-btn.txt[aria-disabled="true"]{box-shadow:none}
 .tb-list{position:relative;margin:0 -8px;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
-.tb-r{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:4px;min-height:44px;padding:2px 8px 2px 0;border-radius:var(--rd-s);background:transparent}
-.tb-list.drag .tb-r{transition:transform .18s cubic-bezier(.23,1,.32,1)}
-.tb-list.drag .tb-r.tb-lift{z-index:2;transition:none;background:var(--c-raised,#1A1A20);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 12px 24px -12px rgba(0,0,0,calc(.8*var(--c-sh,1)))}
+.tb-r{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:4px;min-height:44px;padding:2px 8px 2px 0;border-radius:var(--rd-s);background:transparent;transition:transform .18s cubic-bezier(.23,1,.32,1)}
+/* Picked up, put down. The row lifts the moment the hand closes on it — a press has to answer at
+   once, so the lift has no transition of its own — and settles back on the base rule's transition
+   when the lift class goes. Its neighbours take a quarter of a second to slide into the gap, on the
+   curve that arrives without overshooting: they are moving on screen, not arriving or leaving. */
+.tb-list.drag .tb-r{transition:transform .24s cubic-bezier(.32,.72,0,1)}
+.tb-list.drag .tb-r.tb-lift{z-index:2;transition:none;transform:scale(1.02);background:var(--c-raised,#1A1A20);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 12px 24px -12px rgba(0,0,0,calc(.8*var(--c-sh,1)))}
 .tb-h{width:40px;height:40px;margin:0;padding:0;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);background:transparent;cursor:grab;touch-action:none}
 .tb-h>svg{width:18px;height:18px}
 .tb-h:focus-visible,.tb-kb:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
@@ -413,7 +456,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-k{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
 .tb-kb{min-width:32px;height:28px;margin:0;padding:0 8px;border:0;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:13px;font-weight:600;line-height:1;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .tb-kb:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-kb:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.tb-r{transition:none}.tb-list.drag .tb-r{transition:none}.tb-list.drag .tb-r.tb-lift{transform:none}.tb-kb:active{transform:none;opacity:.7} }
 .tb-kb[aria-pressed="true"]{font-family:inherit;font-weight:500;color:var(--c-ink,#F5F5F7);box-shadow:inset 0 0 0 1.5px var(--c-ink-3,#B4B4BB)}
 .tb-err{max-width:180px;font-size:13px;line-height:18px;text-align:right;color:var(--c-ink-3,#B4B4BB)}
 .tb-err:empty{display:none}
@@ -498,6 +541,27 @@ a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offs
 .k-more:disabled{opacity:.45;cursor:not-allowed}
 .k-more:disabled:active{transform:none}
 .k-spinrow{height:52px;display:flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F)}
+
+/* The shape of a row that has not arrived yet.
+   A list that says "Loading" makes the reader read a word, then read it again when it changes; a
+   row-shaped skeleton says the same thing without asking them to read anything at all, and tells
+   them how much is coming. It is built out of `.k-row` itself, so it stands at the row's own 56px
+   and the real rows land exactly where the skeletons stood instead of shoving the page down.
+   The breathing lives on the list, not on each bar: one animation for a screenful, rather than one
+   per row times fifty rows. A reader who asked for less motion gets the still fill, which carries
+   the same meaning. */
+.k-sk{display:block;border-radius:var(--rd-xs);background:rgba(var(--c-fg-rgb,255,255,255),.07)}
+.k-sk-tile{flex:0 0 auto;width:40px;height:40px;border-radius:50%}
+/* The smaller mark, for a list whose rows carry a 32px coin tile (the wallet's coin picker). */
+.k-sk-tile.sm{width:32px;height:32px}
+.k-sk-l1{width:38%;max-width:180px;height:13px}
+.k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
+.k-sk-fig{width:64px;height:13px;margin-left:auto}
+.k-sk-list{animation:k-sk-b 1.6s cubic-bezier(.23,1,.32,1) infinite}
+.k-sk-visual{animation:k-sk-reveal 0s var(--loading-delay,300ms) both}
+@keyframes k-sk-reveal{from{visibility:hidden}to{visibility:visible}}
+@keyframes k-sk-b{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.k-sk-list{animation:none} }
 .k-spin{width:18px;height:18px;transform-origin:50% 50%;animation:k-spin .7s linear infinite}
 .k-prog{position:relative;height:6px;border-radius:999px;background:var(--c-fill-2,#222228);overflow:hidden}
 .k-prog>i{position:absolute;inset:0;border-radius:999px;background:var(--c-muted,#98989F);transform:translateX(calc(var(--p,0%) - 100%));transition:transform .5s cubic-bezier(.23,1,.32,1)}
@@ -520,7 +584,7 @@ a.k-card:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 1px rg
 }
 @media (prefers-reduced-motion:reduce){
 .k-row,.k-card,.k-more,.k-chev,.k-more .k-chd{transition:none}
-a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none}
+a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none;opacity:.7}
 .k-chev{transform:none}
 .k-new{animation:k-fade .12s ease-out backwards}
 .k-spin{animation-duration:2.4s}
@@ -595,6 +659,15 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-key{min-width:18px;height:18px;padding:0 4px;border-radius:var(--rd-xs);flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:500;line-height:1;color:var(--c-muted,#98989F);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 -1px 0 rgba(0,0,0,calc(.4*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.05);transition:color .15s cubic-bezier(.23,1,.32,1)}
 .k-seg>button[aria-selected="true"] .k-key,.k-seg>button[aria-checked="true"] .k-key{color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .k-key.on-action{color:#FFFFFF;background:rgba(255,255,255,.2);box-shadow:none}
+/* A hotkey chip teaches the key for the control under the pointer; standing there on every
+   control at once is just noise. On the page's own chrome (the bar, the lists row and the
+   dock) the chip holds its space and fades in on hover or keyboard focus, so nothing moves
+   and the dock reads as the figures rather than a keyboard map. Chips inside a popover or
+   panel are already behind a reveal and keep showing. */
+:is(.bar,.hm-lhd,.k-dock) .k-key:not(.kt-b){opacity:0;transition:opacity .12s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1)}
+:is(.bar,.hm-lhd,.k-dock) :is(button,a,label):is(:hover,:focus-visible,:focus-within) .k-key:not(.kt-b){opacity:1}
+:is(.bar,.hm-lhd,.k-dock) :is(.hm-srch,.k-seg,.bb-qb):is(:hover,:focus-within) .k-key:not(.kt-b){opacity:1}
+@media (prefers-reduced-motion:reduce){:is(.bar,.hm-lhd,.k-dock) .k-key:not(.kt-b){transition:none}}
 .k-chip{position:relative;flex:0 0 auto;height:32px;margin:0;padding:0 12px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:'Geist',ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .k-chip>svg{flex:0 0 auto;width:15px;height:15px}
 .k-chip:active{transform:scale(.97)}
@@ -630,7 +703,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 @media (prefers-reduced-motion:reduce){
 .k-seg>.k-thumb{transition:none}
 .k-seg>button,.k-chip,.k-preset{transition:color .15s linear,background-color .15s linear}
-.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none}
+.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none;opacity:.7}
 .k-seg:has(>button[aria-selected="true"]:active)>.k-thumb,.k-seg:has(>button[aria-checked="true"]:active)>.k-thumb{transform:translateX(calc(var(--i) * 100%))}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -715,7 +788,10 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-ib:is(:disabled,[aria-disabled="true"])::before{opacity:0}
 .k-ib:is(:disabled,[aria-disabled="true"]):active{transform:none}
 @media (pointer:coarse){
-.k-btn::after,.k-ib::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+/* The quick-buy bolt is 32px tall here, so it needs this floor as much as a button does. It is
+   named only on this sheet: the phone bolts write their own pad with an inset, and a pad that
+   outranks this one's inset while leaving its transform standing lands 22px up and to the left. */
+.k-btn::after,.k-ib::after,.k-qbuy::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
 .k-field{--h:48px;--r:var(--rd-m);position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;height:var(--h);margin:0;padding:0 16px;border:0;border-radius:var(--r);outline:none;-webkit-appearance:none;appearance:none;font-family:Geist,system-ui,sans-serif;font-size:15px;font-weight:400;line-height:22px;color:var(--c-ink,#F5F5F7);caret-color:var(--c-pink-text,#FF80B8);text-align:left;background:rgba(0,0,0,calc(0.3*var(--c-well,1)));box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.08)}
 .k-field.md{--h:40px;--r:var(--rd-m);padding:0 12px}
@@ -760,7 +836,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @media (prefers-reduced-motion:reduce){
 .k-btn,.k-ib{transition:none}
 .k-btn::before,.k-ib::before{transition:none}
-.k-btn:active,.k-ib:active{transform:none}
+.k-btn:active,.k-ib:active{transform:none;opacity:.7}
 .k-btn[aria-busy="true"] .k-spin,.k-ib[aria-busy="true"] .k-spin{animation-duration:2.4s}
 .k-btn.is-ok .k-ok{animation:none}
 }
@@ -783,6 +859,9 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 .k-dialog{position:fixed;z-index:60;left:50%;top:50%;width:420px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);overflow:auto;padding:24px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:16px;opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .18s cubic-bezier(.23,1,.32,1),transform .22s cubic-bezier(.23,1,.32,1),visibility 0s}
+/* While the dialog is growing or shrinking into a new height (`useHeightSettle`), its content is
+   taller than the box for a moment, which would flash a scrollbar down the side. */
+.k-dialog[data-height-settling]{overflow:hidden}
 .k-dialog.wide{width:520px}
 .k-dialog[aria-hidden="true"]{opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(.96);transition:opacity .14s cubic-bezier(.23,1,.32,1),transform .14s cubic-bezier(.23,1,.32,1),visibility 0s linear .14s}
 .k-dialog.static{position:relative;left:auto;top:auto;transform:none}
@@ -793,8 +872,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-actions>.lead{margin-right:auto}
 .k-pop{position:absolute;z-index:40;top:calc(100% + 8px);right:0;width:320px;max-width:calc(100vw - 32px);padding:16px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:12px;transform-origin:top right;animation:k-pop-in .18s cubic-bezier(.23,1,.32,1) both}
 .k-pop.from-tl{left:0;right:auto;transform-origin:top left}
-.k-pop.from-br{top:auto;bottom:calc(100% + 8px);transform-origin:bottom right}
-.k-pop.from-bl{top:auto;bottom:calc(100% + 8px);left:0;right:auto;transform-origin:bottom left}
+/* A popover that rises is always a dock control's: Quick buy, Sound and Hotkeys are the only three,
+   and each of their buttons sits 8px inside the dock's top edge. Measured from the button, the 8px
+   a popover keeps below it was spent on the dock's own padding, so the popup's edge met the dock's
+   with no seam and read as welded to it. 16px from the button is 8px of air above the dock. */
+.k-pop.from-br{top:auto;bottom:calc(100% + 16px);transform-origin:bottom right}
+.k-pop.from-bl{top:auto;bottom:calc(100% + 16px);left:0;right:auto;transform-origin:bottom left}
 .k-pop[aria-hidden="true"]{animation:k-pop-out .14s cubic-bezier(.23,1,.32,1) forwards;pointer-events:none}
 .k-pop.from-br,.k-pop.from-bl{animation-name:k-pop-in-up}
 .k-pop.from-br[aria-hidden="true"],.k-pop.from-bl[aria-hidden="true"]{animation-name:k-pop-out-down}
@@ -855,7 +938,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-tip.data{transform:translateX(-50%)}
 .k-qbo,.k-qbuy{transition:opacity .12s linear}
 .k-qbuy{transform:none}
-.k-x:active,.k-toast-act:active,.k-qbuy:active{transform:none}
+.k-x:active,.k-toast-act:active,.k-qbuy:active{transform:none;opacity:.7}
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -882,6 +965,13 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 [data-theme="light"]{--c-lane-new:#0A5BC4;--c-lane-mid:#C0125E;--c-lane-done:#8F5400}
 .lane-hd{position:relative;display:flex;align-items:center;gap:6px;padding:8px 4px 6px 10px}
 .lane-hd>.k-h3{flex:1 1 auto;min-width:0}
+/* What the two figures at the end of every row are. They carried no label at all, so the
+   percentage could have been an hour's move or a day's, and the figure above it could have
+   been a price. Muted and 13px, the same as any other label on the board: a header, not a
+   footnote. It names both figures in the order they appear, which also keeps "24h" from
+   reading as "coins launched in the last 24 hours" beside a lane whose filter says exactly
+   that. */
+.lane-tf{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap}
 .lane-h[data-lane="new"]{color:var(--c-lane-new)}
 .lane-h[data-lane="almost"]{color:var(--c-lane-mid)}
 .lane-h[data-lane="grad"]{color:var(--c-lane-done)}
@@ -908,12 +998,21 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* Bottom bar: live SUI price at the left; sound, trade settings and socials at the right. */
 /* Footer right: quick buy, pay coin, Swap, then tools, 12 px apart so nothing touches. */
 .bb-right{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:12px}
-.bb-qb{position:relative;display:flex;align-items:center;gap:6px}
+/* The one figure in the dock a trader changes, and the dock draws every control flat, so at rest it
+   is a bolt, a number and a coin with nothing around them. The bolt used to sit outside the button:
+   the hover fill arrived under the number and the coin and stopped short of the bolt, and the thing
+   you could click was narrower than the thing you were reading. It is one button now, so the three
+   parts of one answer — how much, of what, in one tap — light up, press and take focus together.
+   It also says its coin in letters rather than drawing it. A bare "2" is a quantity of nothing, and
+   the drop that used to follow it was the same drop the balance beside it uses for something else:
+   two SUI marks 40px apart, one meaning what you spend and one meaning what you hold. */
+.bb-qb{position:relative;display:flex;align-items:center}
 .bb-qbi{width:16px;height:16px;flex:0 0 auto;color:var(--c-pink-text,#FF80B8)}
-.bb-qb>.k-chip{height:32px;padding:0 12px;font-weight:600}
+.bb-qb>.k-chip{height:32px;padding:0 12px 0 8px;gap:6px;font-weight:600}
+.bb-qb>.k-chip>.bb-qbi{width:16px;height:16px}
+.bb-qb>.k-chip>.bb-qbc{color:var(--c-muted,#98989F)}
 .bb-tools{flex:0 0 auto;display:flex;align-items:center;gap:4px;padding-left:12px;box-shadow:inset 1px 0 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
 .bb-tools>div{position:relative;display:flex}
-.bb-swap.k-btn{box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.2)}
 .bb-vol{display:grid;grid-template-columns:auto minmax(0,1fr) 36px;align-items:center;gap:10px;font-size:13px;line-height:18px;color:var(--c-ink-3,#B4B4BB)}
 .bb-vol input{width:100%;margin:0;accent-color:#FF4C98}
 .bb-slip{display:flex;gap:6px}
@@ -921,7 +1020,27 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .bb-sl>span{margin-right:auto}
 .bb-sl .k-chip{height:26px;padding:0 9px;font-size:12px}
 .lane-fg .k-flabel{margin:0}
-.bb-tools .k-ib.xs{--s:36px}
+.bb-tools .k-ib.xs{--s:32px}
+
+/* One dock, one treatment. These controls each arrived from a different place wearing a different
+   skin: the money a white 6% fill, the lightning amount an opaque panel, the pay switch a dark
+   track, Swap a bright 20% outline, and heights of 32, 34 and 36 standing side by side. Inside one
+   piece of glass that reads as a pile of boxes instead of a row of figures. So on the dock nothing
+   carries a box at rest, because the glass is already the surface: every control is 32px tall on
+   the same corner, and the kit's own hover fill is the only fill that ever appears. The pay
+   switch's thumb keeps its raised face as the single standing emphasis, since it is the one
+   control here showing state (which coin your money leaves from). Under prefers-contrast:more
+   every edge comes back, so the quiet rest state is never the accessible reader's only option. */
+.k-dock :is(.pf-b,.k-chip,.k-btn,.k-ib,.k-seg){border-radius:var(--rd-m)}
+.k-dock :is(.pf-b,.k-chip,.k-seg,.k-btn.line){background:transparent;box-shadow:none}
+.k-dock :is(.pf-b,.k-chip){height:32px}
+.k-dock .pf-b{padding:0 6px}
+.k-dock .k-btn{--h:32px}
+.k-dock .k-seg{--h:26px;--pad:3px;--r:5px}
+.k-dock :is(.pf-b,.k-chip,.k-btn.line){transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.k-dock :is(.pf-b,.k-chip,.k-btn.line):hover{background:rgba(var(--c-fg-rgb,255,255,255),.08)} }
+@media (prefers-contrast:more){.k-dock :is(.pf-b,.k-chip,.k-btn.line,.k-seg){box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.4)} }
+@media (prefers-reduced-motion:reduce){.k-dock :is(.pf-b,.k-chip,.k-btn.line){transition:none} }
 /* Rich lane rows (Jose, 2026-12-01): New and Graduating get two lines and no line chart. Line 1: ticker, copy address,
    verified, HOT (the server's call: real buyers, dollars and trades in the last 5 minutes, at a pace past the
    coin's own hour). Line 2: price, age or bonding, and the links the coin has. Right: MC and
@@ -967,25 +1086,83 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .gc-tabs .k-seg>button[aria-checked="false"]{opacity:.55}
 @media (hover:hover) and (pointer:fine){.gc-tabs .k-seg>button[aria-checked="false"]:hover{opacity:.85} }
 .k-card.list.bare{padding:0;background:transparent;box-shadow:none}
-.gc-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
-@media (max-width:1180px){.gc-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
+/* As many columns as fit at the card's own width, which is how the lanes beside it already size
+   themselves. Six fixed columns drew 168px cards on a 1440 screen — a picture, a name, a ticker,
+   a creator and three figures in less width than the row above it gives the name alone — and then
+   jumped to four at 1180, so two cards' worth of width appeared in one step. Counted out: five at
+   1440, four from 900 of column, three from 630, two from 420. The phone rule below is this
+   board's own: it sits inside the sheet the porter reads from 761px up, so it never reaches the
+   app, where the phone Home draws its own list rather than this grid. */
+.gc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
 @media (max-width:760px){.gc-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .gc{position:relative;min-width:0;border-radius:var(--rd-l);background:var(--c-card,#121217);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 6px 16px -10px rgba(0,0,0,calc(.6*var(--c-sh,1)));transition:transform .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1)}
-.gc-a{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 8px 12px;color:inherit;text-decoration:none;border-radius:var(--rd-m)}
+/* The card's link is a stretched, empty anchor, the rich row's `.lr2-lnk` pattern, rather than a
+   wrapper around the whole card. Wrapping meant nothing on the card could be a control of its own:
+   the coin's X sat inside the card's own anchor as a bare glyph, so pressing it opened the coin
+   instead of X, and a second link could not be added at all. The body lies above the stretched link
+   and lets presses fall through to it, except on the controls that want them. */
+.gc-a{position:absolute;inset:0;z-index:0;border-radius:inherit}
 .gc-a:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
+.gc-b{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 8px 12px}
+.gc-b{pointer-events:none}
+.gc-b .gc-so,.gc-b .lr2-cp{pointer-events:auto}
+/* The coin's own X, a real link on the card as it already is on the row. The hit area reaches a
+   little past the 12px glyph without taking any width from the ticker beside it. */
+.gc-so{position:relative;flex:0 0 auto;width:16px;height:16px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1)}
+.gc-so::after{content:"";position:absolute;inset:-5px}
+.gc-so>svg{flex:0 0 auto;width:12px;height:12px}
+.gc-so:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){.gc-so:hover{color:var(--c-ink,#F5F5F7)} }
+/* How far along its curve the coin is, which the card left out altogether. The row carries it as
+   the ring around its 40px tile; a card's picture is far too big to ring, so the card states the
+   figure instead. The short track fills to the same percentage and takes the ring's own colour,
+   grey at the start and saturating to punch pink near the top, so a card about to graduate reads
+   across the whole grid at a glance. A graduated coin gets none of it: the figure would be full
+   every time and say nothing, and the lane it sits in already says it. */
+.gc-bp{position:absolute;z-index:1;left:6px;top:6px;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:600;line-height:1;color:#FFFFFF;font-variant-numeric:tabular-nums}
+.gc-bp>i{position:relative;flex:0 0 auto;width:14px;height:3px;border-radius:999px;background:rgba(255,255,255,.28);overflow:hidden}
+.gc-bp>i::after{content:"";position:absolute;inset:0;border-radius:999px;background:var(--ring,#98989F);transform:translateX(calc(var(--p,0%) - 100%));transition:transform .5s cubic-bezier(.23,1,.32,1)}
+@media (prefers-contrast:more){.gc-bp{background:rgba(0,0,0,.82);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.4)} }
+/* HOT on a card, in the picture's free corner opposite the curve figure. The row's pill is
+   transparent with a pink outline, which works on the list's flat background and would vanish over
+   a coin's own artwork; this one takes the curve figure's dark glass, so the two corners read as a
+   pair and both stay legible over anything. */
+/* The colours are literal, not tokens, for the same reason the curve figure beside it writes
+   `#FFFFFF`: this pill is dark glass in BOTH themes, while `--c-pink-text` flips to a dark pink in
+   light mode because it is meant for light backgrounds. Taking the token put dark pink on near
+   black. */
+.gc-hot{position:absolute;z-index:1;right:6px;top:6px;display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 8px 0 6px;border-radius:999px;background:rgba(0,0,0,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700;line-height:1;letter-spacing:.02em;color:#FF80B8}
+.gc-hot>svg{flex:0 0 auto;width:12px;height:12px}
+@media (prefers-contrast:more){.gc-hot{background:rgba(0,0,0,.82);box-shadow:inset 0 0 0 1px #FF4C98} }
+@media (prefers-reduced-motion:reduce){.gc-bp>i::after{transition:none} }
 .gc-img{position:relative;aspect-ratio:1/1;margin-bottom:8px;border-radius:var(--rd-s);overflow:hidden;display:flex;align-items:center;justify-content:center;padding-bottom:18%;font-size:44px;font-weight:700;line-height:1;color:#FFFFFF;box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);transition:transform .2s cubic-bezier(.23,1,.32,1)}
-.gc-sp{position:absolute;left:0;right:0;bottom:0;width:100%;height:33.4%}
+/* The card's day line, drawn straight onto the coin's own artwork. It carries no area fill: the
+   gradient beneath the line sat as a grey haze across the foot of every picture and dragged the
+   line's colour down with it, so the one thing the line is for, which way this coin is going, read
+   weakest exactly where the artwork was busiest. The stroke on its own reads over anything. */
+.gc-sp{position:absolute;left:0;right:0;bottom:0;width:100%;height:40%}
+.gc-sp .ar{display:none}
 .gc-n{display:flex;align-items:center;gap:4px;min-width:0;font-size:15px;font-weight:600;line-height:20px}
 .gc-n>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gc-m{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap;overflow:hidden}
-.gc-m>svg{flex:0 0 auto;width:12px;height:12px}
+/* A long ticker used to run off the card and stop mid-letter, with nothing to say it had been cut.
+   Each text in the line now gives way with an ellipsis, and the ticker gives way first, so the
+   creator beside it keeps their name. */
+.gc-m>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gc-m>span:first-child{flex:0 1 auto}
 .gc-av{flex:0 0 auto;width:16px;height:16px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700}
 .gc-mc{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
 .gc-mc b{font-weight:600;color:var(--c-up,#3FD38B)}
-.gc-qb{position:absolute;z-index:2;top:14px;right:14px;opacity:0;transform:translateY(-2px);transition:opacity .14s cubic-bezier(.23,1,.32,1),transform .18s cubic-bezier(.23,1,.32,1)}
-.gc:focus-within>.gc-qb{opacity:1;transform:none}
-@media (hover:hover) and (pointer:fine){.gc:hover>.gc-qb{opacity:1;transform:none}.gc:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.12),0 14px 28px -12px rgba(0,0,0,calc(.75*var(--c-sh,1)))} }
-@media (hover:none){.gc-qb{opacity:1;transform:none} }
+/* Hidden means out of reach. The pill carried no `pointer-events` rule, so while invisible it
+   still held the card's top-right corner: a press there, where the reader means to open the coin,
+   bought it instead. The row's own dock (`.k-qbo`) has always done this; the card never did.
+   It now sits at the foot of the picture rather than in the top corner, where it covered whatever
+   the artwork was of, and it rises the last few pixels into place, so it reads as coming forward
+   out of the card rather than dropping onto it. */
+.gc-qb{position:absolute;z-index:2;right:8px;bottom:8px;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s cubic-bezier(.23,1,.32,1),transform .2s cubic-bezier(.23,1,.32,1)}
+.gc:focus-within .gc-qb,.gc:focus-within .gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none}
+@media (hover:hover) and (pointer:fine){.gc:hover .gc-qb,.gc:hover .gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none}.gc:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.12),0 14px 28px -12px rgba(0,0,0,calc(.75*var(--c-sh,1)))} }
+@media (hover:none){.gc-qb,.gc-qb>.k-qbuy{opacity:1;pointer-events:auto;transform:none} }
 @media (prefers-reduced-motion:reduce){.gc,.gc-qb,.gc-img{transition:opacity .14s linear,box-shadow .15s linear;transform:none!important}.lr2 .k-delta{animation:none!important} }
 
 /* v56 Emil pass (Jose 2026-12-02): every pressable answers, copy and share turn into a check */
@@ -1001,7 +1178,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .ct-sort{transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .ct-sort:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active),.tr-r:has(.tr-a:active),.ct-sort:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active),.tr-r:has(.tr-a:active),.ct-sort:active,.lr2-cp:active{transform:none;opacity:.7}}
 
 /* Swap (v59): either coin opens the picker; the get side shows five quick picks on hover; the arrow flips the two. */
 .sw-hd{display:flex;align-items:center;gap:6px;min-width:0}
@@ -1054,7 +1231,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .sw-pk{animation:none}
 .sw-flip svg,.sw-hpi{transition:opacity .2s ease}
 .sw-get .sw-hpi{transform:none!important}
-.sw-flip:active,.sw-hpi:active{transform:none}
+.sw-flip:active,.sw-hpi:active{transform:none;opacity:.7}
 }
 
 /* fx: HOT flame flickers (transform-only loop, no flashes); still under reduced motion. */
@@ -1065,7 +1242,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @keyframes hf-o{0%{transform:scaleY(.93) skewX(-3deg)}55%{transform:scaleY(1.06) skewX(2deg)}100%{transform:translateY(-.3px) scaleY(.98) skewX(4deg)}}
 @keyframes hf-m{0%{transform:scale(.92,1.04) skewX(4deg)}50%{transform:scale(1.04,.94) skewX(-3deg)}100%{transform:translateY(-.4px) scale(.97,1.08) skewX(-1deg)}}
 @keyframes hf-c{0%{transform:scale(.9,.9)}60%{transform:scale(1.05,1.12) translateY(-.3px)}100%{transform:scale(.96,1.02)}}
-@media (prefers-reduced-motion:reduce){.hf path{animation:none}}
+@media (prefers-reduced-motion:reduce){.hf path,.hf .hf-m,.hf .hf-c{animation:none}}
 
 /* Wallet popover: Others row */
 .wal-o{text-decoration:none;color:inherit;margin:0 -8px;padding:0 8px;border-radius:var(--rd-s);transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
@@ -1146,7 +1323,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @keyframes ws-pulse{50%{box-shadow:0 0 0 7px rgba(255,128,184,0)} }
 .ws-ex{align-self:flex-start;margin-left:-4px;font-size:13px;line-height:18px}
 @media (prefers-reduced-motion:reduce){
-.wal-o:active,.ws-lk:active,.ws-ch:active{transform:none}
+.wal-o:active,.ws-lk:active,.ws-ch:active{transform:none;opacity:.7}
 .ws-bar>span{transition:none}
 .ws-steps>li[data-s="now"]>.ws-dot{animation:none}
 }
@@ -1155,7 +1332,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .hm-sw{position:relative;flex:1 1 200px;max-width:300px;min-width:0}
 .hm-sf.is-open{z-index:41}
 .k-pop.sr-pop{width:480px;padding:12px;gap:10px}
-.sr-list{max-height:min(440px,calc(100vh - 240px));overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:flex;flex-direction:column;gap:8px}
+/* The list stops short of the dock. The 240px it used to keep was the panel's own top and
+   chrome and nothing else, so on a short screen the results ran under the bar: at 620px of
+   viewport the panel reached 608 and the dock starts at 540. The reserve is the panel's top
+   (120) plus the chrome above and below the list (108) plus the dock (80) and a breath (12).
+   Above 760px of viewport the 440 cap governs and nothing changes. */
+.sr-list{max-height:min(440px,calc(100vh - 320px));overflow-y:auto;overscroll-behavior:contain;margin:0 -4px;padding:0 4px;display:flex;flex-direction:column;gap:8px}
 .sr-g{display:flex;flex-direction:column;gap:2px}
 .sr-gh{padding:6px 8px 4px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .sr-r{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:12px;min-height:48px;padding:6px 8px;border-radius:var(--rd-s);text-decoration:none;color:inherit;transition:transform .16s cubic-bezier(.23,1,.32,1)}
@@ -1186,7 +1368,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
+@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear}.hm-tabs>button>.k-key{transition:none} }
 
 /* Wallet modal v2 */
 .ws-sr{--h:44px}
@@ -1250,7 +1432,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ws-rcp>.k-tile{--k-s:20px;--k-r:999px;font-size:12px}
 .ws-rcs{font-weight:600;color:var(--c-pink-text,#FF80B8)}
 .ws-rcs[data-s="done"]{color:var(--c-up,#3FD38B)}
-@media (prefers-reduced-motion:reduce){.ws-cr,.ws-cht,.ws-dt,.ws-dtl>svg{transition:none}.ws-cr:active,.ws-cht:active,.ws-dt:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.ws-cr,.ws-cht,.ws-dt,.ws-dtl>svg{transition:none}.ws-cr:active,.ws-cht:active,.ws-dt:active{transform:none;opacity:.7}}
 
 /* Posts v2 (Jose 2026-12-02: "a lot, a lot of work"). A feed of cards plus a rail.
    Each card answers: who, what they did in dollars, why, and the coin with Buy right there. Surfaces by tone, no hairlines. */
@@ -1258,7 +1440,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .hp-wrap{display:grid;grid-template-columns:minmax(0,600px) 300px;gap:24px;justify-content:center;align-items:start}
 @container (max-width:960px){.hp-wrap{grid-template-columns:minmax(0,640px)}.hp-rail{display:none}}
 .hp-feed{min-width:0}
-.hp-head{position:sticky;top:64px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--c-bg,#0A0A0D)}
+.hp-head{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--c-bg,#0A0A0D)}
 .hp-head::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:72px;background:var(--c-bg,#0A0A0D);pointer-events:none}
 .hp-seg{width:172px}
 .np-slot{min-height:36px;display:flex;align-items:center}
@@ -1343,11 +1525,11 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .hp-rv{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;font-size:14px;font-weight:600;line-height:20px}
 .hp-rv .k-delta{font-size:13px;line-height:18px;font-weight:500}
 .hp-mx{flex:0 0 auto;font-size:17px;font-weight:700;line-height:22px;color:var(--c-up,#3FD38B)}
-@media (prefers-reduced-motion:reduce){.hp,.hp-qa,.hp-rr,.hp-rk,.hp-rk svg,.hp-qb,.np{transition:none;animation:none}.hp:has(.hp-open:active),.hp-qa:active,.hp-rr:active,.hp-rk:active,.np:active,.hp-qb.k-qbuy:active{transform:none}.hp-rk[aria-pressed="true"] svg{transform:none} }
+@media (prefers-reduced-motion:reduce){.hp,.hp-qa,.hp-rr,.hp-rk,.hp-rk svg,.hp-qb,.np{transition:none;animation:none}.hp:has(.hp-open:active),.hp-qa:active,.hp-rr:active,.hp-rk:active,.np:active,.hp-qb.k-qbuy:active{transform:none;opacity:.7}.hp-rk[aria-pressed="true"] svg{transform:none} }
 
 /* Footer portfolio (Jose, 2026-12-03). The money lives in the footer on every page but Blast mode: total, today's
    change, Deposit / Withdraw / Bridge. Pressing the total (or P) raises the portfolio: every coin with Sell and Buy. */
-.pf-l{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px}
+.pf-l{flex:0 0 auto;display:flex;align-items:center;gap:6px}
 .pf-b{position:relative;height:36px;padding:0 8px 0 14px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font:inherit;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease}
 .pf-b:active{transform:scale(.97)}
 .pf-b[aria-expanded="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.12)}
@@ -1359,13 +1541,17 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-d{padding:1px 4px;margin:-1px -4px;border-radius:var(--rd-xs);font-size:13px;line-height:18px;font-weight:600}
 .pf-chev{width:16px;height:16px;flex:0 0 auto;color:var(--c-muted,#98989F);transition:transform .2s cubic-bezier(.23,1,.32,1)}
 .pf-b[aria-expanded="true"] .pf-chev{transform:rotate(180deg)}
-.pf-io{display:flex;align-items:center;gap:2px}
+.pf-io{display:flex;align-items:center;gap:4px}
 .pf-d[data-fx="up-a"],.pf-g[data-fx="up-a"] b{animation:pos-up-a .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="up-b"],.pf-g[data-fx="up-b"] b{animation:pos-up-b .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="down-a"],.pf-g[data-fx="down-a"] b{animation:pos-dn-a .6s cubic-bezier(.23,1,.32,1)}
 .pf-d[data-fx="down-b"],.pf-g[data-fx="down-b"] b{animation:pos-dn-b .6s cubic-bezier(.23,1,.32,1)}
-.pf-sheet{position:absolute;z-index:36;left:0;bottom:calc(100% + 8px);width:min(720px,100%);max-height:min(560px,calc(100vh - 200px));box-sizing:border-box;padding:8px 8px 8px;display:flex;flex-direction:column;border-radius:var(--rd-l);background:var(--c-card,#141419);box-shadow:0 24px 64px rgba(0,0,0,.32);transform-origin:bottom left;animation:pf-up .24s cubic-bezier(.23,1,.32,1) both}
-@keyframes pf-up{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none} }
+/* Centred on the window, like every other panel Home opens, instead of hanging off the money
+   button as a flap. Because it is fixed, it has to be portalled to the Blast UI root: the dock
+   carries a backdrop-filter for its glass, and that makes a containing block, so a fixed child
+   left inside the dock would centre itself on the dock rather than on the window. */
+.pf-sheet{position:fixed;z-index:60;left:50%;top:50%;width:min(720px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 64px));box-sizing:border-box;padding:8px;display:flex;flex-direction:column;border-radius:var(--rd-l);background:var(--c-card,#141419);box-shadow:0 24px 64px rgba(0,0,0,.32);transform:translate(-50%,-50%);transform-origin:center;animation:pf-in .24s cubic-bezier(.23,1,.32,1) both}
+@keyframes pf-in{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)} }
 .pf-hd{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px}
 .pf-h{margin:0;font-size:20px;line-height:26px;font-weight:700;color:var(--c-ink,#F5F5F7)}
 .pf-n{font-size:15px;line-height:20px;color:var(--c-muted,#98989F)}
@@ -1401,8 +1587,37 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .pf-ps{display:flex;gap:6px}
 .pf-line{order:-1;flex:1 1 100%;margin:0;font-size:14px;line-height:20px;color:var(--c-ink-3,#B4B4BB)}
 .pf-go{flex:0 0 auto;margin-left:auto}
-@media (max-width:900px){.pf-io{display:none}.pf-d{display:none} }
-@media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none}.pf-chev{transition:none} }
+/* The strip the dock sits on. It used to be filled with the page colour, so a list did not pass
+   behind the dock: it stopped dead at the dock's top edge, and the glass had nothing to show. It is
+   clear now everywhere the dock covers and above it, where rows slide under the bar and its own
+   blur takes them, and it keeps the page colour only in the 12px below the dock, where a row would
+   otherwise show as a sliver beneath the bar. The join is under the dock, so it is never seen. */
+.gut-dock{background:linear-gradient(to bottom,transparent 0 calc(100% - 12px),var(--c-bg,#0A0A0D) calc(100% - 12px))}
+/* A reader who asked for less transparency gets the strip filled again, so nothing passes behind
+   the dock at all. It has to sit after the rule above, not with the other reduced-transparency
+   rules near the top of this sheet: a media query adds no weight, so written there it would lose
+   to the gradient on the later line and quietly do nothing. */
+@media (prefers-reduced-transparency:reduce){.gut-dock{background:var(--c-bg,#0A0A0D)} }
+/* The dock drops its least valuable controls when its row stops fitting, and takes them back the
+   moment it fits again. `data-fit` names what has gone, and the dock sets it by measuring itself
+   (`dock-fit.ts`, and `dockFit` in this board's script).
+   It used to hide at window widths instead: .pf-io and .pf-d at 900px, the links at 880px, the
+   hotkeys button at 840px. But the dock's width comes from the window while its content's width
+   comes from the data, and the window never knows the balance. A trader holding $225 needs 873px
+   of row; one holding $1,284,000,000 needs 989px. So every balance had a band just above 900px
+   where the row had already outgrown the dock and the X and Telegram links hung outside its glass
+   edge with nothing hidden yet: 45px out at a 1024px window, 129px at 940px.
+   The order is cheapest first. The two social links have nothing to do with a trade and sit in the
+   footer as well. The hotkeys button goes next; its own key still opens the panel. Then sound,
+   which also has a key. Then Deposit, Withdraw and Bridge, which the portfolio sheet repeats. Last
+   of all today's change, because it is the only figure here, and a trader can still read it in the
+   sheet. */
+.k-dock[data-fit~="links"] .bb-tools>a{display:none}
+.k-dock[data-fit~="keys"] .bb-tools>div:nth-of-type(2){display:none}
+.k-dock[data-fit~="sound"] .bb-tools{display:none}
+.k-dock[data-fit~="move"] .pf-io{display:none}
+.k-dock[data-fit~="today"] .pf-d{display:none}
+@media (prefers-reduced-motion:reduce){.pf-sheet{animation:k-fade .15s linear both}.pf-b,.pf-x{transition:background-color .15s linear}.pf-b:active,.pf-x:active{transform:none;opacity:.7}.pf-chev{transition:none} }
 @keyframes k-fade{from{opacity:0}to{opacity:1} }
 </style>
 </helmet>
@@ -1512,7 +1727,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 <section aria-label="Lists" style="padding-top: 8px">
 <div class="hm-lhd">
-<div class="k-seg" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
+<div class="k-seg hm-tabs" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
 <span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
 <button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if><span class="k-key" aria-hidden="true">{{t.key}}</span></button>
@@ -1637,9 +1852,10 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div role="tabpanel" aria-label="Launches" class="{{panelClass}}">
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px">
 <sc-for list="{{cols}}" as="col" hint-placeholder-count="3">
-<div style="min-width: 0">
+<div class="lane-col" style="min-width: 0">
 <div class="lane-hd">
 <h3 class="k-h3 lane-h" data-lane="{{col.k}}" data-glow="{{col.glow}}">{{col.title}}</h3>
+<span class="lane-tf" aria-hidden="true">MCap · 24h</span>
 <div style="position: relative; display: flex">
 <button type="button" class="k-ib xs muted lane-flt" aria-label="{{col.fltAria}}" title="Filters" aria-haspopup="dialog" aria-expanded="{{col.fltOpenStr}}" onClick="{{col.toggleFlt}}">
 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2"></circle><circle cx="9" cy="17" r="2"></circle></svg>
@@ -1719,13 +1935,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="gc-grid" role="list" aria-label="{{gridLabel}}">
 <sc-for list="{{gridCards}}" as="c" hint-placeholder-count="12">
 <div class="gc" role="listitem">
-<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}">
-<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg></span>
-<span class="gc-n" aria-hidden="true"><span>{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if></span>
-<span class="gc-m" aria-hidden="true"><span>{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span>·</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span>·</span><span class="gc-av" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span>{{c.who}}</span></sc-if></span>
+<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}"></a>
+<span class="gc-b">
+<span class="gc-img" style="background: {{c.img}}"><span aria-hidden="true">{{c.letter}}</span><svg aria-hidden="true" class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg><sc-if value="{{c.hasProg}}" hint-placeholder-val="{{ true }}"><span class="gc-bp" aria-hidden="true" style="--ring: {{c.ringCol}}"><i style="--p: {{c.progPct}}"></i>{{c.prog}}</span></sc-if><sc-if value="{{c.hot}}" hint-placeholder-val="{{ true }}"><span class="gc-hot" aria-hidden="true"><svg class="hf" viewBox="0 0 24 24"><path class="hf-o" fill="currentColor" d="M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z"></path><path class="hf-m" fill="#FF8A3D" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z"></path><path class="hf-c" fill="#FFE08A" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z"></path></svg>HOT</span></sc-if><sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if></span>
+<span class="gc-n"><span aria-hidden="true">{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if><button type="button" class="lr2-cp" data-on="{{c.cpOn}}" aria-label="{{c.copyAria}}" title="Copy address" onClick="{{c.copy}}"><sc-if value="{{c.cpd}}" hint-placeholder-val="{{ false }}"><svg class="ok-in" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{c.cpIdle}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"></path></svg></sc-if></button></span>
+<span class="gc-m"><span aria-hidden="true">{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><a class="gc-so" href="{{c.xHref}}" aria-label="{{c.xAria}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span class="gc-av" aria-hidden="true" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span aria-hidden="true">{{c.who}}</span></sc-if></span>
 <span class="gc-mc num" aria-hidden="true"><b>{{c.mc}}</b> MC<sc-if value="{{c.hasAge}}" hint-placeholder-val="{{ true }}"> · {{c.age}}</sc-if></span>
-</a>
-<sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if>
+</span>
 </div>
 </sc-for>
 </div>
@@ -1872,13 +2088,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="gc-grid" role="list" aria-label="{{gridLabel}}">
 <sc-for list="{{gridCards}}" as="c" hint-placeholder-count="12">
 <div class="gc" role="listitem">
-<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}">
-<span class="gc-img" style="background: {{c.img}}" aria-hidden="true">{{c.letter}}<svg class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg></span>
-<span class="gc-n" aria-hidden="true"><span>{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if></span>
-<span class="gc-m" aria-hidden="true"><span>{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span>·</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span>·</span><span class="gc-av" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span>{{c.who}}</span></sc-if></span>
+<a class="gc-a" href="{{c.href}}" aria-label="{{c.aria}}"></a>
+<span class="gc-b">
+<span class="gc-img" style="background: {{c.img}}"><span aria-hidden="true">{{c.letter}}</span><svg aria-hidden="true" class="k-spark gc-sp" data-trend="{{c.trend}}" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{c.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{c.line}}"></path></svg><sc-if value="{{c.hasProg}}" hint-placeholder-val="{{ true }}"><span class="gc-bp" aria-hidden="true" style="--ring: {{c.ringCol}}"><i style="--p: {{c.progPct}}"></i>{{c.prog}}</span></sc-if><sc-if value="{{c.hot}}" hint-placeholder-val="{{ true }}"><span class="gc-hot" aria-hidden="true"><svg class="hf" viewBox="0 0 24 24"><path class="hf-o" fill="currentColor" d="M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z"></path><path class="hf-m" fill="#FF8A3D" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z"></path><path class="hf-c" fill="#FFE08A" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z"></path></svg>HOT</span></sc-if><sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if></span>
+<span class="gc-n"><span aria-hidden="true">{{c.name}}</span><sc-if value="{{c.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb s" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle></svg></sc-if><button type="button" class="lr2-cp" data-on="{{c.cpOn}}" aria-label="{{c.copyAria}}" title="Copy address" onClick="{{c.copy}}"><sc-if value="{{c.cpd}}" hint-placeholder-val="{{ false }}"><svg class="ok-in" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{c.cpIdle}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"></path></svg></sc-if></button></span>
+<span class="gc-m"><span aria-hidden="true">{{c.t}}</span><sc-if value="{{c.hasX}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><a class="gc-so" href="{{c.xHref}}" aria-label="{{c.xAria}}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a></sc-if><sc-if value="{{c.hasWho}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true">·</span><span class="gc-av" aria-hidden="true" style="background: {{c.whoBg}}; color: {{c.whoFg}}">{{c.whoL}}</span><span aria-hidden="true">{{c.who}}</span></sc-if></span>
 <span class="gc-mc num" aria-hidden="true"><b>{{c.mc}}</b> MC<sc-if value="{{c.hasAge}}" hint-placeholder-val="{{ true }}"> · {{c.age}}</sc-if></span>
-</a>
-<sc-if value="{{c.canBuy}}" hint-placeholder-val="{{ true }}"><div class="gc-qb"><button type="button" class="k-qbuy ct-bolt" aria-label="{{c.boltLabel}}" aria-busy="{{c.busy}}" aria-disabled="{{c.off}}" onClick="{{c.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{c.boltText}}<sc-if value="{{c.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{c.buyIcon}}" alt="{{c.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></div></sc-if>
+</span>
 </div>
 </sc-for>
 </div>
@@ -1957,7 +2173,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 </main>
 
-<div class="gut" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px; background: var(--c-bg,#0A0A0D)">
+<div class="gut gut-dock" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 1180px; margin: auto auto 0; padding: 20px 40px 12px">
 <div style="position: relative">
 <div class="k-toast-dock" role="status" aria-live="polite" style="position: absolute; z-index: 37; left: 0; right: 0; bottom: calc(100% + 10px)">
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
@@ -1997,14 +2213,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <footer class="k-glass k-dock" aria-label="Portfolio and quick buy" style="padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px">
 <div class="pf-l">
 <button type="button" id="pf-b" class="pf-b" aria-label="{{pfAria}}" aria-expanded="{{pfOpenStr}}" aria-controls="pf-sheet" aria-keyshortcuts="{{kPfKs}}" onClick="{{togglePf}}"><span class="k-key kt-b" aria-hidden="true">{{kPf}}</span><span class="num pf-v" aria-hidden="true">{{pfWhole}}<small>{{pfCents}}</small></span><span class="k-delta num pf-d" aria-hidden="true" data-dir="{{pfDir}}" data-fx="{{pfFx}}">{{pfChg}}</span><svg class="pf-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button>
-<div class="pf-io" role="group" aria-label="Move funds">
-<sc-for list="{{walActs}}" as="a" hint-placeholder-count="3"><button type="button" class="k-ib xs muted" aria-label="{{a.aria}}" title="{{a.label}}" onClick="{{a.open}}"><sc-if value="{{a.isDep}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6.5 10.5 12 16l5.5-5.5M5 20h14"></path></svg></sc-if><sc-if value="{{a.isWd}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M5 20h14"></path></svg></sc-if><sc-if value="{{a.isBr}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h18M5 17v-4a7 7 0 0 1 14 0v4M9 17v-3M15 17v-3"></path></svg></sc-if></button></sc-for>
+<div class="pf-io">
+<button type="button" class="k-btn line xs" aria-label="Wallet: deposit, withdraw or bridge" title="Wallet" onClick="{{openWal}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"></path></svg>Wallet</button>
 </div>
 </div>
 <div class="bb-right">
 <div class="bb-qb">
-<svg class="bb-qbi" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>
-<button type="button" class="k-chip num" aria-label="{{qbAria}}" title="Quick buy" aria-haspopup="dialog" aria-expanded="{{qbOpenStr}}" onClick="{{toggleQb}}">{{qbNum}}<sc-if value="{{qbOk}}" hint-placeholder-val="{{ true }}"><img class="ps-coin" src="{{qbIcon}}" alt="{{qbCoin}}" width="14" height="14"></sc-if></button>
+<button type="button" class="k-chip num" aria-label="{{qbAria}}" title="Quick buy" aria-haspopup="dialog" aria-expanded="{{qbOpenStr}}" onClick="{{toggleQb}}"><svg class="bb-qbi" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{qbNum}}<sc-if value="{{qbOk}}" hint-placeholder-val="{{ true }}"><span class="bb-qbc">{{qbCoin}}</span></sc-if></button>
 <sc-if value="{{qbOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close quick buy" onClick="{{closePops}}"></button>
 <div class="k-glass-thick is-solid k-pop from-bl lane-pop sm" role="dialog" aria-labelledby="qb-t">
@@ -2341,6 +2556,24 @@ class Component extends DCLogic {
     return (this._data || (this._data = this.build())).holdings.filter(function (h) { return h.val >= 1; }).sort(function (a, b) { return b.val - a.val; });
   }
 
+  /* The dock keeps only what fits. Level by level it drops its cheapest control (the CSS lists
+     them under `[data-fit~=...]`) until the row stops overflowing, and it starts from nothing
+     dropped every time, so a widened window takes them straight back. Taking one back needs 12px
+     to spare: today's change is redrawn as the market moves, and a figure a pixel wider would
+     otherwise make the X and Telegram links blink once a second. A dock that fits costs one write
+     and one read; only a dock that does not climbs the levels. */
+  dockFit() {
+    var dock = document.querySelector('.k-dock');
+    if (!dock) { return; }
+    var steps = ['links', 'keys', 'sound', 'move', 'today'];
+    var was = dock.getAttribute('data-fit') || '', dropped = was === '' ? 0 : was.split(' ').length;
+    for (var n = 0; n <= steps.length; n++) {
+      dock.setAttribute('data-fit', steps.slice(0, n).join(' '));
+      /* Sub-pixel widths round scrollWidth up, so one pixel over is not yet a reason to hide. */
+      if (dock.clientWidth - dock.scrollWidth >= (n < dropped ? 12 : -1)) { return; }
+    }
+  }
+
   componentDidMount() {
     this.themeOn();
     var self = this;
@@ -2403,6 +2636,16 @@ class Component extends DCLogic {
     } catch (e) { /* no storage */ }
     // Live SUI price and your coins' PnL: one tick every 3 s; a moved % flashes green or red.
     this._suiT = setInterval(function () { self.suiTick(); }, 3000);
+
+    /* The dock's own width follows the window, so its box is the signal to measure again. Its
+       content's width follows the data, which never changes that box: componentDidUpdate covers
+       that. */
+    this.dockFit();
+    try { this._dockRo = new ResizeObserver(function () { self.dockFit(); }); this._dockRo.observe(document.querySelector('.k-dock')); } catch (e) { this._dockRo = null; }
+  }
+
+  componentDidUpdate() {
+    this.dockFit();
   }
 
   componentWillUnmount() {
@@ -2416,6 +2659,7 @@ class Component extends DCLogic {
     document.removeEventListener('keydown', this._key);
     clearInterval(this._suiT); clearTimeout(this._popF); clearTimeout(this._pfT);
     clearInterval(this._newT); clearTimeout(this._moreT); clearTimeout(this._reT); if (this._io) { this._io.disconnect(); }
+    if (this._dockRo) { this._dockRo.disconnect(); }
   }
 
   /* A post opens in place; one at a time. */
@@ -4130,9 +4374,12 @@ class Component extends DCLogic {
       var on = (self.state.trScope || 'all') === x[0];
       return { label: x[1], on: on ? 'true' : 'false', pick: function () { if (!on) { self.trFlip({ trScope: x[0], trHot: null, more: Object.assign({}, self.state.more || {}, { trending: 0 }) }); } } };
     });
+    // The price line's column says what it is, not when. It draws a day, and a day is also one of
+    // the two change columns beside it, so '24h' put the same word on a percentage and a line;
+    // '7d' told them apart but the read carries no week, so it would print a day as a week.
     // Column sort, as on Following: highest first, then lowest first, then back to the trending order.
     var srtT = isTr ? this.state.sort : null, c2L = trTf === '24h' ? '1h' : '24h';
-    var TH = [['price', 'Price', ''], ['c1', trTf, ''], ['c2', c2L, ' tr-c2'], [null, '7d', ' tr-sp'], ['vol', 'Volume ' + trTf, ' tr-vol'], ['mc', 'Market cap', ''],
+    var TH = [['price', 'Price', ''], ['c1', trTf, ''], ['c2', c2L, ' tr-c2'], [null, 'Chart', ' tr-sp'], ['vol', 'Volume ' + trTf, ' tr-vol'], ['mc', 'Market cap', ''],
       ['liq', 'Liquidity', ' tr-liq'], ['hold', 'Holders', ' tr-hold'], ['tx', 'Trades', ' tr-tx']];
     var trHeads = TH.map(function (h) {
       var on = !!srtT && srtT.k === h[0];
@@ -4225,6 +4472,10 @@ class Component extends DCLogic {
     // Lane filters: each lane filters on what it is for, using numbers every row carries.
     // Rows here have market cap, age and curve fill; holders, 1h volume, last trade, top 10 and dev share are steady demo values from the ticker.
     var laneF = this.state.laneF || {}, FLT_EMPTY = 'No coins match yet. Widen a filter for more.';
+    // An empty lane says what will fill it, so the wait reads as a lane working rather than a
+    // lane broken. One line for all three said "No verified coins here yet", which named a
+    // filter nobody had set and told a reader nothing about which lane they were looking at.
+    var LANE_EMPTY = { new: 'New launches land here live', almost: 'Coins past 40% land here live', grad: 'Graduations land here live' };
     var WIN = { '1m': 1, '5m': 5, '15m': 15, '1h': 60, '24h': 1440 };
     var numIn = function (v) { var m = /^\s*\$?([\d.]+)\s*([kmb])?/i.exec(String(v || '').replace(/,/g, '')); if (!m) { return NaN; } return parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1); };
     var facts = function (r) {
@@ -4268,7 +4519,7 @@ class Component extends DCLogic {
       rs = rs.filter(vkeep).filter(pskeep).filter(function (r) { return laneOk(r, lf); });
       // The title glows once (1 s) when a coin lands in this lane; a/b restarts it for the next landing.
       var glow = fOn && !fHold && rs.some(function (r) { return r.t === fst.newT; }) ? (fst.arr % 2 ? 'a' : 'b') : '';
-      return { title: c.title, rows: rs, empty: rs.length === 0, k: lk, glow: glow, fOn: !!lf, emptyText: lf ? FLT_EMPTY : 'No verified coins here yet.' };
+      return { title: c.title, rows: rs, empty: rs.length === 0, k: lk, glow: glow, fOn: !!lf, emptyText: lf ? FLT_EMPTY : LANE_EMPTY[lk] };
     });
     var coins = (tab === 'discover' ? L('discover', 'discover', d.discover) : L('following', 'following', d.following)).filter(vkeep);
     // Column sort: first click highest first, second click lowest first, third click back to the default order.
@@ -4753,13 +5004,14 @@ class Component extends DCLogic {
       walHasOth: walOth >= 1, walOthUsd: '~$' + Math.round(walOth).toLocaleString('en-US'), walOthN: walHL.length ? walHL.length + (walHL.length === 1 ? ' coin' : ' coins') : 'Presales',
       walOthTiles: walHL.slice(0, 3).map(function (h) { return { bg: h.bg, fg: h.fg, letter: h.letter }; }),
       walOthAria: 'Others, about $' + Math.round(walOth).toLocaleString('en-US') + ' in ' + walHL.length + ' coins, presales and claims. Open portfolio',
-      walActs: ['Deposit', 'Withdraw', 'Bridge'].map(function (a) {
-        return { label: a, aria: a === 'Bridge' ? 'Bridge funds from another chain' : a + ' funds', isDep: a === 'Deposit', isWd: a === 'Withdraw', isBr: a === 'Bridge',
-          open: function () {
-            self.setState({ walOpen: false, pfOpen: false, walSheet: a });
-            setTimeout(function () { var x = document.querySelector('#wal-sheet [role="tab"][aria-selected="true"]'); if (x) { x.focus(); } }, 0);
-          } };
-      }),
+      // One way in to moving money. The wallet dialog already carries Deposit, Withdraw and Bridge as
+      // its own tabs, so three controls here were three doors into one room: it opens once, on the tab
+      // people want most. The three bare arrows also asked a reader to work out from an arrow which way
+      // the money went, and a bridge has no direction to read at all; one word says it instead.
+      openWal: function () {
+        self.setState({ walOpen: false, pfOpen: false, walSheet: 'Deposit' });
+        setTimeout(function () { var x = document.querySelector('#wal-sheet [role="tab"][aria-selected="true"]'); if (x) { x.focus(); } }, 0);
+      },
       closeWs: function () { self.closeWs(); },
       // The pay switch: each side shows your balance of that coin; the picked one pays for every quick buy.
       payIdx: qc === 'USDC' ? 1 : 0,

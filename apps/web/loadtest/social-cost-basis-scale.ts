@@ -313,7 +313,8 @@ async function bench() {
   if (heavyWallets.length !== 2) problems.push(`heavy account: ${heavyWallets.length} wallets`);
   const heavy = await readCostBasisLedger(web, heavyWallets);
   if (heavy.rows.length !== HEAVY_COINS * HEAVY_ROWS_PER_COIN || heavy.truncated) problems.push(`heavy ledger: ${heavy.rows.length} rows, truncated ${heavy.truncated}`);
-  if (heavy.rows.some((row) => EXCLUDED.includes(row.presale_id))) problems.push("heavy ledger: a hidden sale's row was read");
+  // A ledger row may now name no sale at all (a bonding-curve coin), and those are never excluded.
+  if (heavy.rows.some((row) => row.presale_id !== null && EXCLUDED.includes(row.presale_id))) problems.push("heavy ledger: a hidden sale's row was read");
   const holdings = await readSaleCoinHoldings(web, heavyWallets);
   const figuresOf = costBasisFiguresOf(heavy, holdings, nowMs);
   const incomplete = holdings.filter((holding) => !figuresOf(holding.presale_id).basis_complete);

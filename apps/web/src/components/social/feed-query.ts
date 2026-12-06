@@ -1,6 +1,6 @@
 "use client";
 
-import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
+import { infiniteQueryOptions, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { GC_MS, PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -50,6 +50,12 @@ export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
     // Pages are kept as answered: sharing structure with the previous data would deep-compare every page.
     structuralSharing: false,
   });
+}
+
+/** Restart at newest, replacing an older cursor request the reader may still have in flight. */
+export function restartFeed<T>(client: QueryClient, key: QueryKey, refetch: (options: { cancelRefetch: true }) => Promise<T>): Promise<T> {
+  client.setQueryData<FeedPages>(key, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
+  return refetch({ cancelRefetch: true });
 }
 
 /** The rows a feed shows, in order: its pages' items, an entry already shown not shown twice (a rank can move between reads). */

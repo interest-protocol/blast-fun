@@ -7,6 +7,7 @@ import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";
 import { PhoneHome } from "./PhoneHome";
+import { useUnreadPosts } from "./posts/use-unread-posts.ts";
 import { useOnPhone } from "./use-home-board";
 import { useHomeController } from "./use-home-controller";
 import { useHomePrefs } from "./use-home-prefs";
@@ -35,12 +36,13 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
   const home = useHomeController(prefs, update);
+  const unreadPosts = useUnreadPosts(home.tab === "posts");
   return <>
     <div className={styles.phoneTree}>
-      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} trading={trading} />}
+      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
     </div>
     <div className={styles.wideTree}>
-      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} trading={trading} />}
+      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
     </div>
     <KitToaster />
   </>;

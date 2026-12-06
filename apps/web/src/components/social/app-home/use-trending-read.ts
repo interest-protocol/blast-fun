@@ -47,5 +47,7 @@ export function useTrendingRead(options: ReturnType<typeof trendingReadOptions>)
   };
   const failed = (read.isError || serverAskedToWait || (options.enabled && throttledEmpty))
     && (read.data === undefined || read.isPlaceholderData);
-  return { read, failed, waiting, retry };
+  // A cached list can leave cooldown before its automatic retry settles. Keep its action mounted.
+  const recovering = retryAt > 0 && read.fetchStatus !== "idle";
+  return { read, failed, waiting, recovering, retry };
 }

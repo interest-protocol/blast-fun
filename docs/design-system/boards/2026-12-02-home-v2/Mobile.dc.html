@@ -35,11 +35,39 @@ sc-for,sc-if{display:contents}
 .press:active{transform:scale(.97)}
 .tab.press:active{transform:scale(.95)}
 .hit{position:relative}
-.hit::after{content:"";position:absolute;inset:-4px 0}
+/* The pad is centred rather than pinned to the control's sides. `inset:-4px 0` also sets
+   left:0 and right:0, so the 44px width floor further down this sheet — the one every .k-ib and
+   .k-btn gets under a coarse pointer — had nothing to grow into: the header's 36px bell stayed
+   36px wide while the floor read as working. Centred, the two compose. */
+.hit::after{content:"";position:absolute;top:-4px;bottom:-4px;left:50%;width:max(100%,44px);transform:translateX(-50%)}
 /* Money pill (Jose, 2026-11-28): portfolio value and today's change, opens Profile. */
-.mp{flex:0 0 auto;height:44px;padding:0 12px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);-webkit-tap-highlight-color:transparent}
-.mp-v{font-size:15px;font-weight:600;line-height:20px}
-.mp-d{font-size:13px;line-height:18px}
+.mp{flex:0 1 auto;min-width:0;height:44px;padding:0 12px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);-webkit-tap-highlight-color:transparent}
+/* The money pill yields; the bell does not.
+   The pill was `flex:0 0 auto`, so a nine-figure wallet simply made it wider: at 320px
+   "$1,284,000,000.75" ran 15px past the screen and pushed the notifications bell right off it, at
+   349–385 on a 320px phone. A control you cannot reach is worse than a number you cannot read in
+   full, so the pill now gives way and the bell keeps its place.
+   Inside the pill the day's move goes before the total does — the total is the figure people open
+   the app for — and the total keeps a floor and truncates with an ellipsis rather than being cut
+   by the edge of its box. Neither is lost either way: the pill's own name reads out
+   "Wallet $1,284,000,000.75, down $999,999,999 today" in full. `phoneWallet` also writes totals of
+   a million or more compactly, so a real wallet reaches the ellipsis only at absurd sizes. */
+.mp-v{flex:0 1 auto;min-width:2.75rem;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:600;line-height:20px}
+/* The money pill's own floor, 72px: flex shares a shortfall out in proportion, so the total was
+   losing a pixel and showing an ellipsis while today's move still had room to give. Every real
+   total fits above this floor and stays whole; only an absurd one is cut, as before. */
+.mp.num>.mp-v{min-width:4.5rem}
+/* Today's move gives up its room long before the total does: both shrank together, so a narrow
+   phone cut the one figure the pill exists for. A hundred times the shrink is a priority, not a
+   size: the move only loses digits once the total has none to spare. */
+.mp-d{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:18px}
+/* The mark on a total that leaves something out. It never shrinks: half the word would say
+   nothing, so the figure and today's move give up their room first. */
+.mp-p{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
+/* On the narrowest phones a pill carrying the mark has room for two figures, not three, and a
+   cut "+$1\u2026" says less than nothing. The total stays, the mark stays, today's move goes; the
+   wallet sheet still has it. */
+@media (max-width:360px){.mp:has(>.mp-p)>.mp-d{display:none} }
 .mp:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 [aria-current="page"] svg,[aria-current="page"] svg *{stroke-width:2.2}
 /* Tab switch: the new list settles in. */
@@ -51,14 +79,20 @@ sc-for,sc-if{display:contents}
 
 @media (hover:hover) and (pointer:fine){
 .tab:hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.06)} }
+/* The word under each tab's glyph. A row of bare glyphs leaves Swap and the profile ball to be
+   guessed at, and Swap is the one action that has to stay a single press away, so the words are
+   what make that true. They ride inside the 48px tab the bar already has, so the bar stays 60px
+   and nothing above it moves. 12px is the smallest size the boards set a word at: under that is
+   for a single initial in a ball or a badge, never for text. */
+.tab-w{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:13px;font-weight:500;letter-spacing:.01em}
 /* Launch: the one raised, filled slot in the tab bar. */
 .tab-ln{height:48px;display:flex;align-items:center;justify-content:center;outline:0;text-decoration:none}
-.tab-ln-c{width:52px;height:52px;border-radius:var(--rd-l);display:flex;align-items:center;justify-content:center;transform:translateY(-10px);color:#FFFFFF;background:linear-gradient(180deg,#E3307F,#D1196B);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 1px rgba(0,0,0,calc(.28*var(--c-sh,1))),0 0 0 4px var(--c-bg,#0B0B0F),0 10px 22px -8px rgba(227,48,127,.7);transition:transform .16s cubic-bezier(.23,1,.32,1)}
-.tab-ln:active>.tab-ln-c{transform:translateY(-10px) scale(.94)}
+.tab-ln-c{width:46px;height:46px;border-radius:var(--rd-l);display:flex;align-items:center;justify-content:center;transform:translateY(-8px);color:#FFFFFF;background:linear-gradient(180deg,#E3307F,#D1196B);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 1px rgba(0,0,0,calc(.28*var(--c-sh,1))),0 0 0 4px var(--c-bg,#0B0B0F),0 10px 22px -8px rgba(227,48,127,.7);transition:transform .16s cubic-bezier(.23,1,.32,1)}
+.tab-ln:active>.tab-ln-c{transform:translateY(-8px) scale(.94)}
 .tab-ln:focus-visible>.tab-ln-c{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){.tab-ln-c{transition:none}.tab-ln:active>.tab-ln-c{transform:translateY(-10px)} }
+@media (prefers-reduced-motion:reduce){.tab-ln-c{transition:none}.tab-ln:active>.tab-ln-c{transform:translateY(-8px)} }
 @media (prefers-reduced-motion:reduce){
-.press:active,.tab.press:active{transform:none}
+.press:active,.tab.press:active{transform:none;opacity:.7}
 .swap{animation:none}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -104,7 +138,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .hp-qb.k-qbuy.ct-bolt{z-index:1;flex:0 0 auto;height:36px;min-width:76px;margin-right:10px;padding:0 14px;transform:none;transition:transform .16s cubic-bezier(.23,1,.32,1);touch-action:manipulation}
 .hp-qb.k-qbuy.ct-bolt:not([aria-busy="true"]):active{transform:scale(.97)}
 .hp-qb.k-qbuy.ct-bolt::after{content:"";position:absolute;inset:-4px}
-@media (prefers-reduced-motion:reduce){.hp-act[data-on="true"]>svg{animation:none}.hp-coin,.hp-act,.hp-rk>svg,.hp-qb.k-qbuy.ct-bolt{transition:none}.hp-coin:active,.hp-act:active,.hp-rk[aria-pressed="true"]>svg,.hp-qb.k-qbuy.ct-bolt:not([aria-busy="true"]):active{transform:none} }
+@media (prefers-reduced-motion:reduce){.hp-act[data-on="true"]>svg{animation:none}.hp-coin,.hp-act,.hp-rk>svg,.hp-qb.k-qbuy.ct-bolt{transition:none}.hp-coin:active,.hp-act:active,.hp-qb.k-qbuy.ct-bolt:not([aria-busy="true"]):active{transform:none;opacity:.7}.hp-rk[aria-pressed="true"]>svg{transform:none} }
 .hp-rp{position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;padding-top:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);cursor:auto}
 .hp-r{display:flex;gap:10px;min-width:0}
 .hp-r>div{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:20px;color:var(--c-ink-2,#D1D1D6)}
@@ -124,7 +158,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 @media (prefers-reduced-transparency:reduce){.np{background:var(--c-fill-hi,#24242B);-webkit-backdrop-filter:none;backdrop-filter:none} }
 
 .np:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.np{animation:none}.np:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.np{animation:none}.np:active{transform:none;opacity:.7} }
 .np{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 /* Home filters: each group is a heading over its options; the verified switch closes the sheet. */
 .flt-g{display:flex;flex-direction:column;gap:8px}
@@ -141,7 +175,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .flt-ck[aria-checked="true"]>i>svg{transform:none}
 .flt-ck>i{transition:background-color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .flt-ck:active>i{transform:scale(.92)}
-@media (prefers-reduced-motion:reduce){.flt-ck>i,.flt-ck>i>svg{transition:none}.flt-ck:active>i{transform:none} }
+@media (prefers-reduced-motion:reduce){.flt-ck>i,.flt-ck>i>svg{transition:none}.flt-ck:active>i{transform:none;opacity:.7} }
 .flt-ck[aria-checked="true"]>i{background:var(--c-pink-ink,#FF4C98);box-shadow:none;color:#FFFFFF}
 .flt-ck:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px;border-radius:var(--rd-s)}
 .flt-ver .flt-s{display:block;font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
@@ -253,7 +287,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 #lr-gold stop:nth-child(2){animation-delay:-.8s}
 #lr-gold stop:nth-child(3){animation-delay:-1.6s}
 @keyframes lr-shine{0%,100%{stop-color:#FFB23E}50%{stop-color:#FFF1B8}25%,75%{stop-color:#FFD45C} }
-@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,#lr-gold stop{animation:none} }
+@media (prefers-reduced-motion:reduce){.lr-rsvg .fl,.lr-rsvg[data-t="3"] .fl,.lr-rsvg[data-t="4"] .fl,#lr-gold stop{animation:none} }
 /* V105 audit: filter dot when a filter is on (matches Presales). */
 .hm-flt{position:relative}
 .hm-flt-dot{position:absolute;top:9px;right:9px;width:7px;height:7px;border-radius:50%;background:#FF4C98;box-shadow:0 0 0 2px var(--c-bg,#0A0A0D)}
@@ -322,7 +356,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-mv>.k-ib[aria-disabled="true"]{color:var(--c-faint,#6E6E76);cursor:default}
 .tb-mv>.k-ib[aria-disabled="true"]::before{opacity:0}
 .k-head .k-btn.txt[aria-disabled="true"]{box-shadow:none}
-@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-open:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.tb-list.drag .tb-r{transition:none}.tb-open:active{transform:none;opacity:.7} }
 .k-sheet{scroll-padding-bottom:84px}
 /* theme v1 start: light tokens, written by handoff/theme-pass.mjs; do not edit by hand */
 [data-theme="light"]{color-scheme:light;--c-bg:#F5F5F7;--c-card:#FFFFFF;--c-raised:#F9F9FB;--c-fill:#F0F0F3;--c-fill-2:#E8E8ED;--c-fill-hi:#EBEBEF;--c-track:#E3E3E8;--c-track-hi:#D9D9DF;--c-thumb-hi:#FFFFFF;--c-thumb-lo:#FAFAFB;--c-btn-hi:#FFFFFF;--c-btn-lo:#F7F7F9;--c-ball-hi:#FFFFFF;--c-ball-lo:#E3E3E8;--c-knob:#FFFFFF;--c-knob-ink:#1D1D1F;--c-ink:#1D1D1F;--c-ink-2:#3A3A3E;--c-ink-3:#4E4E53;--c-muted:#67676C;--c-muted-2:#6C6C71;--c-faint-ink:#6E6E73;--c-faint:#707076;--c-line:#E5E5EA;--c-line-2:#D9D9DF;--c-line-3:#C7C7CC;--c-line-4:#AEAEB2;--c-on-ink:#FFFFFF;--c-pink-ink:#D61B70;--c-pink-text:#C0125E;--c-pink-line:#F6BCD6;--c-bolt:#EFA7C7;--c-up:#0F7F48;--c-down:#C62A40;--c-warn:#8F5400;--c-cyan:#019CB6;--c-cyan-ink:#006C82;--c-violet:#8571E0;--c-violet-ink:#5B45C7;--c-fg-rgb:29,29,31;--c-bg-rgb:245,245,247;--c-glass-rgb:255,255,255;--c-sh:.3;--c-scrim:.6;--c-well:.15;--c-text-k:1.3}
@@ -399,6 +433,25 @@ a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offs
 .k-more:disabled{opacity:.45;cursor:not-allowed}
 .k-more:disabled:active{transform:none}
 .k-spinrow{height:52px;display:flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F)}
+
+/* The shape of a row that has not arrived yet.
+   A list that says "Loading" makes the reader read a word, then read it again when it changes; a
+   row-shaped skeleton says the same thing without asking them to read anything at all, and tells
+   them how much is coming. It is built out of `.k-row` itself, so it stands at the row's own 56px
+   and the real rows land exactly where the skeletons stood instead of shoving the page down.
+   The breathing lives on the list, not on each bar: one animation for a screenful, rather than one
+   per row times fifty rows. A reader who asked for less motion gets the still fill, which carries
+   the same meaning. */
+.k-sk{display:block;border-radius:var(--rd-xs);background:rgba(var(--c-fg-rgb,255,255,255),.07)}
+.k-sk-tile{flex:0 0 auto;width:40px;height:40px;border-radius:50%}
+.k-sk-l1{width:38%;max-width:180px;height:13px}
+.k-sk-l2{width:22%;max-width:96px;height:11px;margin-top:5px}
+.k-sk-fig{width:64px;height:13px;margin-left:auto}
+.k-sk-list{animation:k-sk-b 1.6s cubic-bezier(.23,1,.32,1) infinite}
+.k-sk-visual{animation:k-sk-reveal 0s var(--loading-delay,300ms) both}
+@keyframes k-sk-reveal{from{visibility:hidden}to{visibility:visible}}
+@keyframes k-sk-b{50%{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.k-sk-list{animation:none} }
 .k-spin{width:18px;height:18px;transform-origin:50% 50%;animation:k-spin .7s linear infinite}
 .k-delta{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-muted,#98989F)}
 .k-delta[data-dir="up"]{color:var(--c-up,#3FD38B)}
@@ -415,7 +468,7 @@ a.k-card:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 1px rg
 }
 @media (prefers-reduced-motion:reduce){
 .k-row,.k-card,.k-more,.k-more .k-chd{transition:none}
-a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none}
+a.k-row:active,button.k-row:active,a.k-card:active,.k-more:active{transform:none;opacity:.7}
 .k-new{animation:k-fade .12s ease-out backwards}
 .k-spin{animation-duration:2.4s}
 }
@@ -513,7 +566,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 @media (prefers-reduced-motion:reduce){
 .k-seg>.k-thumb{transition:none}
 .k-seg>button,.k-chip,.k-preset{transition:color .15s linear,background-color .15s linear}
-.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none}
+.k-seg>button:active,.k-chip:active,.k-preset:active{transform:none;opacity:.7}
 .k-seg:has(>button[aria-selected="true"]:active)>.k-thumb,.k-seg:has(>button[aria-checked="true"]:active)>.k-thumb{transform:translateX(calc(var(--i) * 100%))}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -631,7 +684,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 @media (prefers-reduced-motion:reduce){
 .k-btn,.k-ib{transition:none}
 .k-btn::before,.k-ib::before{transition:none}
-.k-btn:active,.k-ib:active{transform:none}
+.k-btn:active,.k-ib:active{transform:none;opacity:.7}
 .k-btn[aria-busy="true"] .k-spin,.k-ib[aria-busy="true"] .k-spin{animation-duration:2.4s}
 }
 @media (prefers-contrast:more){
@@ -699,7 +752,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-toast.static{animation:none}
 .k-qbuy{transition:opacity .12s linear}
 .k-qbuy{transform:none}
-.k-toast-act:active,.k-qbuy:active{transform:none}
+.k-toast-act:active,.k-qbuy:active{transform:none;opacity:.7}
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -725,10 +778,30 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* The pop sits 12 px left of the row's figures, whatever their width, so it never touches the value that changed. */
 .lr-end,.k-row-fig{position:relative}
 /* Launches rows: the 24h line sits after the ticker, so the name keeps its width. */
-.k-row-sub:has(>.lr-sp){display:flex;align-items:center;min-width:0}
+.k-row-sub:has(>.k-sep){display:flex;align-items:center;min-width:0}
 .k-row-sub>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .k-row-sub>.ps-ty{flex:0 0 auto}
-.k-row-sub>.k-spark.lr-sp{flex:0 0 44px;margin-left:8px}
+/* A graduated row's sub line now carries the coin's price after its ticker, which no row of its
+   kind showed before, and the line was measured at every phone width to see what it can hold.
+   At 430px it is 158px wide; a five-letter ticker, the separator and a price like $0.000148 take
+   120 of them, and the 44px sparkline with its margin wants 52 more. So the price takes the
+   sparkline's place on the phone, the day's shape being the % change standing beside it already.
+   At 360px the line is down to 112px, where 120 will not go, and there the ticker gives way
+   rather than the price: line one names the coin and the tile carries its mark, while a price cut
+   to "$0.0001\2026" cannot be read at all. Between the two the ticker keeps a floor, which is what
+   holds its letters when a wide price competes for the same room ($123,456.79 leaves it 33px
+   without the floor and 44px with it). The floor sits after the ported shrink rule above:
+   written before it, at the same specificity, it did nothing and the ticker still came out as
+   "A\2026". The separator carries its own margin because a flex row drops the spaces written
+   around a child in the markup. */
+.k-row-sub>.lr-tk{min-width:2.75rem}
+.k-sep{flex:0 0 auto;margin:0 4px}
+@media (max-width:360px){.k-row-sub>.lr-tk,.k-row-sub>.k-sep{display:none} }
+/* Last of all the price itself yields, and says so with an ellipsis. A figure wide enough to
+   need this is one the line can only clip, and a price clipped without a mark reads as a real
+   price: "$123,456.79" in 49px would show as "$123,456.7". On the rich row's sub line, which is
+   not a flex row, these have no effect on an inline box. */
+.k-row-sub>.num{min-width:0;overflow:hidden;text-overflow:ellipsis}
 i.hm-pop{font-style:normal}
 /* ANS-2: a Trending row says why it ranks: its buys in the chosen timeframe, live. */
 .tr-why{display:inline-flex;align-items:center;gap:4px;color:var(--c-up,#3FD38B);font-weight:600}
@@ -780,13 +853,33 @@ i.hm-pop{font-style:normal}
    A hairline shows once the row sticks. On Launches the lanes are chips over a thumb that follows the lane pager's scroll (--p, 0 to 2). */
 .mn-st{position:sticky;top:60px;z-index:19;margin:0 -16px;padding:0 16px;background:var(--c-bg,#0A0A0D);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .mn-st[data-stuck="true"]{box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
-.mn-row{display:flex;align-items:center;gap:4px;min-height:48px}
-.mn-row>.k-ib.sm::after{content:"";position:absolute;inset:-4px}
+/* 8px between the view toggle and the filter button, not 4: each one's tap pad reaches 4px past
+   its 36px box, so at a 4px gap the two pads met and the browser gave the shared column to the
+   later button, leaving the toggle 40px wide. */
+.mn-row{display:flex;align-items:center;gap:8px;min-height:48px}
+/* No tap pad of its own here. Every .k-ib already gets a 44px one under a coarse pointer, and that
+   rule centres the pad with a transform; a pad written as `inset:-4px` outranked its inset but
+   left the transform standing, so on a phone both pads sat 22px up and to the left of the button
+   they belong to. One rule, not two. */
 .mn-row>.k-ib.sm>.hm-flt-dot{top:6px;right:6px}
 .mn-sp{flex:0 0 36px;height:36px}
 .mn-row>.hm-flt{color:var(--c-ink-2,#D1D1D6)}
-.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;height:44px;margin-right:8px}
-.mn-tabs>button{position:relative;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+/* The lane tabs scroll sideways when their words do not fit, rather than being cut.
+   Four words want 244px and a 320px screen gives the strip 200, with each tab already at its 44px
+   touch minimum, so the words were clipped: "Launches" drawn in 54px, "Following" in 54px. A tab
+   whose word you cannot read is not a tab.
+   `justify-content:space-between` stays, so this costs nothing at any width that fits: with room to
+   spare the four spread out exactly as before, and only once the content is wider than the strip
+   does it overflow and scroll. The buttons stop flexing so they keep the width of their own word —
+   that is what stops the clipping — and PhoneTabs.tsx keeps the chosen tab in view when it changes.
+   `overflow-x` makes this a scroll container, so nothing inside may rely on spilling out of it: the
+   unread dot sits at top:9px and the underline at bottom:0, both inside the 44px box. */
+/* The 8px gap is a floor, not the spacing: `space-between` shares out what is left over, and on
+   a 320px phone there is nothing left over, so the four labels met and read as one word. With a
+   8px floor they stay four words, and where there is room `space-between` still spreads them. */
+.mn-tabs{position:relative;flex:1 1 auto;min-width:0;display:flex;justify-content:space-between;gap:8px;height:44px;margin-right:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-ms-overflow-style:none}
+.mn-tabs::-webkit-scrollbar{display:none}
+.mn-tabs>button{position:relative;flex:0 0 auto;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .mn-tabs>button[aria-selected="true"]{color:var(--c-ink,#F5F5F7)}
 .mn-tabs>button:active{transform:scale(.97)}
 .mn-tabs>button:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px;border-radius:var(--rd-s)}
@@ -803,7 +896,7 @@ i.hm-pop{font-style:normal}
 /* The lanes are pages side by side: the list follows the finger and snaps to a lane. */
 .ln-pg{display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
 .ln-pg>.ln-page{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
-@media (prefers-reduced-motion:reduce){.mn-ul,.mn-st{transition:none}.mn-tabs>button:active{transform:none} }
+@media (prefers-reduced-motion:reduce){.mn-ul,.mn-st{transition:none}.mn-tabs>button:active{transform:none;opacity:.7} }
 /* List or grid (2026-12-01): one button beside the filter; the icon shows the view a tap gives. */
 .mn-tabs>button{min-width:44px}
 .vw-ic{position:relative;width:18px;height:18px}
@@ -816,9 +909,68 @@ i.hm-pop{font-style:normal}
 .lr-r40>.lr-rsvg path{stroke-width:1.5}
 .lr-l1{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;font-weight:700;line-height:20px}
 .lr-l1>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* How the row's first line narrows, in the order a trader can afford to lose things.
+   The line carries a ticker, a verified tick and a HOT pill, with the money and the buy button
+   beside it. On a 375px phone it wants 111px and has 99, so something must give — and the ticker
+   must never be it. The ticker was the only flexible item here (the badges are fixed-size), so it
+   absorbed every shortfall alone and on a 320px screen reached zero width: a row showing HOT, a
+   tick and a price, for a coin you could no longer name. The floor below stops that, and the
+   ladder after it frees the room the floor needs.
+   Keep the floor on this exact selector. As a bare `.lr-tk` it is (0,1,0), loses to the
+   `.lr-l1>.lr-tk` rule above at (0,2,0) wherever it sits, and a dead rule reads like a live one.
+   First the gap tightens and the buy stops reserving more than it uses: the button is 60px wide at
+   right:10px, so 78px covers it even with a three-digit amount, where 86px was simply generous.
+   Then the HOT pill goes, because it is the largest thing here (49px for three letters) and the
+   only one with a free substitute — the row's own label still reads out "hot". 384px and not 400,
+   because once the gap and the reserve are trimmed the full line costs 107px and a 390px phone has
+   115: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
+   The verified tick holds out longest, and below 360px it stops taking room without going quiet:
+   `display:none` would drop it from the accessibility tree and silence "Team verified by Blast",
+   so it is hidden the way `vh` hides text — still announced, no longer measured.
+   Count the braces after editing this block. port-kit.py splits the board on brace depth, so one
+   stray `}` reparents everything below it: the rest of the phone sheet silently loses its
+   `[data-blast-ui]` prefix and keyframe steps gain one, which is not valid CSS. Neither
+   `port-kit.py --check` nor the typecheck can see it — check only regenerates and compares, so it
+   compares the same wrong output twice. Diff the rule set against the previous kit.css instead. */
+.lr-l1>.lr-tk{min-width:2rem}
+@media (max-width:400px){.lr-l1{gap:4px}.m-qbw>.k-row{padding-right:78px} }
+/* On a narrow phone the four labels and the two buttons beside them want more room than the row
+   has. A point off the label, and the row's own 8px gap in place of the strip's margin, and all four fit at 390 and 375
+   with the 8px floor between them; below that the strip scrolls, as it already could. */
+@media (max-width:400px){.mn-tabs{margin-right:0}.mn-tabs>button{font-size:14px} }
+@media (max-width:384px){.lr-l1>.lr-hot{display:none} }
+@media (max-width:360px){.lr-l1>.k-vb{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0} }
 .lr-hot{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 6px 0 4px;border-radius:var(--rd-xs);font-size:12px;font-weight:700;letter-spacing:.3px;line-height:1;color:var(--c-pink-text,#FF80B8);box-shadow:inset 0 0 0 1px var(--c-pink-ink,#FF4C98)}
 .lr-hot>svg{width:12px;height:12px}
 .lr-l2{display:flex;align-items:center;gap:6px}
+/* The second line narrows the same way the first does, and for the same reason: `.k-row-main` is
+   the row's only flexible column, so every shortfall lands on it alone. At 320px it was left with
+   52px for a price, three link glyphs and an age that together want 148, and the price — the one
+   number on this line — was cut mid-digit, which reads as a different number rather than a
+   truncated one.
+   The price truncates at every width, not only the narrow ones: "$123,456.79" runs past the line
+   on a 430px screen too, and a number clipped by the edge of its box silently reads as a smaller
+   number, where an ellipsis says there is more to it. It keeps a floor as well, for the reason the
+   ticker above it does: giving it `min-width:0` so it could ellipsis made it the only item on the
+   line able to give, and beside an age of "1,284h" holding its `min-width:auto` width, it gave
+   everything and rendered at zero. The age yields instead — it is context, the price is the number.
+   Then, as the screen narrows, the line sheds what it can afford to:
+   400px, the money column gives back the part of its floor it is not using. 72px was sized for
+   "$123.4K" over "+128.4%" and 56px still holds both, and a floor that never yields makes the
+   column beside it absorb everything.
+   384px, the links go, the same width the HOT pill goes. They are 47px of fixed-size glyphs that
+   cannot shrink at all, and the only part of the row that is pure navigation — the coin page
+   carries the same links.
+   360px, the age goes too, leaving the price the whole line. It outlasts the links because on a
+   launchpad how new a coin is changes what its price means. Both are still spoken: the row's own
+   label reads out "... 2m old, on X".
+   `.num:first-child~.num` and not `:last-child`, because a line holding only the price would match
+   `:last-child` and hide the one thing here that must never go. */
+.lr-l2>.num:first-child{min-width:2.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr-l2>.num:first-child~.num{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:400px){.lr-end{min-width:56px} }
+@media (max-width:384px){.lr-l2>.lr-soc{display:none} }
+@media (max-width:360px){.lr-l2>.num:first-child~.num{display:none} }
 .lr-l2 sub{font-size:9px;line-height:0;vertical-align:-2px}
 .lr-soc{display:inline-flex;align-items:center;gap:4px;color:var(--c-ink-3,#B4B4BB)}
 .lr-soc>svg{width:13px;height:13px}
@@ -836,6 +988,17 @@ i.hm-pop{font-style:normal}
 .lg-img>.lg-l{margin-top:-24%}
 .lg-img>.k-spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:33.4%}
 .lg-img>.k-spark .ln{stroke-width:2}
+/* HOT on a phone card, in the picture's free top-left corner: the quick buy holds top-right and the
+   day line fills the foot. The list row's pill is transparent with a pink outline, which works on
+   the list's flat background and would vanish over a coin's own artwork, so this one sits on dark
+   glass like the buy beside it. */
+/* The colours are literal, not tokens, for the same reason the curve figure beside it writes
+   `#FFFFFF`: this pill is dark glass in BOTH themes, while `--c-pink-text` flips to a dark pink in
+   light mode because it is meant for light backgrounds. Taking the token put dark pink on near
+   black. */
+.lg-hot{position:absolute;z-index:1;left:6px;top:6px;display:inline-flex;align-items:center;gap:3px;height:22px;padding:0 8px 0 6px;border-radius:999px;background:rgba(10,10,13,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700;line-height:1;letter-spacing:.02em;color:#FF80B8}
+.lg-hot>svg{flex:0 0 auto;width:12px;height:12px}
+@media (prefers-contrast:more){.lg-hot{background:rgba(10,10,13,.82);box-shadow:inset 0 0 0 1px #FF4C98} }
 .lg-nm{display:flex;align-items:center;gap:5px;min-width:0;padding:0 2px;font-size:15px;font-weight:600;line-height:20px}
 .lg-nm>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lg-sub,.lg-mcl{padding:0 2px;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -846,10 +1009,12 @@ i.hm-pop{font-style:normal}
 .lg-qb>span>svg{width:16px;height:16px;color:var(--c-warn,#F4C063)}
 .lg-qb[aria-busy="true"]>span{opacity:.6}
 .lg-qb:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-4px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.vw-ic>svg,.lg-cw,.lg-qb>span{transition:none}.lg-cw:has(>.lg-card:active),.lg-qb:active>span{transform:none} }
+@media (prefers-reduced-motion:reduce){.vw-ic>svg,.lg-cw,.lg-qb>span{transition:none}.lg-cw:has(>.lg-card:active),.lg-qb:active>span{transform:none;opacity:.7} }
 /* Wallet sheet (2026-12-01): the header pill opens it; drag it down or tap outside to close. */
 button.mp{margin:0;border:0;font:inherit;cursor:pointer}
-.wl-sheet{touch-action:none}
+/* No touch-action here: `none` on the sheet kills native panning in every child scroller, so a
+   long holdings list could not be reached. The sheet drag yields to inner scrollers itself. */
+.wl-sheet{}
 .wl-tot{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0 2px}
 .wl-v{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:46px}
 .wl-tot>.k-delta{font-size:15px;line-height:20px}
@@ -880,6 +1045,10 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-pm-i:active,.m-pm-i:focus-visible{background:rgba(var(--c-fg-rgb,255,255,255),.07)}
 @media (hover:hover) and (pointer:fine){.m-pm-i:hover{background:rgba(var(--c-fg-rgb,255,255,255),.07)} }
 .m-pm-i:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+/* The reader's own picture inside the phone tab bar's profile ball. It fills the ball and takes
+   its shape; the glyph beside it in the markup shows for a reader with no picture, or when
+   theirs will not load. */
+.acc-face{width:100%;height:100%;border-radius:inherit;display:block;object-fit:cover}
 .m-pf[aria-expanded="true"]{color:var(--c-ink,#F5F5F7)!important}
 @keyframes m-pm-in{from{opacity:0;transform:scale(.94) translateY(6px)}}
 @media (prefers-reduced-motion:reduce){.m-pm{animation:none}}
@@ -892,7 +1061,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 @keyframes hf-o{0%{transform:scaleY(.93) skewX(-3deg)}55%{transform:scaleY(1.06) skewX(2deg)}100%{transform:translateY(-.3px) scaleY(.98) skewX(4deg)}}
 @keyframes hf-m{0%{transform:scale(.92,1.04) skewX(4deg)}50%{transform:scale(1.04,.94) skewX(-3deg)}100%{transform:translateY(-.4px) scale(.97,1.08) skewX(-1deg)}}
 @keyframes hf-c{0%{transform:scale(.9,.9)}60%{transform:scale(1.05,1.12) translateY(-.3px)}100%{transform:scale(.96,1.02)}}
-@media (prefers-reduced-motion:reduce){.hf path{animation:none}}
+@media (prefers-reduced-motion:reduce){.hf path,.hf .hf-m,.hf .hf-c{animation:none}}
 
 /* ref (v61): reference rules. Receipt rows: label left 13 grey, value right 15 semibold, total bold. No grey box. */
 .rf-rc{display:flex;flex-direction:column}
@@ -922,7 +1091,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .k-sheet .rf-rc>div{min-height:36px}
 .wl-tot{padding:12px 0 8px}
 @media (hover:hover) and (pointer:fine){.rf-x:hover{background:rgba(var(--c-fg-rgb,255,255,255),.14)}}
-@media (prefers-reduced-motion:reduce){.rf-x{transition:none}.rf-x:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.rf-x{transition:none}.rf-x:active{transform:none;opacity:.7}}
 @media (prefers-contrast:more){.rf-x{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}}
 /* ref: surfaces by tone. Elevation is a lighter fill (dark) or white (light); no 1px rings or top hairlines. */
 @media (prefers-contrast:no-preference){
@@ -948,7 +1117,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <svg aria-hidden="true" viewBox="408.5 396.5 436.5 289.5" width="33" height="22"><path fill="#FF4C98" fill-rule="evenodd" d="M592.67,685.01C582.57,684.71 570.86,684.14 565.50,683.68C563.48,683.50 560.41,683.27 558.67,683.15C551.22,682.67 538.55,681.41 528.67,680.17C526.38,679.88 522.62,679.43 520.33,679.16C518.04,678.89 514.67,678.44 512.83,678.16C511.00,677.88 508.38,677.49 507.00,677.30C502.48,676.67 489.24,674.38 484.00,673.32C471.22,670.73 466.07,669.54 453.16,666.18C449.26,665.16 435.74,661.14 433.83,660.42C433.10,660.15 431.97,659.73 431.33,659.49C415.69,653.71 410.79,650.22 409.68,644.07C408.93,639.91 410.13,636.44 413.47,633.17C415.44,631.23 431.36,619.07 439.46,613.32C448.47,606.92 447.78,609.02 448.04,587.17C448.31,563.88 449.32,553.92 453.15,536.67C455.17,527.57 459.45,514.19 462.72,506.77C463.06,506.00 463.33,505.30 463.33,505.20C463.33,504.46 469.20,492.70 472.08,487.67C491.93,453.02 519.87,427.89 555.67,412.49C558.51,411.26 561.21,410.14 561.67,409.99C562.12,409.84 563.32,409.40 564.33,409.01C565.34,408.62 567.07,408.01 568.17,407.65C569.27,407.30 571.37,406.61 572.83,406.13C574.30,405.65 576.02,405.14 576.67,405.00C577.31,404.86 580.16,404.14 583.00,403.41C608.08,396.91 639.93,396.38 665.37,402.03C667.09,402.42 669.10,402.86 669.83,403.01C670.57,403.16 672.37,403.61 673.83,404.01C675.30,404.41 677.27,404.93 678.20,405.18C679.14,405.43 681.24,406.11 682.87,406.68C684.50,407.26 686.28,407.85 686.83,408.00C692.62,409.58 705.97,415.57 716.00,421.09C736.26,432.24 758.01,451.71 770.61,470.00C777.52,480.02 778.32,481.29 782.03,488.00C790.57,503.46 798.26,524.59 801.02,540.17C801.18,541.08 801.55,543.11 801.85,544.67C804.60,559.34 805.95,575.80 805.99,595.19C806.01,607.55 805.67,606.92 816.87,615.24C818.54,616.49 821.76,618.94 824.04,620.69C826.31,622.45 828.78,624.32 829.53,624.86C839.62,632.10 841.64,634.02 843.02,637.63C844.53,641.61 843.37,646.96 840.34,649.99C838.08,652.26 825.44,657.84 817.33,660.15C816.51,660.39 814.11,661.11 812.00,661.75C808.02,662.97 800.97,664.95 797.50,665.82C792.88,666.99 775.85,670.74 773.17,671.19C772.62,671.28 771.57,671.50 770.83,671.66C762.11,673.66 738.21,677.59 725.00,679.19C698.83,682.37 689.67,683.17 665.67,684.35C650.21,685.11 608.75,685.48 592.67,685.01ZM610.69,619.99C611.46,619.60 612.54,618.58 613.26,617.57C613.94,616.62 616.15,613.63 618.17,610.94C620.18,608.25 622.81,604.65 624.00,602.94C625.19,601.23 628.19,597.12 630.67,593.80C633.14,590.49 636.48,585.99 638.09,583.80C639.69,581.62 643.49,576.46 646.52,572.33C649.55,568.21 652.53,564.16 653.14,563.33C660.00,553.97 668.88,542.02 673.47,535.96C675.58,533.19 674.79,528.88 671.86,527.16C670.44,526.33 670.44,526.33 655.90,526.33C642.39,526.33 641.34,526.29 641.05,525.75C640.75,525.16 640.82,524.72 643.01,514.00C644.65,505.97 644.92,504.64 647.48,491.67C650.81,474.74 650.87,474.34 650.39,472.74C649.11,468.46 643.57,466.82 640.38,469.77C639.55,470.55 633.56,478.73 628.31,486.26C626.56,488.78 623.50,493.08 621.50,495.83C619.51,498.58 616.98,502.11 615.89,503.67C614.80,505.22 613.24,507.40 612.44,508.50C611.63,509.60 609.59,512.46 607.90,514.85C606.21,517.25 603.51,521.07 601.90,523.35C600.28,525.63 597.45,529.68 595.59,532.33C593.74,534.99 590.25,539.94 587.84,543.33C579.24,555.43 578.59,556.47 578.41,558.30C578.22,560.33 579.34,562.54 581.12,563.64C582.21,564.31 582.63,564.33 596.40,564.33C610.21,564.33 610.58,564.35 611.18,565.01C611.71,565.60 611.74,565.88 611.41,567.26C611.21,568.13 610.79,570.11 610.49,571.67C609.76,575.48 608.75,580.25 607.49,585.83C607.24,586.93 606.80,589.03 606.52,590.50C605.40,596.20 604.92,598.58 604.48,600.67C604.23,601.86 603.72,604.33 603.34,606.17C602.96,608.00 602.42,610.55 602.15,611.83C601.49,614.97 601.53,615.93 602.42,617.68C603.83,620.48 607.64,621.54 610.69,619.99Z"></path></svg>
 </a>
 <span style="flex: 1 1 0"></span>
-<button type="button" class="mp press num" aria-haspopup="dialog" aria-expanded="{{wlOpen}}" aria-label="Wallet $14,251, up $96 today" onClick="{{openWl}}"><span class="mp-v">$14,251</span><span class="k-delta mp-d" data-dir="up">+$96</span></button>
+<button type="button" class="mp press num" aria-haspopup="dialog" aria-expanded="{{wlOpen}}" aria-label="Wallet $14,251, up $96.40 today" onClick="{{openWl}}"><span class="mp-v">$14,251</span><span class="k-delta mp-d" data-dir="up">+$96.40</span></button>
 <div class="k-glass k-dock" style="flex: 0 0 auto; gap: 2px">
 <a href="NotificationsMobile.dc.html" class="k-ib sm hit" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg></a>
 </div>
@@ -1041,7 +1210,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <sc-if value="{{r.isCard}}" hint-placeholder-val="{{ false }}">
 <div class="lg-cw {{r.shake}}">
 <a href="{{r.href}}" class="{{r.cardCls}}" style="animation-delay: {{r.delay}}" onClick="{{r.go}}">
-<span class="lg-img" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}" aria-hidden="true"><span class="lg-l">{{r.letter}}</span><svg data-trend="{{r.trend}}" class="k-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg></span>
+<span class="lg-img" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}" aria-hidden="true"><span class="lg-l">{{r.letter}}</span><svg data-trend="{{r.trend}}" class="k-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg><sc-if value="{{r.hot}}" hint-placeholder-val="{{ true }}"><span class="lg-hot"><svg class="hf" viewBox="0 0 24 24" width="12" height="12"><path class="hf-o" fill="currentColor" d="M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z"></path><path class="hf-m" fill="#FF8A3D" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z"></path><path class="hf-c" fill="#FFE08A" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z"></path></svg>HOT</span></sc-if></span>
 <span class="lg-nm k-name"><span>{{r.name}}</span><sc-if value="{{r.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb" role="img" aria-label="Team verified by Blast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle><path d="m7.4 12.3 3 3 6.2-6.3"></path></svg></sc-if></span>
 <span class="lg-sub">{{r.t}} · {{r.by}}</span>
 <span class="lg-mcl num"><sc-if value="{{r.hasPop}}" hint-placeholder-val="{{ false }}"><i class="hm-pop" data-side="{{r.popSide}}" data-tier="{{r.popTier}}" aria-hidden="true">{{r.popText}}</i></sc-if><b aria-hidden="true"><sc-for list="{{r.mcD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></b><span aria-hidden="true"> MC · {{r.age2}}</span><span class="vh">Market cap {{r.mc}}, {{r.rchg}}, {{r.age2}} old</span></span>
@@ -1150,20 +1319,20 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <nav class="k-glass" aria-label="Main" style="column-gap: 8px; position: absolute; z-index: 40; left: 12px; right: 12px; bottom: 12px; height: 60px; padding: 6px; border-radius: var(--rd-l); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center">
-<a href="Mobile.dc.html" aria-label="Home" aria-current="page" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink,#F5F5F7); background: linear-gradient(180deg,rgba(var(--c-fg-rgb,255,255,255),0.11),rgba(var(--c-fg-rgb,255,255,255),0.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 6px 12px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FF4C98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="th-stroke-pink-ink"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+<a href="Mobile.dc.html" aria-label="Home" aria-current="page" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink,#F5F5F7); background: linear-gradient(180deg,rgba(var(--c-fg-rgb,255,255,255),0.11),rgba(var(--c-fg-rgb,255,255,255),0.05)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 6px 12px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FF4C98" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="th-stroke-pink-ink"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg><b class="tab-w">Home</b>
 </a>
-<button type="button" aria-label="Swap" aria-haspopup="dialog" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"></path></svg>
+<button type="button" aria-label="Swap" aria-haspopup="dialog" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"></path></svg><b class="tab-w">Swap</b>
 </button>
 <a href="#" aria-label="Launch a coin" class="tab-ln"><span class="tab-ln-c" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span></a>
-<a href="SearchMobile.dc.html" aria-label="Search" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+<a href="SearchMobile.dc.html" aria-label="Search" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><b class="tab-w">Search</b>
 </a>
-<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
-<span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
+<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg>
-</span>
+</span><b class="tab-w">You</b>
 </button>
 </nav>
 

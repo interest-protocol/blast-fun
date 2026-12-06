@@ -5,7 +5,7 @@ import type { Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
-import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { DesktopPost } from "./DesktopPost.tsx";
 import { PhonePost } from "./PhonePost.tsx";
 import type { PostHandlers, PostView, RailCall, RailTalk } from "./post.ts";
@@ -59,7 +59,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       {newPosts}
     </Button>
   ) : null;
-  const list = props.loading ? <SpinnerRow label="Loading posts" /> : posts.length ? (
+  const list = props.loading ? <SkeletonRows count={4} label="Loading posts" /> : posts.length ? (
     <div className="hp-grid">
       {posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />)}
     </div>
@@ -69,7 +69,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       {props.onRetry ? <KitButton onClick={props.onRetry} size="sm">Retry</KitButton> : null}
     </div>
   ) : null;
-  const more = props.more && posts.length ? <SpinnerRow label="Loading more posts" ref={moreRef} /> : null;
+  const more = props.more && posts.length ? <SkeletonRows count={2} label="Loading more posts" ref={moreRef} /> : null;
 
   if (frame === "phone") {
     return (

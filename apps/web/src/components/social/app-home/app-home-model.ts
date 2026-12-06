@@ -76,7 +76,8 @@ export type PhoneChoices = Readonly<Record<AppHomeColumn, LaneChoice>>;
 export const NO_CHOICE: LaneChoice = Object.freeze({ rows: Object.freeze({}), known: false });
 const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_CHOICE, graduated: NO_CHOICE });
 
-export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "1", usdc: "5" });
+// The board's own figures: a first tap small enough not to think about, in either coin.
+export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
 
 /** The quick-buy amount presets each board draws: the phone sheet's and the desktop popover's. */
 export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record<QuickPay, readonly string[]>>>> = Object.freeze({
@@ -274,6 +275,8 @@ export type LiveFigures = Readonly<{
   changeWindow: HomeWindow;
   /** Priced volume in the picked window. */
   volumeUsd: string | null;
+  /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
+  liveTradeWindow: HomeWindow | null;
   holders: number | null;
   progressBps: number | null;
   asOfMs: number | null;
@@ -305,7 +308,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd" | "liveTradeWindow">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
   if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
@@ -386,8 +389,10 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
   const window = live.window;
-  const volumeUsd = (window && live.stat?.windows[window]?.volumeUsd) ?? row.volume_usd;
-  return { ...figures, ...windowChange(row, figures, live), volumeUsd };
+  const streamedVolume = window && live.stat?.windows[window]?.volumeUsd;
+  const volumeUsd = streamedVolume ?? row.volume_usd;
+  const liveTradeWindow = window && Number(streamedVolume ?? 0) > 0 ? window : null;
+  return { ...figures, ...windowChange(row, figures, live), volumeUsd, liveTradeWindow };
 }
 
 /** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */

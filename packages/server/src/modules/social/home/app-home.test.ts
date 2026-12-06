@@ -24,7 +24,7 @@ const traded = (coinType: string, score: number, over: Record<string, unknown> =
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
 
-test("columns split live curves at 40 %, order each column, keep 20 rows and leave presales out", () => {
+test("New keeps the live curves under 40 %, Graduating the fullest, each ordered, 20 rows, no presales", () => {
   // 25 live curves under the cut, launched 1..25: New keeps the 20 newest.
   const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
   const columns = appHomeColumns({
@@ -44,8 +44,19 @@ test("columns split live curves at 40 %, order each column, keep 20 rows and lea
     ]),
   }, "1h");
   assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
-  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut"]);
+  // Fullest first, and "under-cut" is Graduating's: New's base never read it.
+  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut", "under-cut"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
+});
+
+test("Graduating has no floor: with every curve under 40 % it lists the fullest New does not show", () => {
+  const columns = appHomeColumns({
+    new: base([curve("youngest", 100, 9), curve("older", 3_000, 1)]),
+    graduating: base([curve("fullest", 3_500, 2), curve("older", 3_000, 1)]),
+    all: base([]),
+  }, "1h");
+  assert.deepEqual(names(columns.graduating), ["fullest"]);
+  assert.deepEqual(names(columns.new), ["youngest", "older"]);
 });
 
 test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {

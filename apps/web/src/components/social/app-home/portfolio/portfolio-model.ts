@@ -3,8 +3,9 @@
  * price stream follows, and what a sell from the sheet takes and says. The hook (`use-portfolio.tsx`)
  * wires these to the read, the stream and the trade paths.
  */
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -17,9 +18,10 @@ import type { PortfolioWalletBalance } from "#web/components/blast-ui/blocks/hom
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
+import { dollarCoin } from "../../coins/swap-model.ts";
 import type { Board } from "../app-home-live.ts";
 import { DEFAULT_QUICK_AMOUNT, type QuickBuy, type QuickPay } from "../app-home-model.ts";
-import { sheetDollars } from "../desktop/desktop-home-model.ts";
+import { coinUnits, sheetDollars } from "../desktop/desktop-home-model.ts";
 import { payAtoms, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. */
@@ -261,19 +263,148 @@ export function nextTicks(seen: Ticks, figures: Readonly<Record<string, number |
   return values ? { values, marks: marks ?? seen.marks } : seen;
 }
 
-const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const CENTS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/**
+ * How many held coins the wallet sheet lists before the rest become one line. The sheet owns the
+ * finger (its pull-down gesture sets `touch-action: none`), so it cannot scroll: what it shows has
+ * to fit one screen. Raise this once the sheet can scroll.
+ */
+const WALLET_COIN_ROWS = 5;
 
-/** The wallet sheet's SUI and USDC ("140.10", "$507.16"); empty until the read has them. Hidden amounts stay hidden. */
-export function walletBalances(summary: PortfolioSummary | null, hidden: boolean): readonly PortfolioWalletBalance[] {
+/** Presale funds count toward the headline, but are not coins available in the wallet. */
+export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean): string | undefined {
+  if (state.status !== "ready") return undefined;
+  const { breakdown, known_breakdown: known } = state.summary;
+  const committed = breakdown?.committed ?? known?.committed ?? 0;
+  const claimable = breakdown?.claimable ?? known?.claimable ?? 0;
+  if (committed <= 0 && claimable <= 0) return undefined;
+  if (hidden) return "Total includes presale funds not listed as coins.";
+  const parts = [
+    ...(committed > 0 ? [`${cents(committed)} committed`] : []),
+    ...(claimable > 0 ? [`${cents(claimable)} claimable`] : []),
+  ];
+  return `Includes ${parts.join(" and ")} in presales, not listed below.`;
+}
+
+/** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
+function heldUsd(coin: PortfolioCoin): number | null {
+  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
+}
+
+/** One held coin as a wallet line; without its decimals the amount is unknown, so it reads as a dash. */
+function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
+  const units = typeof coin.decimals === "number" ? atomsNumber(coin.balance, coin.decimals) : null;
+  const usd = heldUsd(coin);
+  return {
+    key: coin.coin_type,
+    symbol: coin.symbol,
+    icon: coin.icon_url ?? null,
+    amount: hidden ? HIDDEN_AMOUNT : units === null ? "—" : coinUnits(units),
+    usd: hidden || usd === null ? null : cents(usd),
+  };
+}
+
+/** The coins past the sheet's room, as one line that says how many and what they are worth together. */
+function walletRest(rest: readonly PortfolioCoin[], hidden: boolean): readonly PortfolioWalletBalance[] {
+  if (rest.length === 0) return [];
+  const priced = rest.flatMap((coin) => {
+    const usd = heldUsd(coin);
+    return usd === null ? [] : [usd];
+  });
+  const total = priced.reduce((sum, usd) => sum + usd, 0);
+  return [{
+    key: "rest",
+    symbol: "Other coins",
+    amount: hidden ? HIDDEN_AMOUNT : `${rest.length} coins`,
+    usd: hidden || priced.length === 0 ? null : cents(total),
+  }];
+}
+
+/**
+ * The wallet sheet's lines: SUI and USDC ("140.10", "$507.16"), then every coin you hold, biggest
+ * first, so the lines add up to the total over them instead of leaving most of it unexplained.
+ * Past the sheet's room the rest become one line, and the Portfolio link under them has them all.
+ * Empty until the read has the balances; hidden amounts stay hidden.
+ */
+export function walletBalances(summary: PortfolioSummary | null, coins: readonly PortfolioCoin[] | null, hidden: boolean): readonly PortfolioWalletBalance[] {
   const wallet = summary?.wallet;
   if (!wallet) return [];
-  return (["sui", "usdc"] as const).map((pay) => {
+  const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
     return {
+      key: PAY_COIN[pay],
       symbol: PAY_COIN[pay],
-      amount: hidden ? HIDDEN_AMOUNT : UNITS.format(coin.units),
-      usd: hidden || coin.usd === null ? null : CENTS.format(coin.usd),
+      pay: PAY_COIN[pay],
+      amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
+      usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };
   });
+  const held = coins ?? [];
+  return [
+    ...cash,
+    ...held.slice(0, WALLET_COIN_ROWS).map((coin) => walletHolding(coin, hidden)),
+    ...walletRest(held.slice(WALLET_COIN_ROWS), hidden),
+  ];
+}
+
+/** Which group a holding sits in: the sheet's chips, and the order its list runs in. */
+export type PortfolioGroup = "ecosystem" | "memes" | "stables";
+
+/** The chips after All, in their order; each group's own word. */
+export const PORTFOLIO_GROUPS: readonly PortfolioGroup[] = ["ecosystem", "memes", "stables"];
+export const PORTFOLIO_GROUP_LABEL: Readonly<Record<PortfolioGroup, string>> = { ecosystem: "Ecosystem", memes: "Memes", stables: "Stables" };
+
+/**
+ * A holding's group, read from the curated coin catalog (`core-coins.ts`): a stablecoin is a
+ * stable, any other curated coin is an ecosystem coin, and everything else is a meme. Blast's own
+ * V1 coins are launches, so the catalog's `Legacy` category joins the memes.
+ *
+ * Memes is therefore everything the catalog does not name. Every Blast launch is in it, and so is
+ * any coin somebody sent the wallet: `/me/portfolio`'s coin rows carry no launch id, so a launch
+ * cannot be told from a stranger's airdrop here. The paged read's rows do carry `launch_id`
+ * (`portfolioCoinPageRowSchema`); once this read carries it too, a launch can be named instead of
+ * guessed by exclusion.
+ */
+export function coinGroup(coinType: string): PortfolioGroup {
+  if (dollarCoin(coinType)) return "stables";
+  const core = coreCoin(coinType);
+  return core && core.category !== "Legacy" ? "ecosystem" : "memes";
+}
+
+const GROUP_ORDER: Readonly<Record<PortfolioGroup, number>> = { ecosystem: 0, stables: 1, memes: 2 };
+const CASH_TYPES: readonly string[] = [SUI_COIN_TYPE, USDC_COIN_TYPE];
+
+/** Cash first (it is money, not a position you took), then ecosystem coins, then stables, then memes. */
+function groupRank(key: string): number {
+  return CASH_TYPES.includes(key) ? 0 : 1 + GROUP_ORDER[coinGroup(key)];
+}
+
+/** One group chip: its word and how many coins it holds. */
+export type PortfolioGroupChip = Readonly<{ id: string; label: string; count: number }>;
+
+/**
+ * The sheet's rows in their order, and the chips over them. `picked` is the group the visitor
+ * chose; a group that holds nothing now falls back to All, so a chip can never leave the list
+ * empty. One group needs no chips at all: the list already is that group.
+ */
+export function portfolioGrouping<Row extends Readonly<{ key: string }>>(rows: readonly Row[], picked: string): Readonly<{ chips: readonly PortfolioGroupChip[] | null; group: string; rows: readonly Row[] }> {
+  const groups = new Map<string, Row[]>();
+  for (const row of rows) {
+    const group = coinGroup(row.key);
+    const bucket = groups.get(group);
+    if (bucket) bucket.push(row);
+    else groups.set(group, [row]);
+  }
+  // `toSorted` is stable, so each group keeps the read's order: biggest first.
+  const ordered = rows.toSorted((a, b) => groupRank(a.key) - groupRank(b.key));
+  const held = PORTFOLIO_GROUPS.filter((group) => groups.has(group));
+  if (held.length < 2) return { chips: null, group: "all", rows: ordered };
+  const group = held.some((each) => each === picked) ? picked : "all";
+  return {
+    chips: [
+      { id: "all", label: "All", count: rows.length },
+      ...held.map((each) => ({ id: each, label: PORTFOLIO_GROUP_LABEL[each], count: groups.get(each)?.length ?? 0 })),
+    ],
+    group,
+    rows: group === "all" ? ordered : groups.get(group) ?? [],
+  };
 }

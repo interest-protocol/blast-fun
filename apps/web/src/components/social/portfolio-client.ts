@@ -3,6 +3,7 @@ import {
   portfolioCoinPageRowSchema,
   portfolioCoinPageSchema,
   socialPortfolioSchema,
+  PORTFOLIO_BASIS_REASON_PARAM,
   SOCIAL_PORTFOLIO_COINS_PATH,
   SOCIAL_PORTFOLIO_PATH,
   type PortfolioCoinPage,
@@ -37,8 +38,8 @@ export async function fetchPortfolio(
   const params = new URLSearchParams();
   if (input.summary) params.set("view", "summary");
   if (input.wallet) params.set("wallet", input.wallet);
-  const query = params.toString();
-  const result = await callSocialApi(input, query ? `${SOCIAL_PORTFOLIO_PATH}?${query}` : SOCIAL_PORTFOLIO_PATH, { method: "GET" }, socialPortfolioSchema);
+  params.set(PORTFOLIO_BASIS_REASON_PARAM, "1");
+  const result = await callSocialApi(input, `${SOCIAL_PORTFOLIO_PATH}?${params}`, { method: "GET" }, socialPortfolioSchema);
   return result.status === "ok" ? { status: "ready", portfolio: result.body } : result;
 }
 

@@ -6,6 +6,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { AccountFace } from "../AccountFace.tsx";
 import { PlusIcon } from "../../../kit/icons.tsx";
 import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
@@ -52,6 +53,8 @@ export type DesktopHeaderProps = Readonly<{
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
+    /** The reader's own picture; the person glyph stands in without one. */
+    avatar?: string | null;
     onLogOut: () => void;
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
@@ -124,7 +127,7 @@ function AccountMenu({
           aria-label="Account"
           className={`am-b press ${styles.ball}`}
         >
-          <ProfileIcon />
+          <AccountFace src={account.avatar}><ProfileIcon /></AccountFace>
         </KitMenuTrigger>
         <KitMenuPopup aria-label="Account" className="am" id={id}>
           {account.menu.map((item) => "onPress" in item

@@ -33,6 +33,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 100,
     live_inputs: { circulating_supply: "1000000000000000000" },
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
 
@@ -71,7 +73,7 @@ test("quick buy: each pay coin keeps its own amount; switching coin brings it ba
   assert.equal(withPay(APP_HOME_DEFAULT_PREFS, "usdc").amount, "5", "a coin never set pays its default");
   const read = parseAppHomePrefs(JSON.stringify({ pay: "usdc", amount: "50", amounts: { sui: "25", usdc: "9" } }));
   assert.deepEqual(read.amounts, { sui: "25", usdc: "50" }, "the pay coin's amount wins over a stale copy");
-  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "1", usdc: "5" });
+  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "2", usdc: "5" });
 });
 
 test("where the trader was comes back: grid on Graduated, Trending on 24 h, every tab", () => {

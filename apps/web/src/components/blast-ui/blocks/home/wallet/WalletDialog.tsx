@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { useHeightSettle } from "../../../feedback-motion.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
@@ -13,6 +14,9 @@ const TABS: readonly Readonly<{ value: WalletTab; label: string; id: string }>[]
 ];
 
 export const WALLET_TAB_LABEL: Readonly<Record<WalletTab, string>> = { deposit: "Deposit", withdraw: "Withdraw", bridge: "Bridge" };
+
+// The panel is this file's; the box that changes height around it is the kit's dialog.
+const dialogOf = (node: HTMLElement) => node.closest<HTMLElement>(".k-dialog");
 
 // As on the board, the dialog opens with focus on the picked tab.
 const focusTab = () => document.querySelector<HTMLElement>('#wal-sheet [role="tab"][aria-selected="true"]');
@@ -31,6 +35,7 @@ export type WalletDialogProps = Readonly<{
  * tabs, opened from the footer's funds buttons. The panel under the tabs is the picked tab's.
  */
 export function WalletDialog({ open, onOpenChange, tab, onTab, children }: WalletDialogProps) {
+  const panel = useHeightSettle<HTMLDivElement>(tab, { pick: dialogOf });
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
       <KitDialogPopup className="wsd" id="wal-sheet" initialFocus={focusTab}>
@@ -38,7 +43,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, children }: Walle
         <KitDialogHeader className="ws-hd">
           <SegTabs aria-label="Wallet" className="ws-tabs" items={TABS} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
-        <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" role="tabpanel">
+        <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
           {children}
         </div>
       </KitDialogPopup>

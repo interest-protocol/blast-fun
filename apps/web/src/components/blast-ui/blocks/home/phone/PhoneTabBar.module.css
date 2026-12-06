@@ -16,10 +16,16 @@
   align-items: center;
 }
 
+/* Each slot stacks its glyph over its word. The pair is 24 + 2 + 13 = 39px inside the 48px tab the
+   bar already had, so the bar stays 60px and the lane pills above it do not move. Written in rem
+   because the kit is being taken to rem wholesale; the two 48px values are touch minimums and stay
+   physical. */
 [data-blast-ui] .tab.tab {
   height: 48px;
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
   align-items: center;
   justify-content: center;
   color: var(--c-ink-3, #b4b4bb);

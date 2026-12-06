@@ -1,6 +1,8 @@
 import { APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
+import { servedUsd } from "@blast/core/lib/format.ts";
+
 import { APP_HOME_LIVE_POOLS, rowPool, statKey } from "./app-home-live";
 
 const NO_LINKS = Object.freeze({ x: null, telegram: null, website: null });
@@ -18,37 +20,77 @@ export function followingColumn(coin: Pick<AppHomeCoin, "curve" | "lifecycle" | 
 }
 
 /**
- * A coin from the Following read as a Home row. Only Blast bonding coins pass (filling or graduated):
- * a presale, or a tracked pool with no launch, is dropped. Its live pool is the curve while it fills;
- * a graduated coin's numbers come from the price stream instead (the read names no DEX pool).
+ * The window's traded dollars, by the rule the server ranks on (`home/rank.ts` `volumeOf`): the one
+ * `dex_volume` figure when the read carries it, else everything bought, sold and committed that the
+ * indexer could price. Without `dex_volume` this is the only volume a tracked pool has, so reading
+ * it is what keeps an ecosystem coin off `$0`.
  */
-export function followingRow(coin: HomeCoin): AppHomeCoin | null {
-  if (coin.launch_id === null || coin.sale !== null) return null;
+function rowVolume(coin: HomeCoin): string {
+  const priced = usd(coin.dex_volume?.usd);
+  if (priced !== null) return priced;
+  const { bought, sold, committed } = coin.activity;
+  const amounts = [...bought ?? [], ...sold ?? [], ...committed ?? []].filter((amount) => amount.usd !== null);
+  if (amounts.length === 0) return "0.00";
+  const total = amounts.reduce((sum, amount) => sum + servedUsd(amount.usd!, amount.atoms), 0);
+  return usd(String(total)) ?? "0.00";
+}
+
+/**
+ * A coin from a Home read as a Home row, whatever it is: a Blast curve, a graduated coin, a presale
+ * or a tracked ecosystem pool. A filling curve's live pool is the curve itself; a graduated coin's
+ * numbers come from the price stream instead (the read names no DEX pool), and a coin with no launch
+ * has no curve pool at all.
+ */
+export function homeRow(coin: HomeCoin): AppHomeCoin {
   const lifecycle = coin.curve?.lifecycle ?? coin.lifecycle;
   const migrated = lifecycle === "migrated";
   return {
     ...coin,
     activity: coin.activity,
     market_cap_usd: usd(coin.mobile_market?.market_cap_usd),
-    volume_usd: usd(coin.dex_volume?.usd) ?? "0.00",
+    volume_usd: rowVolume(coin),
     last_trade_ms: coin.activity.latest_ms,
     progress_bps: migrated ? 10_000 : coin.curve?.progress_bps ?? null,
     known_deployer: false,
     links: NO_LINKS,
-    pool_key: migrated ? null : `blast_curve:${coin.launch_id}`,
+    pool_key: migrated || coin.launch_id === null ? null : `blast_curve:${coin.launch_id}`,
   };
+}
+
+/**
+ * A coin from the Following read as a Home row. Only Blast bonding coins pass (filling or graduated):
+ * a presale, or a tracked pool with no launch, is dropped. Trending has no such filter — it lists
+ * whatever the read ranked — so it uses `homeRow` through `discoverRows`.
+ */
+export function followingRow(coin: HomeCoin): AppHomeCoin | null {
+  if (coin.launch_id === null || coin.sale !== null) return null;
+  return homeRow(coin);
+}
+
+/** Each coin once, in the read's order, as `row` makes it. */
+function rowsOf(coins: readonly HomeCoin[], row: (coin: HomeCoin) => AppHomeCoin | null): readonly AppHomeCoin[] {
+  const seen = new Set<string>();
+  return coins.flatMap((coin) => {
+    const made = row(coin);
+    const key = made && statKey(made.coin_type);
+    if (!made || !key || seen.has(key)) return [];
+    seen.add(key);
+    return [made];
+  });
 }
 
 /** The Following rows: bonding and graduated coins only, each once, in the read's order. */
 export function followingRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[] {
-  const seen = new Set<string>();
-  return coins.flatMap((coin) => {
-    const row = followingRow(coin);
-    const key = row && statKey(row.coin_type);
-    if (!row || !key || seen.has(key)) return [];
-    seen.add(key);
-    return [row];
-  });
+  return rowsOf(coins, followingRow);
+}
+
+/**
+ * The Discover rows (Trending): every coin the read ranked, each once, in its order. Tracked
+ * ecosystem pools and presales belong here — the read already decided what is trending, so the row
+ * layer drops nothing.
+ */
+export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[] {
+  return rowsOf(coins, homeRow);
 }
 
 /** The most Following pages one open reads, so follows that trade mostly presales stop at a bound. */
@@ -59,9 +101,15 @@ export const FOLLOWING_PAGE_CAP = 4;
  * `want` rows qualify, the source has more pages, and fewer than the cap are read. Only from a settled
  * read (`idle`: enabled, not fetching, not failed): a failed page waits for the query's own recheck.
  */
-export function followingNeedsMore(rows: number, want: number, read: readonly Readonly<{ page: number; pages: number }>[], idle: boolean): boolean {
+export function followingNeedsMore(rows: number, want: number, read: readonly FollowingPageNumber[], idle: boolean): boolean {
+  return idle && rows < want && followingHasMore(read);
+}
+
+type FollowingPageNumber = Readonly<{ page: number; pages: number }>;
+
+export function followingHasMore(read: readonly FollowingPageNumber[]): boolean {
   const last = read.at(-1);
-  return idle && last !== undefined && rows < want && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
+  return last !== undefined && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
 }
 
 /** The pools to stream for the Following rows in view, capped as the board's are. */

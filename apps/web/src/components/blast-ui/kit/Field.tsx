@@ -252,6 +252,8 @@ export type PresetOption<V extends string> = Readonly<{
   label: ReactNode;
   /** The name when the label alone is not enough ("25% of balance"). */
   "aria-label"?: string;
+  /** Shown but not pickable: an amount the wallet cannot cover. */
+  off?: boolean;
 }>;
 
 type AccessibleName = { "aria-label": string } | { "aria-labelledby": string };
@@ -290,12 +292,12 @@ export function Presets<V extends string>({
     >
       {options.map((option) => (
         <button
-          aria-disabled={disabled || undefined}
+          aria-disabled={disabled || option.off || undefined}
           aria-label={option["aria-label"]}
           aria-pressed={option.value === value}
           className={clsx("k-preset", num && "num")}
           key={option.value}
-          onClick={() => { if (!disabled) onPick(option.value); }}
+          onClick={() => { if (!disabled && !option.off) onPick(option.value); }}
           type="button"
         >
           {option.label}

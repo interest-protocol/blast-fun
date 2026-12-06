@@ -6,9 +6,10 @@
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/lib/format.ts";
+import { cents, HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
@@ -21,9 +22,24 @@ import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import type { HomeBuy } from "./use-home-board";
 
-/** Whole dollars from $100 ("$14,251"), cents under it ("$3.42"). */
+/**
+ * Whole dollars from $100 ("$14,251"), cents under it ("$3.42"), and `short` from a million
+ * ("$1.2M", "$1.25B").
+ *
+ * The header pill holds this figure beside the notifications bell on a 320px screen, and written
+ * out in full a nine-figure wallet — "$1,284,000,000.75" — is wider than the phone. The pill gives
+ * way before the bell does, so the figure would truncate; compact notation means a real wallet
+ * never gets near that, and reads at a glance besides.
+ *
+ * A million, rather than `short`'s own thousand, because the board writes the pill as "$14,251" and
+ * those are the sizes people hold. The exact figure stays in the pill's name and the wallet sheet.
+ */
 function dollars(usd: number): string {
-  const whole = Math.abs(usd) >= 100;
+  const size = Math.abs(usd);
+  // `short` takes a magnitude, and both callers pass one, so the sign is carried here rather
+  // than left to it: a negative total printed as a positive one is a wrong money figure.
+  if (size >= 1_000_000) return `${usd < 0 ? "−" : ""}${short(size)}`;
+  const whole = size >= 100;
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(usd);
 }
 
@@ -39,9 +55,15 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   const today = summary?.today ?? null;
   return {
     value: total === null ? "Wallet" : dollars(total),
+    // The same rule the dock uses: a figure standing in for a total nobody could add up says so.
+    ...summary?.total_usd === null && summary?.unpriced_assets === true ? { partial: PARTIAL_BALANCE_NOTE } : {},
+    // Today's move in cents, the same figure the dock shows. The total rounds above $100 to keep the
+    // pill short, but the move is the figure a reader watches all day: rounded, the phone said
+    // "+$121" for the same move the desktop called "+$120.50", and neither could be checked against
+    // the other. Three characters at the worst width, and the move gives up its room first anyway.
     today: today === null || total === null ? null : Math.abs(today.usd) < 0.005
       ? { text: "$0", dir: "flat" }
-      : { text: `${today.usd > 0 ? "+" : "−"}${dollars(Math.abs(today.usd))}`, dir: today.usd > 0 ? "up" : "down" },
+      : { text: `${today.usd > 0 ? "+" : "−"}${cents(Math.abs(today.usd))}`, dir: today.usd > 0 ? "up" : "down" },
   };
 }
 
@@ -76,13 +98,35 @@ export function payAtoms(amount: string, pay: QuickPay): bigint | null {
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
+ * A balance in atoms as a bolt says it. Two decimals everywhere else would turn a real holding into
+ * "0.00" and read as nothing at all, so anything under a cent says so in words instead.
+ */
+function heldText(atoms: string, pay: QuickPay): string {
+  const value = Number(BigInt(atoms)) / 10 ** PAY_DECIMALS[pay];
+  return value > 0 && value < 0.01 ? "under 0.01" : units(value);
+}
+
+/**
+ * The presets the wallet cannot cover. Each is still shown, so the amounts stay in the same places,
+ * but it is not pickable: tapping one only ever filled the field with an amount no bolt could spend.
+ * With no balance read yet, nothing is switched off.
+ */
+function overPresets(presets: readonly string[], pay: QuickPay, held: string | undefined): readonly string[] {
+  if (held === undefined) return [];
+  return presets.filter((preset) => {
+    const want = payAtoms(preset, pay);
+    return want !== null && BigInt(held) < want;
+  });
+}
+
+/**
  * The Quick buy sheet's figures for the typed amount: each coin's balance, whether the wallet holds
  * less (by atoms, exact), the line under the presets, and the receipt (what one buy costs at the
  * wallet's own SUI price, and how many buys the balance covers) once the amount is good and the
  * wallet known.
  */
-export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
-Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt"> {
+export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null, presets: readonly string[] = []):
+Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> {
   const amount = Number(typed);
   const want = payAtoms(typed, pay);
   const held = atoms?.[pay];
@@ -93,6 +137,7 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt"> {
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
     balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
+    over: overPresets(presets, pay, held),
     low,
     note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
     receipt: good && !low && mine ? {
@@ -118,7 +163,10 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const want = payAtoms(spend.amount, spend.pay);
   const held = balances?.[spend.pay];
   const enough = held === undefined || want === null || BigInt(held) >= want;
-  return { route, action, pay: spend.pay, amount: spend.amount, pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough } };
+  return {
+    route, action, pay: spend.pay, amount: spend.amount,
+    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay) },
+  };
 }
 
 /** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
@@ -136,7 +184,8 @@ export function trendingSort(sort: string): string {
 
 /** Trending's Home read, the same on the phone, the desktop and the server's first paint. */
 export function trendingQuery(window: TrendingWindow, sort: string, limit: number): HomeQuery {
-  return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit };
+  // Include live traded curves and presales that have not started trading.
+  return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit, presales: true };
 }
 
 /** Gainers: the read's coins by their move over the window, best first; the rest keep the read's order. */

@@ -126,29 +126,31 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         rows={rows}
         tabs={LISTS}
       />
-      <QuickBuySheetExample amount={quickBuy ?? "10"} onOpenChange={setQb} open={qb} />
+      <QuickBuySheetExample amount={quickBuy ?? "10"} onOpenChange={setQb} open={qb} wallet={low ? THIN_WALLET : WALLET} />
     </PhoneStage>
   );
 }
 
 /** The board's sample wallet and SUI price. */
 const WALLET = { SUI: 140.1, USDC: 1930.12 } as const;
+/** A wallet the bigger presets are over, so the sheet can be seen switching them off. */
+const THIN_WALLET = { SUI: 7.5, USDC: 0.09 } as const;
 const PRICE = { SUI: 3.62, USDC: 1 } as const;
 const PRESETS = { SUI: ["5", "10", "25", "50"], USDC: ["10", "25", "50", "100"] } as const;
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The Quick buy sheet over the screen, with the board's wallet: each coin keeps its own amount. */
-function QuickBuySheetExample({ open, onOpenChange, amount }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; amount: string }>) {
+function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; amount: string; wallet?: Readonly<{ SUI: number; USDC: number }> }>) {
   const [coin, setCoin] = useState<"SUI" | "USDC">("SUI");
   const [amounts, setAmounts] = useState({ SUI: amount, USDC: "25" });
   const typed = amounts[coin];
   const n = Number(typed);
   const good = typed !== "" && n > 0;
-  const low = good && n > WALLET[coin];
+  const low = good && n > wallet[coin];
   return (
     <PhoneQuickBuySheet
       amount={typed}
-      balances={{ SUI: units(WALLET.SUI), USDC: units(WALLET.USDC) }}
+      balances={{ SUI: units(wallet.SUI), USDC: units(wallet.USDC) }}
       coin={coin}
       low={low}
       note={!good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null}
@@ -156,8 +158,9 @@ function QuickBuySheetExample({ open, onOpenChange, amount }: Readonly<{ open: b
       onCoin={setCoin}
       onOpenChange={onOpenChange}
       open={open}
+      over={PRESETS[coin].filter((preset) => Number(preset) > wallet[coin])}
       presets={PRESETS[coin]}
-      receipt={good && !low ? { each: `$${units(n * PRICE[coin])}`, left: String(Math.floor(WALLET[coin] / n)) } : null}
+      receipt={good && !low ? { each: `$${units(n * PRICE[coin])}`, left: String(Math.floor(wallet[coin] / n)) } : null}
     />
   );
 }

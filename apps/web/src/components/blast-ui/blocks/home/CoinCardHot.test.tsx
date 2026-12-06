@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
+const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
+const { NEW_GRID } = await import("./desktop/example-coins.ts");
+const { BOARD_NEW } = await import("./phone/example-phone-coins.ts");
+
+/**
+ * The flame on a grid card. Both grids reach `hot` through a default rather than a required field,
+ * so a card that never shows it fails silently: nothing throws and no type complains, the flame
+ * simply never appears. These assert the visible pill and the spoken word together, because the
+ * pill is hidden from assistive tech and the link's own name is the only thing that says "hot".
+ */
+async function draw(node: React.ReactNode) {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(node));
+  return { container, done: async () => { await act(async () => root.unmount()); container.remove(); } };
+}
+
+const base = NEW_GRID.find((entry) => entry.hot)!;
+const phoneBase = BOARD_NEW.find((entry) => entry.hot)!;
+
+test("a hot card shows the flame and says so, and a cold one does neither", async () => {
+  const hot = await draw(<DesktopCoinCard coin={base} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.equal(hot.container.querySelectorAll(".gc-hot").length, 1, "the pill is drawn");
+  assert.equal(hot.container.querySelector(".gc-hot")?.getAttribute("aria-hidden"), "true", "the pill itself is not spoken twice");
+  assert.match(hot.container.querySelector(".gc-a")?.getAttribute("aria-label") ?? "", /hot$/, "the link's name ends in hot, as a row's does");
+  await hot.done();
+
+  const cold = await draw(<DesktopCoinCard coin={{ ...base, hot: false }} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.equal(cold.container.querySelectorAll(".gc-hot").length, 0, "no pill when the coin is not hot");
+  assert.doesNotMatch(cold.container.querySelector(".gc-a")?.getAttribute("aria-label") ?? "", /hot/, "and nothing says hot");
+  await cold.done();
+});
+
+test("the pill never takes a theme colour: it is dark glass in both themes", async () => {
+  // Regression: `--c-pink-text` flips to a dark pink in light mode, for light backgrounds. This
+  // pill's background is dark in both, so a token here put dark pink on near black.
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("../../kit/kit.css", import.meta.url), "utf8");
+  for (const rule of ["gc-hot", "lg-hot"]) {
+    const match = css.match(new RegExp(`\\.${rule}\\{[^}]*\\}`));
+    assert.ok(match, `${rule} is ported from the board`);
+    assert.doesNotMatch(match[0], /color:var\(/, `${rule} writes its colour literally`);
+  }
+});
+
+test("a hot phone card shows the flame and speaks it beside the name", async () => {
+  const hot = await draw(<PhoneCoinCard coin={phoneBase} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.equal(hot.container.querySelectorAll(".lg-hot").length, 1, "the pill is drawn");
+  assert.ok(hot.container.querySelector(".lg-img")?.getAttribute("aria-hidden"), "it rides the picture, which is hidden whole");
+  assert.match(hot.container.querySelector(".lg-nm")?.textContent ?? "", /hot/, "so a word beside the name carries it");
+  await hot.done();
+
+  const cold = await draw(<PhoneCoinCard coin={{ ...phoneBase, hot: false }} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.equal(cold.container.querySelectorAll(".lg-hot").length, 0, "no pill when the coin is not hot");
+  assert.doesNotMatch(cold.container.querySelector(".lg-nm")?.textContent ?? "", /hot/, "and nothing says hot");
+  await cold.done();
+});

@@ -10,6 +10,7 @@ import { Glass } from "../../../kit/Glass.tsx";
 import { BellIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
+import { AccountFace } from "../AccountFace.tsx";
 import { KitTooltip } from "../../../kit/KitTooltip.tsx";
 import { BlastModeBolt, ExternalArrow } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
@@ -50,6 +51,8 @@ export type DesktopRailProps = Readonly<{
   notificationsHref: string;
   /** Signed in: the profile ball. Null leaves it out. */
   profileHref: string | null;
+  /** The reader's own picture; the person glyph stands in without one. */
+  avatar?: string | null;
 }>;
 
 /**
@@ -57,7 +60,7 @@ export type DesktopRailProps = Readonly<{
  * notifications and the profile ball at the foot. Each place shows its name, and its key when it
  * has one, in a tip on hover or keyboard focus.
  */
-export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref }: DesktopRailProps) {
+export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, avatar }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   return (
@@ -105,7 +108,7 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
           <KitTooltip label="Your profile">
             <Link aria-label="Your profile" className={clsx("nav press k-tip-host", styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
-                <ProfileIcon />
+                <AccountFace src={avatar}><ProfileIcon /></AccountFace>
               </span>
             </Link>
           </KitTooltip>

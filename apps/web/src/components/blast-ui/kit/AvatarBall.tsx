@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
-
-import { avatarImageSources, avatarSource } from "../avatar-source.ts";
+import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
 import { tileTone, type TileTone } from "./Tile.tsx";
 
@@ -52,13 +50,8 @@ const PLACE = { ticker: "tk-av", search: "sr-av" } as const;
  * tint, with a soft top light. A picture that fails falls back to the initial.
  */
 export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, place, decorative }: AvatarBallProps) {
-  const url = avatarSource(src ?? null);
-  const sources = url ? avatarImageSources(url) : [];
   // Each failure moves to the next candidate; once all failed the initial stays.
-  const [failure, setFailure] = useState<{ url: string; count: number }>({ url: "", count: 0 });
-  const failedCount = failure.url === url ? failure.count : 0;
-  const image = sources[failedCount] ?? null;
-  const failed = () => setFailure({ url: url ?? "", count: failedCount + 1 });
+  const { image, onFailed: failed } = useAvatarImage(src);
   const classes = ["k-av", size === "default" ? "" : size, place ? PLACE[place] : "", empty ? "empty" : "", styles.ball].filter(Boolean).join(" ");
   return (
     <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : (tone ?? tileTone(toneKey ?? name))}>

@@ -30,7 +30,7 @@ function Lane() {
     setChoice(next);
   };
   return (
-    <DesktopLane filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
+    <DesktopLane empty="New launches land here live" filter={laneFilterOf("new", choice)} filtersOpen lane="new" title="New"
       onFilterChange={(next, changed) => choose(nextLaneChoice("new", choice, next, changed))} onFiltersOpenChange={() => undefined}>
       {null}
     </DesktopLane>

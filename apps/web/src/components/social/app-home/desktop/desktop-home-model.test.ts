@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { DEFAULT_HOTKEYS } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
@@ -11,6 +12,7 @@ import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
 import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import {
   boardCoins,
+  cashCoinOf,
   desktopBuyOf,
   dockFigures,
   hotkeyTarget,
@@ -71,7 +73,27 @@ test("a saved tab order holds only with each tab once; moves clamp", () => {
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, -5), DESKTOP_TAB_ORDER);
 });
 
-test("market cap boxes show K, M and B", () => {
+test("a moved tab takes its new place's key, so the strip reads Q W E R left to right", () => {
+  const [first, second, third, fourth] = DESKTOP_TAB_ORDER;
+  const board = DEFAULT_HOTKEYS.tabs;
+  const next = moveTab(DESKTOP_TAB_ORDER, fourth!, 0);
+  const dealt = keysInOrder(DESKTOP_TAB_ORDER, next, board);
+  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "E", "R"], "the keys stay in the strip's order");
+  assert.equal(dealt[fourth!], "Q", "the tab that moved to the front answers to the first key");
+  assert.equal(dealt[first!], "W", "and the one it displaced takes the next");
+  // Keys a reader set themselves move the same way: by place, keeping the order they put them in.
+  const mine = { ...board, [first!]: "A", [second!]: "S", [third!]: "D", [fourth!]: "F" };
+  const turned = [...DESKTOP_TAB_ORDER].reverse();
+  assert.deepEqual(turned.map((tab) => keysInOrder(DESKTOP_TAB_ORDER, turned, mine)[tab]), ["A", "S", "D", "F"]);
+  assert.deepEqual(keysInOrder(DESKTOP_TAB_ORDER, DESKTOP_TAB_ORDER, board), board, "no move, no change");
+});
+
+test("market cap boxes read and show K, M and B", () => {
+  assert.equal(capNumber("5K"), 5000);
+  assert.equal(capNumber(" 1.2m "), 1_200_000);
+  assert.equal(capNumber("950"), 950);
+  assert.equal(capNumber("5Q"), null);
+  assert.equal(capNumber(""), null);
   assert.equal(capText(5000), "5K");
   assert.equal(capText(1_200_000), "1.2M");
   assert.equal(capText(950), "950");
@@ -128,10 +150,15 @@ test("the dock shows the total with cents and today's move, or nothing before th
   assert.equal(dockFigures({ status: "ready", summary: { total_usd: null, today: null } }, false), null);
   assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: { usd: -96.4, pct: -0.6 } } }, false), {
     total: "$14,251.95",
+    compactTotal: "$14.25K",
     today: { amount: "$96.40", dir: "down" },
+    partial: false,
   });
   assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
-  assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: 1, today: null } }, true)?.today, null);
+  const hidden = dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
+  assert.equal(hidden?.compactTotal, hidden?.total);
+  assert.equal(hidden?.today, null);
+  assert.equal(dockFigures({ status: "ready", summary: { total_usd: 1284000000.75, today: null } }, false)?.compactTotal, "$1.28B");
 });
 
 const COIN: PortfolioCoin = {
@@ -151,13 +178,68 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(shown.value, "$1,235");
   assert.equal(shown.cost, "$800.00");
   assert.deepEqual(shown.gain, { amount: "$434.50", dir: "up", pct: "+54.3%" });
-  assert.equal(shown.buy.label, "Buy Stone Cut");
+  assert.equal(shown.buy?.label, "Buy Stone Cut");
   const hidden = portfolioCoinOf(COIN, true);
   assert.equal(hidden.cost, null);
   assert.equal(hidden.gain, null);
   assert.notEqual(hidden.value, shown.value);
   assert.deepEqual(portfolioCoinOf({ ...COIN, pnl_usd: "-10.00", pnl_multiple: "0.9000" }, false).gain, { amount: "$10.00", dir: "down", pct: "−10.0%" });
   assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "—");
+});
+
+test("the dock says Partial when the total is only the priced part of what you hold", () => {
+  const partial = dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 226.77, unpriced_assets: true, today: null } }, false);
+  assert.deepEqual(partial, { total: "$226.77", compactTotal: "$226.77", today: null, partial: true });
+  // A complete total qualifies nothing, and neither does a hidden one: there is no figure to qualify.
+  assert.equal(dockFigures({ status: "ready", summary: { total_usd: 226.77, today: null } }, false)?.partial, false);
+  assert.equal(dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 1, unpriced_assets: true, today: null } }, true)?.partial, false);
+});
+
+test("a row with no gain shows a dash and says why, never a blank cell", () => {
+  const noBasis = portfolioCoinOf({ ...COIN, basis_usd: null, pnl_usd: null, pnl_multiple: null }, false);
+  assert.equal(noBasis.gain, null);
+  assert.deepEqual(noBasis.gainMissing, { text: "\u2014", note: "What you paid for this isn\u2019t known yet, so there is no gain." });
+  const unclassified = portfolioCoinOf({
+    ...COIN, basis_usd: null, basis_complete: false, basis_unavailable_reason: "missing_trade_classification", pnl_usd: null, pnl_multiple: null,
+  }, false);
+  assert.equal(unclassified.cost, null);
+  assert.equal(unclassified.gainMissing?.note, "Some past transactions couldn’t be identified as trades, so gain isn’t available.");
+  assert.equal(portfolioCoinOf({ ...COIN, basis_complete: false, pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
+    "Part of what you paid for this isn\u2019t known yet, so there is no gain.");
+  const noPrice = portfolioCoinOf({ ...COIN, value_usd: null }, false);
+  assert.equal(noPrice.gain, null);
+  assert.equal(noPrice.cost, "$800.00");
+  assert.equal(noPrice.gainMissing?.note, "No price for this coin yet, so there is no gain.");
+  assert.equal(portfolioCoinOf({ ...COIN, basis_usd: "0.00", pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
+    "You paid nothing for this, so there is no gain to measure.");
+  // Hidden amounts hide the figure and explain nothing.
+  assert.deepEqual(portfolioCoinOf(COIN, true).gainMissing, { text: "\u2022\u2022\u2022\u2022" });
+  // A gain it can show needs no stand-in.
+  assert.equal(portfolioCoinOf(COIN, false).gainMissing, undefined);
+});
+
+test("a holding shows how much of it you hold, and a sub-cent value is never $0.00", () => {
+  assert.equal(portfolioCoinOf({ ...COIN, decimals: 6, balance: "1500000" }, false).amount, "1.50 STONE");
+  // Without its decimals the amount cannot be read, so the row shows none.
+  assert.equal(portfolioCoinOf(COIN, false).amount, null);
+  assert.equal(portfolioCoinOf({ ...COIN, value_usd: "0.00", value_usd_exact: "0.004" }, false).value, "<$0.01");
+});
+
+test("the wallet's cash is a row of its own: an amount, no gain, no coin page and nothing to tap", () => {
+  const sui = cashCoinOf("SUI", { units: 140.1, usd: 507.16 }, false);
+  assert.equal(sui.key, SUI_COIN_TYPE);
+  assert.equal(sui.name, "Sui");
+  assert.equal(sui.value, "$507.16");
+  assert.equal(sui.amount, "140.10 SUI");
+  assert.equal(sui.href, undefined);
+  assert.equal(sui.buy, undefined);
+  assert.equal(sui.gain, null);
+  assert.equal(sui.gainMissing?.note, "Cash in your wallet, so there is no gain to measure.");
+  // Dust is never 0.00 and a sub-cent value is never $0.00.
+  const usdc = cashCoinOf("USDC", { units: 0.0004, usd: 0.0004 }, false);
+  assert.equal(usdc.amount, "<0.01 USDC");
+  assert.equal(usdc.value, "<$0.01");
+  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "\u2014");
 });
 
 test("the header's buy pill reads the phone ticker's buy", () => {
@@ -189,10 +271,11 @@ test("a tab's Filters keep rows inside each set range; an unknown figure fails a
   assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, true), true);
 });
 
-test("Show more adds the board's step to each tab's first rows", () => {
+test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
   assert.equal(shownRows("launches", 2), 17);
-  assert.equal(shownRows("trending", 1), 20);
+  assert.equal(shownRows("trending", 1), 22);
+  assert.ok(shownRows("trending", 4) >= 50, "four reads can reach the last rows");
   assert.equal(shownRows("following", 1), 25);
 });
 
@@ -218,6 +301,8 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
     verified_team: true, links: { x: null, website: null, telegram: null }, live_inputs: { circulating_supply: "1000000000000000000" },
     lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null, quote: { symbol: "SUI", type: "0x2::sui::SUI" },
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { scope: "pool", window: "24h", events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0 },
   }) as unknown as AppHomeCoin;
   const curve = row("a", { launch_id: "0xlaunch" });
   const done = row("b", { lifecycle: "migrated", curve: null });

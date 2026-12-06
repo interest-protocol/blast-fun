@@ -2,3 +2,16 @@
 [data-blast-ui] .wrap {
   padding: 0 16px;
 }
+
+/* The slot before the first buy: the pill's shape, no fill, so a real buy still reads as the loud thing. */
+[data-blast-ui] .rest {
+  background: transparent;
+  color: var(--c-muted, #98989F);
+}
+
+[data-blast-ui] .bolt {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  color: var(--c-bolt, #FFD233);
+}

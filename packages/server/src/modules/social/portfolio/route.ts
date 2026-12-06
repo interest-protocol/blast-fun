@@ -10,13 +10,14 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import {
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
+  PORTFOLIO_BASIS_REASON_PARAM,
   SOCIAL_PORTFOLIO_ROUTE,
   type PortfolioPart,
   type SocialPortfolio,
 } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { SocialCaller, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { costBasisFiguresOf, readCostBasisLedgerOrNull } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { costBasisFiguresOf, readCostBasisLedgerOrNull, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { readPortfolioVesting } from "@blast/server/modules/social/portfolio/holdings.ts";
 import { readWalletHoldings, walletCash, walletHoldingExactValue, walletHoldingValue } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
@@ -64,6 +65,7 @@ export async function assemblePortfolio(
      */
     trendPublicSinceMs?: number | null;
     view?: "full" | "summary";
+    includeBasisReason?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     utilityVestings?: () => Promise<readonly PublicVesting[]>;
   }>,
@@ -95,14 +97,17 @@ export async function assemblePortfolio(
   // R3-40: every quote's commitments in dollars (SUI at its price), the snapshot's exact rule.
   const valued = valueCommitments(positions, prices, valuedAt);
   const asOf = [priced?.pricesAsOfMs ?? null, coinsAsOf, valued.pricesAsOfMs].filter((value): value is number => value !== null);
-  const saleHoldings = holdings?.flatMap((coin) => coin.presale_id && coin.decimals !== null ? [{ ...coin, presale_id: coin.presale_id, decimals: coin.decimals }] : []) ?? null;
-  const basisOf = costBasisFiguresOf(ledger, saleHoldings, valuedAt);
+  // Every coin with decimals, not only a presale's: a bonding curve's coin has a basis too (R3-32).
+  const basisHoldings = holdings?.flatMap((coin) => coin.decimals === null ? [] : [{ ...coin, decimals: coin.decimals, price: coin.priceUnavailable ? null : coin.price }]) ?? null;
+  const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, input.includeBasisReason);
   const coins = holdings?.map((coin) => ({
     coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,
     value_usd: walletHoldingValue(coin, valuedAt),
     value_usd_exact: walletHoldingExactValue(coin, valuedAt),
-    ...(input.view === "summary" ? NO_COST_BASIS : coin.presale_id ? basisOf(coin.presale_id) : { basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null }),
+    // By coin type: the basis is the coin's, whether it came from a presale or a curve. A coin
+    // with no decimals has no balance to measure a basis against, so its basis stays unknown.
+    ...(input.view === "summary" ? NO_COST_BASIS : coin.decimals === null ? UNKNOWN_BASIS : basisOf(coin.coin_type)),
   })) ?? null;
   if (input.view !== "summary") coins?.sort((a, b) => Number(b.value_usd ?? -1) - Number(a.value_usd ?? -1) || a.coin_type.localeCompare(b.coin_type));
   const parts = {
@@ -190,6 +195,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           now,
           utilityVestings: walletVestings ? () => walletVestings(context.caller!) : undefined,
           view,
+          includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",
         });
         return context.json(body);
       },

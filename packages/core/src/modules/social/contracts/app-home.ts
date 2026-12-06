@@ -15,8 +15,14 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  *   taken from Discover's New: only launches of the last 7 days
  *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
  *   so a busy week can leave an older low curve out.
- * - `graduating`: live curves at or over the cut, and curves ready to
- *   migrate, highest progress first (fill alone; trading does not reorder).
+ * - `graduating`: the live curves and curves ready to migrate nearest their
+ *   target, fullest first, with no fixed line — Discover's own Graduating
+ *   set (`homeClosestCurveSources`). The column means "closest to
+ *   graduating", so it fills from whatever curves exist (fill alone;
+ *   trading does not reorder). A curve at or over the cut is Graduating's
+ *   wherever it ranks and never New's; under the cut a curve New is showing
+ *   stays New's and Graduating takes the next fullest instead, so no curve
+ *   is listed twice.
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
  *   Trending score (`sort=relevant`) for the window.
  *
@@ -24,8 +30,9 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
  * (target or market cap under the dust line, as Discover's Graduating).
- * Graduating reads the 40 fullest curves and keeps 20 after the dust test,
- * so it ends short of 20 only when fewer than 20 of those 40 pass.
+ * Graduating reads the 40 fullest curves and keeps 20 after the dust test and
+ * New's claim, so it ends short of 20 only when fewer than 20 of those 40 are
+ * left.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
@@ -53,7 +60,11 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
-/** The bonding progress (basis points) that moves a live curve from New to Graduating: 40 %. */
+/**
+ * The bonding progress (basis points) that moves a live curve out of New and
+ * makes it Graduating's alone: 40 %. It is a boundary between the columns, not
+ * a floor under Graduating, which lists the fullest curves whatever they read.
+ */
 export const APP_HOME_PROGRESS_CUT_BPS = 4_000;
 export const APP_HOME_COLUMN_ROWS = 20;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;

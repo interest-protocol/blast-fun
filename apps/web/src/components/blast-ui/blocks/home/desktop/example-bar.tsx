@@ -86,7 +86,7 @@ const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
   [{ label: "Docs", href: "#docs", icon: <DocsIcon />, external: true }],
 ];
 
-export function RailExample({ active = "home", moreOpen = false, signedOut = false }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean }>) {
+export function RailExample({ active = "home", moreOpen = false, signedOut = false, avatar }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean; avatar?: string }>) {
   const [more, setMore] = useState(moreOpen);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const page = useRef<HTMLDivElement>(null);
@@ -96,7 +96,7 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   }, []);
   return (
     <div className={styles.railPage} ref={page}>
-      <DesktopRail active={active} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
+      <DesktopRail active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
         moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
         theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>
@@ -128,7 +128,7 @@ function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortf
     cost: held.cost,
     gain: { amount: held.gain, dir: held.dir, pct: held.pct },
     buy: quick
-      ? { label: `Quick buy ${quick} of ${held.name}`, busy }
+      ? { label: `Quick buy ${quick} of ${held.name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
       : { label: "Quick buy: set an amount first", disabled: true },
   };
 }
@@ -144,22 +144,29 @@ type DockStart = Readonly<{
   /** The coins in the sheet (the board's seven by default). */
   held?: readonly Held[];
   total?: string;
+  compactTotal?: string;
   today?: DesktopMove | null;
   /** Opens the portfolio sheet. */
   sheet?: boolean;
   signedOut?: boolean;
   open?: "quick-buy" | "sound" | "hotkeys";
   keys?: HomeHotkeys;
-  sound?: Readonly<{ on: boolean; volume: number }>;
+  /** Leave `volume` out for the case the app is in today: nothing to set but the switch. */
+  sound?: Readonly<{ on: boolean; volume?: number }>;
   /** Moves today's change every 2 s, so it flashes. */
   live?: boolean;
 }>;
 
-export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
+export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTotal, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
   const [pay, setPay] = useState<Pay>("SUI");
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
   const [sound, setSound] = useState(startSound);
+  // A frame with no volume keeps none: that case is the button acting as the switch.
+  const changeSound = (on: boolean, volume: number | undefined) => {
+    const level = volume ?? sound.volume;
+    setSound(level === undefined ? { on } : { on, volume: level });
+  };
   const [keys, setKeys] = useState(startKeys);
   const [open, setOpen] = useState(start);
   const [sheetOpen, setSheetOpen] = useState(sheet);
@@ -178,7 +185,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
       <DesktopDock
         account={signedOut ? null : {
           portfolio: {
-            total, today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
+            total, ...(compactTotal ? { compactTotal } : {}), today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
             profileHref: "#profile", onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
             onSell: () => undefined, onBuy: (key) => {
               setBusy(key);
@@ -193,7 +200,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, today = BO
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
           slippage, slippages: ["0.5", "1", "3", "5"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
-        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume: volume ?? sound.volume }), ...popover("sound") }} />
+        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} />
     </div>
   );
 }

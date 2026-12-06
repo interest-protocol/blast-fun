@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { RollText } from "../../../kit/Delta.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
-import { popView, type TradePop } from "../desktop/coin.ts";
+import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -44,11 +46,14 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
           <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
-          {coin.spark && coin.spark.length > 1 ? <Sparkline form="image" values={coin.spark} /> : null}
+          {hasSpark(coin.spark) ? <Sparkline form="image" values={coin.spark} /> : null}
+          {coin.hot ? <HotTag form="image" /> : null}
         </span>
         <span className="lg-nm k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
+          {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
+          {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
         <span className="lg-sub">
           <span>{coin.symbol}</span>
@@ -78,7 +83,7 @@ function CardMarketCap({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before
   return (
     <span className="lg-mcl num">
       {pop && bubble ? <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
-      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : null}
+      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : <NoFigure {...missingMarketCap(coin)} />}
       <span aria-hidden="true">{marketCap ? (age ? " MC · " : " MC") : null}{age ? <span>{age}</span> : null}</span>
       <span className="vh">
         {marketCap ? <>Market cap <span>{marketCap}</span></> : null}

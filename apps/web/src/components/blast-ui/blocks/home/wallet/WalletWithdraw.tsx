@@ -6,7 +6,7 @@ import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Fiel
 import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { Spinner, SpinnerRow } from "../../../kit/Spinner.tsx";
+import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { SentCheck } from "./wallet-icons.tsx";
 
@@ -126,10 +126,11 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
  * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
  */
 export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>) {
+  const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
       {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm view={view} /> : <WithdrawDone view={view} />}
-      <span className="vh" role="status">{view.step === "list" ? "" : view.announce}</span>
+      <span className="vh" role="status">{announcement}</span>
     </>
   );
 }
@@ -151,7 +152,7 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         />
       </FieldBox>
       {view.rows === null ? (
-        <SpinnerRow label="Loading your coins" />
+        <div className="k-sk-visual"><SkeletonCoins /></div>
       ) : (
         <ul aria-label="Your coins" className="ws-cl">
           {view.rows.map((row) => (
@@ -167,6 +168,27 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
       )}
       {view.note ? <p className="ws-note">{view.note}</p> : null}
     </>
+  );
+}
+
+/**
+ * The coin list before it arrives. Each bar sits in `.ws-cr`'s own flex row, so a stand-in row is
+ * the same 56px as a real one and the coins land where the bars stood instead of pushing the panel
+ * down. The list carries the breathing, so three rows are one animation.
+ */
+function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
+  return (
+    <ul aria-busy="true" aria-label="Your coins" className="ws-cl k-sk-list">
+      {Array.from({ length: count }, (_, index) => (
+        <li aria-hidden="true" key={index}>
+          <span className="ws-cr">
+            <span className="k-sk k-sk-tile sm" />
+            <span className="ws-crn"><span className="k-sk k-sk-l1" /></span>
+            <span className="ws-crv"><span className="k-sk k-sk-fig" /></span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -193,8 +215,9 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         }
         value={view.amount}
       />
+      {/* What they set, not what they are: a share of the coin you hold. */}
       <Presets
-        aria-label="Amount presets"
+        aria-label="Send a share of your balance"
         disabled={held}
         onPick={(value) => view.onPreset(Number(value) as WithdrawPreset)}
         options={PRESETS}

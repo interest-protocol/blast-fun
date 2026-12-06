@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
+import { settledImage } from "./coin-images.ts";
 
 test("an artwork download failure cannot change another root's initial hydration markup", async (t) => {
   const { document } = installTestDom();
@@ -33,4 +34,34 @@ test("an artwork download failure cannot change another root's initial hydration
   await act(async () => {});
   assert.deepEqual(errors, []);
   assert.equal(second.textContent, "missing");
+});
+
+/**
+ * The failure that `onError` never reports.
+ *
+ * `onError` only fires for a load that happens while the handler is on the element. An image out of
+ * the HTTP cache, or one already in server-rendered markup, can be finished before React arrives —
+ * and the broken-image icon then sits there at the picture's full size, because nothing ever told
+ * the component to fall back. On a grid card that was a 156px broken square where a coin should be.
+ */
+test("an image that failed before React arrived is still reported, and one that loaded is marked ready", () => {
+  installTestDom();
+  const failed: string[] = [];
+  const image = (complete: boolean, naturalWidth: number) =>
+    ({ complete, naturalWidth, dataset: {} as Record<string, string> }) as unknown as HTMLImageElement;
+
+  const broken = image(true, 0);
+  settledImage(broken, "/gone.png", (url) => failed.push(url));
+  assert.deepEqual(failed, ["/gone.png"], "a finished image with no pixels has failed");
+  assert.equal(broken.dataset.ready, undefined);
+
+  const loaded = image(true, 64);
+  settledImage(loaded, "/there.png", (url) => failed.push(url));
+  assert.deepEqual(failed, ["/gone.png"], "a decoded image is not a failure");
+  assert.equal(loaded.dataset.ready, "", "and it is marked ready, which is what fades it in");
+
+  // Still loading, and no element at all: both are for `onError` to report later, not for this.
+  settledImage(image(false, 0), "/slow.png", (url) => failed.push(url));
+  settledImage(null, "/none.png", (url) => failed.push(url));
+  assert.deepEqual(failed, ["/gone.png"]);
 });

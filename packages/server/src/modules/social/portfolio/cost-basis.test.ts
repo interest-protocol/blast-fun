@@ -17,12 +17,17 @@ import type { SaleCoinHolding } from "@blast/server/modules/social/portfolio/hol
 const NOW = 1_800_000_000_000;
 const SALE = `0x${"5a1e".padStart(64, "0")}`;
 const OTHER = `0x${"5a1f".padStart(64, "0")}`;
+/** The sale coins the two presales delivered, as the ledger names them. */
+const COIN = `${SALE}::coin::S`;
+const OTHER_COIN = `${OTHER}::coin::S`;
+/** A bonding-curve coin: no presale at all, which is every Blast launch now. */
+const CURVE = `0x${"c0".padStart(64, "0")}::coin::C`;
 const A = `0x${"a".padStart(64, "0")}`;
 const B = `0x${"b".padStart(64, "0")}`;
 
 type Extra = Partial<Omit<CostBasisRow, "kind">>;
 const row = (kind: CostBasisRow["kind"], extra: Extra = {}): CostBasisRow => ({
-  kind, presale_id: SALE, actor: A, quote_amount: "0", coin_amount: null, quote_refund: null, usd_value: null, ...extra,
+  kind, asset_id: COIN, presale_id: SALE, actor: A, quote_amount: "0", coin_amount: null, quote_refund: null, usd_value: null, ...extra,
 });
 const commit = (quote: string, usd: string | null, extra: Extra = {}) => row("presale_commit", { quote_amount: quote, usd_value: usd, ...extra });
 const claim = (tokens: string, refund: string, extra: Extra = {}) => row("presale_claim", { coin_amount: tokens, quote_refund: refund, ...extra });
@@ -57,7 +62,7 @@ test("R3-32-AC-2: two buys average; a partial sell takes its share and leaves th
   assert.deepEqual(figures(sold, holding("1500000000000", "0.5")), {
     basis_usd: "390.00", basis_complete: true, pnl_usd: "360.00", pnl_multiple: "1.9231",
   });
-  const state = costBasisBook(sold).coins.get(SALE);
+  const state = costBasisBook(sold).coins.get(COIN);
   assert.equal(state?.tracked, 1_500_000_000_000n);
   // $390 in 10⁻¹⁸ dollars, and the realised part kept apart: $500 − $260.
   assert.equal(state?.basis, 390n * 10n ** 18n);
@@ -70,7 +75,7 @@ test("R3-32-AC-3: a full sell leaves a zero basis and no P&L or multiple, never 
     assert.deepEqual(figures(all, held), { basis_usd: "0.00", basis_complete: true, pnl_usd: null, pnl_multiple: null });
   }
   // $900 for what cost $400.
-  assert.equal(costBasisBook(all).coins.get(SALE)?.realised, 500n * 10n ** 18n);
+  assert.equal(costBasisBook(all).coins.get(COIN)?.realised, 500n * 10n ** 18n);
 });
 
 test("R3-32-AC-4: a transferred-in balance is an unknown component: basis_complete false and no multiple", () => {
@@ -91,7 +96,7 @@ test("R3-32-AC-4: a transferred-in balance is an unknown component: basis_comple
   // A claim the ledger has no commitment for (its wallet committed elsewhere).
   assert.deepEqual(figures(ledger(claim("1000000000000", "0")), holding("1000000000000")), UNKNOWN_BASIS);
   // Selling tokens the ledger never saw arrive: the realised part is unknown.
-  assert.equal(costBasisBook(ledger(sell("10", "1"))).coins.get(SALE)?.realised, null);
+  assert.equal(costBasisBook(ledger(sell("10", "1"))).coins.get(COIN)?.realised, null);
 });
 
 test("R3-32-AC-6: atom amounts and prices chosen to break a float give the exact answer", () => {
@@ -109,7 +114,7 @@ test("R3-32-AC-6: atom amounts and prices chosen to break a float give the exact
     basis_usd: "9223.37", basis_complete: true, pnl_usd: "9223.37", pnl_multiple: "2.0000",
   });
   // A third of a basis, 18 places, and back: the sell's share is rounded once, half up at 10⁻¹⁸.
-  const thirds = costBasisBook(ledger(buy("3", "1"), sell("1", "1"))).coins.get(SALE);
+  const thirds = costBasisBook(ledger(buy("3", "1"), sell("1", "1"))).coins.get(COIN);
   assert.equal(thirds?.basis, 666_666_666_666_666_667n);
   assert.equal(thirds?.realised, 1n * 10n ** 18n - 333_333_333_333_333_333n);
 });
@@ -125,7 +130,7 @@ test("selling a large holding leaves its last atom and dollar of basis intact", 
     pnl_usd: "0.00",
     pnl_multiple: "1.0000",
   });
-  assert.equal(costBasisBook(rows).coins.get(SALE)?.tracked, 1n);
+  assert.equal(costBasisBook(rows).coins.get(COIN)?.tracked, 1n);
 });
 
 test("displayed P&L subtracts displayed cents while the multiple keeps sub-cent precision", () => {
@@ -173,7 +178,7 @@ test("R3-32: the account's wallets are one holding, coins are kept apart, and a 
   // Wallet A claims and moves the tokens to wallet B, which sells half: the move is not a disposal.
   const moved = ledger(
     commit("100000000", "100"), claim("1000000000000", "0"), sell("500000000000", "80", { actor: B }),
-    buy("10", "5", { presale_id: OTHER }),
+    buy("10", "5", { asset_id: OTHER_COIN, presale_id: OTHER }),
   );
   assert.deepEqual(figures(moved, holding("500000000000", "0.5")), {
     basis_usd: "50.00", basis_complete: true, pnl_usd: "200.00", pnl_multiple: "5.0000",
@@ -205,15 +210,53 @@ test("R3-32-AC-5 (OA-9): a call's multiple is this basis restricted to the presa
   assert.equal(presaleCallMultiple(costBasisBook(only).presales.get(SALE), 9, { ...price, as_of_ms: NOW - 121_000 }, NOW), null);
 });
 
-test("R3-32: costBasisFiguresOf answers every presale from the ledger and the holdings, unknown when either is missing", () => {
+test("R3-32: costBasisFiguresOf answers every coin from the ledger and the holdings, unknown when either is missing", () => {
   const sale = (presaleId: string, balance: string): SaleCoinHolding => ({
     presale_id: presaleId, coin_type: `${presaleId}::coin::S`, symbol: "S", decimals: 9, balance, price: { usd_price: "0.5", as_of_ms: NOW },
   });
   const book = ledger(buy("1000000000000", "300"));
   const of = costBasisFiguresOf(book, [sale(SALE, "1000000000000")], NOW);
-  assert.deepEqual(of(SALE), { basis_usd: "300.00", basis_complete: true, pnl_usd: "200.00", pnl_multiple: "1.6667" });
+  const expected = { basis_usd: "300.00", basis_complete: true, pnl_usd: "200.00", pnl_multiple: "1.6667" };
+  // A position asks by its presale, a portfolio coin by its coin type: one answer either way.
+  assert.deepEqual(of(SALE), expected);
+  assert.deepEqual(of(COIN), expected);
   assert.equal(of(SALE), of(SALE));
   assert.deepEqual(of(OTHER), NO_COST_BASIS);
   assert.deepEqual(costBasisFiguresOf(null, [sale(SALE, "1")], NOW)(SALE), UNKNOWN_BASIS);
   assert.deepEqual(costBasisFiguresOf(book, null, NOW)(SALE), UNKNOWN_BASIS);
+});
+
+test("missing synthetic classification is reported per asset only when the ledger and holdings are complete", () => {
+  const unknown = buy("1", "3", { accounting_complete: null });
+  const classified = sell("1", "3", { accounting_complete: false });
+  for (const rows of [[unknown, classified], [classified, unknown]]) {
+    const all = ledger(...rows);
+    const of = costBasisFiguresOf(all, [], NOW, true);
+    assert.deepEqual(of(COIN), { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
+    assert.deepEqual(of(SALE), of(COIN));
+    assert.deepEqual(of(OTHER), NO_COST_BASIS);
+    assert.deepEqual(costBasisFiguresOf(all, [], NOW)(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf({ ...all, truncated: true }, [], NOW, true)(SALE), UNKNOWN_BASIS);
+    assert.deepEqual(costBasisFiguresOf(all, null, NOW, true)(SALE), UNKNOWN_BASIS);
+  }
+});
+
+test("R3-32: a bonding-curve coin has a basis too: the ledger keys it by the coin, with no presale anywhere", () => {
+  const curveBuy = (tokens: string, usd: string) => buy(tokens, usd, { asset_id: CURVE, presale_id: null });
+  const bought = ledger(curveBuy("1000000000000", "200"), curveBuy("1000000000000", "400"));
+  // 2,000 tokens for $600 ($0.30 each), worth $1,000 at $0.50: +$400, 1.6667×.
+  assert.deepEqual(figures(bought, holding("2000000000000", "0.5"), CURVE), {
+    basis_usd: "600.00", basis_complete: true, pnl_usd: "400.00", pnl_multiple: "1.6667",
+  });
+  // The book holds it under the coin, and a sell takes its share as any other coin's does.
+  const sold = ledger(...bought.rows, sell("1000000000000", "500", { asset_id: CURVE, presale_id: null }));
+  assert.equal(costBasisBook(sold).coins.get(CURVE)?.basis, 300n * 10n ** 18n);
+  assert.equal(costBasisBook(sold).presales.size, 0);
+  // The portfolio asks by the coin type of a holding that has no presale.
+  const held = { coin_type: CURVE, presale_id: null, balance: "2000000000000", decimals: 9, price: { usd_price: "0.5", as_of_ms: NOW } };
+  assert.deepEqual(costBasisFiguresOf(bought, [held], NOW)(CURVE), {
+    basis_usd: "600.00", basis_complete: true, pnl_usd: "400.00", pnl_multiple: "1.6667",
+  });
+  // A coin of another launch stays apart, and an unheld curve coin reads as no basis, not a wrong one.
+  assert.deepEqual(figures(bought, holding("0"), COIN), NO_COST_BASIS);
 });

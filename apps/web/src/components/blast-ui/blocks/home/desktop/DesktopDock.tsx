@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
@@ -14,6 +14,7 @@ import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from 
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { useDockFit } from "./dock-fit.ts";
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "./DesktopTabs.tsx";
@@ -92,11 +93,15 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
   const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
+  const dock = useRef<HTMLElement>(null);
+  // Every figure the dock draws: when one gets longer the row needs more room, and the dock's own
+  // box does not move, so a resize alone would miss it.
+  useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
-    <div className={clsx("gut", styles.gut)}>
+    <div className={clsx("gut gut-dock", styles.gut)}>
       <DesktopPortfolio portfolio={portfolio}>
         {(left) => (
-        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer />}>
+        <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer ref={dock} />}>
           {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
@@ -122,7 +127,6 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
               </div>
               <div>
                 <HotkeysButton hotkeys={hotkeys} />
-                <span className="vh" role="status">{announce}</span>
               </div>
               <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
               <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
@@ -131,6 +135,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
         </Glass>
         )}
       </DesktopPortfolio>
+      <span className="vh" role="status">{announce}</span>
     </div>
   );
 }
@@ -162,15 +167,13 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
   };
   return (
     <div className="bb-qb">
-      <svg aria-hidden="true" className="bb-qbi" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
       <KitPopover onOpenChange={setOpen} open={shown}>
         <KitPopoverTrigger render={<Chip aria-label={`Quick buy amount${amount === null ? ", not set" : `: ${amount} ${pay}`}`} num title="Quick buy" />}>
+          {/* Inside the button, not beside it: the bolt is part of the answer, so it lights up with it. */}
+          <svg aria-hidden="true" className="bb-qbi" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
           {amount ?? "Set"}
-          {amount === null ? null : (
-            // A local static icon at a fixed size.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img alt={pay} className="ps-coin" height={14} src={PAY_COIN_ICON[pay]} width={14} />
-          )}
+          {/* In letters, not a coin mark: the balance beside it already draws that mark for what you hold. */}
+          {amount === null ? null : <span className="bb-qbc">{pay}</span>}
         </KitPopoverTrigger>
         <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start" solid>
           <KitPopoverTitle>Quick buy</KitPopoverTitle>
@@ -206,15 +209,35 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
   );
 }
 
+/**
+ * The dock's sound control: the switch itself while there is nothing else to set, and the board's
+ * popover once there is a volume to go with it.
+ *
+ * With no volume the popover held one switch, so turning the sound off took two presses and a panel
+ * for what the button under the pointer already says: its icon is the state. The same key on the
+ * keyboard turned it off in one press and read the new state out, so the control did two different
+ * things depending on how you reached it. Now both do the same thing, and the panel comes back the
+ * day it has a second thing in it.
+ */
 function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotkey: string }>) {
   const [own, setOwn] = useState(false);
   const labelId = useId();
   const shown = sound.open ?? own;
+  const face = sound.on ? <SoundIcon /> : <SoundOffIcon />;
+  const label = `Sound, ${sound.on ? "on" : "off"}`;
+  if (sound.volume === undefined) {
+    return (
+      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }}
+        onClick={() => sound.onChange(!sound.on, undefined)} size="xs" title="Sound" tone="muted">
+        {face}
+      </IconButton>
+    );
+  }
   return (
     <KitPopover onOpenChange={(open) => { setOwn(open); sound.onOpenChange?.(open); }} open={shown}>
       <KitPopoverTrigger render={
-        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Sound, ${sound.on ? "on" : "off"}`} hotkey={{ key: hotkey }} size="xs" title="Sound" tone="muted">
-          {sound.on ? <SoundIcon /> : <SoundOffIcon />}
+        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }} size="xs" title="Sound" tone="muted">
+          {face}
         </IconButton>
       } />
       <KitPopoverPopup className="lane-pop sm" placement="above-end" solid>
@@ -223,14 +246,12 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
           <span id={labelId}>Sound</span>
           <Switch aria-labelledby={labelId} checked={sound.on} onCheckedChange={(on) => sound.onChange(on, sound.volume)} size="sm" />
         </div>
-        {sound.volume === undefined ? null : (
-          <div className={clsx("bb-vol", styles.volume)}>
-            <span>Volume</span>
-            {/* The kit has no slider; the board's native range, which kit.css tints. */}
-            <FieldBoxInput aria-label="Volume" max={100} min={0} onChange={(event) => sound.onChange(sound.on, Number(event.target.value))} step={5} type="range" value={sound.volume} />
-            <span className="num">{sound.volume}%</span>
-          </div>
-        )}
+        <div className={clsx("bb-vol", styles.volume)}>
+          <span>Volume</span>
+          {/* The kit has no slider; the board's native range, which kit.css tints. */}
+          <FieldBoxInput aria-label="Volume" max={100} min={0} onChange={(event) => sound.onChange(sound.on, Number(event.target.value))} step={5} type="range" value={sound.volume} />
+          <span className="num">{sound.volume}%</span>
+        </div>
       </KitPopoverPopup>
     </KitPopover>
   );

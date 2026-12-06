@@ -31,7 +31,7 @@ import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useSwapFormControls } from "../../coins/SwapForm.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
-import { useShellPortfolioContext } from "../../shell-portfolio-context.tsx";
+import { useHomeTradingPortfolio } from "../use-trading-portfolio.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
@@ -110,7 +110,7 @@ type ViewState = SessionProps & Readonly<{
  */
 function SwapSession(props: SessionProps) {
   const { request, active, onTraded, onClose } = props;
-  const { portfolio } = useShellPortfolioContext();
+  const portfolio = useHomeTradingPortfolio(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));

@@ -1,0 +1,7 @@
+/*
+ * The board drew these rows for "SUI" and "USDC". A real wallet holds launch coins with longer
+ * tickers and far bigger balances, so the ticker takes the squeeze and the figures keep their width.
+ */
+.sym.sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.figures.figures { flex: 0 0 auto; }
+.partialNote.partialNote { white-space: normal; overflow-wrap: anywhere; }

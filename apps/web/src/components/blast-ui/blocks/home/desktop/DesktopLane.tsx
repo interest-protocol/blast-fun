@@ -9,7 +9,7 @@ import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
-import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
 import { boxText } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -92,8 +92,12 @@ export type DesktopLaneProps = Readonly<{
   loading?: boolean;
   /** Filter rows the screen cannot apply: left out of the popover. */
   hidden?: readonly ChipField[];
-  /** The line over an empty lane with no filter on (the board's words by default). */
-  empty?: string;
+  /**
+   * The line over an empty lane with no filter on. Required, and deliberately so: it used to
+   * default to one sentence shared by all three lanes, which named a filter nobody had set and
+   * told a reader nothing about which lane was empty. An empty lane should say what will fill it.
+   */
+  empty: string;
   showEmptyDance?: boolean;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
@@ -103,14 +107,20 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine = "No verified coins here yet.", showEmptyDance = false, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, showEmptyDance = false, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   const dancing = empty && !loading && showEmptyDance && !on;
   return (
-    <div className={dancing ? `${styles.lane} ${styles.danceLane}` : styles.lane}>
+    // `lane-col` makes the lane the container its rows read their width from: a row gives the
+    // name the chart's room before the lane runs out, and drops the chart under 366px.
+    <div className={`lane-col ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
+        {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
+            row already speaks "market cap" and "24 hours" in its own label, so saying it again here
+            would only be heard between the lane's name and its filter button. */}
+        <span aria-hidden="true" className="lane-tf">MCap · 24h</span>
         <div className={styles.anchor}>
           <KitPopover onOpenChange={onFiltersOpenChange} open={filtersOpen}>
             <KitPopoverTrigger render={
@@ -124,20 +134,23 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
           </KitPopover>
         </div>
       </div>
-      {empty && !loading ? (
-        dancing ? (
-          <div className={styles.danceBody}>
-            <span className="sr-only">No graduating coins yet.</span>
-            <BlastGirlDance />
-          </div>
-        ) : (
-          <p className={`k-row-sub ${styles.empty}`}>{on ? "No coins match yet. Widen a filter for more." : emptyLine}</p>
-        )
-      ) : null}
+      {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on} line={emptyLine} /> : null}
       {children}
-      {loading ? <SpinnerRow label={`Loading ${title}`} /> : null}
+      {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
+          next page, and two rows are enough to say more is coming. */}
+      {loading ? <SkeletonRows count={empty ? 4 : 2} label={`Loading ${title}`} /> : null}
     </div>
   );
+}
+
+function LaneEmpty({ dancing, filtered, line }: Readonly<{ dancing: boolean; filtered: boolean; line: string }>) {
+  if (dancing) {
+    return <div className={styles.danceBody}>
+      <p className="sr-only">{line}</p>
+      <BlastGirlDance />
+    </div>;
+  }
+  return <p className={`k-row-sub ${styles.empty}`}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
 }
 
 /** Any filter set. */
@@ -211,7 +224,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         );
       })}
       {lane === "new" ? (
-        <Checkbox checked={filter.knownDev ?? false} className={styles.knownDev} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
+        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
       {on ? (
         <div className={`k-actions ${styles.actions}`}>

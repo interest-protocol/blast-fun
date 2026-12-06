@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -22,9 +22,10 @@ import { DocsIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-i
 import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
+import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { DesktopFilterPopover, HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { DEFAULT_HOTKEYS, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { DEFAULT_HOTKEYS, keysInOrder, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
 import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -75,6 +76,7 @@ export type DesktopHomeProps = Readonly<{
   /** The display clock's start (the server time on first paint). */
   nowMs: number;
   trading: boolean;
+  unreadPosts: boolean;
   /** False until the width is known to be a desktop's: the lane stream waits for it. */
   live: boolean;
 }>;
@@ -91,11 +93,12 @@ function keysQuiet(target: EventTarget | null): boolean {
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming }: DesktopHomeProps) {
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const router = useRouter();
   const run = useShellActions();
   const viewer = useSocialViewer();
+  const avatar = useViewerAvatar();
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
@@ -125,6 +128,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const recoverQuickBuy = useRef(false);
   const [feedback, setFeedback] = useState(false);
 
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
@@ -136,7 +140,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen, trade,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(portfolio.desktop, balances);
+  const dockAccount = useDockAccount(portfolio.desktop, balances, (open) => {
+    if (open || !recoverQuickBuy.current) return;
+    recoverQuickBuy.current = false;
+    setDockOpen("quick-buy");
+  });
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
@@ -145,6 +153,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     const amount = Number(quick.amount);
     const other = quick.pay === "sui" ? "USDC" : "SUI";
     kitToast({ text: amount > 0 ? `Not enough ${PAY_COIN[quick.pay]}. Lower the amount, flip to ${other} or top up.` : "Set a quick buy amount first." }, { id: "quick-buy-amount" });
+    if (sheetOpen) {
+      // The modal keeps focus during its exit. Let it finish before opening the amount field.
+      recoverQuickBuy.current = true;
+      setSheetOpen(false);
+      return;
+    }
     setDockOpen("quick-buy");
   });
   const announce = useHomeKeys({
@@ -196,7 +210,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.kit} data-kit="">
       <KitDefs />
       <DesktopRail
-        active="home" blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
+        active="home" avatar={avatar} blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
         onFeedback={() => setFeedback(true)} onMoreOpenChange={setMoreOpen} profileHref={viewer.callsign ? profilePath(viewer.callsign) : null}
         theme={{ current: dark ? "dark" : "light", onToggle: () => applyTheme(dark ? "light" : "dark", document.activeElement) }}
       />
@@ -205,7 +219,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
-          account={viewer.signedIn ? { menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
+          account={viewer.signedIn ? { avatar, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>
@@ -215,11 +229,15 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <DesktopTabs
               filters={tab === "posts" ? undefined
                 : <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />}
-              keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs}
+              keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
-                onMove: (moved, to) => saveDesktopPrefs({ tabs: moveTab(tabs, moved, to) }),
+                onMove: (moved, to) => {
+                  // The keys move with the places, not with the tabs: see `keysInOrder`.
+                  const next = moveTab(tabs, moved, to);
+                  saveDesktopPrefs({ tabs: next, keys: { actions: keys.actions, tabs: keysInOrder(tabs, next, keys.tabs) } });
+                },
                 onKeyChange: keyChange,
                 // A tab key an action took meanwhile clashes: then every key goes back to the board's.
                 onReset: () => saveDesktopPrefs({ tabs: DEFAULT_DESKTOP_PREFS.tabs, keys: keysFrom({ ...keys, tabs: DEFAULT_HOTKEYS.tabs }) }),
@@ -333,11 +351,15 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
 }
 
 /** The dock's account side: the portfolio (`usePortfolio`) and each pay coin's balance; null signed out or before the read. */
-function useDockAccount(portfolio: Portfolio["desktop"], balances: Readonly<Record<QuickPay, string>> | null): DesktopDockProps["account"] {
+function useDockAccount(
+  portfolio: Portfolio["desktop"],
+  balances: Readonly<Record<QuickPay, string>> | null,
+  onOpenChangeComplete: (open: boolean) => void,
+): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
   if (!portfolio) return null;
-  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "0";
-  return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
+  const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
+  return { portfolio: { ...portfolio, onOpenChangeComplete }, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }
 
 /**

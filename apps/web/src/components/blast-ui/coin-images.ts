@@ -16,6 +16,24 @@ export function coinLogoUrl(src: string | null | undefined, canonical: string | 
   return [src, canonical].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
 }
 
+/**
+ * Reports an image that finished before React attached its handlers.
+ *
+ * `onError` only fires for a load that happens after the handler is on the element. An image served
+ * from the HTTP cache, or already present in server-rendered markup, can be finished by the time
+ * React gets there — and then a failure is never reported and the browser's broken-image icon stays
+ * on screen at the picture's full reserved size. A `ref` runs as soon as the element exists, so this
+ * reads the outcome off the element instead of waiting to be told: an image that has finished with
+ * no pixels has failed, whatever events did or did not fire.
+ *
+ * It also marks a decoded image ready, which is what fades a coin picture in over its letter.
+ */
+export function settledImage(image: HTMLImageElement | null, url: string, fail: (url: string) => void): void {
+  if (!image?.complete) return;
+  if (image.naturalWidth > 0) image.dataset.ready = "";
+  else fail(url);
+}
+
 export function useCoinImages() {
   const failed = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   useEffect(() => {

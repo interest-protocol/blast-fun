@@ -27,3 +27,76 @@
 [data-blast-ui] .enter[data-enter="6"] {
   animation-delay: 168ms;
 }
+
+[data-blast-ui] .row {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-blast-ui] .rowLink {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+}
+
+[data-blast-ui] .rowLink:focus-visible {
+  outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
+  outline-offset: -0.125rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .row:has(> .rowLink:hover) {
+    background-color: var(--c-fill, #1D1D23);
+  }
+}
+
+[data-blast-ui] .row:has(> .rowLink:active) {
+  background-color: var(--c-fill, #1D1D23);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] .row:has(> .rowLink:active) {
+    transform: scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .row:has(> .rowLink:active) {
+    transform: none;
+    opacity: .7;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .row [data-figure-explanation] {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    touch-action: manipulation;
+  }
+
+  [data-blast-ui] .row [data-figure-explanation]::after {
+    content: none;
+  }
+
+  [data-blast-ui] .row > :global(.k-row-main):has([data-figure-explanation]) {
+    min-inline-size: 2.75rem;
+  }
+
+  /* Two unknown figures share the right-hand area; each gets its own target. */
+  [data-blast-ui] .figures:has(> [data-figure-explanation] ~ [data-figure-explanation]) {
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 360px) {
+  /* Make room for the price target next to both right-side explanations. */
+  [data-blast-ui] .row:has(> :global(.k-row-main) [data-figure-explanation]):has(
+      > .figures > [data-figure-explanation] ~ [data-figure-explanation]
+    ) {
+    padding-inline-start: 0.125rem;
+    column-gap: 0.5rem;
+  }
+}

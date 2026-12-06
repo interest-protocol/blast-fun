@@ -22,6 +22,15 @@ export type DesktopCoin = Readonly<{
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("3m", "2h", "1d"). */
   age: string | null;
+  /**
+   * Launched inside the last 24 hours, so it has no 24-hour move to show yet: the missing
+   * change reads "New" rather than a dash. Optional here because the kit's fixtures are
+   * written by hand and absent means "not young", which is the safe reading; the mapper that
+   * feeds the real screens (`HomeCoinView`) must set it.
+   */
+  young?: boolean;
+  changeMissing?: "no-trades" | "no-baseline";
+  changePeriod?: string;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -44,6 +53,8 @@ export type QuickBuySetting = Readonly<{
   coin: PayCoin;
   /** False when the wallet holds less than the amount. */
   enough: boolean;
+  /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
+  held?: string | null;
 }>;
 
 /** A trade that just landed on a coin, shown once as a bubble when `id` changes. */
@@ -55,11 +66,17 @@ export type TradePop = Readonly<{
   huge?: boolean;
 }>;
 
-/** The bolt's spoken name, as the board words it for each state. */
+/**
+ * The bolt's spoken name, as the board words it for each state. A bolt that cannot buy says what the
+ * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
+ */
 export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
   if (!setting.amount) return "Quick buy: set an amount first";
   const amount = `${setting.amount} ${setting.coin}`;
-  return setting.enough ? `Quick buy ${amount} of ${name}` : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
+  if (setting.enough) return `Quick buy ${amount} of ${name}`;
+  return setting.held
+    ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}`
+    : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
 }
 
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
@@ -69,6 +86,36 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
   return { tier, text: `${pop.side === "sell" ? "−" : "+"}$${amount}` };
 }
 
+/**
+ * What a money cell shows where its figure is missing, as `NoFigure` props.
+ *
+ * No cell is ever left blank. A blank reads as zero — "nobody traded this" and "it did not move"
+ * look identical on a row, and on a launchpad the first is the common case. The dash says the
+ * figure is unknown, the tooltip says why, and a reason with a word of its own gets the word: a
+ * coin launched an hour ago has no 24-hour move because the day has not happened yet, which is
+ * "New", not an absence.
+ *
+ * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
+ * than being retyped in each row and card.
+ */
+export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" | "changePeriod">) {
+  const period = coin.changePeriod ?? "24 hours";
+  if (coin.young) return { text: "New", note: `Launched less than ${period} ago, so it has no full-window move yet` };
+  return { note: coin.changeMissing === "no-baseline"
+    ? `Price comparison over the last ${period} unavailable`
+    : `No trades in the last ${period}` };
+}
+
+/** As `missingChange`, for a coin the read has not priced yet. */
+export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
+  return { note: `No market cap read for ${coin.name} yet` };
+}
+
+/** As `missingChange`, for a coin with no price on the read. */
+export function missingPrice(coin: Pick<DesktopCoin, "name">) {
+  return { note: `No price read for ${coin.name} yet` };
+}
+
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
 export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   const parts = [coin.name, coin.symbol];
@@ -76,7 +123,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.change) parts.push(`${coin.change.text} in 24 hours`);
+  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");

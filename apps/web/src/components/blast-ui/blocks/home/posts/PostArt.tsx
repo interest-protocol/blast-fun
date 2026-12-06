@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 
-import { coinLogoUrl, useCoinImages } from "../../../coin-images.ts";
+import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { tileFace } from "../../../kit/Tile.tsx";
 import styles from "./PostArt.module.css";
 
@@ -21,7 +21,7 @@ export function PostArt({ symbol, logo, small }: Readonly<{ symbol: string; logo
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} />
+        <img alt="" decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} />
       ) : null}
     </span>
   );

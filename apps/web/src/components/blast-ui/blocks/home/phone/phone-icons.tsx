@@ -87,10 +87,10 @@ export function LaunchPlus() {
   );
 }
 
-/** A person: the tab bar's profile ball (17 px, inside a hidden ball) and the menu's Profile row (20 px). */
-export function PersonGlyph({ size }: Readonly<{ size: 17 | 20 }>) {
+/** A person: the tab bar's profile ball (15 px, under the word) and the menu's Profile row (20 px). */
+export function PersonGlyph({ size }: Readonly<{ size: 15 | 20 }>) {
   return (
-    <svg {...line} aria-hidden={size === 20 ? "true" : undefined} height={size} strokeWidth="1.8" width={size}>
+    <svg {...line} aria-hidden="true" height={size} strokeWidth="1.8" width={size}>
       <circle cx="12" cy="9" r="3.5" />
       <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
     </svg>

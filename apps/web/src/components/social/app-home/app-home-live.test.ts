@@ -20,6 +20,8 @@ function coin(n: number, over: Partial<Record<keyof AppHomeCoin, unknown>> = {})
     presale_id: null, coin_type: `${ID(n)}::c::C`, symbol: `C${n}`, launch_id: ID(n + 1000), lifecycle: "live",
     curve: { lifecycle: "live", progress_bps: 2_000, quote_remaining: null }, progress_bps: 2_000, pool_key: `blast_curve:${ID(n + 1000)}`,
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
 

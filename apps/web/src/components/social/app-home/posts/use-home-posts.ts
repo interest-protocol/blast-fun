@@ -25,7 +25,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
 import { HOME_FEED_ENDPOINT } from "../../feed-client";
-import { feedItems, feedQuery, type FeedPages } from "../../feed-query";
+import { feedItems, feedQuery, restartFeed } from "../../feed-query";
 import { useFeedOverlays } from "../../feed-ui/shell-bridge";
 import { liveFreshness } from "../../home/activity-hints";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS } from "../../home/feed-freshness";
@@ -37,6 +37,7 @@ import { appHomeQuery } from "../app-home-client";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView } from "../home-coin-view";
 import { rowBuy, type RowBuy } from "../phone-home-model";
+import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
 import { useRowFigures } from "../use-home-rows";
 import { homePost, newestAt, quickBuyLabel, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
@@ -119,11 +120,32 @@ function useNewPosts(since: number | null) {
   return waiting !== null && waiting.since === since ? waiting : null;
 }
 
+/** What the end of a feed reads from its query: whether there is a next page, and how to ask for it. */
+type FeedPaging = Readonly<{
+  hasNextPage: boolean;
+  isFetchNextPageError: boolean;
+  isFetching: boolean;
+  fetchNextPage: (options?: Readonly<{ cancelRefetch?: boolean }>) => unknown;
+}>;
+
+/**
+ * A feed's next page as its end comes near; one request at a time (an ask while one is out joins it).
+ *
+ * A feed is read a screenful at a time and scrolled fast, so its end is asked for much further out
+ * than a list of coins, where a first page that ends just below the fold must not read twice.
+ */
+function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
+  const more = feed.hasNextPage && !feed.isFetchNextPageError;
+  const { fetchNextPage } = feed;
+  const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+  return { more, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, `${generation}:${shown}`, 800) };
+}
+
 export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePostsInput) {
   const client = useAppQueryClient();
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedItems }, client);
-  const { fetchNextPage, refetch } = feed;
+  const { refetch } = feed;
   const loaded = feed.data !== undefined;
   const items = useMemo(() => shownItems(feed.data ?? [], nowMs), [feed.data, nowMs]);
   const viewer = useSocialViewer();
@@ -135,6 +157,8 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
   const [open, setOpen] = useState<string | null>(null);
   const [shared, setShared] = useState<string | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [generation, setGeneration] = useState(0);
+  const refreshingTop = useRef(false);
 
   // The viewer's rockets on the posts shown: one batched read for all of them.
   const entryIds = useMemo(() => items.map((item) => item.entry_id), [items]);
@@ -187,27 +211,18 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
   });
   const byId = new Map(posts.map((post) => [post.view.id, post]));
 
-  // The next page as the list's end comes near; one request at a time (an ask while one is out joins it).
-  const [moreRow, setMoreRow] = useState<HTMLDivElement | null>(null);
-  const more = feed.hasNextPage && !feed.isFetchNextPageError;
-  const idle = !feed.isFetching;
-  useEffect(() => {
-    if (!moreRow || !more || !idle || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage({ cancelRefetch: false });
-    }, { rootMargin: "800px 0px" });
-    observer.observe(moreRow);
-    return () => observer.disconnect();
-  }, [moreRow, more, idle, fetchNextPage]);
+  const { more, setMoreRow } = useFeedEnd(feed, items.length, generation);
 
   const waiting = useNewPosts(loaded ? newestAt(items) : null);
   const showNew = useCallback(() => {
+    if (refreshingTop.current) return;
+    refreshingTop.current = true;
     const before = new Set(entryIds);
+    setGeneration((current) => current + 1);
     // The first page again, newest first: the pages after it are read again as the reader scrolls.
-    client.setQueryData<FeedPages>(options.queryKey, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
-    void refetch({ cancelRefetch: false }).then((answer) => {
-      setFresh(new Set((answer.data ?? []).map((item) => item.entry_id).filter((id) => !before.has(id))));
-    });
+    void restartFeed(client, options.queryKey, refetch).then((answer) => {
+      if (answer.isSuccess) setFresh(new Set((answer.data ?? []).map((item) => item.entry_id).filter((id) => !before.has(id))));
+    }).finally(() => { refreshingTop.current = false; });
   }, [client, options.queryKey, refetch, entryIds]);
 
   const router = useRouter();

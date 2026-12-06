@@ -1,6 +1,7 @@
 "use client";
 
-import { coinLogoUrl, useCoinImages } from "../coin-images.ts";
+import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
+import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
 
 /** The board's four letter tints, in its order: violet, cyan, warn (amber), neutral. */
@@ -71,7 +72,7 @@ export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "defa
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={(event) => { event.currentTarget.dataset.ready = ""; }}
-          ref={(image) => { if (image?.complete) settled(image, url, images.fail); }} />
+          ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...symbol][0] ?? ""}</span>
@@ -80,21 +81,25 @@ export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "defa
   );
 }
 
-/** An image that finished before React attached its handlers: shown when it decoded to pixels, else a failure. */
-function settled(image: HTMLImageElement, url: string, fail: (url: string) => void): void {
-  if (image.naturalWidth > 0) image.dataset.ready = "";
-  else fail(url);
-}
-
 /** The ring's tier, the board's cut points: 1 under 25%, 2 under 70%, 3 under 90% (pink pulse), else 4 (gold). */
 export function ringTier(progress: number): "1" | "2" | "3" | "4" {
   return progress < 25 ? "1" : progress < 70 ? "2" : progress < 90 ? "3" : "4";
 }
 
-/** The fill as people read it: tenths first, then down, never 100 before graduation. */
+/**
+ * The fill as people read it: tenths first, then down.
+ *
+ * 100 means the curve is complete, and only a complete curve may say so. Everything short of it
+ * reads at most 99, because rounding is what makes a number lie here: 99.99% rounds to 100 and
+ * would tell a trader the raise is over while it is still taking money. A curve that really has
+ * filled says 100 and is believed, which is the whole point of refusing it to the others. The
+ * coin may still be waiting to migrate — the lane it sits in says that, this number does not.
+ */
 export function bondingPercent(progress: number): number {
+  if (progress >= 100) return 100;
   return Math.min(99, Math.floor(Math.round(progress * 10) / 10));
 }
+
 
 /**
  * The ring colour's glue for any element that reads `--ring` (the ring, a label beside it):
@@ -112,17 +117,23 @@ export function ringColor(progress: number) {
  */
 export type TileRingForm = "line" | "rich" | "desktop";
 
+/**
+ * Each form's geometry, mirroring kit.css: `.lr-ring` holds a 32 px `.k-tile.sm` (radius
+ * `--rd-s`) in a 40 px box at stroke 2; `.lr-r40` and `.lr2-ic` hold a 40 px `.k-tile`
+ * (radius `--rd-m`) in a 48 px box at stroke 1.5. `ring-geometry.test.ts` holds these to
+ * the stylesheet.
+ */
 const RING: Readonly<Record<TileRingForm, { wrap: string; box: number; d: string }>> = {
-  line: { wrap: "lr-ring", box: 40, d: "M20 1H26A13 13 0 0 1 39 14V26A13 13 0 0 1 26 39H14A13 13 0 0 1 1 26V14A13 13 0 0 1 14 1Z" },
-  rich: { wrap: "lr-r40", box: 48, d: "M24 1H33A14 14 0 0 1 47 15V33A14 14 0 0 1 33 47H15A14 14 0 0 1 1 33V15A14 14 0 0 1 15 1Z" },
-  desktop: { wrap: "lr2-ic", box: 48, d: "M24 1H32A15 15 0 0 1 47 16V32A15 15 0 0 1 32 47H16A15 15 0 0 1 1 32V16A15 15 0 0 1 16 1Z" },
+  line: { wrap: "lr-ring", box: 40, d: ringPath(40, 32, 6, 2) },
+  rich: { wrap: "lr-r40", box: 48, d: ringPath(48, 40, 8, 1.5) },
+  desktop: { wrap: "lr2-ic", box: 48, d: ringPath(48, 40, 8, 1.5) },
 };
 
 export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Readonly<{
   form: TileRingForm;
   /**
-   * The bonding curve's fill, 0 to 100; `"graduated"` draws the closed dim ring of a coin
-   * that left its curve; `null` draws no ring (a coin that never had a curve).
+   * The bonding curve's fill, 0 to 100; `"graduated"` and `null` both draw no ring, the
+   * first for a coin that finished its curve and the second for one that never had one.
    */
   progress: number | "graduated" | null;
 }>;
@@ -132,24 +143,25 @@ export type TileRingProps = Omit<TileProps, "size" | "cut" | "decorative"> & Rea
  * tile's corners as the curve fills. The tier sets the board's effects: a pink pulse from 70%
  * and gold from 90% (the gold reads `#lr-gold` from `KitDefs`). The ring's colour comes from
  * `ringColor`, so the server renders it without inline style.
+ *
+ * A graduated coin gets no ring at all (Jose, 2026-12-04): the ring reads as progress toward
+ * graduation, so on a coin that has already graduated it is always full and says nothing, and
+ * the lane it sits in already does. At exactly 0% only the track draws; the fill would be a
+ * zero-length dash, which round caps turn into a dot at 12 o'clock that reads as a glitch.
  */
 export function TileRing({ form, progress, ...tile }: TileRingProps) {
   const ring = RING[form];
   const line = form === "line";
   const view = `0 0 ${ring.box} ${ring.box}`;
   const fill = typeof progress === "number" ? Math.round(Math.min(Math.max(progress, 0), 100) * 10) / 10 : null;
-  const label = line ? {} : { role: "img", "aria-label": fill === null ? "Graduated" : `Bonding ${bondingPercent(fill)}%` };
+  const label = line || typeof progress !== "number" ? {} : { role: "img", "aria-label": `Bonding ${bondingPercent(Math.max(progress, 0))}%` };
   return (
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} />
       {fill !== null ? (
         <svg {...label} {...ringColor(fill)} className={`lr-rsvg ${ringColor(fill).className}`} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
-          <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} />
-        </svg>
-      ) : progress === "graduated" ? (
-        <svg {...label} className="lr-rsvg grad" height={ring.box} viewBox={view} width={ring.box}>
-          <path className="fl" d={ring.d} />
+          {fill > 0 ? <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} /> : null}
         </svg>
       ) : null}
     </span>

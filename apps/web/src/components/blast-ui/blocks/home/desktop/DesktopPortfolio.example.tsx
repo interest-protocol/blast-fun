@@ -12,10 +12,18 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-portfolio-loading",
-    title: "Portfolio sheet, coins loading (one row, the rows' height)",
+    title: "Portfolio sheet, coins loading (stand-in rows at the rows' height)",
     frame: "desktop",
     height: 900,
     render: () => <PortfolioSheetExample coins="loading" />,
+  },
+  {
+    // Some of what you hold has no price, so the total is a subtotal: " · Partial" on the dock and in the sheet.
+    id: "desktop-portfolio-partial",
+    title: "Portfolio sheet, a partial total (an unpriced holding)",
+    frame: "desktop",
+    height: 900,
+    render: () => <PortfolioSheetExample partial />,
   },
   {
     id: "desktop-portfolio-empty",

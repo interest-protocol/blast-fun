@@ -48,6 +48,23 @@ const examples: KitExample[] = [
     height: 64,
     render: () => <HeaderExample buy={null} />,
   },
+  {
+    id: "desktop-header-worst",
+    title: "Worst case: longest buyer handle, longest ticker, a nine-figure buy",
+    frame: "desktop",
+    height: 64,
+    render: () => (
+      <HeaderExample
+        buy={{
+          id: "worst-1",
+          who: { name: "averyveryverylongtraderhandle2026", tone: "buyer-gold" },
+          amount: "9,999,999,999.5 USDC",
+          coin: { symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition", tone: "warn" },
+          href: "#gigachad",
+          big: true,
+        }} />
+    ),
+  },
 ];
 
 export default examples;

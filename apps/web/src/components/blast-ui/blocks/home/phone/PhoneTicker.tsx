@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { BoltIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import styles from "./PhoneTicker.module.css";
@@ -56,8 +57,22 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
 export function PhoneTicker({ buy }: PhoneTickerProps) {
   const { current, previous, count } = useRoll(buy);
   // Before the first buy the slot is still drawn at the pill's height (kit's `.tk-hit` min-height),
-  // so the buy lands in place instead of pushing the tabs and list down.
-  if (!buy || !current) return <div aria-hidden="true" className={styles.wrap}><span className="tk-hit" /></div>;
+  // so the buy lands in place instead of pushing the tabs and list down. It says what the slot
+  // is for rather than sitting blank: an empty 44px band under the header reads as a broken page.
+  if (!buy || !current) {
+    return (
+      <div className={styles.wrap}>
+        <div className="tk-hit">
+          <span className={`tk ${styles.rest}`}>
+            <span className="tk-in">
+              <BoltIcon className={styles.bolt} />
+              <span>Live buys land here</span>
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
   const live = count > 0;
   const ab = count % 2 ? "a" : "b";
   const pill = live ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";

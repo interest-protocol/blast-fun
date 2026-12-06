@@ -49,6 +49,13 @@ const examples: KitExample[] = [
     render: () => <DockExample sound={{ on: false, volume: 70 }} />,
   },
   {
+    id: "desktop-dock-sound-switch",
+    title: "Dock, sound with no volume to set (the button is the switch)",
+    frame: "desktop",
+    height: 80,
+    render: () => <DockExample sound={{ on: true }} />,
+  },
+  {
     id: "desktop-dock-live",
     title: "Dock, live day (today's change moves every 2 s and flashes)",
     frame: "desktop",
@@ -79,6 +86,20 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => <DockExample signedOut />,
+  },
+  {
+    id: "desktop-dock-worst",
+    title: "Worst case: a nine-figure portfolio with a nine-figure day",
+    frame: "desktop",
+    height: 420,
+    render: () => <DockExample compactTotal="$1.28B" today={{ amount: "$999,999,999.99", dir: "down" }} total="$1,284,000,000.75" />,
+  },
+  {
+    id: "desktop-dock-worst-no-day",
+    title: "Worst case: no day read yet, and a zero portfolio",
+    frame: "desktop",
+    height: 420,
+    render: () => <DockExample today={null} total="$0.00" />,
   },
 ];
 

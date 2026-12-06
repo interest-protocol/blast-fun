@@ -56,32 +56,41 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
- * New and Graduating split the live curves at `APP_HOME_PROGRESS_CUT_BPS`;
- * Graduated is Discover's Graduated stage by Trending. A curve whose target is
- * unknown has no progress and is in neither. The bases are cached apart, so a
- * coin can cross the line between two of them: it stays only in its furthest
- * column (Graduated, then Graduating, then New), and the nearer column fills
- * from the coins after it.
+ * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
+ * the fullest curves its base holds (no floor: the column answers "closest to
+ * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
+ * target is unknown has no progress and is in neither curve column.
+ *
+ * A coin shows in one column only. Past the cut it stays in its furthest column
+ * (Graduated, then Graduating, then New) and the nearer one fills from the coins
+ * after it; the bases are cached apart, so one can still read a curve under the
+ * cut while another reads it over. Under the cut the curve is New's — the cut is
+ * what moves a curve out of New — and Graduating fills with the next fullest.
  */
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
-  const fresh = bases.new.candidates.filter((candidate) =>
-    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS);
-  // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
-  const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS);
   const graduated = selectHomeDiscoverPage(bases.all, {
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
-  const graduatingPage = pageOf(graduating.filter((candidate) => !shown.has(keyOf(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page;
-  // Every coin past the cut leaves New, also one ranked below Graduating's 20 rows.
-  for (const candidate of graduating) shown.add(keyOf(candidate));
+  // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
+  const graduating = bases.graduating.candidates
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)));
+  // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
+  for (const candidate of graduating) {
+    if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
+  }
+  const fresh = bases.new.candidates.filter((candidate) =>
+    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null
+      && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS && !shown.has(keyOf(candidate)));
+  const newPage = pageOf(fresh, "newest", null, APP_HOME_COLUMN_ROWS).page;
+  // What New shows under the cut is New's alone, so neither column repeats the other's row.
+  const listed = new Set(newPage.map(keyOf));
   return {
-    new: pageOf(fresh.filter((candidate) => !shown.has(keyOf(candidate))), "newest", null, APP_HOME_COLUMN_ROWS).page,
-    graduating: graduatingPage,
+    new: newPage,
+    graduating: pageOf(graduating.filter((candidate) => !listed.has(keyOf(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page,
     graduated,
   };
 }

@@ -48,7 +48,7 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
  */
 function historyCompleteness(ledger: CostBasisLedger, wallet: WalletHoldings) {
   const readComplete = !ledger.truncated && wallet.sync.status === "ready";
-  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.presale_id] : []));
+  const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
   return { all: readComplete && unaccounted.size === 0, of: (assetId: string) => readComplete && !unaccounted.has(assetId) };
 }
 
@@ -94,7 +94,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
 
 /** The Blast launches named by a wallet's indexed history. */
 export function pnlAssetIds(ledger: CostBasisLedger): readonly string[] {
-  return [...new Set(ledger.rows.map((row) => row.presale_id))];
+  return [...new Set(ledger.rows.map((row) => row.asset_id))];
 }
 
 /** The Blast launches' coin identities, for the assets a ledger names (Home's traders read the same). */

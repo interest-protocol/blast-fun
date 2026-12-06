@@ -14,19 +14,48 @@ function coin(over: Partial<Record<string, unknown>> = {}): AppHomeCoin {
     lifecycle: "live", tradable: true, curve: { lifecycle: "live" }, sale: null,
     quote: { symbol: "SUI", type: "0x2::sui::SUI" }, price_usd: "0.00002",
     ...over,
+    // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
+    activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
 
 test("wallet pill: the total and today's move in the board's words; hidden stays hidden; unknown says Wallet", () => {
   const ready = (total: number | null, today: number | null) =>
     ({ status: "ready", summary: { total_usd: total, today: today === null ? null : { usd: today, pct: 1 } } }) as const;
-  assert.deepEqual(phoneWallet(ready(14_251.4, 312.4), false), { value: "$14,251", today: { text: "+$312", dir: "up" } });
+  // The total rounds above $100 to keep the pill short; today's move keeps its cents, so the phone
+  // and the dock print the same figure for the same day.
+  assert.deepEqual(phoneWallet(ready(14_251.4, 312.4), false), { value: "$14,251", today: { text: "+$312.40", dir: "up" } });
   assert.deepEqual(phoneWallet(ready(3.42, -1.5), false), { value: "$3.42", today: { text: "−$1.50", dir: "down" } });
   assert.deepEqual(phoneWallet(ready(50, 0.001), false).today, { text: "$0", dir: "flat" });
   assert.deepEqual(phoneWallet(ready(50, null), false).today, null, "today shows only once known");
   assert.deepEqual(phoneWallet({ status: "loading" }, false), { value: "Wallet", today: null });
   assert.notEqual(phoneWallet(ready(14_251, 96), true).value, "$14,251", "hidden amounts stay hidden");
   assert.equal(phoneWallet(ready(14_251, 96), true).today, null);
+});
+
+test("wallet pill: a total standing in for one nobody could add up says so", () => {
+  const summary = (over: Record<string, unknown>) =>
+    ({ status: "ready", summary: { total_usd: null, known_value_usd: 226.77, today: { usd: 1.2, pct: 1 }, ...over } }) as never;
+  const partial = phoneWallet(summary({ unpriced_assets: true }), false);
+  assert.equal(partial.value, "$227", "the figure is what can be added up, in the pill's own rounding");
+  assert.match(partial.partial ?? "", /no price/, "and it says why it is not the whole of it");
+  assert.equal(phoneWallet(summary({ unpriced_assets: false }), false).partial, undefined, "a whole total carries no mark");
+  assert.equal(phoneWallet(summary({ total_usd: 226.77, unpriced_assets: true }), false).partial, undefined, "nor does one the read could add up itself");
+  assert.equal(phoneWallet(summary({ unpriced_assets: true }), true).partial, undefined, "a hidden wallet says nothing about itself");
+});
+
+test("wallet pill: a total of a million or more is written compactly, so the bell keeps its place", () => {
+  // The pill sits beside the notifications bell on a 320px screen, where "$1,284,000,000.75" is
+  // wider than the phone. Written compactly a real wallet never comes near that width. The board
+  // writes the pill as "$14,251", so the change starts at a million and smaller totals are
+  // untouched; `short` is the same helper the rest of the app compacts money with.
+  const ready = (total: number) =>
+    ({ status: "ready", summary: { total_usd: total, today: null } }) as const;
+  assert.equal(phoneWallet(ready(999_999), false).value, "$999,999", "under a million stays exact");
+  assert.equal(phoneWallet(ready(1_000_000), false).value, "$1M");
+  assert.equal(phoneWallet(ready(1_200_000), false).value, "$1.2M");
+  assert.equal(phoneWallet(ready(1_284_000_000.75), false).value, "$1.28B");
+  assert.equal(phoneWallet(ready(-2_500_000), false).value, "−$2.5M", "a loss keeps the real minus sign");
 });
 
 test("ticker: the latest real buy with the buyer's short address; none without a buy", () => {
@@ -48,9 +77,11 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.equal(rowBuy(coin(), QUICK, NOW, false, null), null);
   const unknown = rowBuy(coin(), QUICK, NOW, true, null);
   assert.equal(unknown?.route, "curve");
-  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true });
-  assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" })?.pill.enough, false, "1 SUI held, 2 wanted");
+  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null }, "no balance read yet, so nothing to say about one");
+  const short = rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
+  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00" }, "1 SUI held, 2 wanted");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
+  assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
   assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null), null, "a quote we cannot pay has no ⚡");
 });
 
@@ -84,4 +115,13 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   assert.deepEqual(quickBuySheetView("25", "usdc", wallet, atoms).receipt, { each: "$25.00", left: "77" });
   const unknown = quickBuySheetView("10", "sui", null, null);
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
+});
+
+test("quick buy sheet: a preset the wallet cannot cover is switched off, and only then", () => {
+  const wallet = { sui: { units: 5, usd: 18 }, usdc: { units: 0.09, usd: 0.09 } };
+  const atoms = { sui: "5000000000", usdc: "90000" };
+  const presets = ["1", "5", "10", "50"];
+  assert.deepEqual(quickBuySheetView("1", "sui", wallet, atoms, presets).over, ["10", "50"], "5 SUI held covers 1 and 5");
+  assert.deepEqual(quickBuySheetView("1", "usdc", wallet, atoms, presets).over, presets, "9 cents covers nothing");
+  assert.deepEqual(quickBuySheetView("1", "sui", wallet, null, presets).over, [], "no balance read yet switches nothing off");
 });

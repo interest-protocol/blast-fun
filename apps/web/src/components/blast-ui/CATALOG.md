@@ -164,6 +164,15 @@ A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pul
 | --- | --- | --- |
 | `sheet-deposit` | Deposit sheet | phone |
 
+### KitSkeleton
+
+[kit/KitSkeleton.tsx](kit/KitSkeleton.tsx) · examples [kit/KitSkeleton.example.tsx](kit/KitSkeleton.example.tsx) · `/dev/ui#kit/KitSkeleton`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `skeleton-rows` | A list still reading (desktop) | desktop |
+| `skeleton-rows-more` | Next page on its way (phone lane) | phone |
+
 ### KitToast
 
 [kit/KitToast.tsx](kit/KitToast.tsx) · examples [kit/KitToast.example.tsx](kit/KitToast.example.tsx) · `/dev/ui#kit/KitToast`
@@ -376,7 +385,7 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A desktop Home grid card (`gc`): one link to the coin with its picture and day line, name, ticker, X, creator and market cap; the quick buy floats in on hover or keyboard focus (kit.css).
+A desktop Home grid card (`gc`): the coin's picture with how far along its curve it is and the quick buy, then the name, ticker, X, creator, market cap, the day's move and its age.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -384,6 +393,8 @@ A desktop Home grid card (`gc`): one link to the coin with its picture and day l
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
 | `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |
+| `desktop-coin-card-hot` | HOT on a card: bonding, graduated, and not hot | desktop |
+| `desktop-coin-card-worst` | Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s | desktop |
 
 ### DesktopCoinRow
 
@@ -401,6 +412,9 @@ A desktop Home lane row.
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
 | `desktop-coin-row-live` | Live trades: bubble, shake, rolling digits (sample feed) | desktop |
+| `desktop-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | desktop |
+| `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |
+| `desktop-coin-row-worst-graduated` | Worst case as line rows: no chart, a two-point chart, no market cap | desktop |
 
 ### DesktopDock
 
@@ -416,10 +430,13 @@ The desktop Home dock: the portfolio total with today's change and Deposit, With
 | `desktop-dock-quick-buy` | Dock, Quick buy open | desktop |
 | `desktop-dock-sound` | Dock, Sound open | desktop |
 | `desktop-dock-muted` | Dock, sound off | desktop |
+| `desktop-dock-sound-switch` | Dock, sound with no volume to set (the button is the switch) | desktop |
 | `desktop-dock-live` | Dock, live day (today's change moves every 2 s and flashes) | desktop |
 | `desktop-dock-portfolio` | Dock, portfolio sheet open (Sell and a one-tap Buy per coin) | desktop |
 | `desktop-dock-portfolio-one` | Dock, one coin, a down day | desktop |
 | `desktop-dock-signed-out` | Dock, signed out (no portfolio; the pay switch names the coins) | desktop |
+| `desktop-dock-worst` | Worst case: a nine-figure portfolio with a nine-figure day | desktop |
+| `desktop-dock-worst-no-day` | Worst case: no day read yet, and a zero portfolio | desktop |
 
 ### DesktopHeader
 
@@ -435,6 +452,7 @@ The desktop Home bar: the logo, the live buy pill, then Launch and the account m
 | `desktop-header-presale` | Header, a presale commit | desktop |
 | `desktop-header-signed-out` | Header, signed out (Sign in is ours, not on the board) | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
+| `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
 ### DesktopLane
 
@@ -454,17 +472,21 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 | `desktop-lane-filter-on` | New lane filters on, none match | desktop |
 | `desktop-lane-graduating-filters` | Graduating lane filters open | desktop |
 | `desktop-lane-graduating-applied` | Graduating lane filters Home applies | desktop |
+| `desktop-lane-worst-one` | Worst case: a lane holding one row, with nothing read yet | desktop |
+| `desktop-lane-worst-many` | Worst case: 400 rows in one lane, unpaginated | desktop |
+| `desktop-lane-worst-title` | Worst case: a lane whose title is far longer than the board's | desktop |
 
 ### DesktopPortfolio
 
 [blocks/home/desktop/DesktopPortfolio.tsx](blocks/home/desktop/DesktopPortfolio.tsx) · examples [blocks/home/desktop/DesktopPortfolio.example.tsx](blocks/home/desktop/DesktopPortfolio.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPortfolio`
 
-The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Deposit, Withdraw and Bridge.
+The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet (Sell, presets and Sell $X work) | desktop |
-| `desktop-portfolio-loading` | Portfolio sheet, coins loading (one row, the rows' height) | desktop |
+| `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
+| `desktop-portfolio-partial` | Portfolio sheet, a partial total (an unpriced holding) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail
@@ -476,6 +498,7 @@ The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, them
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-rail` | Rail (board) | desktop |
+| `desktop-rail-picture` | Rail, reader with a profile picture | desktop |
 | `desktop-rail-more` | Rail, More open | desktop |
 | `desktop-rail-search` | Rail on Search, signed out (no profile ball) | desktop |
 
@@ -497,8 +520,6 @@ Home's search field (`hm-srch`): a combobox over coins, people and posts with th
 
 [blocks/home/desktop/DesktopTabs.tsx](blocks/home/desktop/DesktopTabs.tsx) · examples [blocks/home/desktop/DesktopTabs.example.tsx](blocks/home/desktop/DesktopTabs.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTabs`
 
-Home's list row on desktop: the four lists with their keys, the search field, then the list or grid switch, the filters and the Tabs button that reorders the lists and changes their keys.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
@@ -512,13 +533,13 @@ Home's list row on desktop: the four lists with their keys, the search field, th
 
 [blocks/home/desktop/DesktopTrending.tsx](blocks/home/desktop/DesktopTrending.tsx) · examples [blocks/home/desktop/DesktopTrending.example.tsx](blocks/home/desktop/DesktopTrending.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopTrending`
 
-Trending as the board's table (`tr-tbl`): rank, coin, price, the two changes, the chart (where the quick buy floats in on hover or focus), volume, market cap, liquidity, holders and trades with the buy and sell bar.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
+| `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
+| `desktop-trending-worst-no-liquidity` | Worst case without Liquidity (as the app ships) | desktop |
 
 ### LanePill
 
@@ -544,6 +565,7 @@ A coin in Launches' two-column grid: the tinted square with the coin's letter an
 | `phone-coin-card-graduated` | Launches as a grid, Graduated lane | phone |
 | `phone-coin-card-states` | Cards: unpriced, long name and handle, buying, not enough, trade bubble, pay coin, verified | phone |
 | `phone-coin-card-live` | Card taking live trades | phone |
+| `phone-coin-card-worst` | Worst case: no market cap, longest name and handle, emoji, CJK, RTL, a picture that 404s | phone |
 
 ### PhoneCoinRow
 
@@ -556,8 +578,10 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
-| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a line | phone |
+| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
+| `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | phone |
+| `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
 ### PhoneFilterSheet
 
@@ -586,6 +610,8 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
 | `phone-header-down-unread` | Header, a red day, unread notifications | phone |
+| `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
+| `phone-header-partial` | Header, a total that leaves an unpriced holding out | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -621,6 +647,7 @@ The phone's Quick buy sheet (the profile menu's "Quick buy"): Pay with, the amou
 | `phone-quick-buy-sheet` | Quick buy sheet, as on the board (10 SUI) | phone |
 | `phone-quick-buy-sheet-empty` | Quick buy sheet, no amount: the hint shows | phone |
 | `phone-quick-buy-sheet-low` | Quick buy sheet, more than the wallet holds | phone |
+| `phone-quick-buy-sheet-short` | Quick buy sheet, a thin wallet: the presets it cannot cover are off | phone |
 
 ### PhoneTabBar
 
@@ -661,6 +688,8 @@ The phone Home's live buy pill (`tk`): who bought how much of which coin, linkin
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
+| `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
+| `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
 ### TrendingBar
 
@@ -689,12 +718,12 @@ The board's sell row under a holding (`.pf-sx`): 25 / 50 / 75 / 100 %, then what
 
 [blocks/home/portfolio/PortfolioWallet.tsx](blocks/home/portfolio/PortfolioWallet.tsx) · examples [blocks/home/portfolio/PortfolioWallet.example.tsx](blocks/home/portfolio/PortfolioWallet.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioWallet`
 
-The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, the SUI and USDC you hold, and the way to the full portfolio.
+The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, every coin you hold, and the way to the full portfolio.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `portfolio-wallet` | Phone wallet money (board) | phone |
-| `portfolio-wallet-down` | Phone wallet money, a down day, no USDC | phone |
+| `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 
 ### DesktopPost
 

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { NO_CHOICE, liveFigures, type LaneChoice } from "./app-home-model.ts";
+import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, phoneFilter } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
@@ -12,10 +14,13 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
   return {
     presale_id: null, coin_type: `0x${key}::c::C`, symbol: key.toUpperCase(), name: `${key} coin`, decimals: 9, icon_url: null,
     market_cap_usd: "20000.00", volume_usd: "0.00", holders: 20, holders_as_of_ms: NOW - 60_000,
-    progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 120_000, last_trade_ms: NOW - 60_000,
+    curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 120_000, last_trade_ms: NOW - 60_000,
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 180, spark: [], verified_team: false,
     links: { x: "https://x.com/a", website: null, telegram: "https://t.me/a" },
     live_inputs: { circulating_supply: "1000000000000000000" },
+    // The window's own counts. A row that traded is the ordinary case; `events: 0` is the coin
+    // whose dollar price only moved because SUI did.
+    activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 3, events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0, bought: [], sold: [] },
     ...over,
   } as unknown as AppHomeCoin;
 }
@@ -38,6 +43,68 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
 });
 
+test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
+  const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [] }, ...over });
+  const quiet = still();
+  assert.equal(homeCoinView(quiet, liveFigures(quiet), { column: "new", hot: false, nowMs: NOW }).change, null,
+    "the server quotes the move in dollars, so an untraded curve reads as SUI's day, not its own");
+  // A trade since the read: live volume says so before the next board read does.
+  const traded = still();
+  const live = liveFigures(traded, { window: "24h", stat: {
+    checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: null, changeBps: null,
+    holders: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
+  } });
+  assert.equal(live.liveTradeWindow, "24h");
+  assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
+});
+
+test("claim-only activity cannot turn quote repricing into a coin move", () => {
+  const ordinary = coin("active");
+  const claimed = coin("quiet", {
+    launched_ms: NOW - 2 * 86_400_000, last_trade_ms: null, volume_usd: "1000.00",
+    activity: { ...ordinary.activity, events: 3, buyers: 0, sellers: 0, backers: 1, claimers: 2 },
+  });
+  const figures = liveFigures(claimed);
+  const view = homeCoinView(claimed, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.change, null);
+  assert.equal(missingChange(view).note, "No trades in the last 24 hours");
+  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
+  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1"), null, "sort sees the same absence");
+});
+
+test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {
+  const traded = coin("old", { launched_ms: NOW - 2 * 86_400_000, change_24h_bps: null });
+  const figures = liveFigures(traded);
+  const view = homeCoinView(traded, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.change, null);
+  assert.equal(missingChange(view).note, "Price comparison over the last 24 hours unavailable");
+  assert.equal(trendingChange(traded, figures, "24h", NOW).note, "Price comparison over the last 24 hours unavailable");
+  assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable",
+    "a 24-hour activity read must not claim nobody traded in the other window");
+});
+
+test("confirmed one-hour buying supports a named day fallback without inventing a one-hour baseline", () => {
+  const ordinary = coin("active");
+  const traded = coin("hour", {
+    launched_ms: NOW - 2 * 86_400_000, last_trade_ms: null,
+    activity: { ...ordinary.activity, window: "1h", from_ms: NOW - 3_600_000 },
+  });
+  const figures = liveFigures(traded, { window: "1h" });
+  const view = homeCoinView(traded, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.changePeriod, "24 hours");
+  assert.deepEqual(view.change, { text: "+1.8%", dir: "up" });
+  assert.equal(trendingChange(traded, figures, "24h", NOW).text, "+1.8%");
+  assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable");
+});
+
+test("a day row uses its actual last buy or sell to verify a shorter price comparison", () => {
+  const base = coin("day", { launched_ms: NOW - 2 * 86_400_000, live_inputs: { open_1h_usd: "0.00001" } });
+  const short = liveFigures(base, { window: "1h" });
+  assert.notEqual(trendingChange(base, short, "1h", NOW).text, "—");
+  const fourHoursAgo = { ...base, last_trade_ms: NOW - 4 * 3_600_000 };
+  assert.equal(trendingChange(fourHoursAgo, short, "1h", NOW).text, "—", "day counts alone cannot verify the hour");
+});
+
 test("filters: each lane applies only its own chips on the shown figures; Any keeps every row", () => {
   const rows = [
     coin("young", { launched_ms: NOW - 5 * 60_000, market_cap_usd: "8000.00", holders: 40 }),
@@ -51,4 +118,27 @@ test("filters: each lane applies only its own chips on the shown figures; Any ke
   assert.deepEqual(pick({ rows: { mcMin: "5000", mcMax: "10000" }, known: false }), ["YOUNG"], "an unpriced coin never passes a cap bound");
   assert.deepEqual(pick({ rows: { hold: "10" }, known: true }), [], "known deployer and holders combine");
   assert.deepEqual(pick({ rows: { prog: "90" }, known: false }), ["YOUNG", "OLD", "UNPRICED"], "New has no progress chip: ignored");
+});
+
+
+test("Trending distinguishes an external pool, a Blast presale and an actual curve", () => {
+  const curve = coin("a", { launch_id: "curve" });
+  const tracked = coin("b", { launch_id: null, presale_id: null, curve: null, progress_bps: null });
+  const presale = coin("c", {
+    launch_id: null, presale_id: "sale", curve: null, progress_bps: null,
+    activity: { ...curve.activity, events: 5, buyers: 0, sellers: 0, backers: 5 },
+  });
+  const toTable = (row: AppHomeCoin) => {
+    const figures = liveFigures(row);
+    const card = homeCoinView(row, figures, { column: "new", hot: false, nowMs: NOW });
+    return trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
+  };
+  const [curveRow, trackedRow, presaleRow] = [toTable(curve), toTable(tracked), toTable(presale)];
+  assert.deepEqual([curveRow.blast, trackedRow.blast, presaleRow.blast], [true, false, true]);
+  assert.deepEqual([curveRow.coin.progress, trackedRow.coin.progress, presaleRow.coin.progress], [50, null, null]);
+  assert.equal(curveRow.trades?.text, "7");
+  assert.equal(trackedRow.trades?.text, "7");
+  assert.equal(presaleRow.trades, null, "commitments are not trades");
+  const figures = liveFigures(presale);
+  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx"), null, "sort uses the same trade count as the table");
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { HomeGridEmpty } from "../BlastGirlDance.tsx";
 import styles from "./PhoneListCard.module.css";
 
@@ -118,7 +118,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
           {panels}
         </div>
       ) : panels}
-      {loading ? <SpinnerRow label="Loading more" /> : null}
+      {loading ? <SkeletonRows count={2} label="Loading more coins" /> : null}
       </div>
       {more}
     </>

@@ -24,6 +24,15 @@ export type PhoneCoin = Readonly<{
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("2m", "1h", "3d"). */
   age: string | null;
+  /**
+   * Launched inside the last 24 hours, so it has no 24-hour move to show yet: the missing
+   * change reads "New" rather than a dash. Optional here because the kit's fixtures are
+   * written by hand and absent means "not young", which is the safe reading; the mapper that
+   * feeds the real screens (`HomeCoinView`) must set it.
+   */
+  young?: boolean;
+  changeMissing?: "no-trades" | "no-baseline";
+  changePeriod?: string;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -47,14 +56,19 @@ export type PhoneQuickBuy = Readonly<{
   coin: PayCoin;
   /** False when the wallet holds less than the amount. */
   enough: boolean;
+  /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
+  held?: string | null;
 }>;
 
-/** The bolt's spoken name, the board's words for each state. */
+/**
+ * The bolt's spoken name, the board's words for each state. A bolt that cannot buy says what the
+ * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
+ */
 export function quickBuyLabel(setting: PhoneQuickBuy, name: string): string {
   const amount = `${setting.amount} ${setting.coin}`;
-  return setting.enough
-    ? `Quick buy ${amount} of ${name}`
-    : `Not enough ${setting.coin} to quick buy ${amount} of ${name}. Change amount`;
+  if (setting.enough) return `Quick buy ${amount} of ${name}`;
+  const have = setting.held ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}.` : `Not enough ${setting.coin} to quick buy ${amount} of ${name}.`;
+  return `${have} Change amount`;
 }
 
 /** "up 1.8%", "down 6.0%", "flat": the change as the row's label speaks it. */
