@@ -541,8 +541,10 @@ test("Cover removal leaves a matching lost save for Retry to confirm", async (t)
   assert.equal(launchStore.get().dirty, false);
 });
 
-for (const externalText of [false, true]) {
-  test(`An autosave refused after an overlapping cover removal retries only unchanged server text (${externalText})`, async (t) => {
+for (const outcome of ["unchanged text", "changed text", "publication after removal"] as const) {
+  test(`An autosave refused after an overlapping cover removal protects local text (${outcome})`, async (t) => {
+    const externalText = outcome === "changed text";
+    const published = outcome === "publication after removal";
     const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
     const initial = typed({ dirty: true, cover });
     const original = { ...initial.draft, name: "Original" };
@@ -560,13 +562,20 @@ for (const externalText of [false, true]) {
           removed.resolve();
           return Response.json(conflict);
         }
+        if (init?.method === "GET") {
+          calls.push("GET");
+          return Response.json({ ...conflict, publishing: true });
+        }
         const { version, draft } = JSON.parse(String(init?.body));
         calls.push(`PUT ${version}`);
-        return version === initial.version ? lostRace.promise : draftResponse(initial, draft, 4);
+        if (version === initial.version) return lostRace.promise;
+        if (published) return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+        return draftResponse(initial, draft, 4);
       },
     }) });
     let saving!: Promise<void>;
-    await act(async () => { const result = page.flush(); saving = externalText ? assert.rejects(result, /Copy your unsaved edits/) : result; });
+    const held = externalText || published;
+    await act(async () => { const result = page.flush(); saving = held ? assert.rejects(result, /Copy your unsaved edits/) : result; });
     await waitFor(() => calls.length, "the text save started");
     await act(async () => {
       const removal = page.removeCover();
@@ -574,12 +583,12 @@ for (const externalText of [false, true]) {
       lostRace.resolve(Response.json({ error: { code: "draft_conflict", draft: conflict } }, { status: 409 }));
       await Promise.all([saving, removal]);
     });
-    assert.deepEqual(calls, externalText ? ["PUT 2", "DELETE"] : ["PUT 2", "DELETE", "PUT 3"]);
-    assert.equal(launchStore.get().version, externalText ? 2 : 4);
+    assert.deepEqual(calls, externalText ? ["PUT 2", "DELETE"] : published ? ["PUT 2", "DELETE", "PUT 3", "GET"] : ["PUT 2", "DELETE", "PUT 3"]);
+    assert.equal(launchStore.get().version, externalText ? 2 : published ? 3 : 4);
     assert.equal(launchStore.get().cover, externalText ? cover : null);
     assert.equal(launchStore.get().draft.name, initial.draft.name);
-    assert.equal(launchStore.get().dirty, externalText);
-    assert.equal(launchStore.get().saveConflict, externalText);
+    assert.equal(launchStore.get().dirty, held);
+    assert.equal(launchStore.get().saveConflict, held);
   });
 }
 

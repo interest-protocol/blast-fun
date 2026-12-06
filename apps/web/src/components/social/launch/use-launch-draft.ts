@@ -434,7 +434,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (!inSession()) return missedDraftSave(guarded);
       if (!writeIsUncertain(attempt.answer)) uncertain.current = null;
       if (guarded && !admit()) rejectSupersededUndo(attempt.answer);
-      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null);
+      await applySaveAnswer(api, attempt.write, attempt.answer, toast, guarded || previous !== null || attempt.write.version !== write.version);
     })().finally(() => {
       saving.current = null;
     });
