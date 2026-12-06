@@ -431,9 +431,10 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
         pending={page.pending}
         retry={page.failed ? undefined : page.retry}
         shown={limit}
+        waiting={page.waiting}
       />}
     />
-    <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} />
+    <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} waiting={page.waiting} />
   </PhoneScreen>;
 }
 

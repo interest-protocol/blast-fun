@@ -15,6 +15,8 @@ export type ListEndProps = Readonly<{
   pending?: boolean;
   /** Retry the current read without spending another pagination step. */
   retry?: () => void;
+  /** Keep Retry focusable without making a request during a server-directed cooldown. */
+  waiting?: boolean;
   onMore: () => void;
 }>;
 
@@ -29,11 +31,12 @@ export type ListEndProps = Readonly<{
  * answer. It comes back, as "Try again", for the one case the page cannot serve by itself - a read
  * that failed - because a list that quietly stops growing gives the reader nothing to do.
  */
-export function ListEnd({ more, shown, label, pending = false, retry, onMore }: ListEndProps) {
-  const end = useEndReached(more && !pending && !retry ? onMore : null, shown);
+export function ListEnd({ more, shown, label, pending = false, retry, waiting = false, onMore }: ListEndProps) {
+  const blocked = pending || waiting;
+  const end = useEndReached(more && !blocked && !retry ? onMore : null, shown);
   if (retry) {
-    return <MoreButton aria-disabled={pending || undefined} busy={pending} className={styles.delayedSpinner}
-      label="Try again" onClick={pending ? undefined : retry} />;
+    return <MoreButton aria-disabled={blocked || undefined} aria-label={waiting ? "Try again (waiting)" : undefined}
+      busy={pending && !waiting} className={styles.delayedSpinner} label="Try again" onClick={blocked ? undefined : retry} />;
   }
   if (!more) return null;
   return <SpinnerRow label={label} ref={end} />;

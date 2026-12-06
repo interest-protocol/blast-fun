@@ -306,7 +306,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
         loading={page.loading} pops={pops} rows={ordered} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
-      retry={page.retry} shown={limit} />
+      retry={page.retry} shown={limit} waiting={page.waiting} />
   </div>;
 }
 

@@ -29,12 +29,17 @@ export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, 
   }
 }
 
+/** The explicit Retry-After deadline for this cached read. */
+export function marketRetryAfterAt(query: MarketQuery | undefined): number {
+  return query ? retryAfterByQuery.get(query) ?? 0 : 0;
+}
+
 /** An automatic read waits for the server's deadline and the existing failed-read backoff. */
 export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: number): boolean {
   if (!query) return false;
   const delay = recheckFailed(query);
   if (delay !== false && nowMs < query.state.errorUpdatedAt + delay) return true;
-  return nowMs < (retryAfterByQuery.get(query) ?? 0);
+  return nowMs < marketRetryAfterAt(query);
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */
