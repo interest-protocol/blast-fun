@@ -426,10 +426,12 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
  * draft and the account it was made on, and a launching draft keeps what it is
  * launching — the store would otherwise let the one field a launch still
  * allows, the creator's first buy, be written back under it. A launched draft
- * needs no clause of its own: the store refuses its edits outright.
+ * refuses every edit, but refusing it here too is not for show: where the form
+ * already reads as the offer, the value check below would pass on the store's
+ * refusal and rewrite the marks and the open step of a coin on the chain.
  */
 export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
-  if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing) return false;
+  if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing || state.publishedLaunchId !== null) return false;
   launchStore.edit(() => before.draft);
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   launchStore.set({ amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed });

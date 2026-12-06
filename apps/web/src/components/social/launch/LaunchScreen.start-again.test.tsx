@@ -228,11 +228,20 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   assert.equal(restoreLaunchDraft(offered), false, "the undo takes no edit on a coin heading for the chain");
   assert.equal(launchStore.get().draft.first_buy, 1, "so it launches with the buy it is launching with");
 
-  // A launched draft needs no clause: the store refuses the edit, and the undo
-  // reads that refusal rather than trusting its own flags.
   launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab", draft: launchStore.get().draft });
   assert.equal(restoreLaunchDraft(offered), false, "and a coin already on the chain takes none either");
   assert.equal(launchStore.get().draft.first_buy, 1, "and keeps what it launched with");
+
+  // The sharp case for the launched coin: where the form already reads as the
+  // offer, the store's refusal to edit is invisible to a value check, so the
+  // undo would go on to rewrite the marks and the step of a coin on the chain.
+  launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000107" }));
+  const standing = startLaunchAgain();
+  assert.ok(standing, "an offer made while the coin was still the creator's");
+  launchStore.set({ draft: standing.draft, publishedLaunchId: "00000000-0000-4000-8000-0000000002ac", reviewed: false, step: "coin", amountsTyped: false });
+  assert.equal(restoreLaunchDraft(standing), false, "the undo stops at the launched coin, however little it would change");
+  const launched = launchStore.get();
+  assert.deepEqual([launched.reviewed, launched.step, launched.amountsTyped], [false, "coin", false], "so its marks and its step are left as the chain found them");
 });
 
 test("A picture on its own is not something the form can start again from", async (t) => {
