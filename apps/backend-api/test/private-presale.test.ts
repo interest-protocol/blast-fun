@@ -236,6 +236,41 @@ test("response completion releases the request independently while a fresh backg
   await draining;
 });
 
+test("the periodic launch-media sweep shares its job limit and is joined on shutdown", async () => {
+  const runtime = createBackendHttp({
+    namespace,
+    gatewaySecret: secret,
+    maxLaunchMediaJobs: 1,
+    redis: { execute: async () => "OK" },
+    ready: async () => true,
+    handle: async () => new Response(),
+  });
+  let release!: () => void;
+  let started = 0;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sweep = () => {
+    started += 1;
+    return pending;
+  };
+  runtime.scheduleLaunchMediaSweep(sweep);
+  runtime.scheduleLaunchMediaSweep(sweep);
+  let drained = false;
+  const drain = runtime.drain().then(() => {
+    drained = true;
+  });
+  runtime.scheduleLaunchMediaSweep(sweep);
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(started, 1);
+    assert.equal(drained, false);
+  } finally {
+    release();
+    await drain;
+  }
+});
+
 test("disconnect waits actual handler and body cancellation before starting accepted work during shutdown", async () => {
   const { reserveAfterResponse } = await import("@blast/server/lib/request-work.ts");
   let entered!: () => void, settle!: () => void, cancelBody!: () => void;

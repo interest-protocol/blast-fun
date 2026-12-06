@@ -18,7 +18,7 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
-import { PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
@@ -33,7 +33,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, saveWithReloadWarning, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -138,18 +138,10 @@ const UNDO_SAVE_TOAST = "launch-undo-save";
 let latestUndoSave: symbol | null = null;
 
 /**
- * Starts the coin again from the page's own defaults: empty name, symbol and
- * description, the standard curve and fees, and the raise amounts refilled
- * from the raise coin's price. The undo in the toast puts all of it back, the
- * open step included, so a mis-press costs nothing and the page asks nothing
- * first (owner ruling 2026-11-14: undo, not confirms). The pictures are left
- * alone: they belong to the stored row, and each has its own replace control.
- *
- * It shows only once the creator has typed something of their own, and never
- * once the coin is on its way to the chain: launching fixes every field but
- * the first buy, and a launched draft takes no edit at all.
+ * Clears the editable draft, including its images. The toast restores its
+ * fields, images and open step without a confirmation step.
  */
-function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveLaunch }>) {
+function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveLaunch }>) {
   const toast = useToast();
   const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const before = startLaunchAgain();
@@ -182,10 +174,8 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
       };
       // Route navigation no longer cancels the debounce before Undo can write.
       // Reloading or closing the tab can still interrupt the request itself.
-      const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-      window.addEventListener("beforeunload", warnBeforeUnload);
       toast("Saving restored draft", { id: UNDO_SAVE_TOAST, tone: "pending" });
-      void save(() => stillCurrent() && launchStore.get().editRevision === editRevision).then(() => {
+      void saveWithReloadWarning(() => save(() => stillCurrent() && launchStore.get().editRevision === editRevision)).then(() => {
         if (!stillCurrent()) throw new PublicError("The original draft is no longer open.", { code: "draft_undo_unavailable" });
         dismissToast(UNDO_ERROR_TOAST);
         toast("Restored draft saved", { id: UNDO_SAVE_TOAST });
@@ -198,9 +188,9 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
             sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
           });
         }
-      }).finally(() => window.removeEventListener("beforeunload", warnBeforeUnload));
+      });
     };
-    toast("Fresh coin ready", {
+    toast("Draft reset", {
       id: START_AGAIN_TOAST,
       life: START_AGAIN_UNDO_MS,
       action: { label: "Undo", onClick: undo, focus: event.detail === 0 },
@@ -213,26 +203,19 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
+  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
-/**
- * The page every step shares: the back link with "New coin" opposite it, the
- * step bar beside (or under) the title, and the step's body. The action sits
- * in the back row because at desktop width the step bar reaches across the
- * title's own right side. A layout fixture mounts this same frame, so what it
- * measures is the page the creator sees.
- */
+/** The shared page header and body for all four draft steps. */
 export function LaunchPageFrame({ state, save, off, children, before, after }: Readonly<{ state: LaunchState; save?: SaveLaunch; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
-        <StartAgain save={save} state={state} />
       </div>
       {off ? null : <StepBar state={state} />}
-      <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
+      <PageHeader actions={<ResetDraft save={save} state={state} />} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
           <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">

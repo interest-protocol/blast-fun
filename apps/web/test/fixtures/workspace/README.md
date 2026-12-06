@@ -600,7 +600,7 @@ does in the app.
 Start the server from this fixture directory (about 1.5 GiB of Node heap):
 
 ```bash
-NODE_OPTIONS=--max-old-space-size=4096 NEXT_TELEMETRY_DISABLED=1 \
+BLAST_ACCEPTANCE_FIXTURE=1 NODE_OPTIONS=--max-old-space-size=4096 NEXT_TELEMETRY_DISABLED=1 \
 ../../../../../node_modules/.bin/next dev --hostname 127.0.0.1 --port 42863 --webpack
 ```
 
@@ -620,18 +620,13 @@ first card. Without the shell skipping hidden surfaces the last two steps fail:
 the card lands at the top of the page and the step bar is drawn across it.
 `LAUNCH_REVIEW_FIXTURE_URL` points it at another port.
 
-A ninth case covers the "New coin" control, which offers the creator the page's
-own defaults and sits in the back row beside the Home link. It runs in its own
-390px context with touch on and `isMobile` off, starts a draft through
-`globalThis.launchFixture.store`, waits for the button, and then measures the
-row rather than trusting it: the row's height, both touch targets, the gap
-between them, and how much of each control's height actually answers a touch.
-The 28px row keeps the same layout below it. The controls overhang into its
-margins, and the test checks that all 44px of each remains tappable
-below the sticky header.
+The Reset draft case starts a draft in a 390px touch context, checks that the
+button sits next to the page title and measures 44px of tappable height.
 
-A tenth case activates New coin by keyboard, checks that Undo receives focus
-and is still available after seven seconds, then restores the draft with Enter.
+The keyboard case checks that Reset draft focuses Undo and that Undo stays
+available while focused after seven seconds. Enter restores the draft. The
+pointer case checks that focusing Undo after clicking Reset draft has the same
+effect.
 
 The first request can trigger a cold compile. Both pages allow up to two
 minutes for navigation, including the reload in the 390px context. The

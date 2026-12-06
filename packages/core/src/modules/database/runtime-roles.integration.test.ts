@@ -193,6 +193,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_presale_publish_approvals: ["blast_web:INSERT,SELECT"],
   social_presale_raise_floor_rollout: ["blast_web:SELECT"],
   social_launch_drafts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_launch_retired_media: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
   social_watchlist: ["blast_web:DELETE,INSERT,SELECT"],
@@ -695,6 +696,9 @@ test("each role performs only its named table operations and cross-owner writes 
       "SELECT count(*) FROM social_launch_drafts": ["blast_web"],
       "DELETE FROM social_launch_drafts WHERE FALSE": ["blast_web"],
       "TRUNCATE social_launch_drafts": [],
+      "SELECT count(*) FROM social_launch_retired_media": ["blast_web"],
+      "DELETE FROM social_launch_retired_media WHERE FALSE": ["blast_web"],
+      "TRUNCATE social_launch_retired_media": [],
       "SELECT presale_id, published_at_ms FROM social_published_presales": ["blast_web", "blast_watcher", "blast_replica"],
       "DELETE FROM social_presale_drafts WHERE FALSE": ["blast_web"],
       // 0072: the watchlist is the web runtime's alone; the replica reads public search rows, never a profile.
