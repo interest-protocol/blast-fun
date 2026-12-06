@@ -188,7 +188,7 @@ function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
   if (!coin.change && !coin.age) return null;
   return (
     <span className="vh" id={id}>
-      {coin.change ? <>, <span>{`24 hours ${coin.change.text}`}</span></> : null}
+      {coin.change ? <>, <span>{`${coin.changePeriod ?? "24 hours"} ${coin.change.text}`}</span></> : null}
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
     </span>
   );

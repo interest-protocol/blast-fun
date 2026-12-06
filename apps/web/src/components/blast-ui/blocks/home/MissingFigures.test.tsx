@@ -156,3 +156,16 @@ test("a near-complete bonding ring does not announce completion after rounding i
   await act(async () => root.render(<TileRing form="rich" progress={100} symbol="KOI" />));
   assert.equal(container.querySelector("svg[role=img]")?.getAttribute("aria-label"), "Bonding 100%");
 });
+
+test("the compact phone row announces the actual period of its price change", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const coin = { ...priced, change: { dir: "up", text: "+3.8%" } as const, changePeriod: "1 hour", links: {} };
+  await act(async () => root.render(<PhoneCoinRow coin={coin} lane="graduated" quickBuy={null} onQuickBuy={() => {}} />));
+  const link = container.querySelector("a[href]");
+  const labels = link?.getAttribute("aria-labelledby")?.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
+  assert.match(labels ?? "", /1 hour \+3\.8%/);
+  assert.doesNotMatch(labels ?? "", /24 hours/);
+});
