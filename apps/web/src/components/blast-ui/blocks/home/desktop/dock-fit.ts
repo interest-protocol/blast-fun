@@ -17,6 +17,16 @@ export const DOCK_FIT_STEPS = ["links", "keys", "sound", "move", "today"] as con
  */
 const KEEP = 12;
 
+/** Fitting content still reports scrollWidth == clientWidth, so measure the used space directly. */
+function spareWidth(dock: HTMLElement): number {
+  const box = getComputedStyle(dock);
+  const slots = Array.from(dock.children);
+  const padding = parseFloat(box.paddingLeft) + parseFloat(box.paddingRight);
+  const gaps = Math.max(0, slots.length - 1) * (parseFloat(box.columnGap) || 0);
+  const contents = slots.reduce((sum, slot) => sum + slot.getBoundingClientRect().width, 0);
+  return dock.clientWidth - padding - gaps - contents;
+}
+
 /**
  * Drops the dock's cheapest control, one at a time, until its row stops overflowing. It starts
  * from nothing dropped on every measurement, so a widened window takes the controls straight
@@ -24,15 +34,15 @@ const KEEP = 12;
  * A dock that fits costs one attribute write and one layout read; only a dock that does not climbs
  * the levels.
  */
-function fitDock(dock: HTMLElement): void {
+export function fitDock(dock: HTMLElement): void {
   const was = dock.dataset.fit ?? "";
   const dropped = was === "" ? 0 : was.split(" ").length;
   for (let gone = 0; gone <= DOCK_FIT_STEPS.length; gone++) {
     dock.dataset.fit = DOCK_FIT_STEPS.slice(0, gone).join(" ");
     // Sub-pixel widths round `scrollWidth` up, so one pixel over is not yet a reason to hide; a
     // level that would show more than the dock shows now has to earn it with `KEEP` to spare.
-    const room = gone < dropped ? KEEP : -1;
-    if (dock.clientWidth - dock.scrollWidth >= room) return;
+    const fits = dock.scrollWidth <= dock.clientWidth + 1;
+    if (fits && (gone >= dropped || spareWidth(dock) >= KEEP)) return;
   }
 }
 

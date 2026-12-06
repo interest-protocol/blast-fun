@@ -155,7 +155,8 @@ export function blastSheets(): readonly Sheet[] {
 
 /** Home screens and the shared Blast UI used to assemble them. */
 export function homeSheets(): readonly Sheet[] {
-  return blastSheets().filter(({ name }) => name.startsWith("blast-ui/") || name.startsWith("social/app-home/"));
+  return blastSheets().filter(({ name }) =>
+    name.startsWith("blast-ui/kit/") || name.startsWith("blast-ui/blocks/home/") || name.startsWith("social/app-home/"));
 }
 
 export type Sheet = Readonly<{ path: string; name: string; rules: readonly Rule[] }>;
