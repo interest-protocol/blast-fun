@@ -73,9 +73,9 @@ export function useHomeLive(
       if (hint?.cause === "connect" && !hint.reconnect && now - (cached?.state.dataUpdatedAt ?? 0) < NEW_POSTS_POLL_MS) return;
       if (!gate.admit(hint)) return;
       const read = marketReadCoolingDown(cached, now)
-        ? Promise.resolve(undefined)
+        ? undefined
         : client.fetchQuery({ ...discover, staleTime: 0 }).catch(() => undefined);
-      if (trackTrades) void read.then(page => {
+      if (trackTrades) void read?.then(page => {
         if (disposed || document.visibilityState !== "visible") return;
         const floor = Math.max(visibleSince, Date.now() - HOME_RECENT_BUY_MS);
         const buys = page?.recent_buys?.filter(buy => buy.occurred_at_ms > floor && remember(buy));
@@ -87,7 +87,7 @@ export function useHomeLive(
         related = refresh();
       }
       void Promise.all([read, invalidateAfter(client, { kind: "home-live" }), related]).then(() => {
-        if (!disposed) recordHintPainted("home", hint);
+        if (read && !disposed) recordHintPainted("home", hint);
       });
     };
     const gate = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), look);
