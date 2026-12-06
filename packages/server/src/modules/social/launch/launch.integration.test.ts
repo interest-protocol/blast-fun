@@ -29,7 +29,7 @@ import { creatorClaimSigner } from "@blast/server/modules/social/creator-claims/
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
 import { readPublishedLaunch, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { creatorCommitmentOf } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
+import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
@@ -156,11 +156,12 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       primary: () => web,
     });
     const logos = new Map<string, Buffer>();
-    const logoStore: CreateLogoStore = {
+    const logoStore: LaunchAssetStore & LaunchAssetRemover = {
       async write(pathname, bytes) {
         logos.set(pathname, bytes);
         return { url: `https://blob.example/${pathname}` };
       },
+      async remove(url) { logos.delete(new URL(url).pathname.slice(1)); },
     };
     const readDatabase = () => autocommitReader(web, "social", { label: "social.launch-test" });
     const routes = (overrides: Partial<SocialLaunchRoutesDependencies> = {}) => createSocialLaunchRoutes({
@@ -255,6 +256,7 @@ for (const media of ["cover", "logo"] as const) {
       const storageStarted = Promise.withResolvers<void>();
       const finishStorage = Promise.withResolvers<void>();
       const coverObjects = new Set<string>();
+      const logoObjects = new Set<string>();
       let deferStorage = false;
       const write = async (key: string) => {
         if (deferStorage) {
@@ -272,7 +274,14 @@ for (const media of ["cover", "logo"] as const) {
           },
           async remove(url) { coverObjects.delete(url); },
         }),
-        logoStore: () => ({ write }),
+        logoStore: () => ({
+          async write(key) {
+            const result = await write(key);
+            logoObjects.add(result.url);
+            return result;
+          },
+          async remove(url) { logoObjects.delete(url); },
+        }),
       });
       const id = uuid(0x10a);
       const created = await ok<LaunchDraftResponse>(await routes.draft.PUT(
@@ -289,6 +298,12 @@ for (const media of ["cover", "logo"] as const) {
       const original = await ok<LaunchDraftResponse>(await uploadCover(created.version, "#ffa500"));
       assert.ok(original.cover);
 
+      let retainedLogoUrl: string | null = null;
+      if (media === "logo") {
+        const secondDraft = await finishedDraft(routes, png, uuid(0x10c));
+        retainedLogoUrl = secondDraft.logo_url;
+        assert.ok(retainedLogoUrl);
+      }
       deferStorage = true;
       // The cover case sends an explicit version. The legacy logo client relies on the server's initial read.
       const upload = media === "cover"
@@ -317,7 +332,8 @@ for (const media of ["cover", "logo"] as const) {
       assert.equal(saved.version, original.version + 1);
       assert.equal(saved.cover, null);
       assert.equal(saved.logo_url, null);
-      assert.equal(coverObjects.size, 0, "the older upload cannot leave a draft cover in storage");
+      assert.equal(coverObjects.size, 0, "a refused upload cannot leave a draft cover in storage");
+      assert.deepEqual([...logoObjects], retainedLogoUrl ? [retainedLogoUrl] : [], "only the refused logo is removed");
     }));
 }
 
@@ -326,6 +342,8 @@ test("delayed cleanup cannot delete a re-upload of the same cover", { skip }, ()
     const removing = Promise.withResolvers<void>();
     const finishRemoval = Promise.withResolvers<void>();
     const objects = new Set<string>();
+    let cleanupCalls = 0;
+    let delayCleanup = false;
     const routes = make({ coverStore: () => ({
       async write(key) {
         const url = `https://blob.example/${key}`;
@@ -333,8 +351,11 @@ test("delayed cleanup cannot delete a re-upload of the same cover", { skip }, ()
         return { url };
       },
       async remove(url) {
-        removing.resolve();
-        await finishRemoval.promise;
+        cleanupCalls++;
+        if (delayCleanup) {
+          removing.resolve();
+          await finishRemoval.promise;
+        }
         objects.delete(url);
       },
     }) });
@@ -348,8 +369,14 @@ test("delayed cleanup cannot delete a re-upload of the same cover", { skip }, ()
     ));
     const original = await upload(created.version);
     assert.ok(original.cover);
+    const sameImage = await upload(original.version);
+    assert.deepEqual(sameImage.cover, original.cover, "no second key when these pixels are still attached");
+    assert.equal(sameImage.version, original.version + 1);
+    assert.deepEqual([...objects], [original.cover.url]);
+    assert.equal(cleanupCalls, 0);
+    delayCleanup = true;
     const removal = routes.cover.DELETE(
-      request(KAI.did, `${coverPath}&version=${original.version}`, { method: "DELETE" }), testClient(),
+      request(KAI.did, `${coverPath}&version=${sameImage.version}`, { method: "DELETE" }), testClient(),
     );
     let replacement: LaunchDraftResponse;
     try {
