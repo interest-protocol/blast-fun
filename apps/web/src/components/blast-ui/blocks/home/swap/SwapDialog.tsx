@@ -4,13 +4,17 @@ import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { diagnosticMessage } from "#web/lib/errors.ts";
+
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { SpinnerRow } from "../../../kit/Spinner.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -45,9 +49,15 @@ export type SwapPickRow = Readonly<{
 }>;
 
 export type SwapPickGroup = Readonly<{
-  id: "recent" | "yours" | "trending" | "new" | "graduated" | "results";
+  id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "results";
   title: string;
   rows: readonly SwapPickRow[];
+}>;
+
+type TrendingFeedback = Readonly<{
+  fetching: boolean;
+  waiting: boolean;
+  message: string | null;
 }>;
 
 export type SwapPicker = Readonly<{
@@ -56,6 +66,7 @@ export type SwapPicker = Readonly<{
   /** Base coins kept apart from the ranked markets. */
   chips: readonly Readonly<{ coin: SwapCoin; current: boolean }>[];
   groups: readonly SwapPickGroup[];
+  trendingFeedback?: TrendingFeedback;
   /** A search with no match. */
   empty: boolean;
 }>;
@@ -99,6 +110,7 @@ export type SwapDialogProps = Readonly<{
   onQuery: (query: string) => void;
   /** Enter in the search: take the first result. */
   onQueryEnter: () => void;
+  onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
   onFlip: () => void;
   onPress: () => void;
@@ -162,7 +174,7 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
         />
         <div className={styles.step} ref={bindViewport}>
           {view.picker ? (
-            <PickerStep onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} picker={view.picker} queryRef={queryRef} />
+            <PickerStep onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
           ) : (
             <FormStep lineId={lineId} on={on} payId={payId} payRef={payRef} view={view} />
           )}
@@ -260,9 +272,15 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
             <span aria-hidden="true">%</span>
           </FieldBox>
         </div>
-        {view.slippage.error ? <p className={styles.slippageError} id={slippageErrorId} role="status">{view.slippage.error}</p> : null}
+        {view.slippage.error ? (
+          <p className={styles.slippageError} id={slippageErrorId} role="status">
+            <DiagnosticText message={diagnosticMessage(view.slippage.error, { code: "invalid_swap_slippage" })} />
+          </p>
+        ) : null}
         {view.line ? (
-          <p className={styles.line} data-strong={view.line.strong || undefined} id={lineId} role="status">{view.line.text}</p>
+          <p className={styles.line} data-strong={view.line.strong || undefined} id={lineId} role="status">
+            <DiagnosticText message={view.line.text} />
+          </p>
         ) : null}
         <div className={styles.actions}>
           <KitButton aria-disabled={action.off} className={styles.trade} data-trade="" onClick={on.onPress} size="xl" status={action.status} variant="primary">
@@ -285,10 +303,11 @@ const PICKER_SCOPES = [
 
 type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
 
-function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Readonly<{
+function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
   picker: SwapPicker;
   onQuery: (query: string) => void;
   onQueryEnter: () => void;
+  onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
   queryRef: React.RefObject<HTMLInputElement | null>;
 }>) {
@@ -329,10 +348,13 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {shownScope === "all" ? (
               <h3 className="sw-gh">
-                {group.id === "new" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
+                {group.id === "new" || group.id === "graduating" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
                 {group.title}
               </h3>
             ) : null}
+            {group.id === "trending" && picker.trendingFeedback
+              ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows={group.rows.length > 0} onRetry={onTrendingRetry} />
+              : null}
             {group.rows.map((row) => (
               <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} />
@@ -351,6 +373,30 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
         {browsing && groups.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
         {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
       </div>
+    </div>
+  );
+}
+
+function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
+  feedback: TrendingFeedback;
+  hasRows: boolean;
+  onRetry?: () => Promise<void>;
+}>) {
+  const { fetching, waiting } = feedback;
+  const [lastMessage, setLastMessage] = useState(feedback.message);
+  // Keep the focused Retry button mounted while its request settles.
+  const message = feedback.message ?? (fetching ? lastMessage : null);
+  if (message !== lastMessage) setLastMessage(message);
+
+  if (message === null) return fetching && !hasRows ? <SpinnerRow label="Loading Trending coins" /> : null;
+  return (
+    <div className="sw-none">
+      <div role="status"><DiagnosticText message={message} /></div>
+      {onRetry ? (
+        <KitButton aria-disabled={waiting || undefined} aria-label="Retry Trending" onClick={() => void onRetry()} size="sm" status={fetching && !waiting ? "busy" : "idle"}>
+          Retry
+        </KitButton>
+      ) : null}
     </div>
   );
 }

@@ -4,8 +4,8 @@ import { Slider } from "@base-ui/react/slider";
 import { useId, useRef, useState } from "react";
 
 import { FieldGroup, FieldInput } from "../../kit/Field.tsx";
-import { capNumber, capText, compactNumber } from "./dollar-text.ts";
-import type { MoneyRange } from "./money-range.ts";
+import { capNumber, exactRangeText, rangeInputText } from "./dollar-text.ts";
+import { boundedStep, type MoneyRange } from "./money-range.ts";
 import styles from "./HomeMoneyRange.module.css";
 
 const ENDS = ["min", "max"] as const;
@@ -14,7 +14,7 @@ type Positions = readonly [number, number];
 type Bounds = Readonly<Partial<Record<End, string>>>;
 const STEPS = 300;
 
-const dollars = (amount: number) => `$${compactNumber(amount)}`;
+const dollars = (amount: number) => `$${exactRangeText(amount)}`;
 
 /** Put more of the rail where smaller coins trade, while keeping both endpoints selectable. */
 function scale(low: number, high: number) {
@@ -56,8 +56,12 @@ export function HomeMoneyRange({ range, bounds, onChange }: Readonly<{
   const max = capNumber(bounds?.max);
   const left = read.position(min ?? range.low);
   const positions: Positions = [left, Math.max(left, read.position(max ?? range.high))];
-  const previewAmount = (index: number, saved: number | null) => preview?.index === index
-    ? read.amount(preview.positions[index]!)
+  const draggedAmount = (index: number, position: number) => {
+    const amount = read.amount(position);
+    return boundedStep(index === 0 ? "min" : "max", amount, index === 0 ? max ?? range.high : min ?? range.low);
+  };
+  const previewAmount = (index: number, saved: number | null) => preview?.index === index && preview.positions[index] !== positions[index]
+    ? draggedAmount(index, preview.positions[index]!)
     : saved;
   const amounts = [previewAmount(0, min), previewAmount(1, max)] as const;
 
@@ -76,7 +80,9 @@ export function HomeMoneyRange({ range, bounds, onChange }: Readonly<{
           setPreview(null);
           const index = active.current;
           const end = ENDS[index];
-          if (end && next[index] !== positions[index]) onChange(end, capText(read.amount(next[index]!)));
+          if (!end || next[index] === positions[index]) return;
+          const amount = draggedAmount(index, next[index]!);
+          if (amount !== (end === "min" ? min : max)) onChange(end, exactRangeText(amount));
         }}>
         <Slider.Control className={`no-drag ${styles.control}`}>
           <Slider.Track className={styles.track}>
@@ -117,7 +123,8 @@ function MoneyInput({ id, label, onChange, placeholder, value }: Readonly<{
         onBlur={() => setEditing(null)}
         onChange={(event) => {
           setEditing(event.target.value);
-          onChange(event.target.value.trim());
+          const text = rangeInputText(event.target.value);
+          if (text !== null && text !== value) onChange(text);
         }}
         value={editing ?? value}
       />

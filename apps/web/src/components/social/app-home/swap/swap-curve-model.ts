@@ -12,7 +12,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import { shortMessage } from "../quick-buy-model.ts";
-import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapMarket, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
 
@@ -23,10 +23,11 @@ export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: Cu
   return null;
 }
 
-/** The launch the opener named for this coin (a board row on its curve carries it), else null. */
-export function givenLaunchId(open: SwapOpen, coinType: string): string | null {
+/** Prefer the opener’s launch for this coin, then a launch already named in a Home row. */
+export function givenLaunchId(open: SwapOpen, coinType: string, markets: readonly SwapMarket[] = []): string | null {
   const named = [open.to, open.from].find((coin): coin is SocialTradeCoin => coin !== undefined && sameType(coin.coin_type, coinType));
-  return named && named.presale_id === null && named.launch_id ? named.launch_id : null;
+  const launch = named?.presale_id === null ? named.launch_id : null;
+  return launch ?? markets.find(({ coin }) => coin.coin_type === coinType)?.coin.launch_id ?? null;
 }
 
 export type CurveRoute =
@@ -35,24 +36,33 @@ export type CurveRoute =
   | Readonly<{ kind: "pending" }>
   | Readonly<{ kind: "curve"; launchId: string; direction: CurveDirection; coin: WalletCoinView }>;
 
-/**
- * Where the dialog trades: on the coin's curve when it has a launch that has not migrated, else the
- * swap. `lookup` is the shared curve-launch read (`curveLaunchQuery`), asked only without a given launch.
- */
+type CurveSelection = Readonly<{ coinType: string; launchId: string | null }>;
+
+/** Keep the resolved route as long as this coin stays selected, even if it leaves a live lane. */
+export function keepCurveSelection(
+  previous: CurveSelection | null,
+  coinType: string | null,
+  knownLaunch: string | null,
+  lookup: Readonly<{ pending: boolean; launchId: string | null }>,
+): CurveSelection | null {
+  if (coinType === null) return null;
+  if (previous?.coinType === coinType) return previous;
+  if (knownLaunch !== null) return { coinType, launchId: knownLaunch };
+  return lookup.pending ? null : { coinType, launchId: lookup.launchId };
+}
+
+/** A launch stays on its curve until the chain confirms migration. */
 export function curveRoute(input: Readonly<{
   candidate: ReturnType<typeof curveCandidate>;
-  /** Curve trading is set up on this request (`CurveTradeSetupContext` available). */
   enabled: boolean;
-  given: string | null;
-  lookup: Readonly<{ status: "pending" | "error" | "success"; data: string | null | undefined }>;
-  /** Coins whose curve read said they left the curve: they trade on the swap. */
+  selection: CurveSelection | null;
   migrated: ReadonlySet<string>;
 }>): CurveRoute {
-  const { candidate } = input;
+  const { candidate, selection } = input;
   if (candidate === null || !input.enabled || input.migrated.has(candidate.coin.coinType)) return { kind: "swap" };
-  const launchId = input.given ?? input.lookup.data ?? null;
-  if (launchId !== null) return { kind: "curve", launchId, direction: candidate.direction, coin: candidate.coin };
-  return input.lookup.status === "pending" ? { kind: "pending" } : { kind: "swap" };
+  if (selection === null) return { kind: "pending" };
+  if (selection.launchId === null) return { kind: "swap" };
+  return { kind: "curve", launchId: selection.launchId, direction: candidate.direction, coin: candidate.coin };
 }
 
 /** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */

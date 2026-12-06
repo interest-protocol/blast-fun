@@ -7,7 +7,7 @@ import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { capNumber, capText } from "../dollar-text.ts";
+import { capNumber, exactRangeText } from "../dollar-text.ts";
 import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
 import { MARKET_CAP_RANGE } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
@@ -48,7 +48,7 @@ export type PhoneFilterSheetProps = Readonly<{
 
 function laneCapText(text: string | undefined) {
   const value = capNumber(text);
-  return value === null ? undefined : capText(value);
+  return value === null ? undefined : exactRangeText(value);
 }
 
 /** Chip labels in their own span, as the board renders each one. */
@@ -94,8 +94,9 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
               const key = end === "min" ? "mcMin" : "mcMax";
               const amount = capNumber(text);
               const bounds = { ...marketCap.bounds };
-              if (amount === null) delete bounds[key];
-              else bounds[key] = String(amount);
+              if (text === "") delete bounds[key];
+              else if (amount !== null) bounds[key] = String(amount);
+              else return;
               marketCap.onChange(bounds);
             }} /> : null}
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (

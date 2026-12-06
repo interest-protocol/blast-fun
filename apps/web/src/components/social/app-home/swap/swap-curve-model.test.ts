@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin,
+  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -35,16 +35,29 @@ test("the opener's launch id counts only for the same coin, and never for a sale
 
 test("route: curve with a launch, pending while it is looked up, swap otherwise", () => {
   const candidate = curveCandidate({ pay: SUI_COIN, get: MOON });
-  const none = new Set<string>();
-  const base = { candidate, enabled: true, given: null, migrated: none };
-  assert.deepEqual(curveRoute({ ...base, given: LAUNCH, lookup: { status: "pending", data: undefined } }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "success", data: LAUNCH } }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "pending", data: undefined } }), { kind: "pending" });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "success", data: null } }), { kind: "swap" }, "graduated: no curve pool");
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "error", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, enabled: false, given: LAUNCH, lookup: { status: "pending", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, given: LAUNCH, migrated: new Set([MOON_TYPE]), lookup: { status: "pending", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, candidate: null, lookup: { status: "pending", data: undefined } }), { kind: "swap" });
+  const pending = { pending: true, launchId: null };
+  const settled = { pending: false, launchId: null };
+  const base = { candidate, enabled: true, migrated: new Set<string>() };
+  const selected = keepCurveSelection(null, MOON_TYPE, LAUNCH, pending);
+  const discovered = keepCurveSelection(null, MOON_TYPE, null, { ...settled, launchId: LAUNCH });
+  assert.deepEqual(selected, discovered);
+  assert.deepEqual(curveRoute({ ...base, selection: selected }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
+  assert.deepEqual(curveRoute({ ...base, selection: keepCurveSelection(null, MOON_TYPE, null, pending) }), { kind: "pending" });
+  assert.deepEqual(curveRoute({ ...base, selection: keepCurveSelection(null, MOON_TYPE, null, settled) }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, enabled: false, selection: selected }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, migrated: new Set([MOON_TYPE]), selection: selected }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, candidate: null, selection: null }), { kind: "swap" });
+});
+
+test("live board and lookup changes cannot replace the route of the selected coin", () => {
+  const curve = keepCurveSelection(null, MOON_TYPE, LAUNCH, { pending: true, launchId: null });
+  const pool = keepCurveSelection(null, MOON_TYPE, null, { pending: false, launchId: null });
+  assert.strictEqual(keepCurveSelection(curve, MOON_TYPE, null, { pending: true, launchId: null }), curve);
+  assert.strictEqual(keepCurveSelection(curve, MOON_TYPE, null, { pending: false, launchId: null }), curve);
+  assert.strictEqual(keepCurveSelection(pool, MOON_TYPE, LAUNCH, { pending: false, launchId: LAUNCH }), pool);
+  assert.equal(keepCurveSelection(curve, null, null, { pending: true, launchId: null }), null);
+  const other = `0x${"c".repeat(64)}::other::OTHER`;
+  assert.equal(keepCurveSelection(curve, other, null, { pending: true, launchId: null }), null);
 });
 
 test("the other side becomes the curve's quote coin; a fitting pair is left alone", () => {

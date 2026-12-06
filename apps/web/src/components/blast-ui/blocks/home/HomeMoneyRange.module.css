@@ -19,7 +19,10 @@
 }
 .thumb[data-dragging] { cursor: grabbing; }
 .thumb:focus-within { z-index: 1; }
-.thumb:has(:focus-visible)::before { outline: 0.125rem solid var(--focus-color, currentColor); outline-offset: 0.1875rem; }
+.thumb:focus-within::before { outline: 0.125rem solid var(--focus-color, currentColor); outline-offset: 0.1875rem; }
+@supports selector(:has(*)) {
+  .thumb:focus-within:not(:has(:focus-visible))::before { outline: none; }
+}
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 
 @media (pointer: coarse) {

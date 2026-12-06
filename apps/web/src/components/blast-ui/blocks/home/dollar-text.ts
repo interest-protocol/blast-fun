@@ -71,6 +71,12 @@ export function capText(value: number): string {
   return `${Math.min(Math.round(value / 1e9), BOX_MOST_BILLIONS)}B`;
 }
 
+/** A range field has room for all digits when the compact lane box would round them. */
+export function exactRangeText(amount: number): string {
+  const short = capText(amount);
+  return capNumber(short) === amount ? short : String(amount);
+}
+
 /** Text on its way to a bound while it is typed ("1.", ".5", "2K"): K, M or B only after a digit. */
 const BOX_TYPING = /^(?:\d*\.?\d{0,6}|(?:\d+\.?\d{0,6}|\.\d{1,6})[KMB])$/i;
 
@@ -87,6 +93,16 @@ const PASTE_TEXT = /^\+?\$?[ \u00A0\u2009\u202F\u3000]?(?:(?:\d{1,3}(?:[, \u00A0
 
 /** Full-width ASCII from an IME ("１０Ｋ") as plain ASCII; nothing else is rewritten. */
 const halfWidth = (text: string): string => text.replace(/[\uFF01-\uFF5E]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+
+/** Keep a clear distinct from a malformed edit, and accept grouped dollar pastes. */
+export function rangeInputText(raw: string): string | null {
+  const text = halfWidth(raw).trim();
+  if (text === "") return "";
+  if (capNumber(text) !== null) return text;
+  if (!PASTE_TEXT.test(text)) return null;
+  const clean = text.replace(/[^0-9.kmbKMB]/g, "");
+  return capNumber(clean) === null ? null : clean;
+}
 
 /**
  * A market cap box's text after a keystroke, or a paste or drop (`pasted`): digits, a dot and K/M/B,

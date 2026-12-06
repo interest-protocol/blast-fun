@@ -58,11 +58,11 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
   ];
   const view = pickerView({ side: "pay", query: "", current: SUI_COIN.coinType, opposite: null, recent: [STONE], held, markets, trending: [markets[1]!, markets[0]!, markets[4]!, markets[2]!], results: null, hidden: false });
   assert.deepEqual(view.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [
-    ["Trending", ["MOON", "PRISM"]], ["New", ["MOON", "STONE"]], ["Graduated", ["PRISM"]],
+    ["Trending", ["MOON", "PRISM"]], ["New", ["MOON", "STONE"]], ["Graduating", ["ZEST"]], ["Graduated", ["PRISM"]],
     ["Recent", ["STONE"]], ["Yours", ["AUG", "STONE"]],
   ]);
   assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);
-  assert.equal(view.groups[4]!.rows[0]!.label, "AUG, AUG, you hold $4,298");
+  assert.equal(view.groups.find(({ id }) => id === "yours")?.rows[0]?.label, "AUG, AUG, you hold $4,298");
   assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
 });
 
@@ -71,6 +71,43 @@ test("picker search: results, else the no-match state once the route answered", 
   assert.deepEqual(found.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [["Results", ["STONE"]]]);
   assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: null, hidden: false }).empty, false, "still asking");
   assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [], hidden: false }).empty, true);
+});
+
+test("ineligible local search matches leave space for eligible server results in order", () => {
+  const markets = Array.from({ length: 12 }, (_, index) => {
+    const row = market(`MOON${index}`, "+1%");
+    return { ...row, coin: { ...row.coin, launch_id: `curve${index}` } };
+  });
+  const first = coin("MOONARENA");
+  const second = coin("MOONBAY");
+  const view = pickerView({
+    side: "get", query: "moon", current: null, opposite: STONE.coinType, recent: [], held: [],
+    markets, trending: [], results: [first, first, second], hidden: false,
+  });
+  assert.deepEqual(view.groups.map(({ title, rows }) => [title, rows.map(({ coin }) => coin.symbol)]), [
+    ["Results", ["MOONARENA", "MOONBAY"]],
+  ]);
+});
+
+test("Trending exposes loading and retry without hiding available picker groups or rows", () => {
+  const input = {
+    side: "get" as const, query: "", current: null, opposite: null, recent: [], held: [],
+    markets: [market("STONE", "+2%"), market("ZEST", "+3%", "graduating")], trending: [], results: [], hidden: false,
+  };
+  const loading = { fetching: true, waiting: false, message: null };
+  const pending = pickerView({ ...input, trendingFeedback: loading });
+  assert.deepEqual(pending.groups.map(({ id, rows }) => [id, rows.map(({ coin }) => coin.symbol)]), [
+    ["trending", []], ["new", ["STONE"]], ["graduating", ["ZEST"]],
+  ]);
+  assert.deepEqual(pending.trendingFeedback, loading);
+  const retry = { fetching: false, waiting: true, message: "Too many requests. Code: rate_limited." };
+  const ranked = [market("PRISM", "+6%", "graduated")];
+  const cached = pickerView({ ...input, trending: ranked, trendingFeedback: retry });
+  assert.equal(cached.groups[0]?.rows[0]?.coin.symbol, "PRISM");
+  assert.deepEqual(cached.trendingFeedback, retry);
+  const search = pickerView({ ...input, query: "stone", trendingFeedback: retry });
+  assert.deepEqual(search.groups.map(({ id }) => id), ["results"]);
+  assert.equal(search.trendingFeedback, undefined);
 });
 
 test("either base shortcut can be selected without a balance or a quick-pick entry", () => {

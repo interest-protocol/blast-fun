@@ -40,6 +40,7 @@ type CurveSwapProps = Readonly<{
   pair: SwapPair;
   field: TradeAmount;
   slippageBps: number | null;
+  countdownActive: boolean;
   /** The curve was read: its quote coin, and whether it still trades (a migrated coin goes to the swap). */
   onCurve: (curve: Curve) => void;
   onFlip: (next: TradeAmount) => void;
@@ -72,7 +73,7 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const session = useCurveTrade();
@@ -90,13 +91,14 @@ function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFli
     onCurveRef.current = onCurve;
   }, [onCurve]);
   useEffect(() => {
-    if (session.curve.status === "ok") onCurveRef.current(session.curve.curve);
-  }, [session.curve, payType, getType]);
+    // A chain refresh cannot replace the pair or controller during an unresolved trade.
+    if (!countdownActive && session.curve.status === "ok" && EDITABLE_PHASES.has(controller.getState().phase)) onCurveRef.current(session.curve.curve);
+  }, [countdownActive, session.curve, payType, getType, controller, state.phase]);
 
   // The controller follows the typed amount while nothing is in flight or done.
   useEffect(() => {
     const current = controller.getState();
-    if (bps === null || !matches || !["editing", "blocked", "failed", "rejected"].includes(current.phase)) return;
+    if (bps === null || !matches || !EDITABLE_PHASES.has(current.phase)) return;
     if (current.input.amount === field.typed && current.input.direction === direction && current.input.slippageBps === bps) return;
     controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: bps });
   }, [controller, direction, field.typed, bps, matches]);
@@ -147,6 +149,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, onCurve, onFli
 
 type Controller = ReturnType<typeof useCurveTrade>["controllers"]["buy"];
 type State = ReturnType<Controller["getState"]>;
+const EDITABLE_PHASES: ReadonlySet<State["phase"]> = new Set(["editing", "blocked", "failed", "rejected"]);
 
 /** Signing as quick buy does: the session's first wallet, confirmed in the wallet; a moved price stops the press. */
 function useQuickBuySigning(controller: Controller, state: State) {

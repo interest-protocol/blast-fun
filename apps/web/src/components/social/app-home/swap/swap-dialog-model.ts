@@ -150,6 +150,7 @@ type PickerInput = Readonly<{
   held: readonly WalletCoinView[];
   markets: readonly SwapMarket[];
   trending: readonly SwapMarket[];
+  trendingFeedback?: SwapPicker["trendingFeedback"];
   /** The coins route's answer for the query; null while it is asked. */
   results: readonly WalletCoinView[] | null;
   hidden: boolean;
@@ -209,24 +210,37 @@ export function pickerView(input: PickerInput): SwapPicker {
   const row = (coin: WalletCoinView) => pickRow(coin, available);
   const query = pickerQuery(input.query);
   if (query !== "") {
-    const rows = searchCoins(available, query).filter(canPick).map(row);
+    const rows = searchCoins(available, query, canPick).map(row);
     return { side: input.side, query: input.query, chips, groups: rows.length ? [{ id: "results", title: "Results", rows }] : [], empty: input.results !== null && rows.length === 0 };
   }
   const groups: SwapPickGroup[] = [
     { id: "trending", title: "Trending", rows: trending.map((market) => row(marketCoin(market))) },
     { id: "new", title: "New", rows: markets.filter((market) => market.column === "new").map((market) => row(marketCoin(market))) },
+    { id: "graduating", title: "Graduating", rows: markets.filter((market) => market.column === "graduating").map((market) => row(marketCoin(market))) },
     { id: "graduated", title: "Graduated", rows: markets.filter((market) => market.column === "graduated").map((market) => row(marketCoin(market))) },
     { id: "recent", title: "Recent", rows: input.recent.filter(canPick).slice(0, 3).map(row) },
     { id: "yours", title: "Yours", rows: yoursOf(input.held).filter(canPick).map(row) },
   ];
-  return { side: input.side, query: input.query, chips, groups: groups.filter((group) => group.rows.length > 0), empty: false };
+  const { trendingFeedback } = input;
+  return {
+    side: input.side,
+    query: input.query,
+    chips,
+    groups: groups.filter(({ id, rows }) => rows.length > 0 || (id === "trending" && (trendingFeedback?.fetching || trendingFeedback?.message))),
+    empty: false,
+    trendingFeedback,
+  };
 }
 
 /** A search's coins: your coins and the screen's that match, then the coins route's answer, twelve at most. */
-export function searchCoins(input: Pick<PickerInput, "held" | "markets" | "results">, query: string): readonly WalletCoinView[] {
+function searchCoins(
+  input: Pick<PickerInput, "held" | "markets" | "results">,
+  query: string,
+  canPick: (coin: WalletCoinView) => boolean,
+): readonly WalletCoinView[] {
   const local = [...input.held, SUI_COIN, USDC_COIN, ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
-  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && seen.add(coin.coinType)).slice(0, 12);
+  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
 }
 
 /** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */
@@ -262,7 +276,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | null; reason?: string }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string }>;
   successful: boolean;
   waiting: boolean;
   review: string | null;
@@ -315,6 +329,7 @@ function actionLine(controls: ControlsState, kind: SwapKind, reason: string | nu
 function readyAction(pair: SwapPair, controls: ControlsState, reason: string | null): SwapDialogView["action"] {
   const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const, counting: false });
   if (controls.cta.action === "sign-in") return idle("Sign in", false);
+  if (controls.cta.action === "retry") return idle(controls.cta.label, !controls.cta.enabled);
   if (reason === ENTER_AMOUNT) return idle("Enter an amount", true);
   if (reason === `Not enough ${pair.pay.symbol} for this amount.`) return idle(`Not enough ${pair.pay.symbol}`, true);
   if (controls.review !== null) return idle("Confirm", !controls.cta.enabled);

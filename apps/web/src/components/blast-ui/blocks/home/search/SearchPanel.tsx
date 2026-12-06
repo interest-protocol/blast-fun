@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import { useCallback, type MouseEvent } from "react";
 
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -64,10 +64,6 @@ export type SearchPanelProps = Readonly<{
 /** The option id of row `index`, for `aria-activedescendant`. */
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
-function scrollToOption(node: HTMLAnchorElement | null) {
-  node?.scrollIntoView?.({ block: "nearest" });
-}
-
 /**
  * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
  * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
@@ -75,6 +71,10 @@ function scrollToOption(node: HTMLAnchorElement | null) {
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
 export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {
+  const activeId = searchOptionId(listId, active);
+  const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
+    if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
   let n = 0;
   const none = !loading && groups.every((group) => group.rows.length === 0);
   return (

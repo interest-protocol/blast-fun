@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { boxText } from "./dollar-text.ts";
+import { boxText, capNumber, exactRangeText, rangeInputText } from "./dollar-text.ts";
+
+import { boundedStep } from "./money-range.ts";
+
+test("range fields preserve exact bounds and distinguish clear, invalid and grouped input", () => {
+  for (const amount of [0, 1000, 12499, 12501, 123456789]) {
+    assert.equal(capNumber(exactRangeText(amount)), amount);
+  }
+  assert.equal(exactRangeText(123456789), "123456789");
+  assert.equal(rangeInputText("$12,500"), "12500");
+  assert.equal(rangeInputText("1.5M"), "1.5M");
+  assert.equal(rangeInputText(""), "");
+  for (const input of ["$", ".", "cats", "12,50", "1e9", "-500"]) assert.equal(rangeInputText(input), null);
+  assert.equal(boundedStep("min", 12500, 12499), 12499);
+  assert.equal(boundedStep("max", 12500, 12501), 12501);
+  assert.equal(boundedStep("max", 12500, 12499), 12500);
+});
 
 test("a market cap box takes text on its way to a bound and refuses the rest", () => {
   for (const text of ["", "1", "1.", ".5", "10004", "1.5M", "1.K", "1000001K"]) assert.equal(boxText(text), text);

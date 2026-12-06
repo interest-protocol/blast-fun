@@ -16,6 +16,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   withdrawal_switch_blocked: "Finish your withdrawal before switching accounts.",
   wallet_missing: "Your Blast wallet isn’t ready yet.",
   trade_coin_mismatch: "This coin can’t be bought here. Open its page to trade.",
+  invalid_swap_slippage: "Enter a valid max slippage percentage.",
   "invalid-manifest": "The launch configuration is invalid. Contact support.",
   "environment-mismatch": "The launch configuration does not match this environment.",
   "fixture-identity-in-production": "The launch configuration could not be verified.",
