@@ -307,6 +307,10 @@ so an outage cannot replace a complete revision.
    missing hours in the last 24 completed hours and ensures the prior daily
    summary exists.
    Enable the production schedule only after verified backfill and provisioning.
+   On a shared primary, a failed hourly pass defers daily work. After a successful
+   hourly pass the publisher checks the latest daily revision for each UTC date
+   from the feed's first backfilled day through yesterday. Each run repairs at most
+   one day, starting with the oldest missing or incomplete summary.
    Retrying identical evidence is idempotent. Changed evidence
    inserts a new atomic revision; old pages remain readable. Run the collector
    under the shared host's heavy-job memory guard.

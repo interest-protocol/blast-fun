@@ -15,6 +15,7 @@ import { FeeSummaryUnavailable } from "../../../packages/core/src/modules/defill
 import { collectDay, collectHour } from "../../../packages/core/src/modules/defillama/source.ts";
 import {
   loadReplayBase,
+  oldestUnpublishedDay,
   publishedFeeHours,
   publishSnapshot,
   reportingReads,
@@ -229,6 +230,11 @@ async function unpublishedHours({ reporting, profile }: Publisher, hours: readon
 
 async function ensureDailySummary(publisher: Publisher, date: string) {
   const { reporting, profile } = publisher;
+  if (publisher.options.allowPrimarySource) {
+    const missingDay = await oldestUnpublishedDay(reporting, profile, date);
+    if (missingDay) await publishDay(publisher, missingDay);
+    return;
+  }
   const previous = await reportingReads(reporting, profile)
     .publication({ date })
     .catch((error: unknown) => {
