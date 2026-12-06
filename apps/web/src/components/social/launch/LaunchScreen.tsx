@@ -132,6 +132,9 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 const START_AGAIN_TOAST = "launch-start-again";
 /** Long enough to catch a mis-press, short enough that it cannot be pressed against a coin typed later. */
 const START_AGAIN_UNDO_MS = 7000;
+const START_AGAIN_REFUSED_TOAST = "launch-start-again-refused";
+/** Long enough to read, and it carries nothing to press. */
+const START_AGAIN_REFUSED_MS = 5000;
 
 /**
  * Starts the coin again from the page's own defaults: empty name, symbol and
@@ -149,7 +152,13 @@ function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
   const toast = useToast();
   const start = useCallback(() => {
     const before = startLaunchAgain();
-    if (before) toast("Fresh coin ready", { id: START_AGAIN_TOAST, life: START_AGAIN_UNDO_MS, action: { label: "Undo", onClick: () => { restoreLaunchDraft(before); } } });
+    if (!before) return;
+    // The offer is good only for the coin it was made on. Switching account or
+    // draft takes that coin out of reach, and starting the launch fixes it, so
+    // the undo can refuse; without this the press would just close the toast
+    // and leave the creator thinking their coin came back.
+    const undo = () => { if (!restoreLaunchDraft(before)) toast("That coin is not open any more, so nothing came back", { id: START_AGAIN_REFUSED_TOAST, tone: "error", life: START_AGAIN_REFUSED_MS }); };
+    toast("Fresh coin ready", { id: START_AGAIN_TOAST, life: START_AGAIN_UNDO_MS, action: { label: "Undo", onClick: undo } });
   }, [toast]);
   const started = launchDraftStarted(state);
   // The offer stands only over the fresh coin it made. Typing into that coin

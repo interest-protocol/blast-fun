@@ -102,6 +102,9 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState)
   return { action, offer, press: async () => act(async () => action()!.click()), unmount: async () => { live = false; await unmount(); } };
 }
 
+/** The message the page shows when the undo could not reach the coin it was offered on. */
+const refusal = () => sonner.getToasts().find((entry) => entry.id === "launch-start-again-refused") ?? null;
+
 test("New coin empties the form to the defaults, and its undo brings the whole page back", async (t) => {
   const page = await mountPage(t, typed());
   assert.ok(page.action(), "a creator with a coin of their own is offered a new one");
@@ -129,6 +132,7 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
   assert.equal(back.amountsFor, null, "which are no longer waiting on a price");
   assert.equal(back.step, "details", "on the step the creator had reached");
   assert.deepEqual([[...back.touched], back.reviewed], [["name", "symbol"], true], "with what they had filled in still counted as typed");
+  assert.equal(refusal(), null, "and no apology, because the press did what it said");
 });
 
 test("New coin stays away from a coin the creator has not started", async (t) => {
@@ -268,6 +272,7 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await act(async () => launchStore.set({ accountId: "account-b" }));
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
+  assert.ok(refusal(), "and the creator is told the press did nothing, rather than being left to assume it worked");
 });
 
 test("The undo belongs to the draft it was offered on", async (t) => {
@@ -278,6 +283,7 @@ test("The undo belongs to the draft it was offered on", async (t) => {
   await act(async () => launchStore.set({ draftId: "00000000-0000-4000-8000-000000000199" }));
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "another draft of theirs is not the one the offer was made on");
+  assert.ok(refusal(), "and the creator is told, on this path too");
 });
 
 test("Typing into the fresh coin ends the offer", async (t) => {
