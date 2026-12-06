@@ -1,7 +1,6 @@
 /**
- * Swap on V2 Home. The phone board has no swap design, so the phone tab bar's Swap opens the existing swap
- * sheet (`run("openTrade")`). The desktop V2 Swap dialog (`social/app-home/swap`) opens from the dock, the
- * rail and key S; it trades a graduated coin (AUG) on the swap through the stub's trade routes.
+ * The phone tab bar and the desktop dock, rail and key S open the same Home Swap dialog.
+ * The desktop tests trade a graduated coin (AUG) through the loopback stub.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -45,7 +44,7 @@ async function swapFor(home: Home, symbol: string): Promise<Page> {
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
   await dialog.getByRole("button", { name: /^Select coin/ }).click();
-  await dialog.getByRole("heading", { name: "Get" }).waitFor();
+  await dialog.getByRole("heading", { name: "Select coin" }).waitFor();
   await dialog.getByRole("textbox", { name: "Search coins" }).fill(symbol);
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: new RegExp(`, ${symbol}, `) }).click();
   await dialog.getByRole("heading", { name: `Buy ${symbol}` }).waitFor();
@@ -88,7 +87,7 @@ test("desktop: Swap opens from the dock, the rail and key S", async (t) => {
   assert.deepEqual(home.wallet.requests(), [], "opening sends nothing");
 });
 
-test("desktop: each side picks from Recent, Yours, Trending and search", async (t) => {
+test("desktop: each side can browse and search for coins", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await aggregatorDown(home);
   const page = await swapFor(home, "AUG");
@@ -97,11 +96,13 @@ test("desktop: each side picks from Recent, Yours, Trending and search", async (
   // The pay side: the held coins and the screen's trending coins; AUG, just picked, is Recent.
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
   await dialog.getByRole("heading", { name: "Pay with" }).waitFor();
-  const groups = await dialog.locator("section[aria-label]").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
-  assert.deepEqual(groups, ["Recent", "Yours", "Trending"]);
+  const scopes = dialog.getByRole("radiogroup", { name: "Browse coins" });
+  assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
   await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
   await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
-  assert.ok(await dialog.getByRole("region", { name: "Trending" }).getByRole("button").count() > 0, "Trending lists the screen's coins");
+  await scopes.getByRole("radio", { name: "Trending", exact: true }).click();
+  await dialog.getByRole("region", { name: "Trending" }).getByRole("button").first().waitFor();
+  assert.equal(await dialog.getByRole("region", { name: "Yours" }).count(), 0);
 
   // Search finds a coin by ticker; a word with no coin says so.
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("zzzz");
@@ -109,7 +110,7 @@ test("desktop: each side picks from Recent, Yours, Trending and search", async (
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
-  await dialog.getByRole("button", { name: /^Get AUG\. Change coin/ }).waitFor();
+  await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
 });
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
@@ -120,15 +121,15 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
   const ten = await quotedOut(home, "AUG");
   assert.ok(ten > 0, "10 SUI buys some AUG");
 
-  await dialog.getByRole("textbox", { name: "You pay" }).fill("20");
+  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("20");
   await page.waitForFunction(() => /for\s20\sSUI/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 15_000 });
   const twenty = await quotedOut(home, "AUG");
   assert.ok(Math.abs(twenty / ten - 2) < 0.05, `20 SUI buys about twice 10 SUI (${twenty} vs ${ten})`);
 
-  await dialog.getByRole("button", { name: "Flip pay and get" }).click();
+  await dialog.getByRole("button", { name: "Swap sell and receive coins" }).click();
   await dialog.getByRole("heading", { name: "Sell AUG" }).waitFor();
   await dialog.getByRole("button", { name: "Pay with AUG. Change coin" }).waitFor();
-  await dialog.getByRole("button", { name: /^Get SUI\. Change coin/ }).waitFor();
+  await dialog.getByRole("button", { name: /^Receive SUI\. Change coin/ }).waitFor();
 });
 
 test("desktop: the signing request carries the right coins and amount; success and reject", async (t) => {

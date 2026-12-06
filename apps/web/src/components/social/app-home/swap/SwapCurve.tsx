@@ -10,7 +10,7 @@
  * wallet is attached), again after a trade; each press reads fresh, simulates and signs once.
  * Typing asks nothing: the estimate is computed in the browser.
  */
-import { use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
 
 import { amtExact } from "@blast/core/web/exact-amount.ts";
@@ -86,13 +86,13 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;
 
-  const onCurveRef = useRef(onCurve);
-  useEffect(() => {
-    onCurveRef.current = onCurve;
-  }, [onCurve]);
+  const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
     // A chain refresh cannot replace the pair or controller during an unresolved trade.
-    if (!countdownActive && session.curve.status === "ok" && EDITABLE_PHASES.has(controller.getState().phase)) onCurveRef.current(session.curve.curve);
+    if (!countdownActive && session.curve.status === "ok" && EDITABLE_PHASES.has(controller.getState().phase)) {
+      // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent -- The controller owns when changing the pair or leaving the curve is safe.
+      syncCurve(session.curve.curve);
+    }
   }, [countdownActive, session.curve, payType, getType, controller, state.phase]);
 
   // The controller follows the typed amount while nothing is in flight or done.
