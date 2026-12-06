@@ -25,6 +25,7 @@ import {
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
   LAUNCH_PUBLISH_STEPS,
+  launchShowImagesSchema,
   SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE,
   SOCIAL_LAUNCH_DRAFT_COVER_ROUTE,
   SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE,
@@ -501,6 +502,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return respond(changed, rulesNow);
   }
 
+  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, editsImages: boolean): Promise<LaunchDraftResponse> {
+    // Text-only retries can confirm equal content. That comparison alone
+    // cannot confirm an image change.
+    if (!editsImages && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(stored);
+    if (stored.coinType !== null || stored.publication !== null) {
+      const rescued = editsImages ? null : await changedFirstBuy(context, stored, version, draft);
+      if (rescued) return rescued;
+      if (stored.version === version || stored.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
+    }
+    recordMetric("social.launch", { operation: "save", outcome: "conflict" });
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(stored) } });
+  }
+
   /**
    * Whether a stored creation plan can be dropped with the amount it was built
    * around. The creator's own action, so an unsubmitted sponsored plan is
@@ -751,37 +765,24 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           exactKeys(body, ["version", "edit_after_failure"]);
           return context.json(await editAfterFailure(context, versionOf(body.version)));
         }
-        exactKeys(body, ["version", "draft"]);
+        exactKeys(body, ["version", "draft"], ["show_images"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
+        const showImages = body.show_images === undefined ? undefined : socialInput(launchShowImagesSchema, body.show_images);
+        if (showImages && version === 0) throw new SocialRouteError("invalid_request");
         const supportsRecipient = supportsCreatorRecipient(context.request);
         if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
-          if (outcome.kind === "conflict") {
-            // The stored draft is already what was asked for, whether it is
-            // publishing or not: answering it keeps a retry or a second tab
-            // from asking again for a write that would change nothing.
-            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, body: await respond(outcome.stored) };
-            if (outcome.stored.coinType !== null || outcome.stored.publication !== null) {
-              const rescued = await changedFirstBuy(context, outcome.stored, version, draft);
-              if (rescued) return { status: 200, body: rescued };
-              // A draft that moved on is a conflict, so the tab adopts it
-              // rather than asking for the same stale version again.
-              if (outcome.stored.version !== version && outcome.stored.publishedLaunchId === null) {
-                recordMetric("social.launch", { operation: "save", outcome: "conflict" });
-                throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
-              }
-              throw new SocialRouteError("draft_published");
-            }
-            recordMetric("social.launch", { operation: "save", outcome: "conflict" });
-            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
-          }
+          if (outcome.kind === "conflict") return {
+            status: 200,
+            body: await respondToSaveConflict(context, outcome.stored, version, draft, Boolean(showImages)),
+          };
           return { status: version === 0 ? 201 : 200, body: await respond(outcome.row) };
         }, { operation: version === 0 ? "create" : "save" });
         return context.json(answer.body, answer.status);

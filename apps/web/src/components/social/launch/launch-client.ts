@@ -13,6 +13,7 @@ import {
   type LaunchPublishCoin,
   type LaunchPublishPlan,
   type LaunchPublishStepKind,
+  type LaunchShowImages,
 } from "@blast/core/web/contracts/launch.ts";
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 
@@ -38,8 +39,10 @@ export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Pr
   return call(options, socialLaunchDraftPath(draftId), { method: "GET" }, launchDraftResponseSchema);
 }
 
-export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft): Promise<LaunchApiResult<LaunchDraftResponse>> {
-  return call(options, socialLaunchDraftPath(draftId), { method: "PUT", json: { version, draft } }, launchDraftResponseSchema);
+export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft, showImages?: LaunchShowImages): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  return call(options, socialLaunchDraftPath(draftId), {
+    method: "PUT", json: { version, draft, ...(showImages ? { show_images: showImages } : {}) },
+  }, launchDraftResponseSchema);
 }
 
 export function uploadLaunchLogo(options: LaunchApiOptions, draftId: string, version: number, file: Blob): Promise<LaunchApiResult<LaunchDraftResponse>> {

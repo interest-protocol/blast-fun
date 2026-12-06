@@ -17,6 +17,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * - `PUT /api/social/me/launches/{id}` `{ version, draft }`: creates at
  *   `version: 0` or replaces at the stored version; another version is
  *   `409 draft_conflict` with the stored draft in `error.draft`.
+ *   Optional `show_images` on an existing draft detaches or restores its
+ *   own logo and cover in that same save.
  * - `DELETE /api/social/me/launches/{id}`: removes an unpublished draft (204).
  * - `PUT /api/social/me/launches/{id}/logo`: the coin's image (PNG, JPEG or
  *   WebP, at most 2 MiB), stored as a 512 px WebP; answers the draft.
@@ -70,6 +72,8 @@ export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
 export type LaunchDraftSummary = Readonly<z.infer<typeof launchDraftSummarySchema>>;
 export type LaunchDraftList = Readonly<z.infer<typeof launchDraftListSchema>>;
+export const launchShowImagesSchema = z.strictObject({ logo: z.boolean(), cover: z.boolean() });
+export type LaunchShowImages = Readonly<z.infer<typeof launchShowImagesSchema>>;
 
 export const LAUNCH_PUBLISH_STEPS = ["publish_coin", "register_currency", "create_launch"] as const;
 export type LaunchPublishStepKind = (typeof LAUNCH_PUBLISH_STEPS)[number];

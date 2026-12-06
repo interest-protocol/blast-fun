@@ -15,10 +15,18 @@ const output = process.env.LAUNCH_REVIEW_EVIDENCE_DIR;
 let browser;
 let page;
 
+// The controlled fixture has no API. Keep shell background requests from
+// compiling unrelated Next routes while the desktop and phone load the page.
+const isolateFixtureApi = (target) => target.route("**/*", (route) => {
+  const kind = route.request().resourceType();
+  return kind === "fetch" || kind === "xhr" ? route.abort() : route.continue();
+});
+
 before(async () => {
   await mkdir(output, { recursive: true });
   browser = await chromium.connectOverCDP(process.env.LAUNCH_REVIEW_CDP_URL);
   page = await browser.contexts()[0].newPage();
+  await isolateFixtureApi(page);
   page.setDefaultTimeout(20_000);
   // The fixture page compiles on its first request, and a cold dev server
   // takes most of a minute to serve every chunk the document blocks on. The
@@ -71,63 +79,56 @@ for (const width of [1440, 1280]) {
       assert.ok(surface !== null, "the step draws a card of its own");
       assert.ok(card.top > steps.bottom, `the card starts at ${card.top}, above the step bar's own ${steps.top}-${steps.bottom}`);
       assert.ok(Math.abs(card.top - surface) <= 1, `the card starts at ${card.top}, the step's first card at ${surface}`);
+      const reset = page.getByRole("button", { name: "Reset draft", exact: true });
+      await reset.click({ trial: true });
+      const clearOfSteps = await reset.evaluate((button) => (
+        button.getBoundingClientRect().right <= document.querySelector("[data-create-steps] > *").getBoundingClientRect().left
+      ));
+      assert.equal(clearOfSteps, true, "the step bar does not cover Reset draft");
       if (step === "review" && width === 1440) await page.screenshot({ path: `${output}/launch-review-column.png` });
     });
   }
 }
 
-/**
- * The back row is shared with Create, and the phone Review step is budgeted to
- * the pixel under it, so the row keeps its 28px while a 44px touch control
- * overhangs it the way the Home link already does. A viewport alone does not
- * catch this: the 44px comes from `pointer: coarse`, so this case brings its
- * own touch context.
- */
-test("390px with touch: New coin keeps its 44px target without growing the shared back row", async () => {
+test("390px with touch: Reset draft sits in the title row with a 44px target", async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false });
   try {
     const phone = await context.newPage();
+    await isolateFixtureApi(phone);
     // The phone context loads the page again, with the same navigation budget.
     phone.setDefaultTimeout(20_000);
     await phone.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
     await phone.waitForFunction(() => Boolean(globalThis.launchFixture));
-    await phone.evaluate(() => globalThis.launchFixture.store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" })));
-    await phone.waitForFunction(() => [...document.querySelectorAll("button")].some((button) => button.textContent?.includes("New coin")));
+    await phone.evaluate(() => {
+      const { fresh, store } = globalThis.launchFixture;
+      store.reset(fresh());
+      store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" }));
+    });
+    const reset = phone.getByRole("button", { name: "Reset draft", exact: true });
+    await reset.waitFor();
     await phone.evaluate(() => document.fonts.ready);
 
-    const measured = await phone.evaluate(() => {
-      const button = [...document.querySelectorAll("button")].find((element) => element.textContent?.includes("New coin"));
-      const bar = button.closest("[data-back-bar]");
-      const link = bar.querySelector("a");
+    const measured = await reset.evaluate((button) => {
+      const header = button.closest("[data-page-head]");
+      const heading = header.querySelector("h1").getBoundingClientRect();
       const centre = button.getBoundingClientRect();
+      const x = centre.left + centre.width / 2;
+      let touchHeight = 0;
+      for (let y = centre.top + 0.5; y < centre.bottom; y++) {
+        if (button.contains(document.elementFromPoint(x, y))) touchHeight++;
+      }
       return {
         coarse: matchMedia("(pointer: coarse)").matches,
-        row: Math.round(bar.getBoundingClientRect().height),
-        button: Math.round(centre.height),
-        link: Math.round(link.getBoundingClientRect().height),
-        gap: Math.round(centre.left - link.getBoundingClientRect().right),
-        middle: button.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
-        // Measure the actual hit area, from the middle of each CSS pixel,
-        // so the sticky header cannot hide part of either button.
-        band: [button, link].map((node) => {
-          const edge = node.getBoundingClientRect();
-          const x = edge.left + edge.width / 2;
-          let live = 0;
-          for (let y = edge.top + 0.5; y < edge.bottom; y++) if (node.contains(document.elementFromPoint(x, y))) live++;
-          return live;
-        }),
+        touchHeight,
+        besideTitle: centre.left >= heading.right && centre.top <= heading.bottom && centre.bottom >= heading.top,
+        backBarHasReset: Boolean(document.querySelector("[data-back-bar] button")),
       };
     });
     assert.equal(measured.coarse, true, "the case only means anything on a coarse pointer");
-    assert.equal(measured.row, 28, `the shared back row grew to ${measured.row}px, which moves every phone layout under it`);
-    assert.ok(measured.button >= 44, `the touch target is ${measured.button}px`);
-    assert.ok(measured.link >= 44, `the Home link's touch target is ${measured.link}px`);
-    assert.ok(measured.gap >= 8, `the two controls are ${measured.gap}px apart`);
-    assert.equal(measured.middle, true, "a touch at the button's centre reaches the button");
-    const [buttonBand, linkBand] = measured.band;
-    assert.ok(buttonBand >= 44, `only ${buttonBand}px of New coin answers a touch`);
-    assert.ok(linkBand >= 44, `only ${linkBand}px of Home answers a touch`);
-    await phone.screenshot({ path: `${output}/launch-new-coin-390.png` });
+    assert.equal(measured.backBarHasReset, false);
+    assert.equal(measured.besideTitle, true);
+    assert.ok(measured.touchHeight >= 44, `only ${measured.touchHeight}px of Reset draft answers a touch`);
+    await phone.screenshot({ path: `${output}/launch-reset-draft-390.png` });
   } finally {
     await context.close();
   }
@@ -141,7 +142,10 @@ test("Keyboard activation puts Undo in reach and holds it while focused", async 
     store.reset(fresh());
     store.edit((draft) => ({ ...draft, name: "Keyboard coin" }));
   });
-  const start = page.getByRole("button", { name: "New coin" });
+  const start = page.getByRole("button", { name: "Reset draft" });
+  await start.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: `${output}/launch-reset-draft-1440.png` });
   await start.focus();
   await page.clock.install();
   await page.keyboard.press("Enter");
@@ -155,9 +159,10 @@ test("Keyboard activation puts Undo in reach and holds it while focused", async 
   await page.waitForFunction(() => globalThis.launchFixture.store.get().draft.name === "Keyboard coin");
 });
 
-test("Focusing Undo after clicking New coin also holds the offer", async () => {
+test("Focusing Undo after clicking Reset draft also holds the offer", async () => {
   const pointer = await browser.contexts()[0].newPage();
   try {
+    await isolateFixtureApi(pointer);
     await pointer.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
     await pointer.waitForFunction(() => Boolean(globalThis.launchFixture));
     await pointer.evaluate(() => {
@@ -165,12 +170,13 @@ test("Focusing Undo after clicking New coin also holds the offer", async () => {
       store.reset(fresh());
       store.edit((draft) => ({ ...draft, name: "Pointer coin" }));
     });
-    const start = pointer.getByRole("button", { name: "New coin" });
+    await pointer.evaluate(() => globalThis.launchFixture.store.set({ step: "review" }));
+    const start = pointer.getByRole("button", { name: "Reset draft" });
     await pointer.clock.install();
     await start.click();
     const undo = pointer.getByRole("button", { name: "Undo", exact: true });
     await undo.waitFor();
-    assert.equal(await undo.evaluate((button) => button === document.activeElement), false, "clicking New coin doesn't steal focus");
+    assert.equal(await undo.evaluate((button) => button === document.activeElement), false, "clicking Reset draft doesn't steal focus");
     // Moving focus to the action is independent of how the offer was opened.
     await undo.focus();
     await pointer.clock.runFor(64);

@@ -26,6 +26,8 @@ export const LAUNCH_STEP_LABEL: Readonly<Record<LaunchStep, string>> = { coin: "
 const SECTION_STEP: Readonly<Record<LaunchSection, LaunchStep>> = { coin: "coin", curve: "curve", split: "curve", pool: "curve", fees: "curve", details: "details", buy: "review" };
 export const stepOfIssue = (issue: Pick<LaunchIssue, "section">): LaunchStep => SECTION_STEP[issue.section];
 
+export type LaunchDraftImages = Readonly<{ logoUrl: string | null; cover: SocialSaleCover | null }>;
+
 export type LaunchState = Readonly<{
   /** `off`: launching is unavailable for this deployment; `visitor`: signed out. */
   phase: "loading" | "ready" | "visitor" | "error" | "off";
@@ -66,6 +68,11 @@ export type LaunchState = Readonly<{
   logoPreview: string | null;
   cover: SocialSaleCover | null;
   coverPreview: string | null;
+  coverRemoving: boolean;
+  /** Images still awaiting the same save acknowledgement as the form fields. */
+  pendingImages: LaunchDraftImages | null;
+  /** An explicit reset waiting to be saved, ahead of the typing debounce. */
+  pendingReset: symbol | null;
   coinType: string | null;
   publishing: boolean;
   accountId: string | null;
@@ -132,6 +139,9 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     logoPreview: null,
     cover: null,
     coverPreview: null,
+    coverRemoving: false,
+    pendingImages: null,
+    pendingReset: null,
     coinType: null,
     publishing: false,
     accountId: null,
@@ -368,6 +378,7 @@ export function goToLaunchStep(step: LaunchStep): void {
 /** What a fresh coin replaced, so the undo can put all of it back. */
 export type LaunchDraftBefore = Readonly<{
   draft: LaunchDraft;
+  images: LaunchDraftImages;
   draftId: string | null;
   accountId: string | null;
   draftEpoch: number;
@@ -378,7 +389,7 @@ export type LaunchDraftBefore = Readonly<{
   step: LaunchStep;
 }>;
 
-type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped">;
+type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped" | "logoUrl" | "cover" | "logoPreview" | "coverPreview">;
 
 /**
  * True while the creator has something of their own in the form: what a fresh
@@ -389,12 +400,9 @@ type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped">;
  * could have filled have no typing history, but pairs it could not have
  * filled are still edits, even after reloading.
  *
- * The logo and the cover are not here. They are the server's columns, not the
- * draft's, so this page cannot clear them and the next save answer would write
- * them back. Each has its own replace control, and a coin whose only mark is a
- * picture has nothing in the form to start again from.
  */
 export function launchDraftStarted(current: LaunchDraftMarks): boolean {
+  if (current.logoUrl || current.cover || current.logoPreview || current.coverPreview) return true;
   // A typed amount counts even where the number matches the default, because
   // typing one — or clearing it — is what stops the price from filling that
   // field again. The page's own fill never sets this.
@@ -416,16 +424,18 @@ function canRestoreLaunchDraft(current: DraftEditAvailability): boolean {
   return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
 }
 
-export function canRestartLaunchDraft(current: DraftEditAvailability & Pick<LaunchState, "saveConflict">): boolean {
-  return !current.saveConflict && canRestoreLaunchDraft(current);
+export function canRestartLaunchDraft(current: DraftEditAvailability & Pick<LaunchState, "saveConflict" | "logoPreview" | "coverPreview" | "coverRemoving">): boolean {
+  return !current.saveConflict && !current.logoPreview && !current.coverPreview && !current.coverRemoving
+    && canRestoreLaunchDraft(current);
+}
+
+function stageLaunchImages(images: LaunchDraftImages): void {
+  launchStore.set({ ...images, pendingImages: images, dirty: true, editRevision: state.editRevision + 1 });
 }
 
 /**
- * Every field back to its default and the first step open, so the creator
- * starts the coin again. The draft keeps its place in the account, so putting
- * it back is one more edit, which is what the undo does. The pictures stay:
- * they belong to the stored row, and a creator who wants another brings it
- * through the replace control each already has.
+ * Restores defaults, detaches images, and opens the first step. Undo uses
+ * the same draft and puts back the fields and images in a single save.
  *
  * Returns what it replaced, for the undo, or null when there was nothing of
  * the creator's to replace or the draft is already launching and refuses the
@@ -439,6 +449,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!canRestartLaunchDraft(state) || !launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
     draft: state.draft, draftId: state.draftId, accountId: state.accountId, draftEpoch: state.draftEpoch,
+    images: { logoUrl: state.logoUrl, cover: state.cover },
     amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
     touched: state.touched, reviewed: state.reviewed, step: state.step,
   };
@@ -450,7 +461,11 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   // edit, so this cannot refuse today: it is a seatbelt against a new refusal
   // in the store, and no test pins it.
   if (!sameLaunchDraft(state.draft, next)) return null;
-  launchStore.set({ amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false });
+  if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
+  launchStore.set({
+    amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
+    pendingReset: state.dirty ? Symbol() : null,
+  });
   goToLaunchStep("coin");
   return before;
 }
@@ -475,7 +490,11 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   // The same seatbelt, and the same caveat: unreachable past the guard above,
   // so no test pins it.
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
-  launchStore.set({ amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed });
+  if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
+  launchStore.set({
+    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
+    pendingReset: null,
+  });
   goToLaunchStep(before.step);
   return true;
 }

@@ -20,15 +20,13 @@ const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, 
 type LaunchState = import("./launch-store").LaunchState;
 
 /**
- * The launch page's "New coin": it offers itself only once the creator has
- * typed something of their own, empties every field, and its undo puts the
- * whole page back.
+ * The launch page's "Reset draft" clears fields and images, and Undo puts
+ * the whole draft back.
  *
  * Two of the page's own habits must not look like the creator's work. It
  * fills the raise amounts from the raise coin's price a second after it
  * opens, and it counts a field as touched when the creator leaves it, which
- * tabbing through the Curve step does. The pictures are the stored row's, not
- * the form's: this page cannot clear them, so it leaves them be.
+ * tabbing through the Curve step does.
  */
 
 const RULES: LaunchRules = {
@@ -61,7 +59,6 @@ function typed(change: Partial<LaunchState> = {}): LaunchState {
     step: "details",
     draftId: "00000000-0000-4000-8000-000000000101",
     version: 2,
-    logoUrl: "https://blob.example/pip.webp",
     amountsFor: null,
     touched: new Set(["name", "symbol"]),
     reviewed: true,
@@ -71,7 +68,7 @@ function typed(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /** The launch page's own frame, under the shell's real toasts. */
-async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: (signal?: AbortSignal) => LaunchApiOptions } = {}) {
+async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: (signal?: AbortSignal) => LaunchApiOptions; autoSave?: boolean } = {}) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
@@ -85,7 +82,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   function Page() {
     const state = useLaunchState();
     // Let each test initiate the first write explicitly, without a wall-clock delay.
-    flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: false });
+    flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: options.autoSave === true && state.dirty });
     images = useLaunchImages(options.api ?? mockApi, flush);
     return <LaunchPageFrame save={options.api ? flush : options.save} state={state}><div className="card" /></LaunchPageFrame>;
   }
@@ -93,7 +90,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };
   let live = true;
   t.after(async () => { if (live) await unmount(); sonner.dismiss(); });
-  const action = () => [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("New coin")) ?? null;
+  const action = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Reset draft") ?? null;
   /** The toast the page handed the shell, and its undo as the trader presses it. */
   const offer = async () => {
     // sonner's list also carries dismissals; a live toast is the one with markup.
@@ -122,8 +119,10 @@ function liveToast(id: string): ToastEntry | null {
 
 const refusal = () => liveToast("launch-undo-error");
 
-test("New coin empties the form to the defaults, and its undo brings the whole page back", async (t) => {
-  const page = await mountPage(t, typed());
+test("Reset draft clears the fields and images, and Undo puts them all back", async (t) => {
+  const logoUrl = "https://blob.example/pip.webp";
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const page = await mountPage(t, typed({ logoUrl, cover }));
   assert.ok(page.action(), "a creator with a coin of their own is offered a new one");
 
   await page.press();
@@ -131,7 +130,8 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
   assert.deepEqual([after.draft.name, after.draft.symbol, after.draft.tagline, after.draft.first_buy], ["", "", "", 0]);
   assert.deepEqual([after.draft.virtual_quote, after.draft.graduation_target], [0, 0], "the raise amounts wait for the coin's price again");
   assert.equal(after.amountsFor, after.draft.quote_type, "and they are asked for");
-  assert.equal(after.logoUrl, "https://blob.example/pip.webp", "the picture is the stored row's, which this page cannot clear");
+  assert.equal(after.logoUrl, null);
+  assert.equal(after.cover, null);
   assert.equal(after.step, "coin", "the creator starts at the first step");
   assert.equal(after.dirty, true, "the empty coin is queued to save");
   assert.equal(after.touched.size, 0, "nothing counts as typed, so an empty form shows no errors");
@@ -144,6 +144,8 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
 
   await offer!.press();
   const back = launchStore.get();
+  assert.equal(back.logoUrl, logoUrl);
+  assert.deepEqual(back.cover, cover);
   assert.deepEqual([back.draft.name, back.draft.symbol, back.draft.first_buy], ["Pip", "PIP", 25], "the undo brings the coin back whole");
   assert.deepEqual([back.draft.virtual_quote, back.draft.graduation_target], [1_694, 4_800], "with its own raise amounts");
   assert.equal(back.amountsFor, null, "which are no longer waiting on a price");
@@ -191,7 +193,7 @@ test("A failed Undo write never says the restored draft was saved", async (t) =>
   assert.ok(refusal(), "leaving the editor doesn't dismiss a durable-save failure");
 });
 
-test("A second New coin supersedes a queued Undo instead of acknowledging the blank draft as the restoration", async (t) => {
+test("A second Reset draft supersedes a queued Undo instead of acknowledging the blank draft as the restoration", async (t) => {
   const reset = Promise.withResolvers<Response>();
   const writes: string[] = [];
   const initial = typed();
@@ -506,8 +508,28 @@ test("An ordinary stalled save times out, and the next save reads the row before
   assert.equal(launchStore.get().version, 3);
 });
 
-for (const mediaFirst of [true, false]) {
-  test(`Cover removal and Undo use one version at a time (cover first: ${mediaFirst})`, async (t) => {
+test("A cover removal in flight prevents resetting a draft with an unsettled cover", async (t) => {
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ cover });
+  const row = { ...await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse, cover };
+  const reply = Promise.withResolvers<Response>();
+  const page = await mountPage(t, { ...initial, stored: row }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      assert.equal(init?.method, "DELETE");
+      return reply.promise;
+    },
+  }) });
+  let removing!: Promise<void>;
+  await act(async () => { removing = page.removeCover(); });
+  assert.equal(page.action(), null);
+  assert.equal(startLaunchAgain(), null);
+  await act(async () => { reply.resolve(Response.json({ ...row, version: 3, cover: null })); await removing; });
+  assert.equal(launchStore.get().cover, null);
+  assert.ok(page.action());
+});
+
+test("Undo and the next cover removal use one version at a time", async (t) => {
     const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
     const initial = typed({ cover });
     const row = { ...await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse, cover };
@@ -518,35 +540,96 @@ for (const mediaFirst of [true, false]) {
       fetch: async (url, init) => {
         if (init?.method === "DELETE") {
           calls.push(`DELETE ${new URL(String(url), "https://blast.test").searchParams.get("version")}`);
-          return mediaFirst ? reply.promise : draftResponse(initial, initial.draft, 4);
+          return draftResponse(initial, initial.draft, 4);
         }
         const { version, draft } = JSON.parse(String(init?.body));
         calls.push(`PUT ${version}`);
-        return mediaFirst ? draftResponse(initial, draft, 4) : reply.promise;
+        assert.deepEqual(draft, initial.draft);
+        return reply.promise;
       },
     }) });
     let removing!: Promise<void>;
-    const queueRemoval = () => act(async () => { removing = page.removeCover(); });
-    if (mediaFirst) await queueRemoval();
     await page.press();
     const undo = (await page.offer())!.press;
-    if (!mediaFirst) await undo();
+    await undo();
     await waitFor(() => calls.length, "the first operation is on the wire");
-    if (mediaFirst) await undo();
-    else await queueRemoval();
-    assert.deepEqual(calls, mediaFirst ? ["DELETE 2"] : ["PUT 2"], "only the first operation can reach the server");
+    await act(async () => { removing = page.removeCover(); });
+    assert.deepEqual(calls, ["PUT 2"], "only the first operation can reach the server");
     await act(async () => {
-      reply.resolve(Response.json({ ...row, version: 3, cover: mediaFirst ? null : cover }));
+      reply.resolve(Response.json({ ...row, version: 3, cover }));
       await removing;
     });
     await waitFor(() => launchStore.get().version === 4, "both edits finished");
-    assert.deepEqual(calls, mediaFirst ? ["DELETE 2", "PUT 3"] : ["PUT 2", "DELETE 3"]);
+    assert.deepEqual(calls, ["PUT 2", "DELETE 3"]);
     assert.equal(launchStore.get().cover, null);
     assert.equal(launchStore.get().draft.name, "Pip");
     assert.equal(launchStore.get().saveConflict, false);
     assert.equal(launchStore.get().dirty, false);
+});
+
+test("Undo keeps both images visible while the preceding reset save is in flight", async (t) => {
+  const logoUrl = "https://blob.example/pip.webp";
+  const cover = { url: "https://blob.example/pip-cover.webp", width: 1_536, height: 512 };
+  const initial = typed({ logoUrl, cover });
+  const original = { ...await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse, logo_url: logoUrl, cover };
+  const cleared = Promise.withResolvers<Response>();
+  const restored = Promise.withResolvers<Response>();
+  const calls: { version: number; draft: LaunchState["draft"]; show_images: { logo: boolean; cover: boolean } }[] = [];
+  const page = await mountPage(t, { ...initial, stored: original }, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      const request = JSON.parse(String(init?.body)) as (typeof calls)[number];
+      calls.push(request);
+      return calls.length === 1 ? cleared.promise : restored.promise;
+    },
+  }) });
+  await page.press();
+  await act(async () => { void page.flush(); });
+  assert.deepEqual(calls[0]?.show_images, { logo: false, cover: false });
+  await (await page.offer())!.press();
+  assert.equal(launchStore.get().logoUrl, logoUrl);
+  assert.deepEqual(launchStore.get().cover, cover);
+  await act(async () => {
+    cleared.resolve(draftResponse(initial, calls[0]!.draft, 3));
+    await waitFor(() => calls.length === 2, "Undo sent a save using the reset's version");
   });
-}
+  assert.equal(calls[1]?.version, 3);
+  assert.deepEqual(calls[1]?.show_images, { logo: true, cover: true });
+  assert.equal(launchStore.get().logoUrl, logoUrl);
+  assert.deepEqual(launchStore.get().cover, cover);
+  await act(async () => { restored.resolve(Response.json({ ...original, version: 4 })); });
+  assert.equal(launchStore.get().pendingImages, null);
+  assert.equal(launchStore.get().dirty, false);
+  assert.ok(liveToast("launch-undo-save"));
+});
+
+test("Reset starts saving immediately and guards reload until the images and fields are confirmed", async (t) => {
+  const initial = typed({ logoUrl: "https://blob.example/pip.webp" });
+  const reply = Promise.withResolvers<Response>();
+  const calls: { version: number; draft: LaunchState["draft"]; show_images: unknown }[] = [];
+  const page = await mountPage(t, initial, {
+    autoSave: true,
+    api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: (_url, init) => {
+        calls.push(JSON.parse(String(init?.body)) as (typeof calls)[number]);
+        return reply.promise;
+      },
+    }),
+  });
+  // Keep the 800ms typing timer frozen: the explicit reset should send
+  // independently of it, and reload would interrupt this request.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await page.press();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0]?.show_images, { logo: false, cover: false });
+  assert.equal(calls[0]?.draft.name, "");
+  const wouldUnload = () => window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
+  assert.equal(wouldUnload(), false);
+  await act(async () => { reply.resolve(draftResponse(initial, calls[0]!.draft, 3)); });
+  assert.equal(wouldUnload(), true);
+  assert.equal(launchStore.get().pendingReset, null);
+});
 
 for (const kind of ["logo", "cover"] as const) {
   test(`An in-flight ${kind} upload holds autosave until its version is adopted`, async (t) => {
@@ -731,7 +814,7 @@ test("A cover version conflict keeps the local fields and pauses writes until re
 });
 
 for (const externalText of [false, true]) {
-  test(`Cover removal only advances Undo's write version when stored text is unchanged (${externalText})`, async (t) => {
+  test(`Cover removal only advances the local save version when stored text is unchanged (${externalText})`, async (t) => {
     const initial = typed();
     const known = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
     const deletion = Promise.withResolvers<Response>();
@@ -750,15 +833,13 @@ for (const externalText of [false, true]) {
     }) });
     let removing!: Promise<void>;
     await act(async () => { removing = page.removeCover(); });
-    await page.press();
-    const offer = await page.offer();
+    await act(async () => launchStore.edit((draft) => ({ ...draft, name: "Local edit" })));
     const saved = externalText ? { ...initial.draft, name: "Other tab" } : initial.draft;
     await act(async () => { deletion.resolve(draftResponse(initial, saved, 4)); await removing; });
     assert.equal(launchStore.get().version, externalText ? 2 : 4);
-    await offer!.press();
-    await waitFor(() => externalText ? refusal() : launchStore.get().version === 5, "Undo finished");
+    if (!externalText) await act(async () => { await page.flush(); });
     assert.deepEqual(calls, externalText ? ["DELETE"] : ["DELETE", "PUT 4"]);
-    assert.equal(launchStore.get().draft.name, "Pip");
+    assert.equal(launchStore.get().draft.name, "Local edit");
     assert.equal(launchStore.get().saveConflict, externalText);
   });
 }
@@ -782,6 +863,33 @@ test("A same-version publish freeze never replaces local text while recovering U
   assert.equal(launchStore.get().draft.name, "Pip");
   assert.equal(launchStore.get().saveConflict, true);
 });
+
+for (const lostReply of [false, true]) {
+  test(`A publishing draft with matching text cannot replace the restored cover (${lostReply})`, async (t) => {
+    const cover = { url: "https://blob.example/original-cover.webp", width: 1_536, height: 512 };
+    const initial = typed({ cover });
+    const body = await draftResponse(initial, initial.draft, 2).json() as LaunchDraftResponse;
+    const calls: string[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        calls.push(init?.method ?? "GET");
+        if (init?.method === "GET") return Response.json({
+          ...body, publishing: true, cover: { ...cover, url: "https://blob.example/other-cover.webp" },
+        });
+        if (lostReply) throw new Error("lost Undo reply");
+        return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+      },
+    }) });
+    await page.press();
+    await (await page.offer())!.press();
+    await waitFor(refusal, "the publishing draft cannot accept Undo");
+    assert.deepEqual(calls, ["PUT", "GET"]);
+    assert.deepEqual(launchStore.get().cover, cover);
+    assert.deepEqual(launchStore.get().pendingImages?.cover, cover);
+    assert.equal(launchStore.get().saveConflict, true);
+  });
+}
 
 for (const lostReply of [false, true]) {
   test(`A published save refusal keeps mismatching Undo text available to copy (${lostReply})`, async (t) => {
@@ -1119,7 +1227,7 @@ test("A late Undo response can't dirty a replacement session using the same acco
   assert.equal(launchStore.get().draft.name, "");
 });
 
-test("New coin stays away from a coin the creator has not started", async (t) => {
+test("Reset draft stays away from a coin the creator has not started", async (t) => {
   const untouched = await mountPage(t, fresh({ draftId: null }));
   assert.equal(untouched.action(), null, "an untouched coin has nothing to throw away");
 
@@ -1249,7 +1357,7 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   );
 });
 
-test("New coin and Undo cannot change a draft until publishing state is known", async (t) => {
+test("Reset draft and Undo cannot change a draft until publishing state is known", async (t) => {
   const page = await mountPage(t, typed());
   await page.press();
   const offer = await page.offer();
@@ -1259,14 +1367,20 @@ test("New coin and Undo cannot change a draft until publishing state is known", 
   await offer.press();
   assert.equal(launchStore.get().draft.name, "", "Undo cannot change a draft during a publish attempt");
   await act(async () => launchStore.reset(typed({ staleDraft: true })));
-  assert.equal(page.action(), null, "a failed reconciliation keeps New coin hidden after the sheet closes");
+  assert.equal(page.action(), null, "a failed reconciliation keeps Reset draft hidden after the sheet closes");
   assert.equal(startLaunchAgain(), null, "the store also refuses a stale draft");
   assert.equal(launchStore.get().draft.name, "Pip");
 });
 
-test("A picture on its own is not something the form can start again from", async (t) => {
-  const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", logoUrl: "https://blob.example/pip.webp" }));
-  assert.equal(page.action(), null, "the logo belongs to the stored row and has its own replace control");
+test("An image-only draft can reset and Undo", async (t) => {
+  const logoUrl = "https://blob.example/pip.webp";
+  const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", version: 2, logoUrl }));
+  assert.ok(page.action());
+  await page.press();
+  assert.equal(launchStore.get().logoUrl, null);
+  assert.equal(launchStore.get().dirty, true);
+  await (await page.offer())!.press();
+  assert.equal(launchStore.get().logoUrl, logoUrl);
 });
 
 test("The undo belongs to the account it was offered on", async (t) => {

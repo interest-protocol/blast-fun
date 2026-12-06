@@ -15,7 +15,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -35,31 +35,40 @@ function regressesDraft(body: LaunchDraftResponse, current: LaunchState, frozen:
     || (current.publishing && !frozen && body.version === current.version);
 }
 
+function canAdoptDraft(body: LaunchDraftResponse, current: LaunchState, sameDraft: boolean, source: "read" | "save" | "conflict", frozen: boolean): boolean {
+  if (current.saveConflict) return false;
+  return sameDraft ? !regressesDraft(body, current, frozen) : source === "read";
+}
+
+function matchesImages(body: LaunchDraftResponse, images: LaunchDraftImages | null): boolean {
+  return images === null || (body.logo_url === images.logoUrl && body.cover?.url === images.cover?.url);
+}
+
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
 export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "save" | "conflict", newerLocalEdits?: boolean): boolean {
   const current = launchStore.get();
-  if (current.saveConflict) return false;
   const sameDraft = current.draftId === body.draft_id;
-  if (!sameDraft && source !== "read") return false;
   const frozen = body.publishing || body.published_launch_id !== null;
-  if (sameDraft && regressesDraft(body, current, frozen)) return false;
+  if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
   const keepTyping = source === "save";
   const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
+  const keepImages = keepTyping && !matchesImages(body, current.pendingImages);
   launchStore.set({
     phase: "ready",
     staleDraft: sameDraft && source !== "read" && current.staleDraft,
     draftId: body.draft_id,
     version: body.version,
     stored: body,
+    pendingReset: keepTyping ? current.pendingReset : null,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules: body.rules,
-    logoUrl: body.logo_url,
     publishing: body.publishing,
-    cover: body.cover,
+    ...(keepImages ? {} : { logoUrl: body.logo_url, cover: body.cover, pendingImages: null }),
     publishedLaunchId: body.published_launch_id,
     // A swapped coin is saved back, so the stored draft stops holding it.
-    ...(replaced ? { draft, dirty: draft !== body.draft } : { dirty: true }),
+    ...(replaced ? { draft } : {}),
+    dirty: !replaced || draft !== body.draft || keepImages,
     // A loaded draft keeps its own amounts. One stored before its price arrived gets them now, and saves them.
     // It is also somebody else's work — the first load, or another tab's draft —
     // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
@@ -124,7 +133,7 @@ export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; sign
 }
 
 type DraftSession = Pick<LaunchState, "accountId" | "draftId" | "draftEpoch">;
-type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing"> & { draftId: string };
+type DraftWrite = DraftSession & Pick<LaunchState, "version" | "draft" | "publishing" | "pendingImages"> & { draftId: string };
 
 function sameDraftSession(session: DraftSession): boolean {
   const { accountId, draftId, draftEpoch } = launchStore.get();
@@ -150,6 +159,10 @@ function matchesStoredDraft(left: LaunchState["draft"], right: LaunchState["draf
   } catch {
     return false;
   }
+}
+
+function matchesLocalDraft(body: LaunchDraftResponse, local: Pick<LaunchState, "draft" | "pendingImages">): boolean {
+  return matchesStoredDraft(body.draft, local.draft) && matchesImages(body, local.pendingImages);
 }
 
 /** Bound the whole wait, including credentials and a response body that never finishes. */
@@ -195,7 +208,7 @@ function applyReconciledPredecessor(
   // A read with a different version can confirm content, but not authorize a write.
   if (body.version !== write.version || launchStore.get().version !== write.version) holdDraftSave();
   if (body.published_launch_id !== null || (body.publishing && (guarded || !write.publishing))) {
-    if (!matchesStoredDraft(body.draft, launchStore.get().draft)) holdDraftSave();
+    if (!matchesLocalDraft(body, launchStore.get())) holdDraftSave();
     adoptLaunchDraft(body, "read");
     throw new PublicError("This draft has started launching and can no longer be restored.", { code: "draft_published" });
   }
@@ -237,7 +250,9 @@ async function sendDraftWrite(api: Api, write: DraftWrite, signal?: AbortSignal)
   // Another response may carry the stored body while this write is still out.
   // Keep the local body authoritative until this acknowledgement is accepted.
   launchStore.set({ dirty: true });
-  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft), signal);
+  const images = write.pendingImages;
+  const showImages = images ? { logo: images.logoUrl !== null, cover: images.cover !== null } : undefined;
+  const answer = await draftRequestWithin(api, (options) => saveLaunchDraft(options, write.draftId, write.version, write.draft, showImages), signal);
   return { write, answer };
 }
 
@@ -248,9 +263,9 @@ async function confirmLostUndo(
   if (!body) return null;
   if (!recovery.admit()) throw undoUnavailable();
   if (!body.publishing && body.published_launch_id === null && body.version > write.version
-    && matchesStoredDraft(body.draft, write.draft)) {
+    && matchesStoredDraft(body.draft, write.draft) && matchesImages(body, write.pendingImages)) {
     // A read can confirm the desired state, but it cannot rebase unsaved edits.
-    if (!matchesStoredDraft(body.draft, launchStore.get().draft)) holdDraftSave();
+    if (!matchesLocalDraft(body, launchStore.get())) holdDraftSave();
     return { write: { ...write, draft: launchStore.get().draft }, answer: { status: "ok", body, httpStatus: 200 } };
   }
   applyReconciledPredecessor(body, write, true);
@@ -282,20 +297,21 @@ async function reloadPublishedDraft(
   const stored = await draftRequestWithin(api, (options) => fetchLaunchDraft(options, current.draftId));
   if (!sameDraftSession(current)) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   const local = launchStore.get();
-  if (local.saveConflict || ((preserveLocal || local.draft !== current.draft)
-    && (stored.status !== "ok" || !matchesStoredDraft(stored.body.draft, local.draft)))) holdDraftSave(answer);
+  const hasLocalChanges = preserveLocal || local.draft !== current.draft || local.pendingImages !== null;
+  if (local.saveConflict || (hasLocalChanges && (stored.status !== "ok" || !matchesLocalDraft(stored.body, local)))) holdDraftSave(answer);
   if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
   toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
   throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
 }
 
 function confirmFromNewerRow(write: DraftWrite, answer: LaunchDraftResponse): boolean {
-  const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId } = launchStore.get();
+  const { draftId, dirty, draft, version, stored, saveConflict, publishing, publishedLaunchId, pendingImages } = launchStore.get();
   if (saveConflict || !dirty || answer.draft_id !== draftId || answer.version >= version) return false;
   if (!stored || stored.draft_id !== draftId || stored.version !== version || publishing !== write.publishing || publishedLaunchId !== null) return false;
-  if (!matchesStoredDraft(stored.draft, write.draft)) return false;
+  if (!matchesStoredDraft(stored.draft, write.draft) || !matchesImages(stored, write.pendingImages)) return false;
   // Do not install the older acknowledgement's metadata or rebase a retry.
-  launchStore.set({ dirty: draft !== write.draft });
+  const imagesSaved = matchesImages(stored, pendingImages);
+  launchStore.set({ dirty: draft !== write.draft || !imagesSaved, ...(imagesSaved ? { pendingImages: null } : {}) });
   return true;
 }
 
@@ -309,6 +325,7 @@ async function applySaveAnswer(
   api: Api, current: DraftWrite, answer: WriteResponse, toast: ReturnType<typeof useToast>, preserveLocal: boolean,
 ): Promise<void> {
   if (answer.status === "ok") {
+    if (!matchesImages(answer.body, current.pendingImages)) holdDraftSave();
     // Adopting and clearing dirty is one update. A stale answer may not do either.
     const newerLocalEdits = launchStore.get().draft !== current.draft;
     if (!adoptLaunchDraft(answer.body, "save", newerLocalEdits) && !confirmFromNewerRow(current, answer.body)) holdDraftSave();
@@ -324,7 +341,7 @@ async function applySaveAnswer(
 }
 
 function activeDraftWrite(guarded: boolean, predecessorVersion?: number): DraftWrite | null {
-  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft } = launchStore.get();
+  const { draftId, phase, dirty, version, publishing, publishedLaunchId, accountId, draftEpoch, draft, pendingImages } = launchStore.get();
   if (!draftId || phase !== "ready" || (!dirty && version > 0) || publishedLaunchId !== null) return null;
   if (guarded && version === 0) {
     // The current cookie can't authorize creating a row for a captured account.
@@ -333,7 +350,7 @@ function activeDraftWrite(guarded: boolean, predecessorVersion?: number): DraftW
   }
   if (publishing && !dirty) return null;
   if (predecessorVersion !== undefined && version !== predecessorVersion) holdDraftSave();
-  return { accountId, draftId, draftEpoch, version, draft, publishing };
+  return { accountId, draftId, draftEpoch, version, draft, publishing, pendingImages };
 }
 
 async function reconcilePreviousWrite(
@@ -347,7 +364,8 @@ async function reconcilePreviousWrite(
   if (body.version > previous.version && body.published_launch_id === null
     && current.publishedLaunchId === null && body.publishing === previous.publishing
     && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
-    && matchesStoredDraft(body.draft, current.draft)) {
+    && matchesStoredDraft(body.draft, current.draft)
+    && matchesImages(body, previous.pendingImages) && matchesImages(body, current.pendingImages)) {
     // Nothing remains to save. Confirm a stored result without treating the new
     // version as permission to retry the uncertain write or rebase local typing.
     if (!adoptLaunchDraft(body, "save", false)) holdDraftSave();
@@ -368,7 +386,7 @@ async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal
  * Saves the typed draft, one save at a time, after a pause in typing; the
  * returned `save` resolves once the store holds a stored version.
  */
-export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase" | "saveConflict">): SaveLaunch {
+export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirty" | "phase" | "saveConflict" | "pendingImages" | "pendingReset">): SaveLaunch {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
   const uncertain = useRef<DraftWrite | null>(null);
@@ -410,14 +428,32 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
     });
   }, [api, captureScope, toast]);
 
-  const { draft, dirty, phase, saveConflict } = state;
+  const { draft, dirty, phase, saveConflict, pendingImages, pendingReset } = state;
+  useLayoutEffect(() => {
+    if (!pendingReset || !dirty || saveConflict || phase !== "ready") return;
+    const session = launchStore.get();
+    const inReset = () => sameDraftSession(session) && launchStore.get().pendingReset === pendingReset;
+    // Reset is an explicit action. Do not lose it to the typing debounce or
+    // let a tab reload before the same save confirms the fields and images.
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    void save().catch((error: unknown) => {
+      if (inReset()) toast("Draft reset couldn’t be confirmed", {
+        tone: "error", sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
+      });
+    }).finally(() => {
+      window.removeEventListener("beforeunload", warnBeforeUnload);
+      if (inReset()) launchStore.set({ pendingReset: null });
+    });
+  }, [dirty, phase, saveConflict, pendingReset, save, toast]);
+
   useEffect(() => {
-    if (!dirty || saveConflict || phase !== "ready") return;
+    if (!dirty || pendingReset || saveConflict || phase !== "ready") return;
     const timer = setTimeout(() => {
       void save().catch(() => undefined);
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [draft, dirty, phase, saveConflict, save]);
+  }, [draft, dirty, phase, saveConflict, pendingImages, pendingReset, save]);
   return save;
 }
 
@@ -428,7 +464,9 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
   if (current.dirty && !sameText) {
     // Display confirmed media, but let the save queue verify matching local
     // text directly before adopting the version or declaring it saved.
-    if (matchesStoredDraft(body.draft, current.draft)) launchStore.set({ logoUrl: body.logo_url, cover: body.cover });
+    if (matchesStoredDraft(body.draft, current.draft)) {
+      if (!current.pendingImages) launchStore.set({ logoUrl: body.logo_url, cover: body.cover });
+    }
     else launchStore.set({ saveConflict: true });
     return;
   }
@@ -501,7 +539,8 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     const { draftId } = session;
     const scope = captureScope();
     const inSession = () => scope() && sameDraftSession(session);
-    if (!draftId || !canUpdateMedia(inSession)) return Promise.resolve();
+    if (!draftId || !canUpdateMedia(inSession) || session.coverRemoving) return Promise.resolve();
+    launchStore.set({ coverRemoving: true });
     const saved = session.dirty ? save() : null;
     return queueLaunchWrite(session.accountId, async () => {
       try {
@@ -517,6 +556,8 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
       holdBlockedMedia(answer);
       if (answer.status === "ok") adoptMediaResponse(answer.body);
       else toast("The cover couldn’t be removed", { tone: "error", sub: diagnosticMessage("Try again in a moment.", answer) });
+    }).finally(() => {
+      if (scope() && launchStore.get().editorEpoch === session.editorEpoch) launchStore.set({ coverRemoving: false });
     });
   }, [api, captureScope, save, toast]);
   return { upload, removeCover };

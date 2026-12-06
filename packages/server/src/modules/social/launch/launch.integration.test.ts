@@ -250,6 +250,61 @@ async function coverForm(background: string): Promise<FormData> {
   return form;
 }
 
+test("draft reset saves detached images and Undo reattaches only that draft's images", { skip }, () =>
+  withDatabase(async ({ routes: make, logos, png }) => {
+    const covers = new Set<string>();
+    const routes = make({
+      coverStore: () => ({
+        async write(key) {
+          const url = `https://blob.example/${key}`;
+          covers.add(url);
+          return { url };
+        },
+        async remove(url) { covers.delete(url); },
+      }),
+    });
+    const id = uuid(0x10f);
+    const logo = await finishedDraft(routes, png, id);
+    const original = await ok<LaunchDraftResponse>(await routes.cover.POST(request(KAI.did, `${path(id, "/cover")}&version=${logo.version}`, {
+      method: "POST", body: await coverForm("#ffa500"),
+    }), testClient()));
+    assert.ok(original.logo_url && original.cover);
+
+    const save = (did: string, version: number, draft: LaunchDraft, showImages?: { logo: boolean; cover: boolean }) =>
+      routes.draft.PUT(request(did, path(id), {
+        method: "PUT", json: { version, draft, ...(showImages ? { show_images: showImages } : {}) },
+      }), testClient());
+    const blank = named({ name: "", symbol: "", description: "" });
+    const reset = await ok<LaunchDraftResponse>(await save(KAI.did, original.version, blank, { logo: false, cover: false }));
+    assert.equal(reset.version, original.version + 1);
+    const reloaded = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(reloaded.draft.name, "");
+    assert.equal(reloaded.logo_url, null);
+    assert.equal(reloaded.cover, null);
+    assert.ok(reloaded.issues.some((issue) => issue.path === "logo"));
+    assert.equal(logos.size, 1, "Undo still has the original logo file");
+    assert.ok(covers.has(original.cover.url), "Undo still has the original cover file");
+    assert.equal((await save(MIRA.did, reset.version, original.draft, { logo: true, cover: true })).status, 404);
+    assert.equal((await save(KAI.did, original.version, blank, { logo: true, cover: true })).status, 409);
+
+    const autosaved = await ok<LaunchDraftResponse>(await save(KAI.did, reset.version, { ...blank, virtual_quote: 2_000 }));
+    assert.equal(autosaved.logo_url, null);
+    assert.equal(autosaved.cover, null);
+    const undone = await ok<LaunchDraftResponse>(await save(KAI.did, autosaved.version, original.draft, { logo: true, cover: true }));
+    assert.deepEqual(undone.draft, original.draft);
+    assert.equal(undone.logo_url, original.logo_url);
+    assert.deepEqual(undone.cover, original.cover);
+
+    const detached = await ok<LaunchDraftResponse>(await save(KAI.did, undone.version, blank, { logo: true, cover: false }));
+    const replaced = await ok<LaunchDraftResponse>(await routes.cover.POST(request(KAI.did, `${path(id, "/cover")}&version=${detached.version}`, {
+      method: "POST", body: await coverForm("#663399"),
+    }), testClient()));
+    assert.ok(replaced.cover);
+    assert.notEqual(replaced.cover.url, original.cover.url);
+    assert.equal(covers.has(original.cover.url), false, "replacing a detached cover retires its obsolete file");
+    assert.ok(covers.has(replaced.cover.url));
+  }));
+
 for (const media of ["cover", "logo"] as const) {
   test(`a delayed ${media} upload cannot write after a reloaded editor removes the cover`, { skip }, () =>
     withDatabase(async ({ routes: make, png }) => {
