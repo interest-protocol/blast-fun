@@ -206,8 +206,10 @@ test("a row with no gain shows a dash and says why, never a blank cell", () => {
   assert.equal(unclassified.gainMissing?.note, "Some past transactions couldn’t be identified as trades, so gain isn’t available.");
   assert.equal(portfolioCoinOf({ ...COIN, basis_complete: false, pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
     "Part of what you paid for this isn\u2019t known yet, so there is no gain.");
-  assert.equal(portfolioCoinOf({ ...COIN, value_usd: null, pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
-    "No price for this coin yet, so there is no gain.");
+  const noPrice = portfolioCoinOf({ ...COIN, value_usd: null }, false);
+  assert.equal(noPrice.gain, null);
+  assert.equal(noPrice.cost, "$800.00");
+  assert.equal(noPrice.gainMissing?.note, "No price for this coin yet, so there is no gain.");
   assert.equal(portfolioCoinOf({ ...COIN, basis_usd: "0.00", pnl_usd: null, pnl_multiple: null }, false).gainMissing?.note,
     "You paid nothing for this, so there is no gain to measure.");
   // Hidden amounts hide the figure and explain nothing.

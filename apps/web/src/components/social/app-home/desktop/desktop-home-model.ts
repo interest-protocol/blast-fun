@@ -301,7 +301,7 @@ function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCo
 export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin {
   const name = coin.name ?? coin.symbol;
   const value = holdingUsd(coin);
-  const gain = hidden ? null : coinGain(coin);
+  const gain = hidden || value === null ? null : coinGain(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
