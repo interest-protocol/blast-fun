@@ -202,6 +202,7 @@ export const TABLE_OWNERSHIP = {
     "social_presale_raise_floor_rollout",
     // 0146 (/launch): each account's bonding-curve launch drafts and the published launch's details.
     "social_launch_drafts",
+    "social_launch_retired_media",
     // 0072 (UI-12 search and watchlist): each account's starred presales.
     "social_watchlist",
     // 0075 (UI-14 coins): the audit record of each withdrawal from a Blast wallet.

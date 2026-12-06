@@ -4,6 +4,7 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { findLinkedXAccount } from "@blast/server/lib/privy-adapter/adapter.ts";
+import { reserveAfterResponse } from "@blast/server/lib/request-work.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { confirmedLaunchPublication } from "@blast/server/modules/social/launch/runtime.ts";
@@ -33,6 +34,7 @@ export function creatorClaimRoutes(): CreatorClaimRoutes {
       signer: () => runtimeConfig().creatorClaimSigner,
       readPublishedLaunch: confirmedLaunchPublication,
       launchAssets: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
+      reserveMediaCleanup: reserveAfterResponse,
       blastWallet: blastWalletOf,
       linkedXSubject: async (did) => (await findLinkedXAccount(privyGateway(), did))?.xSubject ?? null,
       sponsor: (request) => sponsorService().sponsor({ ...request, intent: "creator_caps", presaleId: null }),

@@ -99,6 +99,18 @@ Use the same migration command from the PR or release commit's root
 - The migration command runs forward migrations. A schema rollback is a Neon restore into a new branch, with the endpoints switched to it. That loses the writes made since.
 - Prefer rolling forward. Check each release migration and its rollback instructions; do not assume every historical migration is reversible or additive.
 
+## Launch draft media
+
+The Render API retires draft-only media after sending the response. Postgres
+keeps pending deletes in `social_launch_retired_media`. Later draft media or
+publication requests retry a failed or interrupted deletion after its one-minute
+lease expires. Monitor the queue and `social.launch` removal failures if Blob
+is unavailable. Shared historical cover and logo keys are never queued.
+
+On code rollback, keep migration 0178 installed. The old API still reads and
+writes drafts, and its publication writes still journal detached launch-only
+media. Do not remove the journal or the accepted cover path while either is in use.
+
 ## Worker packaging
 
 The final stack runs `blast-keeper`, `vault-rewards`, `rewards-planner` and `vault-buyback` from `apps/workers/Dockerfile`, plus the separate `social` process. Each starts with `/app/apps/workers/start.sh <name>`. Follow [the worker contract and approved go-live checklist](workers.md). A source PR authorizes no Render changes. The live service configuration is declared in [render.yaml](../../render.yaml). Preserve account data, signer custody and human release evidence during the chain-only cutover.

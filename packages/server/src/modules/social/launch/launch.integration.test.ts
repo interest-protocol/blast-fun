@@ -338,6 +338,86 @@ test("draft reset saves detached images and Undo reattaches only that draft's im
     assert.ok(covers.has(replaced.cover.url));
   }));
 
+test("replaced attached logos survive a cleanup outage in the retirement queue until Blob confirms deletion", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const assets = new Set<string>();
+    let task: (() => Promise<unknown>) | undefined;
+    let offline = true;
+    const routes = make({
+      reserveMediaCleanup: () => ({ attach: (next) => { task = next; }, release() {} }),
+      logoStore: () => ({
+        async write(key) {
+          const url = `https://blob.example/${key}`;
+          assets.add(url);
+          return { url };
+        },
+        async remove(url) {
+          if (offline) throw new Error("Blob is offline");
+          assets.delete(url);
+        },
+      }),
+    });
+    const id = uuid(0x10fb);
+    const original = await finishedDraft(routes, png, id);
+    const upload = async (version: number, image: Buffer) => ok<LaunchDraftResponse>(await routes.logo.PUT(
+      request(KAI.did, `${path(id, "/logo")}&version=${version}`, {
+        method: "PUT", body: Uint8Array.from(image), headers: { "content-type": "image/png" },
+      }), testClient()));
+    const { default: sharp } = await import("sharp");
+    const blue = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#663399" } }).png().toBuffer();
+    const replacement = await upload(original.version, blue);
+    assert.notEqual(replacement.logo_url, original.logo_url);
+    const queue = () => admin.query("SELECT url FROM social_launch_retired_media WHERE draft_id = $1", [id]);
+    assert.deepEqual((await queue()).rows, [{ url: original.logo_url }], "the update commits the queue before background work starts");
+    assert.ok(task);
+    await task();
+    assert.equal(assets.size, 2);
+    assert.deepEqual((await queue()).rows, [{ url: original.logo_url }], "a failed deletion retains a retryable record");
+    offline = false;
+    await admin.query("UPDATE social_launch_retired_media SET retry_after = '-infinity' WHERE draft_id = $1", [id]);
+    const reused = await upload(replacement.version, blue);
+    assert.equal(reused.logo_url, replacement.logo_url);
+    await task();
+    assert.deepEqual([...assets], [replacement.logo_url]);
+    assert.deepEqual((await queue()).rows, []);
+  }));
+
+test("a publication written under rollback still retires detached files without touching published media", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, logos, png }) => {
+    const covers = new Set<string>();
+    const routes = make({
+      coverStore: () => ({
+        async write(key) {
+          const url = `https://blob.example/${key}`;
+          covers.add(url);
+          return { url };
+        },
+        async remove(url) { covers.delete(url); },
+      }),
+    });
+    const id = uuid(0x10fc);
+    const draft = await finishedDraft(routes, png, id);
+    const covered = await ok<LaunchDraftResponse>(await routes.cover.POST(request(KAI.did, `${path(id, "/cover")}&version=${draft.version}`, {
+      method: "POST", body: await coverForm("#663399"),
+    }), testClient()));
+    await ok(await routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: covered.version, draft: draft.draft, show_images: { logo: true, cover: false } },
+    }), testClient()));
+    const launchId = OBJECT("1a");
+    await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = clock_timestamp() WHERE draft_id = $1",
+      [id, COIN, launchId]);
+    assert.equal(covers.size, 1);
+    assert.deepEqual((await admin.query("SELECT url FROM social_launch_retired_media WHERE draft_id = $1", [id])).rows,
+      [{ url: covered.cover!.url }]);
+    const published = await ok<LaunchDraftResponse>(await routes.published.POST(request(KAI.did, path(id, "/published"), {
+      method: "POST", json: { launch_id: launchId },
+    }), testClient()));
+    assert.equal(published.published_launch_id, launchId);
+    assert.equal(published.logo_url, draft.logo_url);
+    assert.equal(covers.size, 0);
+    assert.equal(logos.size, 1);
+  }));
+
 test("a reset receipt only authorizes its own version and never creates a row while restoring", { skip }, () =>
   withDatabase(async ({ admin, routes: make }) => {
     const routes = make();
@@ -357,7 +437,7 @@ test("a reset receipt only authorizes its own version and never creates a row wh
     await refusal(await save(KAI.did, reset.version, named(), { after_reset: receipt }), 409, "draft_conflict");
   }));
 
-test("new writers remove both obsolete images when a pre-reset writer left two references", { skip }, () =>
+test("when a pre-reset writer left two references, new writers retire only exclusive draft media", { skip }, () =>
   withDatabase(async ({ admin, routes: make, logos, png }) => {
     const objects = new Set<string>();
     const routes = make({ coverStore: () => ({
@@ -391,19 +471,47 @@ test("new writers remove both obsolete images when a pre-reset writer left two r
     const detachedAgain = await hide(detached.version + 1);
     assert.deepEqual([...objects], [second], "Reset retires the superseded detached cover, not the legacy writer's new cover");
     assert.equal(logos.size, 0, "Reset retires the superseded draft-owned logo");
-    await legacyCover("b", legacyLogo);
+    const third = await legacyCover("b", legacyLogo);
     const replaced = await uploadCover(detachedAgain.version + 1, "#663399");
-    assert.deepEqual([...objects], [replaced.cover!.url], "replacement retires both the attached and detached covers");
+    assert.deepEqual([...objects], [second, third, replaced.cover!.url], "legacy covers use the same namespace as Create and are never queued");
+  }));
+
+test("deleting an older Launch draft cannot queue a deterministic cover that Create can reuse", { skip }, () =>
+  withDatabase(async ({ admin, routes: make }) => {
+    let task: (() => Promise<unknown>) | undefined;
+    const removed: string[] = [];
+    const routes = make({
+      reserveMediaCleanup: () => ({ attach: (next) => { task = next; }, release() {} }),
+      coverStore: () => ({
+        async write() { throw new Error("this fixture reuses a stored deterministic cover"); },
+        async remove(url) { removed.push(url); },
+      }),
+    });
+    const id = uuid(0x10fd);
+    await ok(await routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: 0, draft: named() },
+    }), testClient()), 201);
+    const key = `draft-covers/${id}/${"a".repeat(64)}.webp`;
+    const url = `https://blob.example/${key}`;
+    await admin.query("UPDATE social_launch_drafts SET cover_key = $2, cover_url = $3, cover_width = 1536, cover_height = 512 WHERE draft_id = $1", [id, key, url]);
+    assert.equal((await routes.draft.DELETE(request(KAI.did, path(id), { method: "DELETE" }), testClient())).status, 204);
+    await admin.query(`INSERT INTO social_presale_drafts (draft_id, account_id, version, body, cover_key, cover_url, cover_width, cover_height)
+      VALUES ($1, $2, 1, '{}'::jsonb, $3, $4, 1536, 512)`, [id, KAI.id, key, url]);
+    assert.ok(task);
+    await task();
+    assert.deepEqual(removed, []);
+    assert.equal((await admin.query("SELECT cover_url FROM social_presale_drafts WHERE draft_id = $1", [id])).rows[0]?.cover_url, url);
   }));
 
 for (const media of ["cover", "logo"] as const) {
-  test(`a delayed ${media} upload cannot write after a reloaded editor removes the cover`, { skip }, () =>
-    withDatabase(async ({ routes: make, png }) => {
+  test(`a delayed ${media} upload is rejected and remains retryable through a Blob outage`, { skip }, () =>
+    withDatabase(async ({ admin, routes: make, png }) => {
       const storageStarted = Promise.withResolvers<void>();
       const finishStorage = Promise.withResolvers<void>();
       const coverObjects = new Set<string>();
       const logoObjects = new Set<string>();
       let deferStorage = false;
+      let cleanupOffline = false;
       const write = async (key: string) => {
         if (deferStorage) {
           storageStarted.resolve();
@@ -418,7 +526,10 @@ for (const media of ["cover", "logo"] as const) {
             coverObjects.add(result.url);
             return result;
           },
-          async remove(url) { coverObjects.delete(url); },
+          async remove(url) {
+            if (cleanupOffline) throw new Error("Blob is offline");
+            coverObjects.delete(url);
+          },
         }),
         logoStore: () => ({
           async write(key) {
@@ -426,7 +537,10 @@ for (const media of ["cover", "logo"] as const) {
             logoObjects.add(result.url);
             return result;
           },
-          async remove(url) { logoObjects.delete(url); },
+          async remove(url) {
+            if (cleanupOffline) throw new Error("Blob is offline");
+            logoObjects.delete(url);
+          },
         }),
       });
       const id = uuid(0x10a);
@@ -467,6 +581,7 @@ for (const media of ["cover", "logo"] as const) {
         assert.equal(removed.version, original.version + 1);
         assert.equal(removed.cover, null);
       } finally {
+        cleanupOffline = true;
         finishStorage.resolve();
         await upload;
       }
@@ -478,8 +593,15 @@ for (const media of ["cover", "logo"] as const) {
       assert.equal(saved.version, original.version + 1);
       assert.equal(saved.cover, null);
       assert.equal(saved.logo_url, null);
-      assert.equal(coverObjects.size, 0, "a refused upload cannot leave a draft cover in storage");
-      assert.deepEqual([...logoObjects], retainedLogoUrl ? [retainedLogoUrl] : [], "only the refused logo is removed");
+      const queued = await admin.query("SELECT kind, url FROM social_launch_retired_media WHERE draft_id = $1", [id]);
+      assert.equal(queued.rowCount, 1, "the only remaining object is the refused upload");
+      assert.equal(queued.rows[0]?.kind, media);
+      assert.ok((media === "cover" ? coverObjects : logoObjects).has(queued.rows[0]?.url));
+      cleanupOffline = false;
+      await admin.query("UPDATE social_launch_retired_media SET retry_after = '-infinity' WHERE draft_id = $1", [id]);
+      await ok(await removeCover(saved.version));
+      assert.equal(coverObjects.size, 0);
+      assert.deepEqual([...logoObjects], retainedLogoUrl ? [retainedLogoUrl] : [], "a retry removes only the refused upload");
     }));
 }
 

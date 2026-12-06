@@ -382,23 +382,28 @@ function activeDraftWrite(guarded: boolean, anchor: DraftSaveAnchor): DraftWrite
 async function reconcilePreviousWrite(
   api: Api, previous: DraftWrite, inSession: () => boolean, admit: () => boolean,
   guarded: boolean,
-): Promise<boolean> {
+): Promise<DraftSaveAnchor | null> {
   const body = await readAfterLostWrite(api, previous, inSession);
   if (!admit()) throw undoUnavailable();
-  if (!body) return false;
+  const retry = { version: previous.version, afterReset: previous.afterReset };
+  if (!body) return retry;
   const current = launchStore.get();
   if (body.version > previous.version && body.published_launch_id === null
     && current.publishedLaunchId === null && body.publishing === previous.publishing
     && current.publishing === previous.publishing && matchesStoredDraft(body.draft, previous.draft)
-    && matchesStoredDraft(body.draft, current.draft)
-    && matchesImages(body, previous.pendingImages) && matchesImages(body, current.pendingImages)) {
+    && matchesImages(body, previous.pendingImages)) {
     // Nothing remains to save. Confirm a stored result without treating the new
     // version as permission to retry the uncertain write or rebase local typing.
+    if (!matchesLocalDraft(body, current)) holdDraftSave();
     if (!adoptLaunchDraft(body, "save", false)) holdDraftSave();
-    return true;
+    return null;
   }
+  // An uncommitted restore may still be one version behind its own reset.
+  // Only the original receipt can authorize that version, not the read.
+  if (previous.afterReset && body.version === previous.version + 1
+    && !body.publishing && body.published_launch_id === null) return retry;
   applyReconciledPredecessor(body, previous, guarded);
-  return false;
+  return retry;
 }
 
 async function sendWithRecovery(api: Api, write: DraftWrite, signal: AbortSignal | undefined, guarded: boolean, recovery: UndoRecovery) {
@@ -416,9 +421,9 @@ async function draftSaveAnchor(
   // The server can confirm this exact reset and save the new state in one
   // compare-and-set. Do not treat any other advanced version as our own.
   if (previous.pendingReset) return { version: previous.version, afterReset: previous.pendingReset };
-  const confirmed = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
+  const anchor = await reconcilePreviousWrite(api, previous, inSession, admit, guarded);
   uncertain.current = null;
-  return confirmed ? null : { version: previous.version, afterReset: null };
+  return anchor;
 }
 
 function editorCreationSignal(write: DraftWrite, editor: AbortController | null): AbortSignal | undefined {

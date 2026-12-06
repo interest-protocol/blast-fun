@@ -313,6 +313,64 @@ for (const outcome of ["committed", "committed before late Undo", "not committed
   });
 }
 
+for (const outcome of ["not saved", "saved", "foreign reset"] as const) {
+  test(`The next save recovers an interrupted Undo after a lost reset reply (${outcome})`, async (t) => {
+    const initial = typed();
+    const reset = Promise.withResolvers<Response>();
+    let body = initial.draft;
+    let storedVersion = initial.version;
+    let receipt: string | null = null;
+    let gets = 0;
+    const writes: { version: number; after_reset?: string }[] = [];
+    const page = await mountPage(t, initial, { api: () => ({
+      getAccessToken: () => Promise.resolve("token"),
+      fetch: async (_url, init) => {
+        if (init?.method === "GET") {
+          if (++gets === 1) throw new Error("offline");
+          return draftResponse(initial, body, storedVersion);
+        }
+        const { version, draft, reset_receipt, after_reset } = JSON.parse(String(init?.body));
+        writes.push({ version, after_reset });
+        if (writes.length === 1) {
+          body = draft;
+          receipt = reset_receipt;
+          storedVersion++;
+          return reset.promise;
+        }
+        assert.equal(version, initial.version);
+        assert.equal(after_reset, receipt);
+        if (writes.length === 2) {
+          if (outcome === "saved") { body = draft; storedVersion++; }
+          throw new Error("lost Undo reply");
+        }
+        if (outcome === "foreign reset") {
+          const draft = await draftResponse(initial, body, storedVersion).json();
+          return Response.json({ error: { code: "draft_conflict", draft } }, { status: 409 });
+        }
+        body = draft;
+        return draftResponse(initial, body, ++storedVersion);
+      },
+    }) });
+    await page.press();
+    let refused!: Promise<void>;
+    await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
+    await waitFor(() => writes.length, "reset was sent");
+    await (await page.offer())!.press();
+    await act(async () => { reset.reject(new Error("lost reset reply")); await refused; });
+    await waitFor(refusal, "Undo cannot confirm while offline");
+    await act(async () => {
+      if (outcome === "foreign reset") await assert.rejects(page.flush(), /Copy your unsaved edits/);
+      else await page.flush();
+    });
+    assert.equal(gets, 2);
+    assert.equal(writes.length, outcome === "saved" ? 2 : 3);
+    assert.equal(launchStore.get().draft.name, initial.draft.name);
+    assert.equal(launchStore.get().saveConflict, outcome === "foreign reset");
+    assert.equal(launchStore.get().dirty, outcome === "foreign reset");
+    assert.equal(launchStore.get().version, outcome === "foreign reset" ? initial.version : initial.version + 2);
+  });
+}
+
 test("A lost first reset can restore the existing draft without authorizing another create", async (t) => {
   const initial = typed({ version: 0 });
   const reset = Promise.withResolvers<Response>();
