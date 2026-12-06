@@ -16,7 +16,7 @@ that inserts the row, so those 39 GB replay from R2.
 | Where | `s3://blast-public-backups-use/daily/YYYY/MM/blast-public-<stamp>.dump` |
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
-| Size | about 321 MiB compressed, measured, from 827 MB of live tables |
+| Size | about 342 MiB compressed (358,525,519 bytes on 2026-12-06), measured, from 827 MB of live tables |
 | Kept | by the bucket's lifecycle rules: `daily/` 30 days, `weekly/` 180. This job never deletes a backup |
 | Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written once every check has passed and before the pointer below. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means. Markers are never expired by any rule, so one older than the lifecycle window names an archive that is gone — see [Restore](#restore) |
 | Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and live row counts. A shortcut, written **after** the marker; the marker for a given day is the authority, and it carries the same fields |
@@ -62,16 +62,16 @@ follow-up is one check in blast-infra's watchdog Worker: read
 
 ## Provisioning
 
-**Everything below except the cron service already exists, as of 2026-12-05.**
+**Everything below except the cron service already exists, as of 2026-12-06.**
 Checked, not assumed — each line says how it was checked, so a future reader can
 repeat it rather than trust this paragraph.
 
 | What | State |
 | --- | --- |
-| The bucket `blast-public-backups-use` | Exists and is empty. `s3api list-objects-v2` against it returns no contents, where the same call on a bucket the token does not cover is refused |
+| The bucket `blast-public-backups-use` | Exists, and holds real archives: four `daily/` dumps of about 342 MiB each from the manual runs of 2026-12-05 and 2026-12-06, two `weekly/` copies, two completion markers and `latest.json`. Only the two archives a marker names are recovery points — `completed/2026-12-05.json` names the 23:02:19 dump (10 roles, before the `defaclrole` fix) and `completed/2026-12-06.json` names the 01:13:17 one (11 roles), with `latest.json` agreeing. The other two dailies are debris from this work: the 00:06:19 one is the run that failed on the weekly copy, and nothing claims either is a recovery point. They expire under the bucket's 30-day rule; leaving them is deliberate, since the unmarked one is the clearest evidence that a failed run leaves nothing that looks like a backup. Token scope is what `s3api list-objects-v2` proves: it answers for this bucket and is refused for one the token does not cover |
 | An R2 token scoped to that one bucket | Exists, in `~/.config/blast-mission-control/blast-backup.env` as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It can list and write that bucket and nothing else |
 | The `blast_backup` role | Exists on the Neon `production` branch, holds `pg_read_all_data`, reads **161 of 161** tables in `public`, and has `statement_timeout = 1h`. Its password is in the same file as `BACKUP_DATABASE_PASSWORD`. Verified on both the primary and the replica's direct endpoint |
-| Retention | Enforced by the job, not by a bucket rule — see below |
+| Retention | The bucket's own lifecycle rules, which Jose created by hand on 2026-12-04: `daily/` 30 days, `weekly/` 180. This job never deletes a backup — see below |
 | The Render cron service | **Not created.** This is the one piece left |
 
 Two notes on what is deliberately not here.
@@ -140,7 +140,7 @@ Then set these seven environment variables on it. Every value already exists in
 | `BACKUP_ALERT_WEBHOOK_URL` | the alert webhook. Without it the only signal is the exit code |
 
 `BACKUP_MIN_BYTES` is in the blueprint but can be left unset: it defaults to
-200 MiB, which is the right floor for a 321 MiB archive.
+200 MiB, which is the right floor for a 342 MiB archive.
 
 ### Proving it worked
 
@@ -148,7 +148,7 @@ Trigger the job by hand in Render once, and check all five. The first run has
 already been done by hand from a workstation, against production, so these are
 here for the first run **on Render**:
 
-1. Its log ends with `backup complete:` and a byte count of roughly 321 MiB. Any
+1. Its log ends with `backup complete:` and a byte count of roughly 342 MiB. Any
    other ending is a failure; the run alerts and exits non-zero.
 2. The manifest exists and its numbers look right:
 
@@ -188,7 +188,7 @@ aws --endpoint-url "$AWS_ENDPOINT_URL_S3" s3 ls s3://blast-public-backups-use/co
 
 Plain version, for someone who has not read any of the above.
 
-The data lives in one file in R2, about 321 MiB, written nightly. Getting it
+The data lives in one file in R2, about 342 MiB, written nightly. Getting it
 back is a handful of commands and no cleverness: read the day's marker under
 `completed/` to learn which file to fetch, download it, build a restore list
 that skips the one view that cannot be rebuilt here, and run `pg_restore`. [Restore](#restore) has them in
@@ -228,7 +228,7 @@ copy is usable.
 
 ## Why `mission_control_cards` stays in the nightly
 
-That one table is 464 MB of the 827 MB, and 261 MiB of the 321 MiB dump — 81% of
+That one table is 464 MB of the 827 MB, and was 261 MiB of a 321 MiB dump when that split was measured — 81% of
 every night. It is still backed up in full, on purpose.
 
 `card_record -> 'avatar'` holds the image itself: an object of `bytesBase64`,
