@@ -12,15 +12,19 @@ const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchPageFrame } = await import("./LaunchScreen");
-const { fillLaunchAmounts, initialLaunchState, launchStore, useLaunchState } = await import("./launch-store");
+const { fillLaunchAmounts, initialLaunchState, launchStore, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 /**
  * The launch page's "New coin": it offers itself only once the creator has
- * something of their own, empties every field and picture, and its undo puts
- * the whole page back. The page fills the raise amounts from the raise coin's
- * price on its own, which is why `priced()` is here: those two numbers are the
- * page's work, not the creator's, so they must not summon the control.
+ * typed something of their own, empties every field, and its undo puts the
+ * whole page back.
+ *
+ * Two of the page's own habits must not look like the creator's work. It
+ * fills the raise amounts from the raise coin's price a second after it
+ * opens, and it counts a field as touched when the creator leaves it, which
+ * tabbing through the Curve step does. The pictures are the stored row's, not
+ * the form's: this page cannot clear them, so it leaves them be.
  */
 
 const RULES: LaunchRules = {
@@ -106,7 +110,7 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
   assert.deepEqual([after.draft.name, after.draft.symbol, after.draft.tagline, after.draft.first_buy], ["", "", "", 0]);
   assert.deepEqual([after.draft.virtual_quote, after.draft.graduation_target], [0, 0], "the raise amounts wait for the coin's price again");
   assert.equal(after.amountsFor, after.draft.quote_type, "and they are asked for");
-  assert.deepEqual([after.logoUrl, after.logoPreview, after.cover, after.coverPreview], [null, null, null, null], "a fresh coin carries no picture of the old one");
+  assert.equal(after.logoUrl, "https://blob.example/pip.webp", "the picture is the stored row's, which this page cannot clear");
   assert.equal(after.step, "coin", "the creator starts at the first step");
   assert.equal(after.dirty, true, "the empty coin is queued to save");
   assert.equal(after.touched.size, 0, "nothing counts as typed, so an empty form shows no errors");
@@ -122,7 +126,6 @@ test("New coin empties the form to the defaults, and its undo brings the whole p
   assert.deepEqual([back.draft.name, back.draft.symbol, back.draft.first_buy], ["Pip", "PIP", 25], "the undo brings the coin back whole");
   assert.deepEqual([back.draft.virtual_quote, back.draft.graduation_target], [1_694, 4_800], "with its own raise amounts");
   assert.equal(back.amountsFor, null, "which are no longer waiting on a price");
-  assert.equal(back.logoUrl, "https://blob.example/pip.webp", "and its logo");
   assert.equal(back.step, "details", "on the step the creator had reached");
   assert.deepEqual([[...back.touched], back.reviewed], [["name", "symbol"], true], "with what they had filled in still counted as typed");
 });
@@ -139,31 +142,58 @@ test("New coin stays away from a coin the creator has not started", async (t) =>
 
   const launching = await mountPage(t, typed({ publishing: true, step: "review" }));
   assert.equal(launching.action(), null, "a coin on its way to the chain is fixed");
+
+  const launched = await mountPage(t, typed({ publishedLaunchId: "00000000-0000-4000-8000-0000000002aa", step: "review" }));
+  assert.equal(launched.action(), null, "and a coin already on the chain takes no edit at all");
 });
 
-test("A picture on its own is something to start again from", async (t) => {
-  const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", logoPreview: "data:image/webp;base64,AA" }));
-  assert.ok(page.action(), "the logo is the creator's own work");
+test("Leaving a raise amount is not typing one", async (t) => {
+  const page = await mountPage(t, fresh({ draftId: null }));
+  await act(async () => fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "1.77"));
 
-  await page.press();
-  assert.equal(launchStore.get().logoPreview, null, "so a fresh coin drops it");
-  const offer = await page.offer();
-  assert.ok(offer, "and offers to bring it back");
-  await offer!.press();
-  assert.equal(launchStore.get().logoPreview, "data:image/webp;base64,AA");
+  // Tabbing through the Curve step leaves each field it passes.
+  await act(async () => launchStore.touch("graduation_target"));
+  assert.equal(page.action(), null, "passing through a field is not filling it in");
+
+  const target = launchStore.get().draft.graduation_target;
+  await act(async () => typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: target + 100 })));
+  assert.ok(page.action(), "changing the number is");
 });
 
-test("The undo belongs to the draft and the account it was offered on", async (t) => {
+test("A picture on its own is not something the form can start again from", async (t) => {
+  const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", logoUrl: "https://blob.example/pip.webp" }));
+  assert.equal(page.action(), null, "the logo belongs to the stored row and has its own replace control");
+});
+
+test("The undo belongs to the account it was offered on", async (t) => {
   const page = await mountPage(t, typed());
   await page.press();
   const offer = await page.offer();
 
   // The creator switched account while the offer stood: the old coin is not theirs to write here.
-  await act(async () => launchStore.set({ accountId: "account-b", draftId: "00000000-0000-4000-8000-000000000199" }));
+  await act(async () => launchStore.set({ accountId: "account-b" }));
   await offer!.press();
-  const now = launchStore.get();
-  assert.equal(now.draft.name, "", "the other account's coin keeps its own empty form");
-  assert.equal(now.accountId, "account-b");
+  assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
+});
+
+test("The undo belongs to the draft it was offered on", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  const offer = await page.offer();
+
+  await act(async () => launchStore.set({ draftId: "00000000-0000-4000-8000-000000000199" }));
+  await offer!.press();
+  assert.equal(launchStore.get().draft.name, "", "another draft of theirs is not the one the offer was made on");
+});
+
+test("Typing into the fresh coin ends the offer", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  assert.equal(sonner.getToasts().length, 1, "the undo is showing");
+
+  await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
+  assert.equal(sonner.getToasts().length, 0, "and goes once the creator starts the new coin, whose work it would throw away");
+  assert.ok(page.action(), "with the control back, because Bob is theirs to start again from");
 });
 
 test("Leaving the launch page takes the offer with it", async (t) => {

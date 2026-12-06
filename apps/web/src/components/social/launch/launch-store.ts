@@ -65,6 +65,14 @@ export type LaunchState = Readonly<{
   /** Fields left once (their errors show) and whether Review was pressed (every error shows). */
   touched: ReadonlySet<string>;
   reviewed: boolean;
+  /**
+   * Whether the creator typed one of the two raise amounts. `touched` is set
+   * on leaving a field, so tabbing through the Curve step marks it; only these
+   * two fields are written by the page itself, so only they need telling
+   * apart. A stored draft loads as untyped, because an amount the price filled
+   * before it was saved looks the same as one the creator wrote.
+   */
+  amountsTyped: boolean;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
@@ -115,6 +123,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     step: "coin",
     touched: new Set(),
     reviewed: false,
+    amountsTyped: false,
     sheetOpen: false,
     publishStep: null,
     publishError: null,
@@ -223,13 +232,15 @@ const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   if (state.publishing || state.draft.quote_type === quoteType) return;
   launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
-  launchStore.set({ amountsFor: quoteType, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+  launchStore.set({ amountsFor: quoteType, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
 export function typeLaunchField(path: string, change: (draft: LaunchDraft) => LaunchDraft): void {
   launchStore.edit(change);
-  if (DEFAULT_PATHS.includes(path) && state.amountsFor !== null) launchStore.set({ amountsFor: null });
+  if (!DEFAULT_PATHS.includes(path)) return;
+  launchStore.set({ amountsTyped: true });
+  if (state.amountsFor !== null) launchStore.set({ amountsFor: null });
 }
 
 /**
@@ -343,40 +354,43 @@ export type LaunchDraftBefore = Readonly<{
   draftId: string | null;
   accountId: string | null;
   amountsFor: string | null;
+  amountsTyped: boolean;
   touched: ReadonlySet<string>;
   reviewed: boolean;
   step: LaunchStep;
-  logoUrl: string | null;
-  logoPreview: string | null;
-  cover: SocialSaleCover | null;
-  coverPreview: string | null;
 }>;
 
-type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "touched" | "logoUrl" | "logoPreview" | "cover" | "coverPreview">;
+type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped">;
 
 /**
  * True while the creator has something of their own in the form: what a fresh
  * coin would replace.
  *
  * The page fills the two raise amounts from the raise coin's price a moment
- * after it loads (`fillLaunchAmounts`), so an untouched pair is still the
- * page's own default whatever number it holds. Comparing them against the
- * empty defaults put the control on a page nobody had typed into, a second
- * after it opened.
+ * after it loads (`fillLaunchAmounts`), so until the creator types one they
+ * are still the page's own default, whatever number they hold. Comparing them
+ * against the empty defaults put the control on a page nobody had typed into,
+ * a second after it opened.
+ *
+ * The logo and the cover are not here. They are the server's columns, not the
+ * draft's, so this page cannot clear them and the next save answer would write
+ * them back. Each has its own replace control, and a coin whose only mark is a
+ * picture has nothing in the form to start again from.
  */
 export function launchDraftStarted(current: LaunchDraftMarks): boolean {
   const defaults = defaultLaunchDraft(current.rules);
-  const typed = DEFAULT_PATHS.some((path) => current.touched.has(path))
+  const typed = current.amountsTyped
     ? current.draft
     : { ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target };
-  return !sameLaunchDraft(typed, defaults)
-    || current.logoUrl !== null || current.logoPreview !== null || current.cover !== null || current.coverPreview !== null;
+  return !sameLaunchDraft(typed, defaults);
 }
 
 /**
- * Every field and picture back to its default and the first step open, so the
- * creator starts the coin again. The draft keeps its place in the account, so
- * putting it back is one more edit, which is what the undo does.
+ * Every field back to its default and the first step open, so the creator
+ * starts the coin again. The draft keeps its place in the account, so putting
+ * it back is one more edit, which is what the undo does. The pictures stay:
+ * they belong to the stored row, and a creator who wants another brings it
+ * through the replace control each already has.
  *
  * Returns what it replaced, for the undo, or null when there was nothing of
  * the creator's to replace or the draft is already launching and refuses the
@@ -385,16 +399,16 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
 export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
-    draft: state.draft, draftId: state.draftId, accountId: state.accountId, amountsFor: state.amountsFor,
+    draft: state.draft, draftId: state.draftId, accountId: state.accountId,
+    amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
     touched: state.touched, reviewed: state.reviewed, step: state.step,
-    logoUrl: state.logoUrl, logoPreview: state.logoPreview, cover: state.cover, coverPreview: state.coverPreview,
   };
   const next = defaultLaunchDraft(state.rules);
   launchStore.edit(() => next);
-  // A launching draft refuses the edit, and a picture alone leaves the fields
-  // already equal, so the landing is judged by value, not by identity.
-  if (!sameLaunchDraft(state.draft, next)) return null;
-  launchStore.set({ amountsFor: next.quote_type, touched: new Set(), reviewed: false, logoUrl: null, logoPreview: null, cover: null, coverPreview: null });
+  // The store refuses the edit on a launching or launched draft, and keeps the
+  // old object when it does. Nothing else can leave a different one here.
+  if (state.draft !== next) return null;
+  launchStore.set({ amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false });
   goToLaunchStep("coin");
   return before;
 }
@@ -408,10 +422,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing) return false;
   launchStore.edit(() => before.draft);
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
-  launchStore.set({
-    amountsFor: before.amountsFor, touched: before.touched, reviewed: before.reviewed,
-    logoUrl: before.logoUrl, logoPreview: before.logoPreview, cover: before.cover, coverPreview: before.coverPreview,
-  });
+  launchStore.set({ amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed });
   goToLaunchStep(before.step);
   return true;
 }

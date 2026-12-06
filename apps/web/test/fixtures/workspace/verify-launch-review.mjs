@@ -100,7 +100,18 @@ test("390px with touch: New coin keeps its 44px target without growing the share
         button: Math.round(centre.height),
         link: Math.round(link.getBoundingClientRect().height),
         gap: Math.round(centre.left - link.getBoundingClientRect().right),
-        pressable: button.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
+        middle: button.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
+        // Both controls are 44px on a 28px row, so each overhangs 8px and the
+        // sticky header takes the top of that overhang. What is left to press
+        // is measured, not assumed, and the new control may not fare worse
+        // than the link that was already in this row.
+        band: [button, link].map((node) => {
+          const edge = node.getBoundingClientRect();
+          const x = edge.left + edge.width / 2;
+          let live = 0;
+          for (let y = Math.round(edge.top); y <= Math.round(edge.bottom); y++) if (node.contains(document.elementFromPoint(x, y))) live++;
+          return live;
+        }),
       };
     });
     assert.equal(measured.coarse, true, "the case only means anything on a coarse pointer");
@@ -108,7 +119,10 @@ test("390px with touch: New coin keeps its 44px target without growing the share
     assert.ok(measured.button >= 44, `the touch target is ${measured.button}px`);
     assert.ok(measured.link >= 44, `the Home link's touch target is ${measured.link}px`);
     assert.ok(measured.gap >= 8, `the two controls are ${measured.gap}px apart`);
-    assert.equal(measured.pressable, true, "a touch at the button's centre reaches the button");
+    assert.equal(measured.middle, true, "a touch at the button's centre reaches the button");
+    const [buttonBand, linkBand] = measured.band;
+    assert.ok(buttonBand >= linkBand, `New coin answers over ${buttonBand}px of its height, the Home link beside it over ${linkBand}px`);
+    assert.ok(buttonBand >= 36, `only ${buttonBand}px of the button answers a touch`);
   } finally {
     await context.close();
   }

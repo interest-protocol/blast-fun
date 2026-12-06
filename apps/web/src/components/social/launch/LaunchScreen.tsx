@@ -134,14 +134,15 @@ const START_AGAIN_UNDO_MS = 7000;
 
 /**
  * Starts the coin again from the page's own defaults: empty name, symbol and
- * description, no pictures, the standard curve and fees, and the raise amounts
- * refilled from the raise coin's price. The undo in the toast puts all of it
- * back, the open step included, so a mis-press costs nothing and the page asks
- * nothing first (owner ruling 2026-11-14: undo, not confirms).
+ * description, the standard curve and fees, and the raise amounts refilled
+ * from the raise coin's price. The undo in the toast puts all of it back, the
+ * open step included, so a mis-press costs nothing and the page asks nothing
+ * first (owner ruling 2026-11-14: undo, not confirms). The pictures are left
+ * alone: they belong to the stored row, and each has its own replace control.
  *
- * It shows only once the creator has typed or uploaded something of their own,
- * and never while the coin is launching, when every field but the first buy is
- * fixed.
+ * It shows only once the creator has typed something of their own, and never
+ * once the coin is on its way to the chain: launching fixes every field but
+ * the first buy, and a launched draft takes no edit at all.
  */
 function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
   const toast = useToast();
@@ -149,9 +150,13 @@ function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
     const before = startLaunchAgain();
     if (before) toast("Fresh coin ready", { id: START_AGAIN_TOAST, life: START_AGAIN_UNDO_MS, action: { label: "Undo", onClick: () => { restoreLaunchDraft(before); } } });
   }, [toast]);
-  // The undo edits a draft only this page saves, so leaving takes the offer with it.
+  const started = launchDraftStarted(state);
+  // The offer stands only over the fresh coin it made. Typing into that coin
+  // ends it, because the undo would throw the new work away, and so does
+  // leaving the page, whose draft is the only one the undo could reach.
+  useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), []);
-  if (state.phase !== "ready" || state.publishing || !launchDraftStarted(state)) return null;
+  if (state.phase !== "ready" || state.publishing || state.publishedLaunchId !== null || !started) return null;
   return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
 }
 

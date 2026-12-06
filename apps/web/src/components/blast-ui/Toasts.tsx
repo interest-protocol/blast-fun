@@ -33,7 +33,9 @@ export type ToastOptions = Readonly<{
    * How long this toast lives, in milliseconds, over the life its parts would
    * give it. An offer that only makes sense on the screen that made it, such
    * as the launch page's undo, sets a short one instead of waiting for a
-   * dismiss that may never come.
+   * dismiss that may never come. A toast placed inline on a phone
+   * (`mobileTargetId`) keeps its place until it is used, so this is ignored
+   * there.
    */
   life?: number;
 }>;
