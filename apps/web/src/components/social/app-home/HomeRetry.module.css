@@ -1,6 +1,6 @@
 /* Reserve the ring's space in both states, so a quick retry never moves the label. */
 :global([data-blast-ui]) .delayedSpinner:global(.k-btn) {
-  padding-inline-start: calc(var(--px) + var(--ic) + 8px);
+  padding-inline-start: calc(var(--px) + var(--ic) + 0.5rem);
 }
 
 :global([data-blast-ui]) .delayedSpinner:global(.k-btn) > :global(.k-spin) {

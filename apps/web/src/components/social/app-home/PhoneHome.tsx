@@ -44,7 +44,8 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { trendingReadOptions } from "./home-seeds";
-import { PhoneHomeRetry } from "./PhoneHomeRetry";
+import { HomeRetry } from "./HomeRetry";
+import { useTrendingRead } from "./use-trending-read";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingQuery, trendingRows, trendingSort,
@@ -379,13 +380,12 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    <PhoneHomeRetry failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, live }: TabProps & Readonly<{ live: boolean }>) {
-  const client = useAppQueryClient();
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
@@ -394,15 +394,13 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, live }: T
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  const read = useQuery(trendingReadOptions(query, live), client);
+  const { read, failed, retry, waiting } = useTrendingRead(trendingReadOptions(query, live));
   const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, live && read.data !== undefined && !read.isPlaceholderData);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
-  // An empty failed read offers Retry while the query client handles automatic recovery.
-  const failed = read.isError && !read.data;
   return <PhoneScreen
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
@@ -416,13 +414,13 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, live }: T
     <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <ListCard
       empty={failed ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
-      figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
+      figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !failed} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
       more={read.data && limit < HOME_PAGE_MAX && read.data.total > limit
         ? <MoreButton busy={growing} className="tr-more" onClick={() => growing || setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })} />
         : null}
     />
-    <PhoneHomeRetry key={order} failed={failed} fetching={read.fetchStatus !== "idle"} name="Trending" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={order} failed={failed} fetching={read.fetchStatus !== "idle"} name="Trending" onRetry={retry} waiting={waiting} />
   </PhoneScreen>;
 }
 
@@ -500,7 +498,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
       onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
     />
     {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    <PhoneHomeRetry key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 

@@ -30,6 +30,8 @@ import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows 
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { trendingReadOptions } from "../home-seeds";
+import { HomeRetry } from "../HomeRetry";
+import { useTrendingRead } from "../use-trending-read";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
@@ -240,11 +242,10 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
 }>) {
-  const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const query = trendingQuery(window, sort, limit);
-  const read = useQuery(trendingReadOptions(query, live), client);
+  const { read, failed, retry, waiting } = useTrendingRead(trendingReadOptions(query, live));
   useListLive(query, live && read.data !== undefined && !read.isPlaceholderData);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
@@ -255,7 +256,6 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const kept = rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true));
   const ordered = sortByFigure(trendingRows(kept, sort, (row) => figuresOf(row).changeBps), tableSort,
     (row, key) => trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key));
-  const failed = read.isError && !read.data;
   const more = read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit;
   const table = () => {
     const buys = new Map<string, RowBuy>();
@@ -281,10 +281,12 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
+        loading={!read.data && !failed} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
     )}
     <ShowMore busy={read.isPlaceholderData && read.isFetching} more={more} onMore={onMore} />
-    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    <div className={styles.retry}>
+      <HomeRetry failed={failed} fetching={read.fetchStatus !== "idle"} key={`${window}:${sort}`} name="Trending" onRetry={retry} waiting={waiting} />
+    </div>
   </div>;
 }
 
