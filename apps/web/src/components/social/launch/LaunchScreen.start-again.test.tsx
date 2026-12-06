@@ -185,6 +185,15 @@ test("Clearing a raise amount is the creator's own work, whatever the number rea
   assert.equal(launchStore.get().draft.graduation_target, 0);
   assert.ok(page.action(), "the emptied field is theirs, so a fresh coin is offered again");
   assert.equal(sonner.getToasts().length, 0, "and the old undo goes, because it would throw that away");
+
+  // The fields already read as the defaults, so only the flags and the price
+  // wait change. The press still has to do that, or the button is dead.
+  await page.press();
+  const after = launchStore.get();
+  assert.equal(after.amountsTyped, false, "a fresh coin waits on the price again");
+  assert.equal(after.amountsFor, after.draft.quote_type, "and asks for it");
+  assert.equal(page.action(), null, "with nothing of the creator's left, the control stands down");
+  assert.equal(sonner.getToasts().length, 1, "and the press offers its own undo");
 });
 
 test("A picture on its own is not something the form can start again from", async (t) => {

@@ -406,9 +406,10 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   };
   const next = defaultLaunchDraft(state.rules);
   launchStore.edit(() => next);
-  // The store refuses the edit on a launching or launched draft, and keeps the
-  // old object when it does. Nothing else can leave a different one here.
-  if (state.draft !== next) return null;
+  // The store refuses the edit on a launching or launched draft. It also keeps
+  // the old object where the draft already reads as the defaults, which a
+  // cleared raise amount does, so the landing is judged by value.
+  if (!sameLaunchDraft(state.draft, next)) return null;
   launchStore.set({ amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false });
   goToLaunchStep("coin");
   return before;
