@@ -190,7 +190,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p> : null}
-      <Retry key={lane} failed={state === "failed"} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+      <Retry key={`retry:${lane}`} failed={state === "failed"} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
     </div>;
   }
 
