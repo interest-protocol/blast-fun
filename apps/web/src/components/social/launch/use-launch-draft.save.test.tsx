@@ -162,7 +162,7 @@ test("a refused draft whose stored version cannot be read holds the launch inste
   await assert.rejects(save(), /already on chain/);
   assert.equal(launchStore.get().staleDraft, true);
   assert.equal(launchStore.get().draft.first_buy, 1);
-  assert.equal(launchStore.get().dirty, false);
+  assert.equal(launchStore.get().dirty, true, "the refused first buy was never saved");
 
   // Reading the stored draft is what clears it.
   adoptLaunchDraft(stored(), "read");

@@ -283,8 +283,8 @@ for (const outcome of ["committed", "commits after GET", "not committed", "anoth
     await waitFor(() => expected ? launchStore.get().version === 3 : refusal(), "Undo settles");
     const attempted = expected || outcome === "commits after GET";
     assert.deepEqual(calls, attempted ? ["PUT 2 ", "GET", "PUT 2 Pip"] : ["PUT 2 ", "GET"]);
-    const storedName = outcome === "another tab" ? "Other tab" : expected || outcome === "unreadable" ? "Pip" : "";
-    assert.equal(launchStore.get().draft.name, storedName);
+    assert.equal(launchStore.get().draft.name, "Pip", "unconfirmed restoration stays available to copy");
+    assert.equal(launchStore.get().saveConflict, !expected && outcome !== "unreadable");
     assert.equal(launchStore.get().staleDraft, false);
     if (expected) assert.equal(launchStore.get().dirty, false);
 
@@ -339,21 +339,112 @@ for (const outcome of ["saved", "retry", "retry reply lost", "foreign", "offline
       assert.equal(launchStore.get().version, 3);
       assert.equal(launchStore.get().draft.name, "Pip");
       assert.equal(launchStore.get().dirty, false);
-      assert.ok(liveToast("launch-undo-save"));
+      const saved = liveToast("launch-undo-save")?.jsx as React.ReactElement<{ title: string }> | undefined;
+      assert.equal(saved?.props.title, "Restored draft saved");
     }
   });
 }
+
+test("An advanced server version after a lost ordinary autosave holds but does not erase new typing", async (t) => {
+  const initial = typed({ dirty: true });
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") return draftResponse(initial, initial.draft, 3);
+      throw new Error("lost reply");
+    },
+  }) });
+  await act(async () => { await assert.rejects(page.flush(), /couldn’t save/); });
+  await act(async () => typeLaunchField("description", (draft) => ({ ...draft, description: "New unsaved words" })));
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(launchStore.get().version, 2, "the newer version does not authorize a retry");
+  assert.equal(launchStore.get().draft.description, "New unsaved words");
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().saveConflict, true);
+  assert.equal(page.action(), null);
+  const alert = dom.document.querySelector('[data-launch-page] [role="alert"]');
+  assert.match(alert?.textContent ?? "", /Your edits are still on this page/);
+  assert.equal(alert?.querySelector("button")?.textContent, "Reload saved draft");
+});
+
+test("A media response during Undo cannot replace the payload or mark an older acknowledgement clean", async (t) => {
+  const initial = typed();
+  const reply = Promise.withResolvers<Response>();
+  let write: LaunchState["draft"] | undefined;
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      write = JSON.parse(String(init?.body)).draft;
+      return reply.promise;
+    },
+  }) });
+  await page.press();
+  await (await page.offer())!.press();
+  await waitFor(() => write, "Undo PUT is on the wire");
+  const advanced = await draftResponse(initial, { ...initial.draft, name: "Other tab" }, 5).json() as LaunchDraftResponse;
+  await act(async () => adoptLaunchDraft(advanced, "save"));
+  assert.equal(launchStore.get().draft.name, "Pip", "media data does not replace the in-flight local form");
+  await act(async () => { reply.resolve(draftResponse(initial, write!, 3)); });
+  await waitFor(refusal, "the stale acknowledgement is refused");
+  assert.equal(launchStore.get().version, 5);
+  assert.equal(launchStore.get().draft.name, "Pip");
+  assert.equal(launchStore.get().dirty, true);
+  assert.equal(launchStore.get().saveConflict, true);
+  await act(async () => assert.equal(adoptLaunchDraft({ ...advanced, version: 6 }, "read"), false));
+  assert.equal(launchStore.get().draft.name, "Pip", "late reads can't discard a held local draft");
+});
+
+test("A version installed after reconciliation cannot become the Undo PUT base", async (t) => {
+  const initial = typed();
+  const first = Promise.withResolvers<Response>();
+  const calls: string[] = [];
+  const alternate = await draftResponse(initial, { ...initial.draft, name: "Elsewhere" }, 4).json() as LaunchDraftResponse;
+  let reading = false;
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      if (init?.method === "GET") {
+        reading = true;
+        return draftResponse(initial, initial.draft, 2);
+      }
+      return first.promise;
+    },
+  }) });
+  const unsubscribe = launchStore.subscribe(() => {
+    if (!reading) return;
+    reading = false;
+    queueMicrotask(() => adoptLaunchDraft(alternate, "save"));
+  });
+  t.after(unsubscribe);
+  await page.press();
+  let refused!: Promise<void>;
+  await act(async () => { refused = assert.rejects(page.flush(), /couldn’t save/); });
+  await waitFor(() => calls.length, "reset started");
+  await (await page.offer())!.press();
+  await act(async () => { first.reject(new Error("lost reply")); await refused; });
+  await waitFor(refusal, "the write cannot proceed against the new version");
+  assert.deepEqual(calls, ["PUT", "GET"]);
+  assert.equal(launchStore.get().version, 4);
+  assert.equal(launchStore.get().draft.name, "Pip");
+  assert.equal(launchStore.get().saveConflict, true);
+});
 
 for (const versionOf of ["foreign", "matching sent fields"] as const) {
   test(`Undo recovery cannot replace or rebase a newer creator edit (${versionOf})`, async (t) => {
     const initial = typed();
     const read = Promise.withResolvers<Response>();
     const calls: string[] = [];
+    const stored = versionOf === "foreign" ? { ...initial.draft, name: "Elsewhere" } : initial.draft;
     const page = await mountPage(t, initial, { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
         calls.push(init?.method ?? "GET");
-        if (init?.method === "GET") return read.promise;
+        if (init?.method === "GET") return calls.length === 2 ? read.promise : draftResponse(initial, stored, 3);
         throw new Error("lost reply");
       },
     }) });
@@ -361,13 +452,40 @@ for (const versionOf of ["foreign", "matching sent fields"] as const) {
     await (await page.offer())!.press();
     await waitFor(() => calls.length === 2, "Undo sent its recovery GET");
     await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "New typing" })));
-    await act(async () => { read.resolve(draftResponse(initial, versionOf === "foreign" ? { ...initial.draft, name: "Elsewhere" } : initial.draft, 3)); });
+    await act(async () => { read.resolve(draftResponse(initial, stored, 3)); });
     await waitFor(refusal, "the newer local edit superseded the uncertain Undo");
     assert.deepEqual(calls, ["PUT", "GET"]);
     assert.equal(launchStore.get().draft.name, "New typing");
     assert.equal(launchStore.get().version, 2);
+    await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+    assert.deepEqual(calls, ["PUT", "GET", "GET"]);
+    assert.equal(launchStore.get().draft.name, "New typing");
   });
 }
+
+test("An Undo conflict received after new typing keeps that typing available", async (t) => {
+  const initial = typed();
+  const reply = Promise.withResolvers<Response>();
+  const calls: string[] = [];
+  const page = await mountPage(t, initial, { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      return reply.promise;
+    },
+  }) });
+  await page.press();
+  await (await page.offer())!.press();
+  await waitFor(() => calls.length, "Undo sent a PUT");
+  await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Keep these words" })));
+  const other = await draftResponse(initial, { ...initial.draft, name: "Other tab" }, 3).json();
+  await act(async () => { reply.resolve(Response.json({ error: { code: "draft_conflict", draft: other } }, { status: 409 })); });
+  await waitFor(() => launchStore.get().saveConflict, "the draft is held for inspection");
+  await act(async () => { await assert.rejects(page.flush(), /Copy your unsaved edits/); });
+  assert.deepEqual(calls, ["PUT"]);
+  assert.equal(launchStore.get().draft.name, "Keep these words");
+  assert.equal(launchStore.get().dirty, true);
+});
 
 test("A guarded version-zero Undo never creates a row with a potentially changed session cookie", async (t) => {
   let writes = 0;

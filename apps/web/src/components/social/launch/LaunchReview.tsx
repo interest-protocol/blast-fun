@@ -79,7 +79,7 @@ function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
-  return !ready || state.phase !== "ready" || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+  return !ready || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**

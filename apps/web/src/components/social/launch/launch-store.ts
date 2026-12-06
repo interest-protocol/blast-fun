@@ -58,6 +58,8 @@ export type LaunchState = Readonly<{
    * reconciled. Until it is, do not reset it or sign against it.
    */
   staleDraft: boolean;
+  /** A different stored version could not be reconciled without discarding local work. */
+  saveConflict: boolean;
   logoUrl: string | null;
   logoPreview: string | null;
   cover: SocialSaleCover | null;
@@ -122,6 +124,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     amountsFor: quote,
     dirty: false,
     staleDraft: false,
+    saveConflict: false,
     logoUrl: null,
     logoPreview: null,
     cover: null,
@@ -404,8 +407,8 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
   return !sameLaunchDraft({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }, defaults);
 }
 
-export function canRestartLaunchDraft(current: Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "publishing" | "publishedLaunchId">): boolean {
-  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
+export function canRestartLaunchDraft(current: Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "saveConflict" | "publishing" | "publishedLaunchId">): boolean {
+  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
 }
 
 /**

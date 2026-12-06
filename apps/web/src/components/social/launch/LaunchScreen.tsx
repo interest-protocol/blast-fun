@@ -178,7 +178,7 @@ function StartAgain({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
       const stillCurrent = () => {
         const current = launchStore.get();
         return latestUndoSave === attempt && current.accountId === accountId && current.draftId === draftId && current.draftEpoch === draftEpoch
-          && current.phase === "ready" && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
+          && current.phase === "ready" && !current.staleDraft && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
       };
       // Route navigation no longer cancels the debounce before Undo can write.
       // Reloading or closing the tab can still interrupt the request itself.
@@ -233,7 +233,14 @@ export function LaunchPageFrame({ state, save, off, children, before, after }: R
       </div>
       {off ? null : <StepBar state={state} />}
       <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
-      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>{children}</div>
+      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
+        {state.saveConflict ? (
+          <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
+            Your edits are still on this page. Copy anything you want to keep before reloading the saved draft.
+          </EmptyState>
+        ) : null}
+        {children}
+      </div>
       {after}
     </div>
   );
