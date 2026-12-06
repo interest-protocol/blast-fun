@@ -323,7 +323,11 @@ test("draft reset saves detached images and Undo reattaches only that draft's im
     await admin.query(`UPDATE social_launch_drafts SET cover_key = NULL, cover_url = NULL, cover_width = NULL, cover_height = NULL,
       cover_source_width = NULL, cover_source_height = NULL, version = version + 1 WHERE draft_id = $1`, [id]);
     const afterRollback = await ok<LaunchDraftResponse>(await save(KAI.did, replacedLogo.version + 1, blank));
-    const notRevived = await ok<LaunchDraftResponse>(await save(KAI.did, afterRollback.version, blank, show));
+    await refusal(await save(KAI.did, afterRollback.version, original.draft, show), 409, "draft_conflict");
+    const notRevived = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(notRevived.version, afterRollback.version);
+    assert.deepEqual(notRevived.draft, blank);
+    assert.equal(notRevived.logo_url, replacedLogo.logo_url);
     assert.equal(notRevived.cover, null);
     const replaced = await ok<LaunchDraftResponse>(await routes.cover.POST(request(KAI.did, `${path(id, "/cover")}&version=${notRevived.version}`, {
       method: "POST", body: await coverForm("#663399"),

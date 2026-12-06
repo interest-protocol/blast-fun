@@ -164,7 +164,8 @@ const updateSql = (editImages: boolean) => `UPDATE ${TABLE} SET body = $4::jsonb
     AND (version = $3 OR ($7::uuid IS NOT NULL AND version::bigint = $3::int::bigint + 1
       AND reset_receipt = jsonb_build_object('id', $7::uuid, 'version', version)))
     AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
-    AND ${acceptedRecipient(5)}
+    AND ${acceptedRecipient(5)}${editImages ? `
+    AND NOT ($9::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
   RETURNING ${COLUMNS}`;
 
 export type LaunchSaveOutcome =
