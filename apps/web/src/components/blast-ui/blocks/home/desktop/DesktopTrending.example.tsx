@@ -2,7 +2,8 @@ import type { KitExample } from "../../../kit/catalog/example.ts";
 import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
 import type { DesktopTrendingRow } from "./DesktopTrending.tsx";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
-import { BOARD_TRENDING, TrendingExample } from "./example-trending.tsx";
+import { BOARD_TRENDING } from "./example-trending-data.ts";
+import { TrendingExample } from "./example-trending.tsx";
 
 /**
  * Trending's worst rows: a coin with nothing read yet (every figure null), the largest figures a
