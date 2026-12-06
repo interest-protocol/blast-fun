@@ -77,7 +77,8 @@ export const appHomeLinksSchema = z.strictObject({
 /** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
 export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
 
-export const appHomeCoinSchema = homeCoinSchema.extend({
+// Home readers accept added row fields and still validate every field they use.
+export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   activity: appHomeActivitySchema,
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),

@@ -1178,8 +1178,7 @@
         "progress_bps",
         "known_deployer",
         "links"
-      ],
-      "additionalProperties": false
+      ]
     },
     "links": {
       "type": "object",
