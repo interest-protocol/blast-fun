@@ -1,5 +1,5 @@
 import { PublicError } from "#web/lib/errors.ts";
-import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
+import { recheckFailed, retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { homeCoinKey } from "./home-model";
 
@@ -10,6 +10,36 @@ export function retryMarketRead(attempt: number, error: Error): boolean {
 
 export function marketRetryDelay(attempt: number, error: Error): number {
   return Math.max(retryDelay(attempt), error instanceof PublicError ? (error.retryAfterSeconds ?? 0) * 1_000 : 0);
+}
+
+type MarketQuery = Parameters<typeof recheckFailed>[0];
+const retryAfterByQuery = new WeakMap<MarketQuery, number>();
+
+/** Keep the server's deadline even if unmount aborts a pending retry and TanStack reverts its state. */
+export async function readMarketWithCooldown<T>(query: MarketQuery | undefined, read: () => Promise<T>): Promise<T> {
+  try {
+    const data = await read();
+    if (query) retryAfterByQuery.delete(query);
+    return data;
+  } catch (error) {
+    if (query && error instanceof PublicError && error.retryAfterSeconds) {
+      retryAfterByQuery.set(query, Date.now() + error.retryAfterSeconds * 1_000);
+    }
+    throw error;
+  }
+}
+
+/** The explicit Retry-After deadline for this cached read. */
+export function marketRetryAfterAt(query: MarketQuery | undefined): number {
+  return query ? retryAfterByQuery.get(query) ?? 0 : 0;
+}
+
+/** An automatic read waits for the server's deadline and the existing failed-read backoff. */
+export function marketReadCoolingDown(query: MarketQuery | undefined, nowMs: number): boolean {
+  if (!query) return false;
+  const delay = recheckFailed(query);
+  if (delay !== false && nowMs < query.state.errorUpdatedAt + delay) return true;
+  return nowMs < marketRetryAfterAt(query);
 }
 
 /** Keep the last observed market value, with its original timestamp, through partial failures. */

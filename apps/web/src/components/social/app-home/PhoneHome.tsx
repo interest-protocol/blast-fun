@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -33,7 +33,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
-import { discoverQuery, followingCoinPagesQuery } from "../coin-home/home-client";
+import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useHomeLive as useListLive } from "../coin-home/use-home-live";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
@@ -43,6 +43,9 @@ import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
+import { trendingReadOptions } from "./home-seeds";
+import { HomeRetry } from "./HomeRetry";
+import { useTrendingRead } from "./use-trending-read";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import {
   filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingQuery, trendingRows, trendingSort,
@@ -102,7 +105,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
-      : home.tab === "trending" ? <TrendingTab {...shared} />
+      : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
           : <PhoneScreen filter={null} home={home} onFilter={() => undefined} portfolio={portfolio.state}>
             <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
@@ -377,13 +380,12 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, initial, 
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    {failed ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
+    <HomeRetry className={styles.retry} failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
-function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProps) {
-  const client = useAppQueryClient();
+function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, live }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
@@ -392,9 +394,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
-  const read = useQuery(discoverQuery(query, true), client);
+  const { read, failed, retry, waiting } = useTrendingRead(trendingReadOptions(query, live));
   const growing = read.isPlaceholderData && read.isFetching;
-  useListLive(query, read.data !== undefined);
+  useListLive(query, live && read.data !== undefined && !read.isPlaceholderData);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
@@ -411,13 +413,14 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   >
     <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <ListCard
-      empty={read.isError && !read.data ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
-      figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
+      empty={failed ? "Trending did not load" : read.data && rows.length === 0 ? "Nothing trending yet" : null}
+      figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !failed} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
       more={read.data && limit < HOME_PAGE_MAX && read.data.total > limit
         ? <MoreButton busy={growing} className="tr-more" onClick={() => growing || setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })} />
         : null}
     />
+    <HomeRetry className={styles.retry} key={order} failed={failed} fetching={read.fetchStatus !== "idle"} name="Trending" onRetry={retry} waiting={waiting} />
   </PhoneScreen>;
 }
 
@@ -495,7 +498,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio }: TabPro
       onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
     />
     {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    {failed ? <KitButton className={styles.retry} onClick={() => void read.refetch()} size="sm">Retry</KitButton> : null}
+    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 

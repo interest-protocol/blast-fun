@@ -4,7 +4,7 @@
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards), Trending and
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -22,13 +22,16 @@ import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/D
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
-import { discoverQuery, followingCoinPagesQuery } from "../../coin-home/home-client";
+import { followingCoinPagesQuery } from "../../coin-home/home-client";
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useHomeLive as useListLive } from "../../coin-home/use-home-live";
 import { useSocialViewer } from "../../SignInGate";
 import { FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { trendingReadOptions } from "../home-seeds";
+import { HomeRetry } from "../HomeRetry";
+import { useTrendingRead } from "../use-trending-read";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingQuery, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
@@ -233,17 +236,17 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
  * board's table (each figure header sorts the rows shown); Show more reads a longer page, up to 50.
  */
-export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{
+export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+  live: boolean;
   view: DesktopView;
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
 }>) {
-  const client = useAppQueryClient();
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const query = trendingQuery(window, sort, limit);
-  const read = useQuery(discoverQuery(query, true), client);
-  useListLive(query, read.data !== undefined);
+  const { read, failed, retry, waiting } = useTrendingRead(trendingReadOptions(query, live));
+  useListLive(query, live && read.data !== undefined && !read.isPlaceholderData);
   const rows = useMemo(() => read.data ? followingRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
   // A header sort holds for the order it was picked in; a sort chip starts over.
@@ -253,7 +256,6 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const kept = rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true));
   const ordered = sortByFigure(trendingRows(kept, sort, (row) => figuresOf(row).changeBps), tableSort,
     (row, key) => trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key));
-  const failed = read.isError && !read.data;
   const more = read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit;
   const table = () => {
     const buys = new Map<string, RowBuy>();
@@ -279,10 +281,12 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
+        loading={!read.data && !failed} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
     )}
     <ShowMore busy={read.isPlaceholderData && read.isFetching} more={more} onMore={onMore} />
-    {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
+    <div className={styles.retry}>
+      <HomeRetry failed={failed} fetching={read.fetchStatus !== "idle"} key={`${window}:${sort}`} name="Trending" onRetry={retry} waiting={waiting} />
+    </div>
   </div>;
 }
 

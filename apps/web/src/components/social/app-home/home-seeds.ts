@@ -1,12 +1,14 @@
-import { dehydrate, hashKey, hydrate, QueryClient, type DehydratedState } from "@tanstack/react-query";
+import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type Query, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
+import { discoverQuery } from "../coin-home/home-client";
+import { marketReadCoolingDown } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
-import type { TrendingWindow } from "./app-home-model";
+import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
 import { trendingQuery } from "./phone-home-model";
 
 /**
@@ -18,17 +20,32 @@ export const SEED_BUDGET_MS = 1_000;
 
 /**
  * How old a page is at mount when it is a replay from the router cache (browser Back) rather than one
- * just served. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts
- * within a few seconds of its read. Page age and "older than the seed" compare the server's clock with
- * the browser's, so a device clock off by more than this is a known limit: ahead, every page counts
- * as replayed and is read once more; behind, a replay is not noticed and a seed can lay older rows
- * over the browser's own read, until the list's next live refresh.
+ * just served, and how old the reopened list's rows may be on a return to Home before they are read
+ * again. Ours, and not measured: Next keeps a dynamic page 30 s, and a page just served mounts within
+ * a few seconds of its read. Rows the browser read carry the browser's own clock, so their age is
+ * exact. Only a seed's time is the server's: a device clock off by more than this is a known limit
+ * there. Ahead, every seeded page counts as replayed and is read once more; behind, a replay is not
+ * noticed and a seed can lay older rows over the browser's own read, until the list's next live
+ * refresh or the next return to Home.
  */
 export const SEED_REPLAY_MS = 60_000;
 
-const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
+/**
+ * Reopening an old Trending key (a window, sort or page size) starts a read even
+ * with no socket hint. Fresh seeds and recent keys stay cached. The live loop
+ * still owns ongoing refreshes. An outstanding failed-read cooldown takes
+ * precedence over the age of retained rows.
+ */
+export function trendingReadOptions(query: HomeQuery, visible: boolean) {
+  return {
+    ...discoverQuery(query, true),
+    enabled: visible,
+    staleTime: (query: Pick<Query, "state">) => marketReadCoolingDown(query, Date.now()) ? "static" : SEED_REPLAY_MS,
+    refetchOnReconnect: false,
+  };
+}
 
-type SeedEntry = DehydratedState["queries"][number];
+const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
 
 /**
  * Puts the seeds into the cache for lists it does not hold yet, so they paint in the first render on
@@ -43,67 +60,145 @@ export function fillSeeds(client: QueryClient, state: DehydratedState, during: "
   if (queries.length > 0) hydrate(client, { ...state, queries });
 }
 
+/** Which Home tree is on screen: the phone's or the desktop's. Their Trending lists read different keys. */
+export type HomeTree = "phone" | "desktop";
+
+/** The cache key of the list Home reopens on, as `tree` reads it; null for Launches and Following. */
+export function reopenedListKey(prefs: Pick<AppHomePrefs, "tab" | "trendingWindow" | "sort">, tree: HomeTree): QueryKey | null {
+  if (prefs.tab === "posts") return queryKeys.feed.list(HOME_FEED_ENDPOINT);
+  if (prefs.tab !== "trending") return null;
+  const limit = tree === "phone" ? HOME_PAGE_DEFAULT : SHOW_MORE.trending.first;
+  return discoverKey({ ...trendingSeedQuery(prefs.trendingWindow, prefs.sort), limit });
+}
+
 /**
- * After mount, what the seeds do to lists the cache held:
+ * The reopened list on a return to Home: `shown` as the tree on screen reads it, `hidden` as the other
+ * tree would. Before the width is known both trees mount but neither reads. This is passed once the
+ * visible tree is known and the other tree is unmounted.
+ */
+export type ReopenedList = Readonly<{ shown: QueryKey | null; hidden: QueryKey | null }>;
+
+/**
+ * After mount, on every return to Home:
  * - a Trending page older than the seed takes it through `setQueryData`, so the list's own merge
  *   keeps a figure the newer read lacks; never from a replayed page, whose seed is old itself;
  * - Posts is never replaced, so a reader's loaded pages and place stay;
  * - on a replayed page, a list whose rows are the page's own (or older, for Trending) is read again
- *   once if it is on screen, and dropped if not, so its next mount reads it: Back never leaves old
- *   rows on screen as current.
+ *   once if it is on screen, and dropped if not, so its next mount reads it;
+ * - the reopened list on screen, if it holds one page older than `SEED_REPLAY_MS`, is read again
+ *   once, whether or not the response carried a seed. A Posts list the reader paged is theirs: it
+ *   keeps its pages, and the feed's new-posts pill brings newer ones.
+ * So Back never leaves old rows on screen as current, and no list is read twice for one return.
  */
-export function followSeeds(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
+export function followSeeds(client: QueryClient, state: DehydratedState | null, renderedAt: number, nowMs: number, reopened?: ReopenedList): void {
+  const shown = reopened?.shown ?? null;
+  // Posts is one key for both trees: then there is no other tree's copy to drop.
+  const hidden = reopened?.hidden && !sameKey(reopened.hidden, shown) ? reopened.hidden : null;
+  const done = state ? followSeedPages(client, state, renderedAt, nowMs, hidden) : new Set<string>();
+  if (hidden && !done.has(hashKey(hidden))) dropOldUnobserved(client, hidden, nowMs);
+  if (shown && !done.has(hashKey(shown))) readAgainIfOld(client, shown, nowMs);
+}
+
+const sameKey = (a: QueryKey, b: QueryKey | null): boolean => b !== null && hashKey(a) === hashKey(b);
+const isOld = (at: number, nowMs: number): boolean => nowMs - at > SEED_REPLAY_MS;
+
+/** Fill missing pages and merge fresh Trending seed rows before the visible observer can fetch. */
+export function prepareSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
   fillSeeds(client, state, "effect");
-  const replayed = nowMs - renderedAt > SEED_REPLAY_MS;
+  if (isOld(renderedAt, nowMs)) return;
   for (const seed of state.queries) {
-    const posts = seed.queryHash === POSTS_HASH;
-    const before = client.getQueryState(seed.queryKey);
-    if (!before) continue;
-    if (!posts && !replayed && before.dataUpdatedAt < seed.state.dataUpdatedAt) {
+    const held = client.getQueryState(seed.queryKey);
+    if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
-    const at = client.getQueryState(seed.queryKey)?.dataUpdatedAt ?? 0;
-    const pageRows = posts ? at === seed.state.dataUpdatedAt : at <= renderedAt;
-    if (replayed && pageRows) reread(client, seed, before.dataUpdatedAt === seed.state.dataUpdatedAt);
   }
 }
 
+/** The seed rules; returns the lists they already read again or dropped. */
+function followSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number, hidden: QueryKey | null): Set<string> {
+  prepareSeedPages(client, state, renderedAt, nowMs);
+  const done = new Set<string>();
+  if (!isOld(renderedAt, nowMs)) return done;
+  for (const seed of state.queries) {
+    const cached = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
+    if (!cached) continue;
+    const before = cached.state;
+    const at = before.dataUpdatedAt;
+    const pageRows = seed.queryHash === POSTS_HASH ? at === seed.state.dataUpdatedAt : at <= renderedAt;
+    if (!pageRows) continue;
+    done.add(seed.queryHash);
+    if (hidden && sameKey(hidden, seed.queryKey)) {
+      if (!marketReadCoolingDown(cached, nowMs)) client.removeQueries({ queryKey: seed.queryKey, exact: true });
+    } else {
+      reread(client, seed.queryKey, before.dataUpdatedAt, before.dataUpdatedAt === seed.state.dataUpdatedAt);
+    }
+  }
+  return done;
+}
+
+/** The other tree's old copy, unobserved after a return: dropped, so a later resize reads it. */
+function dropOldUnobserved(client: QueryClient, queryKey: QueryKey, nowMs: number): void {
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (query && !query.isActive() && isOld(query.state.dataUpdatedAt, nowMs) && !marketReadCoolingDown(query, nowMs)) {
+    client.getQueryCache().remove(query);
+  }
+}
+
+/** The reopened list on screen, holding one old page: read again. A Posts list the reader paged stays theirs. */
+function readAgainIfOld(client: QueryClient, queryKey: QueryKey, nowMs: number): void {
+  const held = client.getQueryState(queryKey);
+  if (held?.data === undefined || !isOld(held.dataUpdatedAt, nowMs)) return;
+  const pages = (held.data as { pages?: readonly unknown[] }).pages?.length ?? 1;
+  if (pages <= 1) reread(client, queryKey, held.dataUpdatedAt, false);
+}
+
 /**
- * One read of a seeded list with its own options. Not `refetchQueries`: it skips a query whose
- * observer has `staleTime: "static"`, which both seeded lists use. The rows stay on screen while
- * they refresh, so nothing on Home empties or moves on the way back. For a list that still holds
- * only the replayed seed when the read settles:
- * - the read failed: the seed is dropped, so the list shows its own error and retry, as a first
- *   visit does;
- * - the read was cancelled because the list left the screen (TanStack aborts it and puts the seed
- *   back): off screen, the list is dropped, so its next mount reads it as a first visit does; back
- *   on screen already, it is read again. Otherwise `staleTime: "static"` would show the seed as
- *   current on the next mount. On desktop the Home search observes the Posts key all the time
- *   (`use-home-search.ts`, disabled until searched), so leaving the Posts tab there never cancels
- *   the read; on phone nothing else observes it. Removing that search read changes nothing here.
- * Rows the browser read itself, or wrote during the read, stay, as after any failed refresh.
+ * One read of a list with its own options, for rows `heldAt` old. Not `refetchQueries`: it skips a
+ * Posts observer with `staleTime: "static"`. The rows stay on screen
+ * while they refresh, so nothing on Home empties or moves on the way back. For a list still holding
+ * those rows when the read settles:
+ * - the read was cancelled because the list left the screen (TanStack aborts it and puts the rows
+ *   back): off screen, the list is dropped (this query only, never one a new mount built under the
+ *   same key), so its next mount reads it as a first visit does; back on screen already, it is read
+ *   again. Otherwise `staleTime: "static"` would show the old rows as current on the next mount. On
+ *   desktop the Home search observes the Posts key all the time (`use-home-search.ts`, disabled until
+ *   searched), so leaving the Posts tab there never cancels the read; on phone nothing else observes
+ *   it. Removing that search read changes nothing here.
+ * - the read failed and the rows are only a replayed seed (`seedOnly`): the seed is dropped, so the
+ *   list shows its own error and retry, as a first visit does. Rows the browser read itself, or wrote
+ *   during the read, stay, as after any failed refresh.
  */
-function reread(client: QueryClient, seed: SeedEntry, seedOnly: boolean): void {
-  const query = client.getQueryCache().find({ queryKey: seed.queryKey, exact: true });
+function reread(client: QueryClient, queryKey: QueryKey, heldAt: number, seedOnly: boolean): void {
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (query && query.queryHash !== POSTS_HASH && marketReadCoolingDown(query, Date.now())) return;
   if (!query?.isActive()) {
-    client.removeQueries({ queryKey: seed.queryKey, exact: true });
+    client.removeQueries({ queryKey, exact: true });
     return;
   }
-  const stillSeed = () => seedOnly && query.state.dataUpdatedAt === seed.state.dataUpdatedAt;
+  const unchanged = () => query.state.dataUpdatedAt === heldAt;
+  // A cancelled read, for a list still holding its rows and still this query in the cache (a list
+  // removed meanwhile, and maybe built again under the same key by a new mount, is not ours): read
+  // again, which drops the list instead when nothing on screen reads it.
+  const cancelled = () => {
+    if (!unchanged() || client.getQueryCache().find({ queryKey, exact: true }) !== query) return;
+    reread(client, queryKey, heldAt, seedOnly);
+  };
+  const readsBefore = query.state.dataUpdateCount;
   void query.fetch().then(
-    () => {
-      // A read that lands always moves `dataUpdatedAt`; one that resolves with the seed was cancelled.
-      if (!stillSeed()) return;
-      if (query.getObserversCount() === 0) client.removeQueries({ queryKey: seed.queryKey, exact: true });
-      else reread(client, seed, seedOnly);
-    },
-    () => {
-      // Every failure the app can produce dispatches "error" before it rethrows; a removed or
-      // replaced read rejects with the list as it was, and is not a failure. The one hole: a plain
-      // `refetch()` (cancelRefetch) on a seeded list could land a failure with status still
+    // A reverted read resolves with the cached rows if this call started it.
+    // A successful read increments the count even if it lands in the same millisecond.
+    () => { if (query.state.dataUpdateCount === readsBefore) cancelled(); },
+    (error: unknown) => {
+      // A read this call joined rather than started rejects when it is cancelled instead.
+      if (isCancelledError(error)) {
+        cancelled();
+        return;
+      }
+      // Every failure the app can produce dispatches "error" before it rethrows. The one hole: a
+      // plain `refetch()` (cancelRefetch) on a seeded list could land a failure with status still
       // "success". Today the only such callers are the lists' Retry controls, which render only
       // when the list has no data, so the seed can never be under them.
-      if (query.state.status === "error" && stillSeed()) query.setState({ data: undefined, dataUpdatedAt: 0 });
+      if (seedOnly && query.state.status === "error" && unchanged()) query.setState({ data: undefined, dataUpdatedAt: 0 });
     },
   );
 }

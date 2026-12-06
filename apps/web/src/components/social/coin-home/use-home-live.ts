@@ -10,6 +10,7 @@ import { liveFreshness, recordHintPainted } from "../home/activity-hints";
 import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS, type FeedFreshnessSource, type FreshnessHint } from "../home/feed-freshness";
 import { discoverQuery } from "./home-client";
 import { hintTrade, homeHintReads, popsOn, type HomeCueTrade } from "./home-model";
+import { marketReadCoolingDown } from "./market-refresh";
 
 /** Priced trade hints are collected this long, then their pops land together (one render per batch). */
 export const HOME_HINT_CUE_COLLECT_MS = 250;
@@ -67,23 +68,26 @@ export function useHomeLive(
       if (quietRecovery && (hint?.reconnect || hint?.catchUp || hint?.cause === "resync")) visibleSince = Date.now();
       // The stream's first connect right after load would repeat the page's own read:
       // a page younger than the poll is current. A reconnect may have missed hints, so it reads.
-      if (hint?.cause === "connect" && !hint.reconnect && Date.now() - (client.getQueryState(discover.queryKey)?.dataUpdatedAt ?? 0) < NEW_POSTS_POLL_MS) return;
+      const now = Date.now();
+      const cached = client.getQueryCache().find({ queryKey: discover.queryKey, exact: true });
+      if (hint?.cause === "connect" && !hint.reconnect && now - (cached?.state.dataUpdatedAt ?? 0) < NEW_POSTS_POLL_MS) return;
       if (!gate.admit(hint)) return;
-      const read = client.fetchQuery({ ...discover, staleTime: 0 }).catch(() => undefined);
-      if (trackTrades) void read.then(page => {
+      const read = marketReadCoolingDown(cached, now)
+        ? undefined
+        : client.fetchQuery({ ...discover, staleTime: 0 }).catch(() => undefined);
+      if (trackTrades) void read?.then(page => {
         if (disposed || document.visibilityState !== "visible") return;
         const floor = Math.max(visibleSince, Date.now() - HOME_RECENT_BUY_MS);
         const buys = page?.recent_buys?.filter(buy => buy.occurred_at_ms > floor && remember(buy));
         if (buys?.length) reportTrades(buys.map(buy => ({ ...buy, side: "buy" as const })));
       });
       let related: Promise<unknown> | undefined;
-      const now = Date.now();
       if (now >= nextRelatedReadAt) {
         nextRelatedReadAt = now + NEW_POSTS_POLL_MS;
         related = refresh();
       }
       void Promise.all([read, invalidateAfter(client, { kind: "home-live" }), related]).then(() => {
-        if (!disposed) recordHintPainted("home", hint);
+        if (read && !disposed) recordHintPainted("home", hint);
       });
     };
     const gate = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), look);
