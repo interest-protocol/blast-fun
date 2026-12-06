@@ -9,7 +9,7 @@ from pathlib import Path
 def split_restore_list(manifest, selected, verbose):
     listed = manifest["crossSchemaViews"]
     names = set(listed.split(",")) if listed else set()
-    if any(not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", name) for name in names):
+    if any(not re.fullmatch(r"[^,\s]+", name) for name in names):
         raise ValueError("Inspect quoted view names before splitting this archive")
 
     dependencies = {}
@@ -27,7 +27,7 @@ def split_restore_list(manifest, selected, verbose):
             # The legacy manifest separates names with commas. Reject ambiguous
             # TOC names before interpreting any of them as independent roots.
             fields = view[1].split()
-            if len(fields) != 2 or not re.fullmatch(r"[a-zA-Z_][a-zA-Z_0-9]*", fields[0]):
+            if len(fields) != 2 or not re.fullmatch(r"[^,\s]+", fields[0]):
                 raise ValueError("Inspect quoted view names and owners in the archive")
             if fields[0] in names:
                 deferred.add(entry)

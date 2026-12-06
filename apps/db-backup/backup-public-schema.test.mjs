@@ -193,7 +193,10 @@ exit 0
 // outright. `--network host` reaches the disposable database on loopback.
 const image = process.env.BACKUP_TEST_IMAGE ?? "postgres:18-alpine";
 
-function runBackup(parent, { database, user = "postgres", extraEnv = {}, stubs = {} } = {}) {
+function runBackup(parent, { database, user = "postgres", refreshCheckpoint = true, extraEnv = {}, stubs = {} } = {}) {
+  if (refreshCheckpoint) {
+    sql(database, "UPDATE chain_read_v1.checkpoint_headers SET timestamp_ms = extract(epoch FROM clock_timestamp()) * 1000");
+  }
   const root = mkdtempSync(join(parent, "run-"));
   const { bin, log } = makeStubs(root, stubs);
   const env = {
@@ -299,6 +302,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     sql("backup_ok", "CREATE MATERIALIZED VIEW feed_copy AS SELECT * FROM social_feed_entries");
     sql("backup_ok", "CREATE INDEX feed_copy_id_idx ON feed_copy (id)");
     sql("backup_ok", "COMMENT ON COLUMN social_feed_entries.kind IS 'recovered column'");
+    sql("backup_ok", 'CREATE VIEW "feed.entries" AS SELECT id FROM chain_read_v1.activity');
     sql("backup_ok", "CREATE SEQUENCE social_why_seq");
     sql("backup_ok", "CREATE EXTENSION IF NOT EXISTS pg_trgm");
     // A real trigram index, so the restore test proves why the extension has
@@ -486,6 +490,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       assert.match(readFileSync(views, "utf8"), /ACL public COLUMN social_feed_entries.kind/);
       assert.match(readFileSync(views, "utf8"), /COMMENT public COLUMN social_feed_entries.kind/);
       assert.match(readFileSync(views, "utf8"), /INDEX public feed_copy_id_idx/);
+      assert.match(readFileSync(views, "utf8"), /VIEW public feed\.entries /);
 
       const restore = (list) => execFileSync("docker", [
         "run", "--rm", "--network", "host",
@@ -541,10 +546,17 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     }
   });
 
+  it("reserves the production bucket for the designated cron", () => {
+    const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_R2_BUCKET: "blast-public-backups-use" } });
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /use Trigger Run on the blast-public-backup cron/);
+    assert.doesNotMatch(run.calls, /s3 cp/);
+  });
+
   it("refuses to publish a stale source", () => {
     sql("backup_ok", "UPDATE chain_read_v1.checkpoint_headers SET timestamp_ms = timestamp_ms - 3600000");
     try {
-      const run = runBackup(root, { database: "backup_ok" });
+      const run = runBackup(root, { database: "backup_ok", refreshCheckpoint: false });
       assert.notEqual(run.status, 0);
       assert.match(run.stdout, /no checkpoint from the last five minutes/);
       assert.doesNotMatch(run.calls, /s3 cp/);

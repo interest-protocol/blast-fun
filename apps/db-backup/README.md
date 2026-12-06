@@ -142,6 +142,13 @@ Set all eight environment variables on the service:
 | `BACKUP_ALERT_WEBHOOK_URL` | the existing Blast operations webhook. The job sends a Slack-style `text` payload. For Discord, use its [Slack-compatible endpoint](https://docs.discord.com/developers/resources/webhook#execute-slackcompatible-webhook) (append `/slack` to the webhook path) |
 | `BACKUP_MIN_BYTES` | `209715200` (200 MiB), the script’s default floor for a 342 MiB archive |
 
+Use this cron service as the sole production writer. Run an extra backup from
+its **Runs → Trigger Run** page after any active run finishes. Render delays
+overlapping scheduled runs and cancels the active run on a manual trigger.
+Use a scratch bucket for local or OVH tests. A cancellation between the two
+marker uploads can leave the shortcut `latest.json` behind the authoritative
+day marker. [Render cron job behavior](https://render.com/docs/cronjobs#single-run-guarantee)
+
 ### Proving it worked
 
 Trigger the job by hand in Render once, and check all five. The first run has

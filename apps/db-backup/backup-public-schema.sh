@@ -57,6 +57,12 @@ for name in BACKUP_DATABASE_URL BACKUP_DATABASE_PASSWORD BACKUP_R2_BUCKET \
   [ -n "$value" ] || fail "missing required variable $name"
 done
 
+# Production has one scheduler, including manual runs from its Runs page.
+if [ "$BACKUP_R2_BUCKET" = blast-public-backups-use ]; then
+  [ "${RENDER_SERVICE_TYPE:-}/${RENDER_SERVICE_NAME:-}" = cron/blast-public-backup ] \
+    || fail 'use Trigger Run on the blast-public-backup cron for the production bucket'
+fi
+
 # A dump smaller than this means something truncated the data. A measured run
 # is about 321 MiB, of which 261 MiB is mission_control_cards, so 200 MiB is a
 # floor rather than a target. If the avatar bytes ever move out of
@@ -247,8 +253,8 @@ source_checkpoint=$(psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-a
   SELECT json_build_object('sequence', checkpoint, 'timestampMs', timestamp_ms)
   FROM (SELECT checkpoint, timestamp_ms FROM chain_read_v1.checkpoint_headers
         ORDER BY checkpoint DESC LIMIT 1) latest
-  WHERE to_timestamp(timestamp_ms / 1000.0) BETWEEN statement_timestamp() - interval '5 minutes'
-                                               AND statement_timestamp()") \
+  WHERE to_timestamp(timestamp_ms / 1000.0) BETWEEN clock_timestamp() - interval '5 minutes'
+                                               AND clock_timestamp()") \
   || fail 'could not check source checkpoint freshness'
 [ -n "$source_checkpoint" ] || fail 'source has no checkpoint from the last five minutes'
 log 'running pg_dump'
