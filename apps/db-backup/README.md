@@ -17,8 +17,8 @@ that inserts the row, so those 39 GB replay from R2.
 | When | Render cron `blast-public-backup`, nightly at 06:40 UTC |
 | Cost | about $1/month: Render bills cron jobs by the second, and a run of a few minutes falls under the $1 minimum per cron service |
 | Size | about 321 MiB compressed, measured, from 827 MB of live tables |
-| Kept | dailies 30 days, Sunday copies under `weekly/` 180 days, deleted by the job itself at the end of a successful run |
-| Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written once every check has passed and before the pointer below. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means. Markers are never deleted, so one older than the retention window names an archive that is gone — see [Restore](#restore) |
+| Kept | by the bucket's lifecycle rules: `daily/` 30 days, `weekly/` 180. This job never deletes a backup |
+| Marker | `s3://blast-public-backups-use/completed/YYYY-MM-DD.json`, written once every check has passed and before the pointer below. A daily object alone only proves an upload happened; this is what "there is a recovery point for that day" means. Markers are never expired by any rule, so one older than the lifecycle window names an archive that is gone — see [Restore](#restore) |
 | Manifest | `s3://blast-public-backups-use/latest.json` — key, bytes, sha256, table count, extensions, cross-schema views and live row counts. A shortcut, written **after** the marker; the marker for a given day is the authority, and it carries the same fields |
 
 ## What a run checks before it reports success
@@ -76,24 +76,31 @@ repeat it rather than trust this paragraph.
 
 Two notes on what is deliberately not here.
 
-**The job prunes its own objects, whatever the bucket does.** Jose created two
-lifecycle rules by hand in the Cloudflare dashboard on 2026-12-04, `daily/` at
-30 days and `weekly/` at 180. This job cannot see them and cannot set them: the
-bucket-scoped token it holds is refused for both
-`GetBucketLifecycleConfiguration` and `PutBucketLifecycleConfiguration`, which
-is right for a token scoped to object read and write. That refusal is not
-evidence either way about what rules exist — an earlier draft of this page read
-it as proof there were none, which it never was. Reading or changing them needs
-an account-level token, and the one in
+**This job never deletes a backup.** Retention is the bucket's: Jose created
+two lifecycle rules by hand in the Cloudflare dashboard on 2026-12-04, `daily/`
+at 30 days and `weekly/` at 180.
+
+There was a prune in this job, and the story of it is worth keeping, because the
+mistake was not in the code. It was written on the belief that no lifecycle
+rules existed, and that belief came from an `AccessDenied` on
+`GetBucketLifecycleConfiguration` — which the bucket-scoped token returns
+whether or not rules exist. **A refusal is not an absence.** Three review rounds
+then found three separate ways for that code to delete the wrong object, and the
+third was introduced by the fix for the second. Code whose only job is deleting
+backups, producing a new data-loss path on each pass, is not code to keep
+hardening when something else already owns the problem.
+
+What it costs to have no prune at all, if those rules were ever removed: about
+358 MB a night, so an unpruned year is roughly 130 GB, about $2 a month on R2.
+That is the entire downside, and it shows up in the bill long before it matters.
+A backup that cannot delete anything beats one that might.
+
+This job still cannot read or set those rules, and does not need to. Doing so
+needs an account-level token, and the one in
 `~/.config/blast-mission-control/cloudflare.env` is expired: Cloudflare's own
 `/user/tokens/verify` answers 401. It wants rotating for its own sake, not for
-this.
-
-So retention does not depend on knowing: the job deletes its own old objects,
-30 days under `daily/` and 180 under `weekly/`, matching the dashboard rules. If
-both are in force they agree, and the same objects are already gone when the
-other looks. Ours only runs on a night the backup succeeded, so if the job stops
-running it deletes nothing — the safe direction.
+this. To confirm the rules are in force, read them in the dashboard, or check
+that objects older than the windows are absent from the bucket.
 
 **The role is `pg_read_all_data`, and no role that already existed could do this
 job**: `blast_reader` reads 20 of the 161 tables and `blast_app` 111, because the
@@ -336,10 +343,17 @@ pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
 ```
 
 ```bash
-views=$(jq -r '.crossSchemaViews' ./manifest.json | tr ',' '|')
+views=$(jq -r '.crossSchemaViews' ./manifest.json | sed 's/[][^$.*+?(){}|\\]/\\&/g' | tr ',' '|')
 ```
 
 `crossSchemaViews` is comma-separated and `grep -E` wants `|`, so convert it.
+The `sed` escapes regular-expression metacharacters first, because a view name
+is a SQL identifier and may legally contain them: an unescaped view called
+`feed.entries` would also match a table called `feed_entries`, and the two
+`grep`s below would move that table and its data into `views.txt`. The first
+restore pass would then fail on anything referencing it. Escaping leaves a plain
+name like `social_feed_entries` exactly as it was.
+
 If the field is **empty**, skip the next two commands entirely and use
 `all.txt` as `toc.txt`: `grep -wE ''` matches every line and would put the whole
 archive in `views.txt`.
@@ -540,7 +554,8 @@ one to rehearse, not the short one.
 ### A recovery point older than the retention window
 
 Markers under `completed/` are never deleted, but the archive a marker names is
-a `daily/` object, and those are pruned after 30 days. So a marker from 60 days
+a `daily/` object, and the bucket's lifecycle rule expires those after 30 days.
+So a marker from 60 days
 ago names a key that returns 404, and the top table's "there is a recovery point
 for that day" stops being true once the window passes.
 
@@ -583,26 +598,9 @@ docker run --rm -v "$PWD:/work" -w /work postgres:18-alpine pg_restore --version
 | `BACKUP_ALERT_WEBHOOK_URL` | where failures and missed nights go. Optional, but without it the only signal is the cron's exit code, so set it. |
 | `BACKUP_MIN_BYTES` | size floor, default 209715200 (200 MiB) |
 | `BACKUP_WEEKLY_DOW` | ISO day kept on the weekly tail, default 7 (Sunday) |
-| `BACKUP_DAILY_DAYS` | how long `daily/` objects are kept, default 30 |
-| `BACKUP_WEEKLY_DAYS` | how long `weekly/` objects are kept, default 180 |
-| `BACKUP_PRUNE_CAP` | most deletions allowed in one run, both prefixes together, default 40 |
 
-Both retention variables must be a plain number of days, with no leading zero,
-at least 7 and at most 36500, and the run refuses to start otherwise. That is
-not fussiness: in shell arithmetic a bare word reads as zero, which would put
-the cutoff at today and make every older backup a candidate for deletion, and
-`30d` is a syntax error that would abort the script part-way through a run. The
-ceiling is there because the arithmetic wraps: a value in the hundreds of
-trillions overflows signed 64-bit and lands the cutoff a few hours ago, so a
-setting that reads as "keep for ever" would delete nearly everything. A century
-is well clear of that and well past any real retention. Leaving either blank is
-fine and means "use the default".
-
-`BACKUP_PRUNE_CAP` bounds deletions **per run, across both prefixes together**,
-not per prefix. If a run reaches it, it stops pruning, alerts, and still reports
-success -- the backup it just took is not thrown away over a retention problem.
-Hitting the cap means something is wrong or many nights were missed, so read the
-log before raising it.
+There is no retention variable, because the job does not delete. See
+[Why a separate bucket](#why-a-separate-bucket).
 
 ### The backup role
 
@@ -638,33 +636,26 @@ complete. The dump is still limited to `public` by `--schema=public`.
 people's accounts, the two have different retention, and a token scoped to one
 bucket cannot read or delete the other.
 
-Retention, which the job applies itself at the end of a successful run:
+Retention belongs to the bucket's lifecycle rules, set in the Cloudflare
+dashboard on 2026-12-04:
 
-| Prefix | Action | Variable |
-| --- | --- | --- |
-| `daily/` | delete objects whose own name is older than 30 days | `BACKUP_DAILY_DAYS` |
-| `weekly/` | the same, at 180 days | `BACKUP_WEEKLY_DAYS` |
+| Prefix | Rule |
+| --- | --- |
+| `daily/` | expire 30 days after the object is created |
+| `weekly/` | expire 180 days after the object is created |
 
-`completed/` and `latest.json` are never deleted: they are tiny, and they are
-how a missed night is noticed. The prune only ever lists `daily/` and `weekly/`,
-so it cannot reach them. (The missed-night check does list one key under
-`completed/`, but it only reads.)
+Those windows are the dashboard's, not this job's, so neither this page nor the
+job can verify them. Treat the numbers as what was set and the bucket as the
+authority.
 
-This sits alongside the dashboard lifecycle rules rather than replacing them,
-and the two differ in a way worth knowing. A bucket rule keeps deleting whether
-or not the backup runs; the job prunes only on a night that produced a verified
-archive. So if the job breaks, storage grows under the job's rule and keeps
-shrinking under the bucket's. Neither can delete tonight's archive, and the
-missed-night alert is what catches a job that stopped. The job's own rule earns
-its keep by surviving a bucket rule being changed or dropped, which nothing in
-this repository would notice.
+`completed/` and `latest.json` have no rule and are never expired: they are
+tiny, and they are how a missed night is noticed. A marker therefore outlives
+the archive it names, which is deliberate — see
+[A recovery point older than the retention window](#a-recovery-point-older-than-the-retention-window).
 
-Three things make the delete safe to have in a backup job. It runs only after
-tonight's archive has been verified and its marker written, so a known-good
-copy always exists and is never a candidate. The age comes from the timestamp in
-the object's own name, and a key whose name does not parse is left alone rather
-than guessed at. And a failure to prune does not fail the run: the backup is
-already safe by then, and the only cost of a skipped prune is storage.
+The only `aws s3 rm` left in this job removes an object it has just uploaded and
+found too small, so a truncated upload cannot sit in the bucket looking like a
+backup. It never touches an object from another night.
 
 ## Checking it yourself
 

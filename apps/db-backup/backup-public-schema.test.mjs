@@ -110,65 +110,9 @@ function withFreshCluster(run) {
   }
 }
 
-// Keys the prune has to judge. Each one exists to separate ONE guard from
-// every other guard, because a key that several guards reject cannot show
-// which of them is doing the work -- an earlier version of this fixture passed
-// with the ownership filter deleted, since its foreign key was also rejected
-// by the date parse.
-//
-//   old       far past any cutoff             -> deleted
-//   day31     one day past the 30-day line    -> deleted  (pins the arithmetic)
-//   day30     exactly ON the cutoff date      -> kept     (pins `-lt` against
-//                                                          `-le`: 30 days
-//                                                          means the object 30
-//                                                          days old survives)
-//   day29     one day inside it               -> kept     (pins it from below)
-//   sibling   OUR name plus .sha256, old      -> kept     (pins the "*.dump"
-//                                                          filter on its own:
-//                                                          its date parses)
-//   shortDate all digits but four of them     -> kept     (pins the 8-digit
-//                                                          check: nothing else
-//                                                          rejects it)
-//   undated   our name, no date at all        -> kept
-//   foreign   not ours at all                 -> kept
-//   prefixed  our name with something in front -> kept     (a substring test
-//                                                          would delete it:
-//                                                          it holds our name
-//                                                          and a valid date)
-//   nestedDir our exact filename, wrong folder -> kept     (pins the YYYY/MM
-//                                                          layout, which is
-//                                                          the only thing
-//                                                          rejecting it)
-//   weekly180 100 days old, under weekly/     -> kept     (would die on a
-//                                                          30-day window, so
-//                                                          it pins weekly/ to
-//                                                          BACKUP_WEEKLY_DAYS)
-//   weekly400 400 days old, under weekly/     -> deleted  (so the weekly prune
-//                                                          is proved to run)
-const stamp = (date) =>
-  `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`;
-const daysAgo = (n) => new Date(Date.now() - n * 86400_000);
-const dailyKey = (n) => {
-  const d = daysAgo(n);
-  return `daily/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/blast-public-${stamp(d)}T000000Z.dump`;
-};
-const pruneKeys = {
-  old: "daily/2020/01/blast-public-20200101T000000Z.dump",
-  day31: dailyKey(31),
-  day30: dailyKey(30),
-  day29: dailyKey(29),
-  sibling: "daily/2020/01/blast-public-20200101T000000Z.dump.sha256",
-  shortDate: "daily/2020/01/blast-public-2020T000000Z.dump",
-  undated: "daily/2020/01/blast-public-whenever.dump",
-  foreign: "daily/2020/01/someone-elses-notes.txt",
-  prefixedName: "daily/2020/01/manual-blast-public-20200101T000000Z.dump",
-  nestedDir: "daily/manual/blast-public-20200101T000000Z.dump",
-  weekly180: `weekly/blast-public-${stamp(daysAgo(100))}T000000Z.dump`,
-  weekly400: `weekly/blast-public-${stamp(daysAgo(400))}T000000Z.dump`,
-};
 
 /** A PATH directory holding recorders for `aws` and `curl`. */
-function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false, pruneOverflow = false } = {}) {
+function makeStubs(root, { awsExit = 0, headSize = null, markerPresent = false } = {}) {
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   execFileSync("mkdir", ["-p", bin]);
@@ -217,10 +161,6 @@ case " $* " in
     done
     keys=""
     case "$prefix" in
-      daily/) ${pruneOverflow
-        ? 'keys="' + [1, 2, 3, 4, 5].map((n) => `daily/2020/0${n}/blast-public-20200${n}01T000000Z.dump`).join("	") + '"'
-        : 'keys="' + [pruneKeys.old, pruneKeys.day31, pruneKeys.day30, pruneKeys.day29, pruneKeys.sibling, pruneKeys.shortDate, pruneKeys.undated, pruneKeys.foreign, pruneKeys.prefixedName, pruneKeys.nestedDir].join("	") + '"'};;
-      weekly/) keys="${pruneKeys.weekly180}	${pruneKeys.weekly400}";;
       completed/*) ${markerPresent ? 'keys="$prefix"' : 'keys=""'};;
     esac
     if [ "$want_query" = 1 ]; then
@@ -408,40 +348,15 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       `the marker must be written before the pointer, got:\n${run.calls}`,
     );
 
-    // Retention. The job deletes its own old objects, because an R2 lifecycle
-    // rule needs a token it does not hold. This is the only step that destroys
-    // anything, so every case is asserted, the ones it must NOT touch included.
-    // `s3 rm` is matched to the end of the argument, so the key and its
-    // `.sha256` sibling cannot be confused for one another.
-    const removed = (key) =>
-      new RegExp(`s3 rm s3://blast-public-backups-test/${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(run.calls);
-    assert.ok(removed(pruneKeys.old), `the 2020 daily should have been pruned:\n${run.calls}`);
-    assert.ok(removed(pruneKeys.day31), "a daily one day past the window must go");
-    assert.ok(!removed(pruneKeys.day30), "a 30-day window keeps the object exactly 30 days old");
-    assert.ok(!removed(pruneKeys.day29), "a daily one day inside the window must stay");
-    assert.ok(!removed(pruneKeys.sibling), "a .sha256 sibling is not ours to delete, even dated 2020");
-    assert.ok(!removed(pruneKeys.shortDate), "a four-digit stamp is not a YYYYMMDD date");
-    assert.ok(!removed(pruneKeys.undated), "a key with no readable date must be left alone");
-    assert.ok(!removed(pruneKeys.foreign), "an object this job did not write must be left alone");
+    // Retention is not this job's work any more: the bucket's lifecycle rules
+    // own it. The only `s3 rm` left in the script is the cleanup for an upload
+    // that failed its size check, which a good night never reaches. So the
+    // property to hold here is that a successful run deletes nothing at all --
+    // a far easier thing to be certain of than a correct delete, which is the
+    // whole reason the prune is gone.
     assert.ok(
-      !removed(pruneKeys.prefixedName),
-      `a hand-uploaded copy whose name merely contains ours is not ours to delete:\n${run.calls}`,
-    );
-    assert.ok(
-      !removed(pruneKeys.nestedDir),
-      `our filename under a folder this job never writes to must be left alone:\n${run.calls}`,
-    );
-    assert.ok(removed(pruneKeys.weekly400), "a 400-day-old weekly must go");
-    assert.ok(!removed(pruneKeys.weekly180), "a 100-day-old weekly is inside the 180-day window");
-    assert.ok(!/s3 rm \S*None/.test(run.calls), '"None" must not be treated as a key');
-    assert.match(run.calls, /s3api list-objects-v2 --bucket \S+ --prefix daily\//);
-    assert.match(run.calls, /s3api list-objects-v2 --bucket \S+ --prefix weekly\//);
-    // The marker and the pointer are the two objects a prune must never reach.
-    // The missed-night check does list completed/, so the property to hold is
-    // that nothing deletes them, not that nothing lists them.
-    assert.ok(
-      !/s3 rm \S*(completed\/|latest\.json)/.test(run.calls),
-      `nothing may delete the marker or the pointer:\n${run.calls}`,
+      !/s3 rm/.test(run.calls),
+      `a successful run must not delete anything:\n${run.calls}`,
     );
   });
 
@@ -671,83 +586,6 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_R2_BUCKET: "" } });
     assert.notEqual(run.status, 0);
     assert.match(run.stdout, /missing required variable BACKUP_R2_BUCKET/);
-  });
-
-  // A day count that is not a plain number is the shortest route to an empty
-  // bucket: in POSIX arithmetic a bare word reads as 0, which puts the cutoff
-  // at today and makes every older backup a candidate. `30d` is worse -- an
-  // arithmetic syntax error aborts the shell mid-prune, after the marker has
-  // been written. All of it is refused before the dump starts.
-  it("refuses a retention window that is not a plain number of days", () => {
-    // Empty is NOT in this list: `${BACKUP_DAILY_DAYS:-30}` treats empty as
-    // unset and uses the default, which is what a blank Render variable should
-    // do. The next test pins that.
-    // 36501 is the first value past the century ceiling. Without a ceiling,
-    // `days * 86400` wraps in signed 64-bit arithmetic and a window meant to
-    // keep everything puts the cutoff a few hours ago instead, which turns the
-    // prune into a delete-almost-everything -- so the ceiling is pinned with
-    // the rest of the malformed values, not separately.
-    for (const value of ["thirty", "0", "-1", "030", "30d", "1.5", "36501", "213503982334602"]) {
-      const run = runBackup(root, {
-        database: "backup_ok",
-        extraEnv: { BACKUP_DAILY_DAYS: value },
-      });
-      assert.notEqual(run.status, 0, `BACKUP_DAILY_DAYS=${JSON.stringify(value)} should have been refused`);
-      assert.match(
-        run.stdout,
-        /BACKUP_DAILY_DAYS must (be a whole number of days|not have a leading zero|be at least 7 days|be at most 36500 days)/,
-        `BACKUP_DAILY_DAYS=${JSON.stringify(value)} failed for the wrong reason:\n${run.stdout}`,
-      );
-      // Refused before anything was dumped or uploaded.
-      assert.doesNotMatch(run.calls, /s3 cp/);
-    }
-  });
-
-  it("treats a blank retention window as unset and uses the default", () => {
-    const run = runBackup(root, { database: "backup_ok", extraEnv: { BACKUP_DAILY_DAYS: "" } });
-    assert.equal(run.status, 0, `a blank value should fall back to 30 days:\n${run.stdout}`);
-    assert.match(run.stdout, /daily\/: kept \d+, \d+ removed so far this run \(cutoff \d{8}, 30 days\)/);
-  });
-
-  // The cap is the only thing bounding how much a future bug in the date
-  // arithmetic could delete in one run, so it is worth pinning. Counted from
-  // what the fake aws was actually asked to do, not from the script's own log
-  // line: a log line is the script's claim about itself, and two checks here
-  // have already been caught claiming something that was not so.
-  it("stops deleting at the cap, counted from the calls aws really received", () => {
-    const run = runBackup(root, {
-      database: "backup_ok",
-      extraEnv: { BACKUP_PRUNE_CAP: "3" },
-      stubs: { pruneOverflow: true },
-    });
-    assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
-    // Every deletion anywhere in the bucket, not just under daily/. The cap is
-    // a per-run number, and counting one prefix cannot tell a shared budget
-    // from one budget per prefix: five expired daily keys and an expired weekly
-    // one, with a cap of 3, is 3 deletions shared and 4 if each prefix gets its
-    // own.
-    const deletes = (run.calls.match(/s3 rm s3:\/\/blast-public-backups-test\//g) || []).length;
-    assert.equal(deletes, 3, `the cap should have stopped the whole run after 3 deletes:\n${run.calls}`);
-    assert.match(run.stdout, /stopped pruning daily\/ after 3 deletions in this run/);
-    // The expired weekly is deletable on its own -- the 180-day window is long
-    // past -- so it surviving is the proof that the daily prune spent the
-    // budget the weekly prune then found empty.
-    assert.ok(
-      !run.calls.includes(`s3 rm s3://blast-public-backups-test/${pruneKeys.weekly400}`),
-      `the daily prune used the whole run's budget, so the weekly one had none left:\n${run.calls}`,
-    );
-    // The cap-specific message has to reach the webhook, not merely the log.
-    // `run.stdout.includes("ALERT")` passed here even when the cap branch only
-    // logged, because the missed-night check alerts in the same run and the
-    // assertion could not tell the two apart.
-    const capAlert = run.calls
-      .split("\n")
-      .filter((line) => line.startsWith("curl ") && line.includes("stopped pruning daily/"));
-    assert.equal(
-      capAlert.length,
-      1,
-      `the cap alert must be posted to the webhook, not just logged:\n${run.calls}`,
-    );
   });
 
   // The weekly tail only runs one day in seven, so this is the one branch a

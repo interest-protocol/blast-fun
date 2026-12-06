@@ -61,32 +61,6 @@ done
 # `card_record` into blob storage the dump drops to roughly 60 MiB: lower this
 # in the same change, deliberately, rather than letting the job fail at night.
 min_bytes="${BACKUP_MIN_BYTES:-209715200}"
-# Validated, not just defaulted. A bare word reads as 0 in POSIX arithmetic,
-# which makes the cutoff today and deletes every older backup; a leading zero is
-# read as octal; `30d` is an arithmetic syntax error, which under `set -e` aborts
-# the run after the marker is already written. So: digits only, no leading zero,
-# and never below a week, because no retention this job enforces should be able
-# to leave less than a week of history.
-daily_days="${BACKUP_DAILY_DAYS:-30}"
-weekly_days="${BACKUP_WEEKLY_DAYS:-180}"
-for pair in "BACKUP_DAILY_DAYS=$daily_days" "BACKUP_WEEKLY_DAYS=$weekly_days"; do
-  pair_name=${pair%%=*}
-  pair_value=${pair#*=}
-  case "$pair_value" in
-    ''|*[!0-9]*) fail "$pair_name must be a whole number of days, not '$pair_value'" ;;
-    0*) fail "$pair_name must not have a leading zero: '$pair_value' would read as octal" ;;
-  esac
-  [ "$pair_value" -ge 7 ] || fail "$pair_name must be at least 7 days, not $pair_value"
-  # And an upper bound, because the floor alone does not stop the arithmetic
-  # from wrapping. `days * 86400` is signed 64-bit here, so a value in the
-  # hundreds of trillions overflows to a small number and the cutoff lands a
-  # few hours ago instead of a month -- a retention setting that reads as
-  # "keep for ever" would then delete almost everything, up to the cap.
-  # 36500 days is a century: anything above it is a typo, and it keeps the
-  # product twelve orders of magnitude clear of the overflow.
-  [ "$pair_value" -le 36500 ] \
-    || fail "$pair_name must be at most 36500 days (a century), not $pair_value"
-done
 weekly_dow="${BACKUP_WEEKLY_DOW:-7}"   # ISO day-of-week kept on the weekly tail
 aws_args="--endpoint-url $AWS_ENDPOINT_URL_S3"
 
@@ -320,13 +294,29 @@ merge_json() {
     "SELECT to_json(coalesce(string_agg(DISTINCT item, ',' ORDER BY item), ''))
        FROM unnest(string_to_array(:'raw', chr(10))) AS t(item)
       WHERE item <> '';" > "$workdir/merge.sql"
+  # ON_ERROR_STOP because --file does not imply it: psql would report a failed
+  # or cancelled query as success with no output, the assignment would take the
+  # empty string, and the manifest would carry `"roles":` with nothing after it
+  # while the run went on to publish its completion marker. --command returned
+  # non-zero on its own, so this guard arrived with the switch to a file.
   psql "$BACKUP_DATABASE_URL" --no-psqlrc --tuples-only --no-align --quiet \
-    --set=raw="$1" --file="$workdir/merge.sql"
+    --set=ON_ERROR_STOP=1 --set=raw="$1" --file="$workdir/merge.sql"
 }
 grant_roles=$(merge_json "$roles_before
 $roles_after") || fail 'could not merge the two role readings'
 cross_schema_views=$(merge_json "$views_before
 $views_after") || fail 'could not merge the two view readings'
+# Both are interpolated into the manifest already JSON-quoted, so an empty value
+# would write `"roles":` with nothing after it: invalid JSON in a marker that
+# still reports success. The aggregate above always returns exactly one row, so
+# this cannot fire today; it is here so that it fires rather than ships silently
+# if that query is ever changed.
+for merged in "roles=$grant_roles" "crossSchemaViews=$cross_schema_views"; do
+  case "${merged#*=}" in
+    '"'*'"') ;;
+    *) fail "the merged ${merged%%=*} list is not a JSON string: '${merged#*=}'" ;;
+  esac
+done
 log "roles the archive refers to: $grant_roles"
 log "views depending on another schema: $cross_schema_views"
 
@@ -480,124 +470,23 @@ aws $aws_args s3 cp "$manifest" "s3://$BACKUP_R2_BUCKET/latest.json" \
   --content-type application/json --only-show-errors \
   || fail 'manifest upload failed'
 
-# ------------------------------------------------------------ 6. retention
-# R2 lifecycle rules would be the natural home for this. Creating them needs an
-# account-level Cloudflare token, which this job does not hold and should not;
-# the bucket-scoped token it does hold is refused for
-# PutBucketLifecycleConfiguration, which is right for a token scoped to object
-# read and write. So the job applies its own retention.
+# ----------------------------------------------- 6. retention is not ours
+# This job never deletes anything. Retention belongs to the bucket's own
+# lifecycle rules, which Jose created by hand on 2026-12-04: 30 days for
+# `daily/`, 180 for `weekly/`.
 #
-# This is the one step that destroys data, so it is fenced:
-#  - it runs only here, after tonight's archive verified and its marker landed,
-#    so a known-good copy always exists and is never itself a candidate;
-#  - the age comes from the timestamp in the object's own name, and a name that
-#    does not parse is left alone rather than guessed at;
-#  - only `daily/` and `weekly/` are ever listed, so `completed/` and
-#    `latest.json` cannot be reached;
-#  - nothing here fails the run. The backup is already safe; a skipped prune
-#    costs storage, and failing the run over it would turn a good night into a
-#    false alarm.
-# A normal night deletes one object. Anything near this many means the date
-# arithmetic is wrong or dozens of nights were missed, and either way a human
-# should look before the bucket empties. Bounds the damage any future bug here
-# can do in one run.
-prune_cap="${BACKUP_PRUNE_CAP:-40}"
-case "$prune_cap" in
-  ''|*[!0-9]*) fail "BACKUP_PRUNE_CAP must be a whole number, not '$prune_cap'" ;;
-esac
-case "$prune_cap" in
-  0?*) fail "BACKUP_PRUNE_CAP must not have a leading zero: '$prune_cap' would read as octal" ;;
-esac
-[ "$prune_cap" -ge 1 ] || fail "BACKUP_PRUNE_CAP must be at least 1, not $prune_cap"
-
-# One budget for the whole run, shared by both prefixes. Per-prefix counters
-# would let a two-prefix run delete twice the stated cap, which makes the cap a
-# number that does not mean what it says.
-pruned_total=0
-
-prune() {
-  prefix="$1"
-  keep_days="$2"
-  # `keep_days` is validated at the top of the script: digits, no leading zero,
-  # at least 7. Without that this arithmetic is where a bare word becomes 0 and
-  # the cutoff becomes today.
-  cutoff_epoch=$(( $(date -u '+%s') - keep_days * 86400 ))
-  if ! cutoff=$(date -u -d "@$cutoff_epoch" '+%Y%m%d' 2>/dev/null \
-       || date -u -r "$cutoff_epoch" '+%Y%m%d'); then
-    log "could not work out the $prefix cutoff date; pruning nothing there"
-    return 0
-  fi
-  case "$cutoff" in
-    ''|*[!0-9]*) log "the $prefix cutoff date came back as '$cutoff'; pruning nothing there"; return 0 ;;
-  esac
-
-  prune_listing="$workdir/prune-list.txt"
-  # shellcheck disable=SC2086
-  if ! aws $aws_args s3api list-objects-v2 --bucket "$BACKUP_R2_BUCKET" \
-       --prefix "$prefix" --query 'Contents[].Key' --output text \
-       > "$prune_listing" 2>/dev/null; then
-    log "could not list $prefix; pruning nothing there"
-    return 0
-  fi
-
-  prune_kept=0
-  # Keys are generated by this script, so they hold no whitespace and splitting
-  # the tab-separated list on IFS is safe. Globbing is off for the loop, so a
-  # key holding `*` or `?` cannot expand against the filesystem.
-  set -f
-  # shellcheck disable=SC2013
-  for key in $(tr '\t' '\n' < "$prune_listing"); do
-    # Only this job's own archives, matched against the two key shapes this
-    # script actually writes and nothing else:
-    #   daily/YYYY/MM/blast-public-YYYYMMDDTHHMMSSZ.dump
-    #   weekly/blast-public-YYYYMMDDTHHMMSSZ.dump
-    # A substring test is not enough. `daily/2020/01/manual-blast-public-
-    # 20200101T000000Z.dump` contains `blast-public-` and ends in `.dump`, and
-    # a hand-uploaded copy under `daily/manual/` does too; both would have been
-    # deleted by a pattern that only looks for the name somewhere in the key.
-    # The comment two lines up says hand-uploaded copies are not ours to
-    # delete, so the pattern has to be the thing that enforces it. Spelling the
-    # timestamp out in digits also means the date below can no longer be
-    # anything but eight digits.
-    case "$key" in
-      daily/[0-9][0-9][0-9][0-9]/[0-9][0-9]/blast-public-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump) ;;
-      weekly/blast-public-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z.dump) ;;
-      *) prune_kept=$(( prune_kept + 1 )); continue ;;
-    esac
-    key_stamp=${key##*blast-public-}
-    key_stamp=${key_stamp%%T*}
-    case "$key_stamp" in
-      ''|*[!0-9]*) log "leaving $key alone: no date in its name"; prune_kept=$(( prune_kept + 1 )); continue ;;
-    esac
-    if [ "${#key_stamp}" -ne 8 ]; then
-      log "leaving $key alone: '$key_stamp' is not a YYYYMMDD date"
-      prune_kept=$(( prune_kept + 1 ))
-      continue
-    fi
-    # Unreachable while keep_days is at least 7, because tonight's stamp is
-    # today's. Kept as the last line of defence if that ever changes.
-    [ "$key" != "$key_prefix/$object" ] || continue
-    if [ "$key_stamp" -lt "$cutoff" ]; then
-      if [ "$pruned_total" -ge "$prune_cap" ]; then
-        alert "stopped pruning $prefix after $prune_cap deletions in this run; something is wrong or many nights were missed"
-        break
-      fi
-      # shellcheck disable=SC2086
-      if aws $aws_args s3 rm "s3://$BACKUP_R2_BUCKET/$key" --only-show-errors; then
-        pruned_total=$(( pruned_total + 1 ))
-      else
-        log "could not remove $key"
-      fi
-    else
-      prune_kept=$(( prune_kept + 1 ))
-    fi
-  done
-  set +f
-  log "$prefix: kept $prune_kept, $pruned_total removed so far this run (cutoff $cutoff, $keep_days days)"
-}
-
-prune 'daily/' "$daily_days"
-prune 'weekly/' "$weekly_days"
+# There was a prune here. It was written on the belief that no lifecycle rules
+# existed, and that belief came from an AccessDenied on
+# GetBucketLifecycleConfiguration -- which a token scoped to object read and
+# write returns whether or not rules exist. A refusal is not an absence. Three
+# review rounds then found three ways for that code to delete the wrong thing,
+# the last one introduced by the fix for the one before it, so it is gone.
+#
+# If the lifecycle rules were ever removed, nothing breaks and nothing is lost:
+# the bucket grows by about 358 MB a night, so an unpruned year is roughly
+# 130 GB, about $2 a month on R2. That is the whole downside, and it is visible
+# in the bill long before it matters. Deleting backups is the only thing this
+# job could do that destroys data, so it does not do it.
 
 # ------------------------------------------------- 7. did a night go missing
 # Catches a run that never happened, or one that died after uploading.
