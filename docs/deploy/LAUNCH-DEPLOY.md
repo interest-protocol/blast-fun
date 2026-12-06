@@ -35,8 +35,8 @@ project. The analytics file does not restore the retired application.
    Before the deploy, run `DISABLE_TELEMETRY=1 npx -y modern-web-guidance@1.0.0 legacy-scan apps/web/src --json`
    once from the repo root. It changes no files in the repo. Handle hits by the
    root `AGENTS.md` rule for issues found during a task.
-5. Deploy any remaining Render services explicitly from reviewed, pinned source
-   commits.
+5. Deploy other Render services only if the release affects them, using
+   reviewed, pinned source commits. Reset draft needs only the Render API.
    Auto-deploy is disabled; pushing `main` alone changes no service.
    Preserve each service's existing database credentials and signer identity.
 6. Verify ordinary authenticated data reads, provenance, freshness and worker
@@ -120,6 +120,10 @@ sponsorship. The default is two. Set `BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS` to
 an integer from one to four to override it.
 
 If the API must roll back past the Reset contract, roll the frontend back first.
+Open tabs can still have the newer editor. During a planned rollback, keep the
+compatible API live while editors save and reload onto the older frontend. If
+the API must roll back immediately, have editors copy unsaved fields before
+refreshing.
 Keep migrations 0176–0178 installed. The old API can still read and write drafts,
 and its publication writes still queue detached launch-only media. A full API
 rollback stops the consumer, so those Blob URLs can stay reachable until the
