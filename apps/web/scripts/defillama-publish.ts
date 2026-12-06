@@ -79,6 +79,7 @@ async function main() {
       options: {
         archive,
         frontendFeeHistory,
+        allowPrimarySource: process.env.DEFILLAMA_SOURCE_ALLOW_PRIMARY === "true",
         sourceFingerprint: sourceDeployment?.deployment,
       },
     };

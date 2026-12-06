@@ -20,6 +20,7 @@ const BATCH = 500;
 const MAX_EVENTS = 1_000_000;
 
 type CollectOptions = {
+  allowPrimarySource?: boolean;
   archive?: Pick<SuiGraphQLClient, "query">;
   frontendFeeHistory?: readonly FrontendFeePolicy[];
   replayBase?: ReplayBase;
@@ -91,6 +92,7 @@ async function collectInterval(
     cut = await requireSourceCut(
       client, profile, start, end, fromCheckpoint,
       options.sourceFingerprint ?? profile.deployment_fingerprint,
+      options.allowPrimarySource ?? false,
     );
     if (base) {
       const verified = await readSource<{ digest: string }>(
@@ -151,13 +153,15 @@ async function requireSourceCut(
   end: number,
   fromCheckpoint: string,
   sourceFingerprint: string,
+  allowPrimarySource: boolean,
 ): Promise<Snapshot["source"]> {
   const recovery = await readSource<{ replica: boolean }>(
     client,
     "SELECT pg_is_in_recovery() AS replica",
   );
   if (!recovery.rows[0]?.replica) {
-    throw new Error("DefiLlama source must be a physical read replica");
+    if (!allowPrimarySource) throw new Error("DefiLlama source must be a physical read replica");
+    await client.query("SET LOCAL ROLE blast_defillama_source");
   }
   const first = await readSource<{ timestamp_ms: string }>(
     client,

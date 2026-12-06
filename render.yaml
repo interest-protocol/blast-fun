@@ -397,6 +397,8 @@ projects:
                 sync: false
               - key: DEFILLAMA_PROFILE
                 sync: false
+              - key: DEFILLAMA_SOURCE_ALLOW_PRIMARY
+                sync: false
               - key: DEFILLAMA_SOURCE_DATABASE_URL
                 sync: false
               - key: DEFILLAMA_SUI_ARCHIVE_GRAPHQL_URL

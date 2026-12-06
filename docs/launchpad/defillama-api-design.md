@@ -202,8 +202,8 @@ are missing. To populate an earlier day after upgrading the publisher, rerun
 `npm run defillama:publish -- YYYY-MM-DD` for that date. Each successful
 republication creates a revision using the existing immutable reporting store.
 
-The offline publisher reads finalized native BCS from a **physical read
-replica**, enforces exact deployment identity, journal floor, successful
+The offline publisher normally reads finalized native BCS from a physical read
+replica. On a shared primary it assumes the restricted source role. It enforces exact deployment identity, journal floor, successful
 transactions, and the intake watermark/fault barrier inside one repeatable-read
 transaction. The cut is the first committed checkpoint at/after the day's end.
 It uses the pinned Blast SDK's event decoders and replays in checkpoint /
@@ -236,7 +236,7 @@ so an outage cannot replace a complete revision.
    [`2026-11-12-000000_defillama_source`](https://github.com/interest-protocol/blast-infra/tree/main/migrations/2026-11-12-000000_defillama_source)
    from `blast-infra` main. It adds a successful-native-
    receipt view and the NOLOGIN `blast_defillama_source` role. Grant that role to
-   a dedicated source login, then use the physical replica URL for the collector.
+   a dedicated source login. Use the physical replica URL by default.
    Existing native evidence/coverage migrations must already be present.
 2. Create a **separate reporting database** and apply
    [`schema.sql`](../../packages/core/src/modules/defillama/schema.sql) with its
@@ -285,6 +285,10 @@ so an outage cannot replace a complete revision.
    The feed identity includes this complete profile.
 4. On the collector only, set `DEFILLAMA_SOURCE_DATABASE_URL`,
    `DEFILLAMA_WRITE_DATABASE_URL`, and `DEFILLAMA_SUI_ARCHIVE_GRAPHQL_URL`.
+   For a single PostgreSQL server, point the source URL at the chain database and
+   the write URL at the separate reporting database on that server. Set
+   `DEFILLAMA_SOURCE_ALLOW_PRIMARY=true` only on the publisher. Its source login
+   must be allowed to set `blast_defillama_source` inside the read-only transaction.
    Supply `DEFILLAMA_FRONTEND_FEE_HISTORY` as a JSON array of ordered,
    non-overlapping checkpoint ranges. Each entry has numeric
    `first_checkpoint` and `end_checkpoint_exclusive`, plus `receivers`,
