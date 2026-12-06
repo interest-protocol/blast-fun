@@ -307,3 +307,12 @@ test("standalone reporting keeps its existing connection and rejects unconfigure
   const otherRegion = managedUrl("report_reader", "reporting").replace("virginia-postgres", "oregon-postgres");
   assert.throws(() => reportingConnectionUrl(otherRegion, "DEFILLAMA_READ_DATABASE_URL", production), /BLAST_RENDER_POSTGRES_HOST/);
 });
+
+test("production reporting requires an explicitly configured verified Render host", () => {
+  for (const host of ["dpg-example-a", "DPG-EXAMPLE-A.", "dpg-example-a.oregon-postgres.render.com."]) {
+    const direct = managedUrl("report_reader", "reporting").replace(managedHost, host);
+    assert.throws(() => reportingConnectionUrl(direct, "DEFILLAMA_READ_DATABASE_URL", production), /BLAST_RENDER_POSTGRES_HOST/);
+    const queryHost = managedUrl("report_reader", "reporting").replace(managedHost, "fixture.test") + "&host=" + host;
+    assert.throws(() => reportingConnectionUrl(queryHost, "DEFILLAMA_READ_DATABASE_URL", production), /URL authority/);
+  }
+});

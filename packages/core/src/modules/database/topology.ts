@@ -181,6 +181,19 @@ function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment:
   }
 }
 
+function namesRenderPostgres(value: string, name: string): boolean {
+  try {
+    const url = new URL(value);
+    const hosts = [decodeURIComponent(url.hostname), ...url.searchParams.getAll("host")];
+    return hosts.some((host) => {
+      const normalized = host.toLowerCase().replace(/\.$/, "");
+      return normalized.endsWith("-postgres.render.com") || /^dpg-[a-z0-9]+-[a-z]$/.test(normalized);
+    });
+  } catch {
+    throw new Error(`${name} must be a PostgreSQL URL.`);
+  }
+}
+
 /** Pool constructors also enforce Neon TLS when an operator passes a direct URL. */
 export function databaseConnectionUrl(
   value: string,
@@ -189,7 +202,7 @@ export function databaseConnectionUrl(
 ): string {
   const endpoint = databaseEndpoint(name, value, environment.BLAST_RENDER_POSTGRES_HOST === undefined ? {} : environment);
   if (!endpoint) throw new Error("Database URL is required.");
-  if (endpoint.host.endsWith("-postgres.render.com") && environment.BLAST_RENDER_POSTGRES_HOST === undefined && isProduction(environment)) {
+  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined && isProduction(environment) && namesRenderPostgres(value, name)) {
     throw new Error(`${name} requires BLAST_RENDER_POSTGRES_HOST in production.`);
   }
   return endpoint.url;
@@ -197,15 +210,7 @@ export function databaseConnectionUrl(
 
 /** Standalone reporting credentials retain their deployment's connection options outside Render. */
 export function reportingConnectionUrl(value: string, name: string, environment: Environment = process.env): string {
-  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined) {
-    let host: string;
-    try {
-      host = new URL(value).hostname;
-    } catch {
-      throw new Error(`${name} must be a PostgreSQL URL.`);
-    }
-    if (!host.endsWith("-postgres.render.com")) return value;
-  }
+  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined && !namesRenderPostgres(value, name)) return value;
   return databaseConnectionUrl(value, name, environment);
 }
 
