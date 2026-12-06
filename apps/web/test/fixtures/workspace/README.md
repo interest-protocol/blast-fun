@@ -626,12 +626,13 @@ own defaults and sits in the back row beside the Home link. It runs in its own
 `globalThis.launchFixture.store`, waits for the button, and then measures the
 row rather than trusting it: the row's height, both touch targets, the gap
 between them, and how much of each control's height actually answers a touch.
-Both controls are 44px tall on a 28px row, so each overhangs it and the sticky
-header takes the top of that overhang; the case holds the row at 28px, because
-growing it moves every phone layout below, and requires the new button to
-answer over at least as much of its height as the link that was already there.
+The 28px row keeps the same layout below it. The controls overhang into its
+margins, and the test checks that all 44px of each remains tappable
+below the sticky header.
 
-The first navigation of a run compiles the page, and so does the first one in
-that 390px context, so both get a two-minute budget: on a cold dev server the
-default fails the whole run with a timeout in place of an answer. Warm, the
-nine cases take about a minute together.
+A tenth case activates New coin by keyboard, checks that Undo receives focus
+and is still available after seven seconds, then restores the draft with Enter.
+
+The first request can trigger a cold compile. Both pages allow up to two
+minutes for navigation, including the reload in the 390px context. The
+remaining waits use the 20-second default on both pages.

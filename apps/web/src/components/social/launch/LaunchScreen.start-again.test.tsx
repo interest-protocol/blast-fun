@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { launchDefaultAmounts, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
+import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -92,18 +93,25 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState)
     const shown = dom.document.createElement("div");
     dom.document.body.append(shown);
     const toastRoot = createRoot(shown);
+    const removeToast = async () => { await act(async () => toastRoot.unmount()); shown.remove(); };
+    t.after(async () => { if (shown.isConnected) await removeToast(); });
     await act(async () => toastRoot.render(<>{entry.jsx as React.ReactNode}</>));
     const undo = [...shown.querySelectorAll("button")].find((button) => button.textContent === "Undo");
     return {
       id: entry.id, duration: entry.duration,
-      press: async () => { await act(async () => undo!.click()); await act(async () => toastRoot.unmount()); shown.remove(); },
+      press: async () => { await act(async () => undo!.click()); await removeToast(); },
     };
   };
-  return { action, offer, press: async () => act(async () => action()!.click()), unmount: async () => { live = false; await unmount(); } };
+  return { action, offer, press: async () => act(async () => { action()!.dispatchEvent(testEvent("click", { detail: 1 })); }), unmount: async () => { live = false; await unmount(); } };
 }
 
 /** The message the page shows when the undo could not reach the coin it was offered on. */
-const refusal = () => sonner.getToasts().find((entry) => entry.id === "launch-start-again-refused") ?? null;
+function liveToast(id: string): ToastEntry | null {
+  const entry = sonner.getToasts().find((toast) => toast.id === id);
+  return entry && "jsx" in entry ? entry : null;
+}
+
+const refusal = () => liveToast("launch-start-again-refused");
 
 test("New coin empties the form to the defaults, and its undo brings the whole page back", async (t) => {
   const page = await mountPage(t, typed());
@@ -172,10 +180,17 @@ test("A draft that arrives from somewhere else brings no typing with it", async 
   assert.ok(page.action(), "the creator wrote a raise target of their own");
 
   // Another tab saved over this draft, so the page takes the stored one whole.
-  const elsewhere = { draft: { ...base, graduation_target: 7_777 }, rules: RULES, draft_id: "00000000-0000-4000-8000-000000000104", version: 9, logo_url: null, cover: null, publishing: false, published_launch_id: null };
-  await act(async () => adoptLaunchDraft(elsewhere as Parameters<typeof adoptLaunchDraft>[0], false));
+  const elsewhere: LaunchDraftResponse = {
+    draft: { ...base, ...launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 1.77) },
+    rules: RULES, draft_id: "00000000-0000-4000-8000-000000000104", version: 9,
+    created_at_ms: 0, updated_at_ms: 0, issues: [], logo_url: null, cover: null, publishing: false, published_launch_id: null,
+  };
+  await act(async () => adoptLaunchDraft(elsewhere, "read"));
   assert.equal(launchStore.get().amountsTyped, false, "its amounts are not this page's keystrokes");
-  assert.equal(page.action(), null, "so there is nothing of the creator's here to start again from");
+  assert.equal(page.action(), null, "a saved pair that could have been filled automatically stays untouched");
+  await act(async () => adoptLaunchDraft({ ...elsewhere, version: 10, draft: { ...elsewhere.draft, graduation_target: 7_777 } }, "read"));
+  assert.equal(launchStore.get().amountsTyped, false);
+  assert.ok(page.action(), "the saved pair could not have been filled automatically, so it can be reset");
 });
 
 test("Clearing a raise amount is the creator's own work, whatever the number reads", async (t) => {
@@ -258,6 +273,21 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   );
 });
 
+test("New coin and Undo cannot change a draft until publishing state is known", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  const offer = await page.offer();
+  assert.ok(offer);
+
+  await act(async () => launchStore.set({ sheetOpen: true }));
+  await offer.press();
+  assert.equal(launchStore.get().draft.name, "", "Undo cannot change a draft during a publish attempt");
+  await act(async () => launchStore.reset(typed({ staleDraft: true })));
+  assert.equal(page.action(), null, "a failed reconciliation keeps New coin hidden after the sheet closes");
+  assert.equal(startLaunchAgain(), null, "the store also refuses a stale draft");
+  assert.equal(launchStore.get().draft.name, "Pip");
+});
+
 test("A picture on its own is not something the form can start again from", async (t) => {
   const page = await mountPage(t, fresh({ draftId: "00000000-0000-4000-8000-000000000103", logoUrl: "https://blob.example/pip.webp" }));
   assert.equal(page.action(), null, "the logo belongs to the stored row and has its own replace control");
@@ -272,7 +302,14 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await act(async () => launchStore.set({ accountId: "account-b" }));
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
-  assert.ok(refusal(), "and the creator is told the press did nothing, rather than being left to assume it worked");
+  assert.equal(refusal()?.duration, Infinity, "the failed Undo stays visible until dismissed");
+  assert.match(dom.document.querySelector(".err-code")?.textContent ?? "", /draft_undo_unavailable/);
+
+  await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
+  assert.ok(refusal(), "editing alone doesn't dismiss the failure");
+  await page.press();
+  assert.equal(refusal(), null, "starting over clears the old failure");
+  assert.equal(liveToast("launch-start-again")?.duration, 7000, "the new Undo offer still expires");
 });
 
 test("The undo belongs to the draft it was offered on", async (t) => {
@@ -283,17 +320,41 @@ test("The undo belongs to the draft it was offered on", async (t) => {
   await act(async () => launchStore.set({ draftId: "00000000-0000-4000-8000-000000000199" }));
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "another draft of theirs is not the one the offer was made on");
-  assert.ok(refusal(), "and the creator is told, on this path too");
+  assert.equal(refusal()?.duration, Infinity, "the refusal stays visible on this path too");
 });
 
 test("Typing into the fresh coin ends the offer", async (t) => {
   const page = await mountPage(t, typed());
   await page.press();
-  assert.equal(sonner.getToasts().length, 1, "the undo is showing");
+  const offer = await page.offer();
+  assert.ok(offer, "the undo is showing");
 
   await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
   assert.equal(sonner.getToasts().length, 0, "and goes once the creator starts the new coin, whose work it would throw away");
   assert.ok(page.action(), "with the control back, because Bob is theirs to start again from");
+  await offer.press();
+  assert.equal(launchStore.get().draft.name, "Bob", "a click on the disappearing offer cannot undo the new work");
+});
+
+test("An autosave keeps Undo, but a same-draft conflict invalidates it", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  const offer = await page.offer();
+  assert.ok(offer);
+
+  const draft = launchStore.get().draft;
+  const saved: LaunchDraftResponse = {
+    draft, rules: RULES, draft_id: "00000000-0000-4000-8000-000000000101", version: 3,
+    created_at_ms: 0, updated_at_ms: 0, issues: [], logo_url: null, cover: null, publishing: false, published_launch_id: null,
+  };
+  await act(async () => adoptLaunchDraft(saved, "save"));
+  assert.ok(liveToast("launch-start-again"), "the acknowledgement of this reset keeps its Undo");
+  const elsewhere = { ...draft, ...launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 1.77) };
+  await act(async () => adoptLaunchDraft({ ...saved, draft: elsewhere, version: 4 }, "conflict"));
+  assert.equal(page.action(), null, "the incoming draft still looks untouched");
+  assert.equal(liveToast("launch-start-again"), null, "the older Undo offer no longer applies");
+  await offer.press();
+  assert.deepEqual(launchStore.get().draft, elsewhere, "the stale click cannot overwrite the other tab's values");
 });
 
 test("Leaving the launch page takes the offer with it", async (t) => {

@@ -87,8 +87,8 @@ test("390px with touch: New coin keeps its 44px target without growing the share
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: false });
   try {
     const phone = await context.newPage();
-    // A fresh context compiles the page again, so it gets the same budget.
-    phone.setDefaultTimeout(120_000);
+    // The phone context loads the page again, with the same navigation budget.
+    phone.setDefaultTimeout(20_000);
     await phone.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
     await phone.waitForFunction(() => Boolean(globalThis.launchFixture));
     await phone.evaluate(() => globalThis.launchFixture.store.edit((draft) => ({ ...draft, name: "Fluffy Dog", symbol: "FLUFF" })));
@@ -106,15 +106,13 @@ test("390px with touch: New coin keeps its 44px target without growing the share
         link: Math.round(link.getBoundingClientRect().height),
         gap: Math.round(centre.left - link.getBoundingClientRect().right),
         middle: button.contains(document.elementFromPoint(centre.left + centre.width / 2, centre.top + centre.height / 2)),
-        // Both controls are 44px on a 28px row, so each overhangs 8px and the
-        // sticky header takes the top of that overhang. What is left to press
-        // is measured, not assumed, and the new control may not fare worse
-        // than the link that was already in this row.
+        // Measure the actual hit area, from the middle of each CSS pixel,
+        // so the sticky header cannot hide part of either button.
         band: [button, link].map((node) => {
           const edge = node.getBoundingClientRect();
           const x = edge.left + edge.width / 2;
           let live = 0;
-          for (let y = Math.round(edge.top); y <= Math.round(edge.bottom); y++) if (node.contains(document.elementFromPoint(x, y))) live++;
+          for (let y = edge.top + 0.5; y < edge.bottom; y++) if (node.contains(document.elementFromPoint(x, y))) live++;
           return live;
         }),
       };
@@ -126,10 +124,32 @@ test("390px with touch: New coin keeps its 44px target without growing the share
     assert.ok(measured.gap >= 8, `the two controls are ${measured.gap}px apart`);
     assert.equal(measured.middle, true, "a touch at the button's centre reaches the button");
     const [buttonBand, linkBand] = measured.band;
-    assert.ok(buttonBand >= linkBand, `New coin answers over ${buttonBand}px of its height, the Home link beside it over ${linkBand}px`);
-    assert.ok(buttonBand >= 40, `only ${buttonBand}px of the button answers a touch`);
+    assert.ok(buttonBand >= 44, `only ${buttonBand}px of New coin answers a touch`);
+    assert.ok(linkBand >= 44, `only ${linkBand}px of Home answers a touch`);
     await phone.screenshot({ path: `${output}/launch-new-coin-390.png` });
   } finally {
     await context.close();
   }
+});
+
+test("Keyboard activation puts Undo in reach and holds it while focused", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForFunction(() => Boolean(globalThis.launchFixture));
+  await page.evaluate(() => {
+    const { fresh, store } = globalThis.launchFixture;
+    store.reset(fresh());
+    store.edit((draft) => ({ ...draft, name: "Keyboard coin" }));
+  });
+  const start = page.getByRole("button", { name: "New coin" });
+  await start.focus();
+  await page.clock.install();
+  await page.keyboard.press("Enter");
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent === "Undo");
+  await page.clock.fastForward(8_000);
+  assert.equal(await undo.isVisible(), true, "Undo stays available while a keyboard user has focus");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => globalThis.launchFixture.store.get().draft.name === "Keyboard coin");
 });

@@ -79,6 +79,11 @@
   :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.25rem; }
   :global([data-blast-ui]) .lc-page[data-step="review"] :global(.cr-review) { gap: 0.5rem; }
 }
+@media (max-width: 760px) and (pointer: coarse) {
+  /* Keep the same Review budget while clearing the sticky header. */
+  :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.5rem 0; }
+}
+
 
 :global([data-blast-ui]) .lc-review-hero > img { height: auto; }
 

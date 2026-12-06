@@ -5,7 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -34,6 +34,8 @@ export type LaunchState = Readonly<{
   rules: LaunchRules | null;
   draftId: string | null;
   version: number;
+  /** Advances when a read or a conflict replaces the form, not on autosave. */
+  draftEpoch: number;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
   /**
@@ -46,9 +48,8 @@ export type LaunchState = Readonly<{
   /** Edited since the last save went out. */
   dirty: boolean;
   /**
-   * The shown draft is an edit the server refused and could not be replaced
-   * with what it holds: no launch may sign these amounts, and only a fresh
-   * read clears it.
+   * An edit or publish attempt failed and the stored draft could not be
+   * reconciled. Until it is, do not reset it or sign against it.
    */
   staleDraft: boolean;
   logoUrl: string | null;
@@ -106,6 +107,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     rules: context.rules,
     draftId: null,
     version: 0,
+    draftEpoch: 0,
     draft,
     raiseMinimum: null,
     amountsFor: quote,
@@ -353,6 +355,7 @@ export type LaunchDraftBefore = Readonly<{
   draft: LaunchDraft;
   draftId: string | null;
   accountId: string | null;
+  draftEpoch: number;
   amountsFor: string | null;
   amountsTyped: boolean;
   touched: ReadonlySet<string>;
@@ -367,10 +370,9 @@ type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped">;
  * coin would replace.
  *
  * The page fills the two raise amounts from the raise coin's price a moment
- * after it loads (`fillLaunchAmounts`), so until the creator types one they
- * are still the page's own default, whatever number they hold. Comparing them
- * against the empty defaults put the control on a page nobody had typed into,
- * a second after it opened.
+ * after it loads (`fillLaunchAmounts`). Saved pairs that the same formula
+ * could have filled have no typing history, but pairs it could not have
+ * filled are still edits, even after reloading.
  *
  * The logo and the cover are not here. They are the server's columns, not the
  * draft's, so this page cannot clear them and the next save answer would write
@@ -382,8 +384,19 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
   // typing one — or clearing it — is what stops the price from filling that
   // field again. The page's own fill never sets this.
   if (current.amountsTyped) return true;
+  const { graduation_target, virtual_quote, quote_type } = current.draft;
+  if (graduation_target !== 0 || virtual_quote !== 0) {
+    // The historical price is not stored. Reconstruct the automatic pair
+    // implied by this target and see whether the saved amounts could match it.
+    const filled = launchDefaultAmounts(quote_type, LAUNCH_DEFAULT_RAISE_USD / graduation_target);
+    if (filled?.graduation_target !== graduation_target || filled.virtual_quote !== virtual_quote) return true;
+  }
   const defaults = defaultLaunchDraft(current.rules);
   return !sameLaunchDraft({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }, defaults);
+}
+
+export function canRestartLaunchDraft(current: Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "publishing" | "publishedLaunchId">): boolean {
+  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
 }
 
 /**
@@ -402,10 +415,9 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   // screen hides the control there, and this says so itself, because a draft
   // that already reads as the defaults would otherwise pass the landing check
   // below without the store having changed a thing.
-  if (state.publishing || state.publishedLaunchId !== null) return null;
-  if (!launchDraftStarted(state)) return null;
+  if (!canRestartLaunchDraft(state) || !launchDraftStarted(state)) return null;
   const before: LaunchDraftBefore = {
-    draft: state.draft, draftId: state.draftId, accountId: state.accountId,
+    draft: state.draft, draftId: state.draftId, accountId: state.accountId, draftEpoch: state.draftEpoch,
     amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
     touched: state.touched, reviewed: state.reviewed, step: state.step,
   };
@@ -435,7 +447,8 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
  * and the marks and the open step of a coin on the chain would be rewritten.
  */
 export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
-  if (state.draftId !== before.draftId || state.accountId !== before.accountId || state.publishing || state.publishedLaunchId !== null) return false;
+  if (!canRestartLaunchDraft(state) || launchDraftStarted(state)
+    || state.draftId !== before.draftId || state.accountId !== before.accountId || state.draftEpoch !== before.draftEpoch) return false;
   launchStore.edit(() => before.draft);
   // The same seatbelt, and the same caveat: unreachable past the guard above,
   // so no test pins it.

@@ -5,9 +5,9 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { initialLaunchState, launchStore, type LaunchState } from "./launch-store.ts";
-import { adoptLaunchDraft, useLaunchSave } from "./use-launch-draft.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { initialLaunchState, launchStore, startLaunchAgain, type LaunchState } from "./launch-store.ts";
+import { adoptLaunchDraft, useLaunchImages, useLaunchPublish, useLaunchSave } from "./use-launch-draft.ts";
 
 installTestDom();
 const { act } = await import("react");
@@ -41,12 +41,17 @@ const stored = (): LaunchDraftResponse => ({
  * refusal answers the save itself; a read after it answers the stored draft,
  * the way the server does.
  */
-async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>, readFails = false): Promise<() => Promise<void>> {
+async function saver(t: TestContext, answer: Readonly<{ status: number; body: unknown }>, read: "ok" | "failure" | Promise<Response> = "ok"): Promise<() => Promise<void>> {
   const api = () => ({
     getAccessToken: () => Promise.resolve("token"),
-    fetch: ((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(init?.method === "GET"
-      ? new Response(readFails ? "" : JSON.stringify(stored()), { status: readFails ? 503 : 200, headers: { "content-type": "application/json" } })
-      : new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } }))) as typeof fetch,
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = { "content-type": "application/json" };
+      if (init?.method !== "GET") return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers }));
+      if (typeof read !== "string") return read;
+      return Promise.resolve(read === "ok"
+        ? new Response(JSON.stringify(stored()), { status: 200, headers })
+        : new Response(null, { status: 503, headers }));
+    },
   });
   let save: (() => Promise<void>) | null = null;
   function Probe() {
@@ -88,7 +93,7 @@ test("a save the stored draft refuses outright is not retried, and the stored am
 
 test("a refused draft whose stored version cannot be read holds the launch instead of showing amounts nobody saved", async (t) => {
   launchStore.reset(launching());
-  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, true);
+  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, "failure");
 
   // The page is left showing the refused first buy, so the draft is marked
   // unreadable: `runLaunch` stops on it rather than signing this amount, and
@@ -99,7 +104,152 @@ test("a refused draft whose stored version cannot be read holds the launch inste
   assert.equal(launchStore.get().dirty, false);
 
   // Reading the stored draft is what clears it.
-  adoptLaunchDraft(stored(), false);
+  adoptLaunchDraft(stored(), "read");
   assert.equal(launchStore.get().staleDraft, false);
   assert.equal(launchStore.get().draft.first_buy, 100);
+});
+
+test("a published save refusal holds New coin while the stored draft is still loading", async (t) => {
+  launchStore.reset(launching({ publishing: false }));
+  const response = Promise.withResolvers<Response>();
+  const save = await saver(t, { status: 409, body: { error: { code: "draft_published" } } }, response.promise);
+  const refused = assert.rejects(save(), /already on chain/);
+  try {
+    await waitFor(() => launchStore.get().staleDraft, "the save refusal's reset hold", 2_000);
+    assert.equal(startLaunchAgain(), null);
+    assert.equal(launchStore.get().draft.first_buy, 1);
+  } finally {
+    response.resolve(new Response(JSON.stringify(stored()), { headers: { "content-type": "application/json" } }));
+    await refused;
+  }
+  assert.equal(launchStore.get().publishing, true);
+  assert.equal(startLaunchAgain(), null);
+});
+
+test("a failed publish holds New coin until the saved draft can be reconciled", async (t) => {
+  launchStore.reset(launching({ publishing: false }));
+  let canRead = false;
+  let removal: Promise<void> | undefined;
+  const coverReply = Promise.withResolvers<Response>();
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") return coverReply.promise;
+      assert.equal(init?.method, "GET");
+      return Promise.resolve(new Response(canRead ? JSON.stringify({ ...stored(), publishing: false }) : "", {
+        status: canRead ? 200 : 503,
+        headers: { "content-type": "application/json" },
+      }));
+    },
+  });
+  function Probe() {
+    // The test DOM cannot open a wallet. The launch fails, but its real
+    // reconciliation still needs the saved draft before New coin is safe.
+    const save = () => Promise.resolve();
+    const launch = useLaunchPublish(api, save, { current: null });
+    const { removeCover } = useLaunchImages(api, save);
+    return <>
+      <button onClick={launch} type="button">Launch</button>
+      <button onClick={() => { removal = removeCover(); }} type="button">Remove cover</button>
+    </>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<Probe />));
+
+  async function attempt() {
+    await act(async () => host.querySelector("button")?.click());
+    await waitFor(() => launchStore.get().publishError, "publish failure");
+    await act(async () => launchStore.set({ sheetOpen: false }));
+  }
+  await act(async () => host.querySelectorAll("button")[1]?.click());
+  assert.ok(removal);
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, true);
+  assert.equal(startLaunchAgain(), null);
+  assert.equal(launchStore.get().draft.first_buy, 1);
+
+  await act(async () => {
+    coverReply.resolve(new Response(JSON.stringify({ ...stored(), version: 4, draft: launching().draft, publishing: false }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    await removal;
+  });
+  assert.equal(launchStore.get().version, 4, "the older cover write was acknowledged");
+  assert.equal(launchStore.get().staleDraft, true, "that write cannot resolve publish state");
+  assert.equal(startLaunchAgain(), null);
+
+  canRead = true;
+  await attempt();
+  assert.equal(launchStore.get().staleDraft, false);
+  assert.equal(launchStore.get().draft.first_buy, 100);
+  assert.ok(startLaunchAgain(), "the server confirmed this draft is still editable");
+});
+
+test("an older draft response cannot reopen publishing, but a newer server row can", () => {
+  const editable = { ...stored(), publishing: false };
+  launchStore.reset(launching({ version: editable.version, dirty: false }));
+  assert.equal(adoptLaunchDraft(editable, "save"), false, "publishing can start at the same version");
+  assert.equal(launchStore.get().publishing, true);
+  assert.equal(startLaunchAgain(), null);
+
+  const reopened = { ...editable, version: editable.version + 1 };
+  assert.equal(adoptLaunchDraft(reopened, "read"), true, "the service reopened the draft in a newer version");
+  assert.equal(launchStore.get().publishing, false);
+  assert.equal(adoptLaunchDraft(stored(), "save"), false, "an older save cannot resurrect that publication");
+  assert.equal(launchStore.get().publishing, false);
+
+  const launchId = `0x${"a".repeat(64)}`;
+  launchStore.set({ publishing: true, publishedLaunchId: launchId });
+  assert.equal(adoptLaunchDraft({ ...reopened, publishing: true }, "save"), false);
+  assert.equal(launchStore.get().publishedLaunchId, launchId, "a late reply cannot unpublish a finished launch");
+});
+
+test("a launch pressed for one draft does not reach the wallet after the draft changes during save", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: {} });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(navigator, "locks", descriptor);
+    else Reflect.deleteProperty(navigator, "locks");
+  });
+  const firstSave = Promise.withResolvers<void>();
+  const nextSave = Promise.withResolvers<void>();
+  let saves = 0;
+  let requests = 0;
+  const api = () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: () => {
+      requests++;
+      return Promise.resolve(new Response(null, { status: 503 }));
+    },
+  });
+  const save = () => ++saves === 1 ? firstSave.promise : nextSave.promise;
+  function Probe() {
+    const launch = useLaunchPublish(api, save, { current: null });
+    return <button onClick={launch} type="button">Launch</button>;
+  }
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  t.after(async () => {
+    launchStore.reset(launching());
+    nextSave.resolve();
+    await act(async () => root.unmount());
+  });
+
+  launchStore.reset(launching());
+  await act(async () => root.render(<Probe />));
+  const launch = () => host.querySelector("button")?.click();
+  await act(async () => { launch(); });
+  assert.equal(saves, 1, "the first attempt is waiting for its draft save");
+  launchStore.reset(launching({ accountId: "a2", draftId: "00000000-0000-4000-8000-000000000302", dirty: false }));
+  firstSave.resolve();
+
+  // An explicit new press can start again after the superseded attempt
+  // settles. Hold its save as well so it cannot make its own wallet request.
+  await waitFor(() => {
+    launch();
+    return saves === 2;
+  }, "the replacement draft can be launched explicitly");
+  assert.equal(requests, 0, "the first press made neither a wallet request nor a draft refetch for the replacement account");
 });

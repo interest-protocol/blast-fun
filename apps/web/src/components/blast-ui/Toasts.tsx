@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
+import { createContext, isValidElement, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
+import { DiagnosticText } from "./DiagnosticText";
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
@@ -26,7 +27,7 @@ export type ToastOptions = Readonly<{
   link?: string;
   id?: string;
   tone?: "error" | "pending";
-  action?: Readonly<{ label: string; onClick: () => void }>;
+  action?: Readonly<{ label: string; onClick: () => void; focus?: boolean }>;
   /** Mobile claim feedback occupies space beside its result instead of floating over it. */
   mobileTargetId?: string;
   /**
@@ -176,6 +177,22 @@ export function ToastBody({
   options,
   returnFocus,
 }: Readonly<{ id: number | string; title: string; options: ToastOptions; returnFocus?: HTMLElement | null }>) {
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const action = options.action;
+  useLayoutEffect(() => {
+    if (!action?.focus) return;
+    const frame = requestAnimationFrame(() => actionRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [action]);
+
+  const actionFocus = (event: FocusEvent<HTMLButtonElement>) => {
+    stopToasterFocusTracking(event);
+    if (!action?.focus || options.life === undefined) return;
+    const entry = sonner.getToasts().find((toast) => toast.id === id);
+    if (!entry || !("jsx" in entry) || !isValidElement(entry.jsx)) return;
+    const jsx = entry.jsx;
+    sonner.custom(() => jsx, { id, duration: event.type === "focus" ? Infinity : options.life });
+  };
   const dismiss = () => {
     sonner.dismiss(id);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -193,11 +210,11 @@ export function ToastBody({
       </span>
       <span className={styles.text}>
         <b>{options.titleContent ?? title}</b>
-        {options.sub ? <span>{options.sub}</span> : null}
+        {options.sub ? <span>{options.tone === "error" ? <DiagnosticText message={options.sub} /> : options.sub}</span> : null}
         {options.href ? <ToastLink href={options.href} label={options.link} /> : null}
       </span>
       {options.action ? (
-        <button className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} type="button">
+        <button className={styles.retry} onBlur={actionFocus} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={actionFocus} ref={actionRef} type="button">
           {options.action.label}
         </button>
       ) : null}

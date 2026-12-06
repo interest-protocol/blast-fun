@@ -17,7 +17,7 @@ import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaun
 import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
-/** The draft on screen is an edit the server refused, and what it holds is unknown. */
+/** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
@@ -25,17 +25,25 @@ export const NOT_LOADED = "Check your connection, then try again.";
 type Api = (signal?: AbortSignal) => LaunchApiOptions;
 
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
-export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean): void {
+export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "save" | "conflict"): boolean {
   const current = launchStore.get();
-  // A launch already publishing keeps its coin: its stored draft is frozen.
+  const sameDraft = current.draftId === body.draft_id;
+  if (!sameDraft && source !== "read") return false;
+  // Publishing can start and finish without bumping the version. Reopening an
+  // unsuccessful publication does bump it, so only a newer row can unfreeze it.
   const frozen = body.publishing || body.published_launch_id !== null;
+  if (sameDraft && (body.version < current.version
+    || (current.publishedLaunchId !== null && body.published_launch_id !== current.publishedLaunchId)
+    || (current.publishing && !frozen && body.version === current.version))) return false;
+  const keepTyping = source === "save";
   const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
   const replaced = !(keepTyping && current.dirty);
   launchStore.set({
     phase: "ready",
-    staleDraft: false,
+    staleDraft: sameDraft && source !== "read" && current.staleDraft,
     draftId: body.draft_id,
     version: body.version,
+    draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules: body.rules,
     logoUrl: body.logo_url,
     publishing: body.publishing,
@@ -49,6 +57,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, keepTyping: boolean)
     // is this page's own draft coming back, and keeps the mark.
     ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
   });
+  return true;
 }
 
 /** The page's calls with the viewer's current credentials. */
@@ -67,7 +76,7 @@ async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const draft = await fetchLaunchDraft(api(signal), latest.body);
   if (signal.aborted) return;
-  if (draft.status === "ok") adoptLaunchDraft(draft.body, false);
+  if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
   else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
@@ -111,7 +120,8 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       if (answer.status === "ok") {
         // The draft changed while the save was out (default amounts filled): keep it and save it next.
         if (launchStore.get().draft !== current.draft) launchStore.set({ dirty: true });
-        return adoptLaunchDraft(answer.body, true);
+        adoptLaunchDraft(answer.body, "save");
+        return;
       }
       // A refused edit is kept for the next try, except one the stored draft
       // refused outright: retried every pause it would only keep the page
@@ -119,18 +129,18 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
       // stored draft goes back on screen, so nothing shows an amount the
       // server does not hold.
       if (answer.status === "refused" && answer.code === "draft_published") {
+        launchStore.set({ staleDraft: true });
         const stored = await fetchLaunchDraft(api(), current.draftId!);
         if (launchStore.get().accountId !== current.accountId || launchStore.get().draftId !== current.draftId) return;
         // Until the stored amounts are back on screen the page shows an amount
         // the server refused, so launching is held rather than left to sign it.
-        if (stored.status === "ok") adoptLaunchDraft(stored.body, false);
-        else launchStore.set({ staleDraft: true });
+        if (stored.status === "ok") adoptLaunchDraft(stored.body, "read");
         toast("Your draft can’t change now", { tone: "error", sub: diagnosticMessage("Its coin is already on chain. Add funds to the launching wallet instead.", answer) });
         throw new PublicError("Your draft couldn’t save: its coin is already on chain.", answer);
       }
       launchStore.set({ dirty: true });
       if (answer.status === "refused" && answer.code === "draft_conflict" && answer.error.draft) {
-        adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, false);
+        adoptLaunchDraft(answer.error.draft as LaunchDraftResponse, "conflict");
         toast("This draft changed in another tab", { sub: "The latest saved version is shown." });
         // The shown draft is the server's, not what was typed: a launch waiting on
         // this save stops here rather than signing amounts nobody confirmed.
@@ -155,7 +165,7 @@ export function useLaunchSave(api: Api, state: Pick<LaunchState, "draft" | "dirt
 }
 
 function handleImageAnswer(answer: Awaited<ReturnType<typeof uploadLaunchLogo>>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
-  if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
+  if (answer.status === "ok") adoptLaunchDraft(answer.body, "save");
   else {
     const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
     toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub: invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment." });
@@ -196,7 +206,7 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
     if (!draftId || version === 0) return;
     const answer = await removeLaunchCover(api(), draftId);
     if (launchStore.get().accountId !== owner) return;
-    if (answer.status === "ok") adoptLaunchDraft(answer.body, true);
+    if (answer.status === "ok") adoptLaunchDraft(answer.body, "save");
     else toast("The cover couldn’t be removed", { tone: "error", sub: "Try again in a moment." });
   }, [api, toast]);
   return { upload, removeCover };
@@ -206,10 +216,15 @@ async function runLaunch(
   api: Api,
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,
+  sameDraft: () => boolean,
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
+  const requireSameDraft = () => {
+    if (!sameDraft()) throw new PublicError("The launch draft changed. Reopen the original draft to resume.");
+  };
   if (!navigator.locks) throw new PublicError("This browser can’t safely coordinate launching. Use a current browser.");
   await save();
+  requireSameDraft();
   const current = launchStore.get();
   if (current.staleDraft) throw new PublicError(STALE_DRAFT, { code: "draft_stale" });
   if (current.dirty || !current.draftId || current.version === 0 || current.logoPreview || current.coverPreview) throw new PublicError("Wait for your draft and images to finish saving, then launch.");
@@ -222,10 +237,12 @@ async function runLaunch(
     import("../create/create-publish-wallet.ts"),
     import("../sponsored-transaction.ts"),
   ]);
+  requireSameDraft();
   const options = api();
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
   const signer = await loadPublishSigner(options, current.selfAddress, privy, "wallet");
   return navigator.locks.request(launchProgressKey(draftId, signer.address), { ifAvailable: true }, async (lock) => {
+    requireSameDraft();
     if (!lock) throw new PublicError("This draft is already launching in another tab. Finish there first.", { code: "publish_in_progress" });
     return publishLaunch({
       api: options,
@@ -236,7 +253,7 @@ async function runLaunch(
       creator: signer.address,
       fee: signer.fee,
       sign: (bytes) => {
-        if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        requireSameDraft();
         // Every step signs through here, and a draft can go stale while an
         // earlier one is still with the wallet: no step is signed against a
         // draft whose stored version could not be read.
@@ -244,10 +261,10 @@ async function runLaunch(
         return signer.sign(bytes);
       },
       onConfirmed: (step, digest) => {
-        if (launchStore.get().accountId === current.accountId) onConfirmed(step, digest);
+        if (sameDraft()) onConfirmed(step, digest);
       },
       progress: (publishStep) => {
-        if (launchStore.get().accountId !== current.accountId) throw new PublicError("The signed-in account changed. Resume with the original account.");
+        requireSameDraft();
         launchStore.set({ publishStep });
       },
     });
@@ -263,20 +280,24 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     if (launching.current) return;
     launching.current = true;
     launchStore.set({ publishError: null, sheetOpen: true, publishStep: "publish_coin" });
-    const owner = launchStore.get().accountId;
-    void runLaunch(api, save, privy.current, captureConfirmation())
+    const { accountId, draftId } = launchStore.get();
+    const sameDraft = () => launchStore.get().accountId === accountId && launchStore.get().draftId === draftId;
+    void runLaunch(api, save, privy.current, sameDraft, captureConfirmation())
       .then((launchId) => {
-        if (launchStore.get().accountId !== owner) return;
+        if (!sameDraft()) return;
         launchStore.set({ publishedLaunchId: launchId, publishing: true });
         void queries.invalidateQueries({ queryKey: queryKeys.feed.all });
       })
       .catch(async (error: unknown) => {
-        if (launchStore.get().accountId !== owner) return;
-        const draftId = launchStore.get().draftId;
+        if (!sameDraft()) return;
         const answer = draftId ? await fetchLaunchDraft(api(), draftId) : null;
-        if (launchStore.get().accountId !== owner) return;
-        if (answer?.status === "ok") adoptLaunchDraft(answer.body, false);
-        launchStore.set({ publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed") });
+        if (!sameDraft()) return;
+        const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
+        launchStore.set({
+          // A failed publish may already have changed server state.
+          ...(draftId && !reconciled ? { staleDraft: true } : {}),
+          publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed"),
+        });
       })
       .finally(() => {
         launching.current = false;

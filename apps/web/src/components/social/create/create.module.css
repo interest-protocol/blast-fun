@@ -486,6 +486,10 @@
 @media (pointer: coarse) {
   :global([data-blast-ui]) .backbar a { min-height: 44px; }
 }
+@media (max-width: 760px) and (pointer: coarse) {
+  /* Split the existing space evenly so neither target sits under the sticky header. */
+  :global([data-blast-ui]) .createPage[data-launch-page] .backbar { margin-block: 0.5rem; }
+}
 
 /* ---------- sheets ---------- */
 :global([data-blast-ui]) .cr-sheet.cr-sheet { width: min(32.5rem, 100%); padding: 0; gap: 0; overflow: hidden; }

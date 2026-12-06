@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -31,7 +31,7 @@ import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
 
@@ -130,11 +130,9 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
 const START_AGAIN_TOAST = "launch-start-again";
-/** Long enough to catch a mis-press, short enough that it cannot be pressed against a coin typed later. */
+/** A brief recovery window, held open for a keyboard user while Undo has focus. */
 const START_AGAIN_UNDO_MS = 7000;
 const START_AGAIN_REFUSED_TOAST = "launch-start-again-refused";
-/** Long enough to read, and it carries nothing to press. */
-const START_AGAIN_REFUSED_MS = 5000;
 
 /**
  * Starts the coin again from the page's own defaults: empty name, symbol and
@@ -150,23 +148,36 @@ const START_AGAIN_REFUSED_MS = 5000;
  */
 function StartAgain({ state }: Readonly<{ state: LaunchState }>) {
   const toast = useToast();
-  const start = useCallback(() => {
+  const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     const before = startLaunchAgain();
     if (!before) return;
+    dismissToast(START_AGAIN_REFUSED_TOAST);
     // The offer is good only for the coin it was made on. Switching account or
     // draft takes that coin out of reach, and starting the launch fixes it, so
     // the undo can refuse; without this the press would just close the toast
     // and leave the creator thinking their coin came back.
-    const undo = () => { if (!restoreLaunchDraft(before)) toast("That coin is not open any more, so nothing came back", { id: START_AGAIN_REFUSED_TOAST, tone: "error", life: START_AGAIN_REFUSED_MS }); };
-    toast("Fresh coin ready", { id: START_AGAIN_TOAST, life: START_AGAIN_UNDO_MS, action: { label: "Undo", onClick: undo } });
+    const undo = () => {
+      if (restoreLaunchDraft(before)) return;
+      toast("Nothing came back", {
+        id: START_AGAIN_REFUSED_TOAST,
+        tone: "error",
+        sub: diagnosticMessage("That coin isn’t open for Undo any more.", { code: "draft_undo_unavailable" }),
+      });
+    };
+    toast("Fresh coin ready", {
+      id: START_AGAIN_TOAST,
+      life: START_AGAIN_UNDO_MS,
+      action: { label: "Undo", onClick: undo, focus: event.detail === 0 },
+    });
   }, [toast]);
   const started = launchDraftStarted(state);
   // The offer stands only over the fresh coin it made. Typing into that coin
   // ends it, because the undo would throw the new work away, and so does
   // leaving the page, whose draft is the only one the undo could reach.
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
-  useEffect(() => () => dismissToast(START_AGAIN_TOAST), []);
-  if (state.phase !== "ready" || state.publishing || state.publishedLaunchId !== null || !started) return null;
+  useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
+  useEffect(() => () => dismissToast(START_AGAIN_REFUSED_TOAST), []);
+  if (!canRestartLaunchDraft(state) || !started) return null;
   return <Button onClick={start} size="xs"><PlusIcon />New coin</Button>;
 }
 
