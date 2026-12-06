@@ -123,12 +123,13 @@ Dockerfile `./apps/db-backup/Dockerfile`, auto-deploy off. It costs about
 $1/month — Render bills cron jobs by the second, and a run of a few minutes
 falls under their $1 per-cron minimum.
 
-Render's CLI lists services but cannot create one, so this is a dashboard
-action: **New → Cron Job**, the `blast-fun` repository on `main`, Docker, that
-Dockerfile path, that schedule.
+Create the cron in the Render dashboard under **New → Cron Job**, or use
+`render services create --type cron_job`. Use the repository, branch, Dockerfile
+and schedule declared in the blueprint. For automated provisioning, send the
+eight environment variables in the Render API request body. Keep secret values
+out of CLI arguments and shell history.
 
-Then set these seven environment variables on it. Every value already exists in
-`~/.config/blast-mission-control/`; none of them is written down here:
+Set all eight environment variables on the service:
 
 | Variable | Value |
 | --- | --- |
@@ -137,10 +138,8 @@ Then set these seven environment variables on it. Every value already exists in
 | `BACKUP_R2_BUCKET` | `blast-public-backups-use` |
 | `AWS_ENDPOINT_URL_S3` | the R2 S3 endpoint, the same value the indexer uses |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | the two of the same name in `~/.config/blast-mission-control/blast-backup.env` |
-| `BACKUP_ALERT_WEBHOOK_URL` | the alert webhook. Without it the only signal is the exit code |
-
-`BACKUP_MIN_BYTES` is in the blueprint but can be left unset: it defaults to
-200 MiB, which is the right floor for a 342 MiB archive.
+| `BACKUP_ALERT_WEBHOOK_URL` | the existing Blast operations webhook. The job sends a Slack-style `text` payload. For Discord, use its [Slack-compatible endpoint](https://docs.discord.com/developers/resources/webhook#execute-slackcompatible-webhook) (append `/slack` to the webhook path) |
+| `BACKUP_MIN_BYTES` | `209715200` (200 MiB), the script’s default floor for a 342 MiB archive |
 
 ### Proving it worked
 
@@ -333,37 +332,41 @@ Create each extension the manifest lists against `public`:
 psql "$TARGET_DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public'
 ```
 
-Split the table of contents in two: everything that can be restored now, and
-everything about the skipped views, for a second pass. `grep -w` matches whole
-words, so an index or constraint whose name merely contains a view's name is not
-caught.
+Split the table of contents into the objects to restore now and the dependent
+views and grants to restore after the indexer schema is available.
 
 ```bash
 pg_restore --list ./restore.dump | grep -v ' SCHEMA - public ' > ./all.txt
 ```
 
-```bash
-views=$(jq -r '.crossSchemaViews' ./manifest.json | sed 's/[][^$.*+?(){}|\\]/\\&/g' | tr ',' '|')
-```
-
-`crossSchemaViews` is comma-separated and `grep -E` wants `|`, so convert it.
-The `sed` escapes regular-expression metacharacters first, because a view name
-is a SQL identifier and may legally contain them: an unescaped view called
-`feed.entries` would also match a table called `feed_entries`, and the two
-`grep`s below would move that table and its data into `views.txt`. The first
-restore pass would then fail on anything referencing it. Escaping leaves a plain
-name like `social_feed_entries` exactly as it was.
-
-If the field is **empty**, skip the next two commands entirely and use
-`all.txt` as `toc.txt`: `grep -wE ''` matches every line and would put the whole
-archive in `views.txt`.
+The current archive uses single-token view names. Match the complete TOC field
+so a table such as `social_feed_entries-history` stays in the first pass.
+For a dependent materialized view, use `pg_restore --verbose --list` and
+move its dependent entries (including indexes) into the second pass by TOC ID.
+Inspect view-specific rules or triggers if the schema adds them. Run the split
+in a shell with `set -e` and continue only after it succeeds.
 
 ```bash
-grep -wE "$views" ./all.txt > ./views.txt
-```
-
-```bash
-grep -vwE "$views" ./all.txt > ./toc.txt
+: > ./toc.txt
+: > ./views.txt
+awk -v views="$(jq -er '.crossSchemaViews' ./manifest.json)" '
+  BEGIN {
+    n = split(views, names, ",")
+    for (i = 1; i <= n; i++) {
+      if (names[i] ~ /[[:space:]]/) { print "Inspect quoted view names in the TOC" > "/dev/stderr"; exit 1 }
+      deferred[names[i]] = 1
+    }
+  }
+  $4 == "MATERIALIZED" && $5 == "VIEW" && $6 == "public" && $7 in deferred {
+    print "Split materialized view dependencies by TOC ID before restoring" > "/dev/stderr"; exit 1
+  }
+  {
+    view = ($4 == "VIEW" && $5 == "public" && $6 in deferred)
+    detail = (($4 == "ACL" || $4 == "COMMENT") && $5 == "public" &&
+              ($6 == "TABLE" || $6 == "VIEW") && $7 in deferred)
+    print > ((view || detail) ? "./views.txt" : "./toc.txt")
+  }
+' ./all.txt
 ```
 
 ### Into a scratch database, to read the data
@@ -431,12 +434,12 @@ migration as already applied.
      entries from the list before restoring onto Neon:
 
 ```bash
-grep -v ' DEFAULT ACL ' ./toc.txt > ./toc-no-default-acl.txt
+awk '!($4 == "DEFAULT" && $5 == "ACL" && $NF == "cloud_admin")' ./toc.txt > ./toc-no-default-acl.txt
 ```
 
-   Losing them is harmless here: default privileges only affect objects created
-   *later*, so they change nothing about the data being restored. Recreate them
-   afterwards if you want, as the role that owns them.
+   This keeps the default privileges of application roles. Before creating new
+   objects, compare the target’s default privileges with the skipped cloud_admin
+   entries and have the owning role apply any missing policy.
 4. Restore everything except the skipped views, with owners and grants intact.
    Use the filtered list on Neon: the full `toc.txt` still holds the two
    `DEFAULT ACL` entries step 3 took out, and under `--single-transaction` one

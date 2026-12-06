@@ -25,10 +25,12 @@ log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*"; }
 alert() {
   log "ALERT: $1"
   if [ -n "${BACKUP_ALERT_WEBHOOK_URL:-}" ]; then
-    body=$(printf '{"text":"blast public-schema backup: %s"}' "$1")
+    # curl imports the URL from the environment so its token stays out of argv.
     curl --silent --show-error --max-time 20 --fail-with-body \
+      --variable '%BACKUP_ALERT_WEBHOOK_URL' --expand-url '{{BACKUP_ALERT_WEBHOOK_URL}}' \
+      --variable "message=blast public-schema backup: $1" \
       --header 'Content-Type: application/json' \
-      --data "$body" "$BACKUP_ALERT_WEBHOOK_URL" >/dev/null 2>&1 \
+      --expand-data '{"text":"{{message:json}}"}' >/dev/null 2>&1 \
       || log 'alert webhook failed'
   fi
 }

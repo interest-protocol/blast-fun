@@ -549,7 +549,8 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
       assert.notEqual(run.status, 0, `expected failure, got:\n${run.stdout}\n${run.stderr}`);
       assert.match(run.stdout, /FAILED: (pg_dump exited non-zero|.*dump is incomplete)/);
       assert.match(run.stderr, /permission denied for table social_whys/);
-      assert.match(run.calls, /hooks\.invalid/, "it should have alerted");
+      assert.match(run.calls, /curl .*--expand-url \{\{BACKUP_ALERT_WEBHOOK_URL\}\}/, "it should have alerted");
+      assert.doesNotMatch(run.calls, /hooks\.invalid/, "the webhook token must stay out of argv");
       assert.doesNotMatch(run.calls, /s3 cp/, "it must not upload a partial archive");
     } finally {
       sql("postgres", "DROP DATABASE IF EXISTS backup_partial");
@@ -572,7 +573,7 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     assert.notEqual(run.status, 0);
     assert.match(run.stdout, /FAILED: upload to R2 failed/);
     assert.doesNotMatch(run.stdout, /upload verified/);
-    assert.match(run.calls, /hooks\.invalid/);
+    assert.match(run.calls, /curl .*--expand-url \{\{BACKUP_ALERT_WEBHOOK_URL\}\}/);
   });
 
   it("refuses a dump below the size floor", () => {
