@@ -263,7 +263,8 @@ test("a tab's Filters keep rows inside each set range; an unknown figure fails a
 test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
   assert.equal(shownRows("launches", 2), 17);
-  assert.equal(shownRows("trending", 1), 20);
+  assert.equal(shownRows("trending", 1), 22);
+  assert.ok(shownRows("trending", 4) >= 50, "four reads can reach the last rows");
   assert.equal(shownRows("following", 1), 25);
 });
 

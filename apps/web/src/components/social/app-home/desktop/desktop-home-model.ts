@@ -129,7 +129,7 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verifi
 /** A tab's list: the rows shown first, and how many each growth adds (the board's). */
 export const SHOW_MORE = {
   launches: { first: 9, step: 4 },
-  trending: { first: 12, step: 8 },
+  trending: { first: 12, step: 10 },
   following: { first: 20, step: 5 },
 } as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
 

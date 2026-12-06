@@ -6,12 +6,14 @@ import { useEndReached } from "./use-end-reached.ts";
 export type ListEndProps = Readonly<{
   /** There are rows under the ones on screen. Nothing is drawn when there are not. */
   more: boolean;
-  /** How many rows are on screen now: what re-arms the reach, and the one growth each value gets. */
+  /** The current page size, which re-arms the reach even when a fetched page has no matching rows. */
   shown: number;
   /** What the hidden status says while the next rows are on their way ("Loading more coins"). */
   label: string;
-  /** The last ask did not arrive, so the reader gets a button rather than a list that stops. */
-  failed?: boolean;
+  /** Keep displaying the loading row without requesting another page. */
+  pending?: boolean;
+  /** Retry the current read without spending another pagination step. */
+  retry?: () => void;
   onMore: () => void;
 }>;
 
@@ -26,9 +28,11 @@ export type ListEndProps = Readonly<{
  * answer. It comes back, as "Try again", for the one case the page cannot serve by itself - a read
  * that failed - because a list that quietly stops growing gives the reader nothing to do.
  */
-export function ListEnd({ more, shown, label, failed = false, onMore }: ListEndProps) {
-  const end = useEndReached(more && !failed ? onMore : null, shown);
+export function ListEnd({ more, shown, label, pending = false, retry, onMore }: ListEndProps) {
+  const end = useEndReached(more && !pending && !retry ? onMore : null, shown);
+  if (retry) {
+    return <MoreButton aria-disabled={pending || undefined} busy={pending} label="Try again" onClick={pending ? undefined : retry} />;
+  }
   if (!more) return null;
-  if (failed) return <MoreButton label="Try again" onClick={onMore} />;
   return <SpinnerRow label={label} ref={end} />;
 }

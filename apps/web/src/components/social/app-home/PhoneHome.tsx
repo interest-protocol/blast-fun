@@ -399,7 +399,6 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const query = useMemo(() => trendingQuery(window, sort, limit), [window, sort, limit]);
   const read = useQuery(discoverQuery(query, true), client);
-  const growing = read.isPlaceholderData && read.isFetching;
   useListLive(query, read.data !== undefined);
   const rows = useMemo(() => read.data ? discoverRows(withoutTestCoins(read.data).coins as readonly HomeCoin[]) : [], [read.data]);
   const { figuresOf, pops } = useRowFigures(rows, window);
@@ -421,10 +420,12 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio }: TabProp
       figuresOf={figuresOf} heading="Trending" home={home} loading={!read.data && !read.isError} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered} trading={trading} balances={balances}
       more={<ListEnd
-        failed={read.isError} label="Loading more coins"
+        key={order} label="Loading more coins"
         more={read.data !== undefined && limit < HOME_PAGE_MAX && read.data.total > limit}
-        onMore={() => { if (!growing) setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) }); }}
-        shown={ordered.length}
+        onMore={() => setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })}
+        pending={read.isFetching}
+        retry={read.isError && read.data !== undefined ? () => void read.refetch() : undefined}
+        shown={limit}
       />}
     />
   </PhoneScreen>;

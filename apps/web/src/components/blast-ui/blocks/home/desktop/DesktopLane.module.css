@@ -17,4 +17,3 @@
 .empty { margin: 0; padding: 16px 10px; color: var(--c-muted, #98989F); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
 :global(.k-pop.lane-pop) > .actions > .reset { margin-left: -12px; }
-/* The board's Known dev box keeps the browser's own field colour; the app's inputs inherit the text colour. */

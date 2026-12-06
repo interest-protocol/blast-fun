@@ -182,7 +182,7 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
       {cards.length > 0 ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
       {board && cards.length === 0 && current
         ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
-      <ListEnd label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
+      <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {cards.length === 0 && (board === null || !current) && !gridFailed ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       {gridFailed ? <>
         <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p>
@@ -306,7 +306,8 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
       <CoinList ctx={ctx} empty={failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
         loading={!read.data && !read.isError} pops={pops} rows={ordered} showEmptyDance={read.isSuccess && !read.isPlaceholderData} view={view} />
     )}
-    <ListEnd failed={read.isError} label="Loading more coins" more={more} onMore={onMore} shown={ordered.length} />
+    <ListEnd key={JSON.stringify([window, filter])} label="Loading more coins" more={more} onMore={onMore} pending={read.isFetching}
+      retry={read.isError && read.data !== undefined ? () => void read.refetch() : undefined} shown={limit} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
   </div>;
 }
@@ -349,7 +350,8 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
     <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label="Following" loading={loading} pops={pops}
       rows={signedOut ? [] : rows} view="list" />
     {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
-    <ListEnd failed={read.isFetchNextPageError} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore} shown={rows.length} />
+    <ListEnd key={JSON.stringify(filter)} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore}
+      pending={read.isFetchingNextPage} retry={read.isFetchNextPageError ? () => void fetchNextPage() : undefined} shown={want} />
     {failed ? <Retry onRetry={() => void read.refetch()} /> : null}
   </div>;
 }
