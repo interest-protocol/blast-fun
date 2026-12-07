@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -91,7 +91,7 @@ export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record
 export const SLIPPAGE_CHOICES = [50, 100, 300, SOCIAL_TRADE_MAX_SLIPPAGE_BPS] as const;
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
-export const LAUNCHES_WINDOW: HomeWindow = "24h";
+export const LAUNCHES_WINDOW = APP_HOME_LAUNCHES_WINDOW;
 
 export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   view: "list",

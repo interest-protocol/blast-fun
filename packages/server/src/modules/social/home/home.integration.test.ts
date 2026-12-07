@@ -33,14 +33,16 @@ import {
   type HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
-import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { homeLanesSnapshotKey, homeLanesSnapshotSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
+import { createHomeLanesPublisher } from "./lanes-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
@@ -376,6 +378,49 @@ const TRACKED_SYMBOLS: readonly string[] = TRACKED.map((coin) => coin.symbol);
 const FIXTURE_SYMBOLS = ["CROWD", "ORBIT", "EMAN", "AFTR", "QUIET"];
 // The first default-size page of a list.
 const firstPage = (list: readonly string[]) => list.slice(0, HOME_PAGE_DEFAULT);
+
+test("the live Launches publisher reads only 24h and keeps the board's lane order", { skip }, async () => {
+  const url = process.env.BLAST_TEST_REDIS_URL;
+  assert.ok(url && new URL(url).hostname === "127.0.0.1");
+  const redis = createRedisConnection(url, "quota");
+  const namespace = `lanes-fixture:${randomUUID()}`;
+  try {
+    await withFixture(async ({ appHome }) => {
+      const read = await ok<AppHome>(await appHome("?window=24h"), "app-home");
+      const windows: string[] = [];
+      const publisher = createHomeLanesPublisher({
+        redis, namespace, visible: () => true,
+        read: async (window) => {
+          windows.push(window);
+          return read;
+        },
+      });
+      try {
+        assert.equal(await publisher.tick(), "published");
+        assert.deepEqual(windows, ["24h"]);
+        const wire = await redis.execute(["GET", homeLanesSnapshotKey(namespace)]);
+        assert.equal(typeof wire, "string");
+        const snapshot = homeLanesSnapshotSchema.parse(JSON.parse(String(wire)));
+        assert.equal(snapshot.clock_ms, read.clock_ms);
+        assert.ok(Object.values(read.columns).some((lane) => lane.length > 0));
+        for (const column of APP_HOME_COLUMNS) {
+          const lane = snapshot.lanes[column];
+          assert.deepEqual(lane.order, {
+            "5m": [], "1h": [], "6h": [], "24h": lane.coins.map(({ i }) => i),
+          });
+          assert.deepEqual(
+            lane.coins.map(({ coin, s }) => [coin, s.w]),
+            read.columns[column].map((row) => [row.coin_type, { "24h": [row.volume_usd, null] }]),
+          );
+        }
+      } finally {
+        await publisher.stop();
+      }
+    });
+  } finally {
+    await redis.close();
+  }
+});
 
 test("one leased publisher reads the replica, advances quiet source floors, and fences failed and expired writers", { skip }, async (t) => {
   const url = process.env.BLAST_TEST_REDIS_URL;

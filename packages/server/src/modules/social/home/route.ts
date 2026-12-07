@@ -187,7 +187,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     /**
      * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
-     * the route's): the Home lane publisher (`lanes-publisher.ts`) reads it for each window and
+     * the route's): the Home lane publisher (`lanes-publisher.ts`) reads the Launches window and
      * shares the lanes with every tab.
      */
     readAppHome(window: HomeWindow): Promise<AppHome> {

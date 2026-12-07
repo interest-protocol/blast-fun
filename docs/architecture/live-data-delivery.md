@@ -154,7 +154,9 @@ empty list clears the lanes, like leaving the field out, since a `set`
 replaces the whole set. A client should send the field only after the hello
 says `home_lanes: true`. While lanes are disabled on the instance
 (`BLAST_HOME_LANES_STREAM_ENABLED` is not `true`), a valid list is ignored:
-the rest of the `set` applies and `held` carries no lanes.
+the rest of the `set` applies and `held` carries no lanes. The API publishes lane
+membership for the Launches board's 24-hour window. The order
+arrays for other windows are empty. Window-specific HTTP reads remain available.
 
 The server answers each `set` it does not close on with one
 `event: set` block: `{"seq","ok":true,"held":{…}}`, or

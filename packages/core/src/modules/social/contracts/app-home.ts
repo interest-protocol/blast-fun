@@ -60,6 +60,7 @@ import { HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeW
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
+export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
 /**
  * The bonding progress (basis points) that moves a live curve out of New and
  * makes it Graduating's alone: 40 %. It is a boundary between the columns, not

@@ -13,8 +13,8 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * `home:graduated`). Every tab on a lane reads the same frames, so the relay's work and the
  * upstream pool topics are per process, not per tab.
  *
- * - The API (the one lease holder) reads the app Home for all four windows every
- *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and per-window order in Redis
+ * - The API (the one lease holder) reads the Launches window every
+ *   `HOME_LANES_PUBLISH_MS` and stores each lane's coins and order in Redis
  *   (`homeLanesSnapshotKey`).
  * - Each hints process polls that key, holds the lanes' pools on its one upstream socket, keeps the
  *   newest `coin_stats` per coin, adds New launches from the discovery stream at once, and sends each
@@ -22,7 +22,7 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * - A tab joins a lane by `set` (`home_lanes`) after the hello says `home_lanes: true`, gets the lane
  *   in snapshot parts, then deltas: `add` (new coins), `stat` (changed numbers), `drop`, `order`.
  *
- * A coin appears once per lane, slim (short keys), with its four windows inside.
+ * A coin appears once per lane with compact fields and metrics for the windows available.
  */
 export const HOME_LANE_TOPICS: Readonly<Record<AppHomeColumn, string>> = Object.freeze({
   new: "home:new",
@@ -218,17 +218,17 @@ export function homeLaneLaunchOf(row: DiscoveryRow, i: number, atMs: number): Ho
 }
 
 /**
- * The lanes from the four windows' app Home reads: each coin once per lane (first seen wins its
- * identity; each window adds its volume), each window's order as ids. `reads` holds one read per window.
+ * The lanes from app Home reads. Each coin appears once per lane and each available
+ * window adds its volume. Windows without a read have empty orders.
  */
-export function homeLanesOf(reads: Readonly<Record<HomeWindow, AppHome>>, clockMs: number): HomeLanesSnapshot["lanes"] {
+export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>>, clockMs: number): HomeLanesSnapshot["lanes"] {
   const lane = (column: AppHomeColumn): HomeLaneMembership => {
     const coins: HomeLaneCoin[] = [];
     const ids = new Map<string, number>();
     const order = {} as Record<HomeWindow, number[]>;
     for (const window of HOME_WINDOWS) {
       order[window] = [];
-      for (const row of reads[window].columns[column]) {
+      for (const row of reads[window]?.columns[column] ?? []) {
         let i = ids.get(row.coin_type);
         if (i === undefined) {
           i = coins.length;

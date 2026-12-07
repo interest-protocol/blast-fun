@@ -15,7 +15,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
-import { Board, WINDOWS } from "./home-read.ts";
+import { Board } from "./home-read.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
@@ -29,7 +29,7 @@ const ROOT = new URL("../../../../", import.meta.url).pathname;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loaded by path, so typed by the call sites
 const load = (path: string): Promise<Record<string, any>> => import(`${ROOT}${path}`);
 const { ingressTrust } = await load("packages/core/src/lib/web-security/ingress.ts");
-const { appHomeSchema } = await load("packages/core/src/modules/social/contracts/app-home.ts");
+const { appHomeSchema, APP_HOME_LAUNCHES_WINDOW } = await load("packages/core/src/modules/social/contracts/app-home.ts");
 const { homeLanesOf } = await load("packages/core/src/modules/social/contracts/home-lanes.ts");
 const { MarketStreamRelay } = await load("packages/server/src/modules/launchpad-market/stream-relay.ts");
 const { HomeRankFeed } = await load("packages/server/src/modules/launchpad-market/home-rank-feed.ts");
@@ -63,7 +63,10 @@ let rankWire = "";
 let lanesListener: ((snapshot: unknown) => void) | null = null;
 const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
 const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify(frame) });
-const lanesSnapshot = () => ({ kind: "home_lanes", revision: lanesRevision, clock_ms: Date.now(), lanes: homeLanesOf(Object.fromEntries(WINDOWS.map((w) => [w, checkedRead(w)])), Date.now()) });
+const lanesSnapshot = () => {
+  const home = checkedRead(APP_HOME_LAUNCHES_WINDOW);
+  return { kind: "home_lanes", revision: lanesRevision, clock_ms: home.clock_ms, lanes: homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: home }, home.clock_ms) };
+};
 const feed = { subscribe(listener: (snapshot: unknown) => void) { lanesListener = listener; listener(lanesSnapshot()); }, stop() { lanesListener = null; } };
 
 // Display prices for the tab's held coins (the wallet pill, portfolio rows): the board coins' current price, SUI and
