@@ -461,9 +461,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     />}
   >
     <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
-    <TrendingDetailsNotice visible={page.compact.length > 0 && page.failed} />
+    <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
-      empty={page.data || page.liveRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
+      empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} balances={balances}
       more={<ListEnd

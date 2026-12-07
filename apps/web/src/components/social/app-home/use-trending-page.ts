@@ -66,14 +66,17 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   const { data } = page;
   // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.
   const rankQuery = useMemo(() => trendingQuery(window, sort, HOME_PAGE_DEFAULT), [window, sort]);
-  const { projection, motionVersion } = useHomeRank(rankQuery, live && trading, data);
-  const ranked = useMemo(() => projection?.coins.map(homeCoinKey) ?? [], [projection]);
+  const { projection, retainedProjection, motionVersion } = useHomeRank(rankQuery, live && trading, data);
+  const retainedRank = sort === "trending" && retainedProjection
+    && (data === undefined || data.clock_ms < retainedProjection.clockMs) ? retainedProjection : null;
+  const rank = projection ?? retainedRank;
+  const ranked = useMemo(() => rank?.coins.map(homeCoinKey) ?? [], [rank]);
   const rankMetrics = useMemo(() => {
-    if (!projection) return new Map();
-    const { coins, clockMs, dexClockMs, marketCheckpoint } = projection;
+    if (!rank) return new Map();
+    const { coins, clockMs, dexClockMs, marketCheckpoint } = rank;
     return new Map(coins.flatMap((coin) => coin.metrics
       ? [[homeCoinKey(coin), { window, clockMs, dexClockMs, marketCheckpoint, metrics: coin.metrics }] as const] : []));
-  }, [projection, window]);
+  }, [rank, window]);
   // The socket knows rank and identity. The guarded HTTP read owns the extra data needed for a new row and its buy action.
   const missing = JSON.stringify(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []).toSorted() ?? []);
   const refresh = useEffectEvent(policy.retry);
@@ -84,20 +87,20 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   }, [missing]);
   const rows = useMemo(() => {
     if (!data) return [];
-    if (!projection) return discoverRows(data.coins);
-    const pending = new Set(projection.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
-    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, projection.total));
-  }, [data, projection, ranked]);
-  const liveRank = sort === "trending" ? projection : null;
-  const compact = useMemo(() => liveRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
+    if (!rank) return discoverRows(data.coins);
+    const pending = new Set(rank.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
+    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, rank.total));
+  }, [data, rank, ranked]);
+  const shownRank = sort === "trending" ? rank : null;
+  const compact = useMemo(() => shownRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
       if ("activity" in coin) return [];
       return [{ ...coin, window }];
-    }) ?? [], [liveRank, window]);
+    }) ?? [], [shownRank, window]);
   // A recovering HTTP snapshot can still predate the rank. Keep its missing rows until their details arrive.
-  const entries = useMemo(() => liveRank && compact.length > 0
-    ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, liveRank.total, limit) : rows,
-  [compact, limit, liveRank, ranked, rows]);
-  const more = projection && data ? limit < HOME_PAGE_MAX && projection.total > limit : page.more;
-  return { ...page, loading: page.loading && liveRank === null, more: live && more,
-    rows, entries, compact, liveRank, rankMetrics, motionVersion, refetch: policy.retry };
+  const entries = useMemo(() => shownRank && compact.length > 0
+    ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, shownRank.total, limit) : rows,
+  [compact, limit, shownRank, ranked, rows]);
+  const more = rank && data ? limit < HOME_PAGE_MAX && rank.total > limit : page.more;
+  return { ...page, loading: page.loading && shownRank === null, more: live && more,
+    rows, entries, compact, shownRank, rankStale: retainedRank !== null, rankMetrics, motionVersion, refetch: policy.retry };
 }

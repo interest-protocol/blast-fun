@@ -372,9 +372,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
         items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
-    <TrendingDetailsNotice visible={page.failed && kept.some((row) => !("activity" in row))} />
+    <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     {view === "list" && ordered.length > 0 ? table() : (
-      <CoinList ctx={ctx} empty={entries.length > 0 ? "No match" : page.failed && !page.liveRank ? "Trending did not load" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
+      <CoinList ctx={ctx} empty={entries.length > 0 ? "No match" : page.failed && !page.shownRank ? "Trending did not load" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
         loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}

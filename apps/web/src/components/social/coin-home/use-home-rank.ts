@@ -67,8 +67,10 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
     });
     return () => stream?.stop();
   }, [enabled, kind]);
-  const snapshot = latest?.confirmed && latest.snapshot.kind === kind ? latest.snapshot : null;
-  const projection = useMemo(() => projectHomeRank(page, enabled ? snapshot : null), [page, snapshot, enabled]);
+  const snapshot = enabled && latest?.snapshot.kind === kind ? latest.snapshot : null;
+  const available = useMemo(() => projectHomeRank(page, snapshot), [page, snapshot]);
+  const projection = latest?.confirmed ? available : null;
+  const retainedProjection = latest?.confirmed ? null : available;
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;
-  return { enabled, metrics, projection, motionVersion: latest?.motionVersion ?? 0 };
+  return { enabled, metrics, projection, retainedProjection, motionVersion: latest?.motionVersion ?? 0 };
 }
