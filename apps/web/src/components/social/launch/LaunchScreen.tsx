@@ -19,7 +19,7 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { selfAddressOf } from "../create/create-screen-model";
+import { useActiveWallet } from "../use-active-wallet";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
@@ -307,13 +307,10 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     };
   }, [launch]);
 
-  // The account's wallet. The creator pays launching's network fees, whatever
-  // the wallet is (owner ruling 2026-12-05), so Review never credits Blast with
-  // them; Create's presale publishing keeps `networkFeesOf`.
-  useEffect(() => {
-    const selfAddress = selfAddressOf(account ?? null);
+  const selfAddress = useActiveWallet(status === "ready" && context.publish.available).wallet?.address ?? null;
+  useLayoutEffect(() => {
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
-  }, [account, context]);
+  }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
 
   const note = publishingNote(state);
   // Neither draws anything: one reads the wallet, the other the price the page waits for.

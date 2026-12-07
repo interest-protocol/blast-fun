@@ -1,3 +1,4 @@
+import { accountSwitchSignal } from "../../social/account-selection.ts";
 import { browserCsrfToken } from "#web/lib/web-security/csrf-client.ts";
 import { CSRF_HEADER_NAME } from "@blast/core/lib/web-security/csrf-contract.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -148,13 +149,13 @@ export async function publishThesis({
   try {
     let token = csrf();
     if (!token) {
-      await fetcher("/api/launchpad/csrf", { credentials: "same-origin" });
+      await fetcher("/api/launchpad/csrf", { credentials: "same-origin", signal: accountSwitchSignal });
       token = csrf();
     }
     if (!token) return unavailable(`Posting is unavailable: this browser did not keep Blast's request cookie. ${NOTHING}`);
     const headers: Record<string, string> = { "Content-Type": "application/json", [CSRF_HEADER_NAME]: token };
     const send = (url: string, payload: unknown, extra: Record<string, string> = {}) =>
-      fetcher(url, { method: "POST", credentials: "same-origin", headers: { ...headers, ...extra }, body: JSON.stringify(payload) });
+      fetcher(url, { method: "POST", signal: accountSwitchSignal, credentials: "same-origin", headers: { ...headers, ...extra }, body: JSON.stringify(payload) });
 
     const retry: Record<string, string> = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {};
     let response: Response;

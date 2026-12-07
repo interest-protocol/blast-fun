@@ -53,6 +53,7 @@ test("an existing Blast wallet opens curve review without choosing or reconnecti
   await assert.rejects(session.source.connect("privy"), /unavailable/);
   session.update(fixtureWalletSigner());
   assert.equal(session.source.current()?.kind, "wallet");
+  await assert.rejects(session.source.connect("privy"), /active wallet changed/);
   assert.equal(
     controller.getState().phase,
     "review",

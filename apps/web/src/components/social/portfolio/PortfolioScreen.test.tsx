@@ -17,6 +17,7 @@ const { ShellPortfolioProvider } = await import("../shell-portfolio-context.tsx"
 const { useShellPortfolio } = await import("../use-shell-portfolio.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { walletIdentityScope } = await import("../queries.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { portfolioPath, portfolioTabAt } = await import("#web/components/blast-ui/portfolio-navigation.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
@@ -113,6 +114,17 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
   await waitFor(() => reads.length >= expected.length, "the landed page's private reads");
   assert.deepEqual(reads.sort(), expected);
   assert.equal(window.location.search, "");
+
+  const activeAddress = `0x${"a".repeat(64)}`;
+  const otherAddress = `0x${"b".repeat(64)}`;
+  const identity = (sessionIdentity: string | undefined, callsign: string | null) => queryKeys.me.walletIdentity(walletIdentityScope({ sessionIdentity, callsign }));
+  client.setQueryData(identity("wallet", account.callsign), { address: activeAddress, signer: "wallet", fee: "sponsored" });
+  client.setQueryData(identity(undefined, null), { address: otherAddress, signer: "privy", fee: "sponsored" });
+  await render(false, true);
+  await waitFor(() => container.querySelectorAll("#pfBody2 h3").length > 0 && container.textContent?.includes("All accounts"), "wallet holdings filter");
+  const groups = container.querySelectorAll("#pfBody2 section[aria-label]");
+  assert.equal(groups.length, 1, "Portfolio opens with the account menu selection");
+  assert.match(groups[0]!.textContent ?? "", /Active/);
 });
 
 test("the real screen keeps shared holdings and the balance header across Claims and history navigation", async (t) => {

@@ -23,7 +23,7 @@ import {
   SkeletonRegion,
 } from "#web/components/blast-ui/Skeleton.tsx";
 import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts";
-import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
+import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
 import type { CurveTradeInput } from "./curve-adapter";
 import type { Curve } from "./curve-read";
 import type { CurveTradeSession } from "./CurveTradeProvider";

@@ -17,7 +17,8 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { priceQuery } from "../prices/price-client";
 import type { HoldingCoin } from "../profile/profile-model";
 import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
-import { creatorCommitmentQuery, portfolioQuery, settingsQuery, walletIdentityQuery, walletQuery } from "../queries";
+import { useActiveWallet } from "../use-active-wallet";
+import { creatorCommitmentQuery, portfolioQuery, settingsQuery, walletIdentityQuery } from "../queries";
 import { useAccountWallets, useWalletSuiName, walletSessionName } from "../account-wallets";
 import type { AccountSession } from "../account-selection";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
@@ -115,7 +116,7 @@ export function PortfolioScreen({ nowMs, initialTab = "coins" }: Readonly<{ nowM
         hidden,
         creatorEarnings,
         launchWallets: account?.wallets.map((wallet) => wallet.address),
-        claimWallet: blastWallet.data?.address ?? null,
+        claimWallet: blastWallet.wallet?.address ?? null,
         creatorWallet: walletRead(blastWallet),
         creatorAccount: commitmentRead(commitment),
         rewards: rewardSectionData(rewards),
@@ -237,9 +238,9 @@ function portfolioWalletAddress(read: Read<Readonly<{ address: string | null }>>
 function usePortfolioWalletIdentities(wallets: ReturnType<typeof useAccountWallets>, enabled: boolean) {
   const client = useAppQueryClient();
   const dual = enabled && wallets.hasOther;
-  const identity = useQuery({ ...walletIdentityQuery(wallets.activeScope, wallets.activeToken), enabled: dual }, client);
+  const identity = useActiveWallet(dual);
   const otherIdentity = useQuery({ ...walletIdentityQuery(wallets.otherScope, wallets.otherToken), enabled: dual }, client);
-  const activeAddress = portfolioWalletAddress(identity);
+  const activeAddress = identity.wallet?.address ?? undefined;
   const otherAddress = portfolioWalletAddress(otherIdentity);
   const resolving = dual && (identity.isPending || otherIdentity.isPending);
   const bothReady = Boolean(activeAddress && otherAddress);
@@ -255,7 +256,8 @@ function usePortfolioWalletIdentities(wallets: ReturnType<typeof useAccountWalle
 function useWalletPortfolios(enabled: boolean) {
   const client = useAppQueryClient();
   const wallets = useAccountWallets();
-  const [selection, setSelection] = useState<PortfolioWalletSelection>("all");
+  const [filter, setSelection] = useState<PortfolioWalletSelection | null>(null);
+  const selection = filter ?? wallets.activeSession;
   const { activeAddress, otherAddress, resolving, combined, unavailable } = usePortfolioWalletIdentities(wallets, enabled);
   const showingBoth = combined && selection === "all";
   const showingOther = combined && selection === wallets.otherSession;
@@ -295,8 +297,8 @@ function commitmentRead(read: Read<string>): CreatorAccountRead {
 }
 
 /** The Blast wallet read the same way: a pending or failed read is never "no creator rights". */
-function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWalletRead {
-  if (read.data !== undefined) return { status: "ready", address: read.data.address };
+function walletRead(read: ReturnType<typeof useActiveWallet>): CreatorWalletRead {
+  if (read.wallet) return { status: "ready", address: read.wallet.address };
   return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
 }
 
@@ -314,7 +316,7 @@ function usePortfolioAccountReads(tab: PortfolioTab) {
   const active = hydrated && account !== null;
   const settingsRead = useQuery({ ...settingsQuery(getAccessToken, account?.account_id), enabled: active }, client);
   // The Blast wallet the claim path signs with: its launchpad creator fees are claimable in place.
-  const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active && tab === "claims" }, client);
+  const blastWallet = useActiveWallet(active && tab === "claims");
   // The account's creator commitment (LP-16): the launches naming it can be claimed in place (LP-17).
   const commitment = useQuery({ ...creatorCommitmentQuery(getAccessToken), enabled: active && tab === "claims" }, client);
   return { viewer, hydrated, status, account, getAccessToken, active, settingsRead, blastWallet, commitment };

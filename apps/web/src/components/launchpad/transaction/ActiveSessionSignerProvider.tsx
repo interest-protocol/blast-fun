@@ -1,28 +1,26 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 import {
   createContext,
   use,
   useLayoutEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { useWalletSession } from "#web/components/social/WalletSession.tsx";
-import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { signForActiveAccount } from "#web/components/social/account-selection.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import { walletCommitSigner } from "#web/components/social/commit/commit-signers.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { currentPrivySigner } from "../transaction/bridge-signers";
-import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
-import { LaunchpadWalletSignerProvider } from "../transaction/LaunchpadWalletSignerProvider";
-import type { LaunchpadSigner } from "../transaction/signer";
-import { createSessionSignerSource } from "./session-signer";
+import { currentPrivySigner } from "./bridge-signers";
+import { LaunchpadSignerSourceProvider } from "./LaunchpadSignerProvider";
+import type { LaunchpadSigner } from "./signer";
+import { createSessionSignerSource } from "../trade/session-signer";
 
 type WalletState = Readonly<{
   signedIn: boolean;
@@ -37,67 +35,35 @@ const WalletContext = createContext<WalletState | null>(null);
 export const useCoinTradeWallet = () => use(WalletContext);
 
 type Props = Readonly<{
-  privyAppId: string | null;
   network: string;
-  nonce: string;
   children: ReactNode;
 }>;
 
-export function CoinTradeSignerProvider(props: Props) {
-  const session = useWalletSession();
-  if (!session.available) return <LaunchpadWalletSignerProvider {...props} />;
-  return <PrivyTradeSignerProvider {...props} />;
-}
-
-function PrivyTradeSignerProvider({ network, children }: Props) {
+export function ActiveSessionSignerProvider({ network, children }: Props) {
   const privy = usePrivySession();
-  const walletSession = useSocialViewer().sessionIdentity === "wallet";
-  const runtime = walletSession ? null : privy.runtime;
+  const viewer = useSocialViewer();
+  const query = useActiveWallet();
+  const { wallet } = query;
+  const runtime = wallet?.signer === "privy" ? privy.runtime : null;
   let embedded: LaunchpadSigner | null = null;
   if (runtime?.authenticated) {
     try {
       embedded = currentPrivySigner(
-        { network, signRawHash: runtime.signRawHash, accessToken: runtime.getAccessToken },
+        {
+          network,
+          signRawHash: (input) => signForActiveAccount(() => runtime.signRawHash(input)),
+          accessToken: () => signForActiveAccount(runtime.getAccessToken),
+        },
         runtime.user,
       );
     } catch {
       // An incomplete embedded wallet must show recovery without crashing the coin page.
     }
   }
-  return (
-    <SharedTradeSignerProvider
-      embedded={embedded}
-      embeddedPending={!walletSession && !privy.ready}
-      network={network}
-    >
-      {children}
-    </SharedTradeSignerProvider>
-  );
-}
-
-function SharedTradeSignerProvider({
-  embedded,
-  embeddedPending = false,
-  network,
-  children,
-}: Readonly<{
-  embedded: LaunchpadSigner | null;
-  embeddedPending?: boolean;
-  network: string;
-  children: ReactNode;
-}>) {
-  const viewer = useSocialViewer();
-  const active = viewer.signedIn && !viewer.sessionPending;
-  const query = useQuery(
-    {
-      ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
-      enabled: active,
-    },
-    useAppQueryClient(),
-  );
-  const wallet = active && !query.isError ? query.data : null;
-  const signer = canonicalSigner(wallet ?? null, embedded);
+  const signer = canonicalSigner(wallet, embedded);
   const [session] = useState(createSessionSignerSource);
+  const kind = wallet?.signer;
+  const source = useMemo(() => ({ ...session.source, kinds: kind ? [kind] : [] }), [kind, session]);
   useLayoutEffect(() => {
     session.update(signer);
   });
@@ -105,14 +71,14 @@ function SharedTradeSignerProvider({
   const pending = tradeWalletPending(
     viewer,
     query.isPending,
-    wallet ?? null,
-    embeddedPending,
+    wallet,
+    !privy.ready,
   );
   const identity = signer
     ? `${viewer.sessionIdentity ?? ""}:${signer.kind}:${signer.address}:${signer.chain}`
     : "";
   return (
-    <LaunchpadSignerSourceProvider source={session.source}>
+    <LaunchpadSignerSourceProvider source={source}>
       <WalletContext
         value={{
           signedIn: viewer.signedIn,
@@ -154,6 +120,10 @@ function canonicalSigner(
         chain: "sui:mainnet",
         // The session's wallet read says whether Blast's gas pays (owner ruling 2026-11-20).
         sponsored: wallet.fee === "sponsored",
+        signPersonalMessage: async (message) => {
+          const { signSessionMessage } = await import("#web/components/sign-in/sui-wallet-signer.ts");
+          return signSessionMessage(direct.address, message);
+        },
         signTransaction: async (bytes) => {
           const signed = await direct.signTransaction(bytes);
           if (typeof signed === "string")

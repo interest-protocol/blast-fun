@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import type { PostInput } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import { accountSwitchSignal } from "../../social/account-selection.ts";
 import { publishThesis, readTheses, thesesUrl, type PostCredential } from "./theses-client.ts";
 
 const PROVENANCE = {
@@ -84,6 +85,8 @@ test("a Privy author posts the exact input with the session token and the CSRF c
   assert.deepEqual(outcome, { status: "published", post: COMMUNITY });
   assert.equal(calls[0].url, "/api/launchpad/csrf");
   assert.equal(calls[1].url, "/api/launchpad/theses");
+  assert.equal(calls[0].init?.signal, accountSwitchSignal);
+  assert.equal(calls[1].init?.signal, accountSwitchSignal);
   assert.equal(calls[1].init?.method, "POST");
   assert.equal(calls[1].init?.credentials, "same-origin");
   assert.equal(headers(calls[1]).get("authorization"), "Bearer privy-token");

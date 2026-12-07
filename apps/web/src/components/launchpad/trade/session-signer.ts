@@ -7,11 +7,12 @@ export function createSessionSignerSource() {
   const source: SignerSource = {
     kinds: ["privy", "wallet"],
     current: () => signer,
-    async connect() {
+    async connect(kind) {
       if (!signer)
         throw new Error(
           "Your Blast wallet is unavailable. Sign in and try again.",
         );
+      if (signer.kind !== kind) throw new Error("Your active wallet changed. Try again.");
       return signer;
     },
   };

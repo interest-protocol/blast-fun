@@ -11,7 +11,7 @@ export function profilePnlQuery() {
   return { queryKey: ["blast", "me", "portfolio", "pnl"], queryFn: async () => { globalThis.reads += 1; return globalThis.pnl; } };
 }`;
 registerHooks({ resolve(specifier, context, next) {
-  if (specifier === "#web/components/social/SignInGate.tsx" && /\/(bonding\/HolderLine|trade\/held-balance)\.tsx$/.test(context.parentURL ?? "")) {
+  if (specifier === "#web/components/social/SignInGate.tsx" && /\/(bonding\/HolderLine|trade\/held-balance|use-active-wallet)\.tsx?$/.test(context.parentURL ?? "")) {
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(viewer)}` };
   }
   if (context.parentURL?.endsWith("/bonding/HolderLine.tsx")) {

@@ -7,7 +7,8 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { ChartMarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { useHeldCoin } from "#web/components/launchpad/trade/held-balance.tsx";
 import { walletCoinBalanceQuery } from "#web/components/social/coins/use-wallet-coin-balance.ts";
-import { profilePnlQuery, walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
+import { profilePnlQuery } from "#web/components/social/queries.ts";
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -72,13 +73,7 @@ function usePhoneHolderBalance(coinType: string, enabled: boolean) {
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const client = useAppQueryClient();
   const checkBalance = enabled && isValidStructTag(coinType);
-  const identity = useQuery({
-    ...walletIdentityQuery(walletIdentityScope(viewer), getAccessToken),
-    enabled: checkBalance,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  }, client);
-  const address = identity.isSuccess ? identity.data.address : null;
+  const address = useActiveWallet(checkBalance, { refetchOnReconnect: false }).wallet?.address ?? null;
   const balance = useQuery({
     ...walletCoinBalanceQuery(address ?? "", coinType, getAccessToken),
     enabled: checkBalance && !!address,

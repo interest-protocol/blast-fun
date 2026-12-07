@@ -127,6 +127,21 @@ test("package boundaries reject static, dynamic and CommonJS imports", async () 
   }
 });
 
+test("transaction screens read the active wallet through the session instead of selecting a linked signer", async () => {
+  const filePath = "apps/web/src/components/social/launch/LaunchScreen.tsx";
+  const lint = async (code) => {
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.filter(({ ruleId }) => boundaryRules.has(ruleId));
+  };
+  assert.equal((await lint("const linked = account?.wallets ?? [];")).length, 1);
+  assert.equal((await lint("const { wallets } = account;")).length, 1);
+  for (const form of forms) {
+    assert.ok((await lint(form("#web/components/mission-control/privy-sui-wallet.ts"))).length);
+    assert.ok((await lint(form("#web/components/auth/privy-session.ts"))).length);
+  }
+  assert.deepEqual(await lint('import { useActiveWallet } from "../use-active-wallet";'), []);
+});
+
 test("Effect backend imports point toward owned contracts and direct Effect modules", async () => {
   const market = "apps/backend-api/src/features/market/handlers.ts";
   const health = "apps/backend-api/src/features/health/handlers.ts";

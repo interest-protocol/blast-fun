@@ -14,7 +14,7 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useBalancesContext } from "#web/components/social/coins/balances.tsx";
-import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
+import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import { useCaptureSignerToast } from "../transaction/use-capture-signer-toast";

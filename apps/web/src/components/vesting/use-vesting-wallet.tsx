@@ -1,11 +1,10 @@
 "use client";
 import { vestingAttemptResponseSchema } from "@blast/core/modules/vesting/responses.ts";
 import { useCallback, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { toBase64 } from "@mysten/sui/utils";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import {
   PrivyCoinSignerBridge,
@@ -33,10 +32,8 @@ export function useVestingWallet() {
   }, []);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("idle");
-  const wallet = useQuery({
-    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
-    enabled: viewer.signedIn && !viewer.sessionPending,
-  });
+  const identity = useActiveWallet();
+  const { wallet } = identity;
   const api = { getAccessToken: viewer.getAccessToken ?? (async () => null) };
   async function prepare(intent: VestingIntent): Promise<VestingAttempt> {
     const id = crypto.randomUUID();
@@ -94,13 +91,12 @@ export function useVestingWallet() {
     });
   }
   async function signTransaction(bytes: Uint8Array): Promise<string> {
-    const address = wallet.data?.address;
+    const address = wallet?.address;
     if (!address) throw new Error("Your Blast wallet is not ready yet.");
-    const embedded = privy.current?.signer();
     let signature: string;
     // A wallet session signs in its wallet, on Blast's gas (owner ruling
     // 2026-11-20); execute-reviewed sends only a sponsored review.
-    if (wallet.data?.signer === "wallet") {
+    if (wallet?.signer === "wallet") {
       const signer = walletCommitSigner(address);
       if (signer.fee !== "wallet")
         throw new Error("Wallet signer unavailable.");
@@ -109,6 +105,7 @@ export function useVestingWallet() {
         throw new Error("The wallet changed the reviewed transaction.");
       signature = signed.signature;
     } else {
+      const embedded = privy.current?.signer();
       if (!embedded || embedded.address !== address)
         throw new Error("Your wallet is not ready. Please retry.");
       signature = await embedded.signTransaction(bytes);
@@ -117,11 +114,11 @@ export function useVestingWallet() {
   }
   return {
     viewer,
-    wallet: viewer.signedIn && !viewer.sessionPending ? wallet.data?.address ?? null : null,
-    fee: wallet.data?.fee ?? null,
-    walletLoading: !!viewer.sessionPending || (viewer.signedIn && wallet.isPending),
-    walletError: viewer.signedIn && wallet.isError,
-    retryWallet: wallet.refetch,
+    wallet: wallet?.address ?? null,
+    fee: wallet?.fee ?? null,
+    walletLoading: !!viewer.sessionPending || (viewer.signedIn && identity.isPending),
+    walletError: viewer.signedIn && identity.isError,
+    retryWallet: identity.refetch,
     busy,
     phase,
     prepare,

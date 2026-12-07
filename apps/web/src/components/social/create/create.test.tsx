@@ -9,7 +9,6 @@ import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { createMenuPlacement } from "#web/components/blast-ui/create-menu-model.ts";
 import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_START_MAX_AHEAD_MS, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { utc } from "@blast/core/lib/format.ts";
-import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "@blast/core/modules/social/create/model.ts";
 
 import { SocialViewerProvider } from "../SignInGate";
@@ -22,7 +21,6 @@ import { QuotePicker } from "./QuotePicker";
 
 import { createBlockedReason, publishCostSentence, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 
-import { networkFeesOf, selfAddressOf } from "./create-screen-model";
 import { readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
 import { CreateLoading } from "./CreateLoading";
@@ -448,12 +446,7 @@ test("UI-20: Create opens below the header plus and above the mobile bottom acti
   });
 });
 
-test("UI-20: the creator's own fee row shows the Blast wallet, else Slush, else any linked wallet", () => {
-  const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
-  assert.equal(selfAddressOf(account([{ address: addr("e1"), kind: "external", linked_at_ms: 1 }, { address: addr("51"), kind: "slush", linked_at_ms: 2 }])), addr("51"));
-  assert.equal(selfAddressOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }, { address: addr("b1"), kind: "embedded", linked_at_ms: 3 }])), addr("b1"));
-  assert.equal(selfAddressOf(account([])), null);
-  assert.equal(selfAddressOf(null), null);
+test("the initial fee row belongs to the creator", () => {
   assert.ok(blankDraft().fee_recipients[0]!.self);
 });
 
@@ -582,10 +575,6 @@ test("the publish card lists the three signatures; the money sentence says who p
   assert.match(publishCostSentence("blast")!, /Blast pays the network fees\.$/);
   assert.match(publishCostSentence("wallet")!, /Your wallet pays the network fees\.$/);
   assert.equal(publishCostSentence(null), null);
-  const account = (wallets: SocialMeAccount["wallets"]) => ({ wallets }) as SocialMeAccount;
-  assert.equal(networkFeesOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }, { address: addr("b1"), kind: "embedded", linked_at_ms: 3 }])), "blast");
-  assert.equal(networkFeesOf(account([{ address: addr("51"), kind: "slush", linked_at_ms: 2 }])), "blast", "Blast pays a wallet session's publishing too (owner ruling 2026-11-20)");
-  assert.equal(networkFeesOf(null), null);
 });
 
 test("Review shows the coin over its cover and every group; the stepper is the one way back to edit", () => {

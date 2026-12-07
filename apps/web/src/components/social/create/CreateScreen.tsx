@@ -20,7 +20,7 @@ import { AllowlistReview } from "./AllowlistReview";
 import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
-import { networkFeesOf, selfAddressOf } from "./create-screen-model";
+import { useActiveWallet } from "../use-active-wallet";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { useAllowlistUpload } from "./use-allowlist-upload";
@@ -79,6 +79,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   const state = useCreateState();
   useRaiseQuotePrice(state);
   const accountReady = hasVerifiedAccount(status, accountId, viewer.sessionPending);
+  const selfAddress = useActiveWallet(accountReady && publish.available).wallet?.address ?? null;
   const unknownAccount = isAccountIdentityUnknown(viewer, status, accountId);
   const recoveryOwnerId = unknownAccount ? createStore.guestRecovery().choice.ownerId : accountId;
   const viewState = accountViewState(state, status, unknownAccount);
@@ -186,7 +187,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     const controller = new AbortController();
     session.current = controller;
     const guest = createStore.get();
-    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now(), selfAddress: selfAddressOf(account), networkFees: networkFeesOf(account) });
+    createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now() });
     const unsavedDraft = guest.version === 0 && guest.draftId !== null && guest.phase !== "error";
     if ((guest.ownerId === null && guest.dirty && guest.draftId === null) || unsavedDraft) {
       const draftId = guest.draftId ?? crypto.randomUUID();
@@ -214,6 +215,10 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     // Refreshed account metadata must not reload the draft while the creator is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer.signedIn, viewer.sessionPending, status, accountId, generation]);
+
+  useLayoutEffect(() => {
+    createStore.set({ selfAddress, networkFees: selfAddress === null ? null : "blast" });
+  }, [selfAddress, accountId, generation, status, viewer.signedIn, viewer.sessionPending]);
 
   useEffect(() => () => {
     if (createStore.get().publishedPresaleId !== null) createStore.startNewDraft();
