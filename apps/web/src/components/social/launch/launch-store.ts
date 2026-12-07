@@ -190,6 +190,9 @@ export const launchStore = Object.freeze({
   get: (): LaunchState => state,
   set(change: Partial<LaunchState>): void {
     state = { ...state, ...change };
+    if (state.deposit && state.deposit.address !== state.selfAddress) {
+      state = { ...state, deposit: null, publishError: null, publishStep: null, sheetOpen: false };
+    }
     emit();
   },
   reset(next: LaunchState): void {

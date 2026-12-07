@@ -8,6 +8,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { isWalletRejection, rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
+import { signForActiveAccount } from "../social/account-selection.ts";
 import type { SuiSignInMethod } from "./sign-in-flow";
 
 /** The Slush web wallet's metadata, served by this app (`/api/social/sign-in/slush-metadata`). */
@@ -144,6 +145,18 @@ export async function suiSigningAccount(address: string) {
   const account = accounts.find(matches);
   if (!account) throw new Error(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
   return account;
+}
+
+/** Every direct transaction signs with the selected, authorized account. */
+export async function signSessionTransaction(address: string, transaction: string) {
+  const account = await suiSigningAccount(address);
+  return signForActiveAccount(() => socialDAppKit().signTransaction({ account, transaction }));
+}
+
+/** Sign a Blast proof with the exact account chosen in the menu. */
+export async function signSessionMessage(address: string, message: Uint8Array): Promise<string> {
+  const account = await suiSigningAccount(address);
+  return (await signForActiveAccount(() => socialDAppKit().signPersonalMessage({ account, message }))).signature;
 }
 
 /**

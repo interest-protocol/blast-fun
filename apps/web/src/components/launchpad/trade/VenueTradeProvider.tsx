@@ -9,7 +9,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import { useBalancesContext } from "#web/components/social/coins/balances.tsx";
-import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
+import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import type { LaunchpadChain } from "../transaction/preflight";
 import { freshTrade } from "./amount";

@@ -2,7 +2,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 
-import { fetchWallet } from "../coins/coins-client.ts";
+import { fetchWalletIdentity } from "../coins/coins-client.ts";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { PublishSigner } from "../publish-transaction.ts";
 import { walletCommitSigner } from "../commit/commit-signers.ts";
@@ -20,9 +20,10 @@ export async function loadPublishSigner(
   privy: PrivyCoinSigner | null,
   fee: PublishSigner["fee"] = "sponsored",
 ): Promise<PublishSigner> {
-  const wallet = await fetchWallet(api);
-  if (wallet.status !== "ok" || !wallet.body.address || wallet.body.address !== expectedAddress) {
-    throw new PublicError("Your publishing wallet couldn’t be verified. Reload and try again.");
+  const wallet = await fetchWalletIdentity(api);
+  if (wallet.status !== "ok") throw new PublicError("Your publishing wallet couldn’t be verified. Try again.", wallet);
+  if (!wallet.body.address || wallet.body.address !== expectedAddress) {
+    throw new PublicError("Your publishing wallet couldn’t be verified. Check the selected wallet and try again.", { code: "wallet_missing" });
   }
 
   const address = wallet.body.address;

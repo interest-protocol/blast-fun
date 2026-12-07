@@ -11,6 +11,7 @@ import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
+import { publishWithDraftLock } from "../publish-draft-lock.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
@@ -627,6 +628,7 @@ async function runLaunch(
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,
   sameDraft: () => boolean,
+  reviewedAddress: string,
   onConfirmed: PublishConfirmation,
 ): Promise<string> {
   const requireSameDraft = () => {
@@ -642,7 +644,7 @@ async function runLaunch(
   const issue = current.publishing ? undefined : issuesOf(current)[0];
   if (issue) throw new PublicError(issue.message, { code: "draft_incomplete" });
   const draftId = current.draftId;
-  const [{ publishLaunch, launchProgressKey }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
+  const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
     import("../sponsored-transaction.ts"),
@@ -650,10 +652,9 @@ async function runLaunch(
   requireSameDraft();
   const options = api();
   // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
-  const signer = await loadPublishSigner(options, current.selfAddress, privy, "wallet");
-  return navigator.locks.request(launchProgressKey(draftId, signer.address), { ifAvailable: true }, async (lock) => {
+  const signer = await loadPublishSigner(options, reviewedAddress, privy, "wallet");
+  return publishWithDraftLock("launch", draftId, signer.address, async () => {
     requireSameDraft();
-    if (!lock) throw new PublicError("This draft is already launching in another tab. Finish there first.", { code: "publish_in_progress" });
     return publishLaunch({
       api: options,
       client: createMainnetClient(),
@@ -689,7 +690,8 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
   const launching = useRef(false);
   const captureConfirmation = usePublishConfirmationToast();
   return useCallback(() => {
-    if (launching.current || launchStore.get().saveConflict) return;
+    const current = launchStore.get();
+    if (launching.current || !current.selfAddress || current.saveConflict) return;
     launching.current = true;
     launchStore.set({ publishError: null, deposit: null, sheetOpen: true, publishStep: "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
@@ -709,7 +711,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
       saveFailedBeforeLaunch = true;
       throw error;
     });
-    void runLaunch(api, saveForLaunch, privy.current, sameDraft, captureConfirmation())
+    void runLaunch(api, saveForLaunch, privy.current, sameDraft, current.selfAddress, captureConfirmation())
       .then((launchId) => {
         if (!sameDraft()) return;
         launchStore.set({ publishedLaunchId: launchId, publishing: true });

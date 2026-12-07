@@ -38,7 +38,7 @@ import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
-import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
+import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import type { WalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import styles from "./coin-trade.module.css";

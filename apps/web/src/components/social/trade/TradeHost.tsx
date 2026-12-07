@@ -16,7 +16,8 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useBalancesContext, type Balances } from "../coins/balances";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { quoteWalletQuery } from "../commit/commit-quote";
-import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { useActiveWalletQuery } from "../use-active-wallet";
+import { walletIdentityScope, walletQuery } from "../queries";
 import { useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
@@ -83,6 +84,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
   const signedIn = viewer.signedIn;
   const viewerKey = walletIdentityScope(viewer);
+  const activeWallet = useActiveWalletQuery();
   // A panel can disappear and return while the same quote is still executing.
   const submitted = useRef(new Map<string, Promise<TradeSendResult>>()).current;
 
@@ -136,7 +138,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               return client.current;
             },
             wallet: async () => {
-              const wallet = await queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)).catch(() => null);
+              const wallet = await queries.fetchQuery(activeWallet).catch(() => null);
               return readyViewer === latest.current.readyViewer ? wallet : null;
             },
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
@@ -172,7 +174,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return outcome;
       },
     }),
-    [api, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads],
+    [activeWallet, api, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads],
   );
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

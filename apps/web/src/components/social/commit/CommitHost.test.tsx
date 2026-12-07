@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ, TSUI_TYPE } from "../../../../test/fixtures/social/commit/alon.ts";
 import type { CommitResult } from "./commit-flow";
 import type { CommitHostValue } from "./CommitHost";
@@ -76,7 +76,8 @@ test("confirmed contributions toast once with or without a receipt sheet", async
     await act(async () => { setInputValue(amount, "1000"); amount.dispatchEvent(testEvent("input")); });
     const buy = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!;
     assert.ok(buy && !buy.disabled);
-    await act(async () => { buy.click(); buy.click(); await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { buy.click(); buy.click(); });
+    await waitFor(() => calls > 0, "the submitted contribution reaches the wallet signer");
     assert.equal(calls, 1, "two presses in one tick sign once");
     assert.equal(container.querySelector("[data-contribution-receipt]"), null);
     assert.match(container.textContent!, /Confirm in your wallet/);

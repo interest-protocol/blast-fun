@@ -25,7 +25,7 @@ const DRAFT_ID = "00000000-0000-4000-8000-000000000301";
 
 function launching(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, phase: "ready", accountId: "a1", draftId: DRAFT_ID, version: 3, publishing: true, dirty: true,
+  return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", accountId: "a1", draftId: DRAFT_ID, version: 3, publishing: true, dirty: true,
     draft: { ...base.draft, name: "Pip", symbol: "PIP", first_buy: 1 }, ...change };
 }
 

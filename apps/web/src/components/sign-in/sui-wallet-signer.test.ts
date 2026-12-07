@@ -15,9 +15,10 @@ import {
 } from "@mysten/wallet-standard";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { accountSwitchSignal } from "../social/account-selection.ts";
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
-import { forgetWalletConnection, socialDAppKit, subscribeSuiSignInWallets, suiWalletSigner } from "./sui-wallet-signer.ts";
+import { signSessionMessage, forgetWalletConnection, socialDAppKit, subscribeSuiSignInWallets, suiWalletSigner } from "./sui-wallet-signer.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
 const OTHER = normalizeSuiAddress("0xb");
@@ -121,8 +122,24 @@ test("Slush A → B → A signs with A even while dApp Kit still selects B", asy
   assert.deepEqual(await walletCommitSigner(ADDRESS).signTransaction(bytes), {
     bytes: toBase64(bytes), signature: "signature",
   });
-  assert.deepEqual(f.signed, [ADDRESS]);
+  assert.equal(await signSessionMessage(ADDRESS, bytes), "personal-signature");
+  assert.deepEqual(f.signed, [ADDRESS, ADDRESS]);
   assert.equal(f.connects(), 1, "an authorized account needs no reconnection");
+});
+
+test("switching in the account menu while Slush approves discards the old signature", async (t) => {
+  const f = walletFixture();
+  t.after(f.cleanup);
+  await f.kit.connectWallet({ wallet: f.uiWallet });
+  let switched = false;
+  t.mock.getter(accountSwitchSignal, "aborted", () => switched);
+  const prompt = t.mock.method(f.kit, "signTransaction", async () => {
+    switched = true;
+    return { bytes: toBase64(bytes), signature: "old-signature" };
+  });
+  await assert.rejects(walletCommitSigner(ADDRESS).signTransaction(bytes), /active wallet changed/);
+  await assert.rejects(walletSessionSigner(ADDRESS).signTransaction(bytes), /active wallet changed/);
+  assert.equal(prompt.mock.callCount(), 1);
 });
 
 test("withdrawals also use the authorized account when another account is selected", async (t) => {

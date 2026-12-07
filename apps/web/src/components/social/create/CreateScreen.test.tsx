@@ -46,6 +46,61 @@ const publish = { available: false, reasons: ["presale_not_deployed"] } as const
 beforeEach(() => dom.window.history.replaceState(null, "", "/"));
 after(() => getQueryClient().clear());
 
+test("a paused checkpoint reopens after wallet recovery and stays bound to the wallet that wrote it in this tab", async () => {
+  const { useCreatePublish } = await import("./use-create-publish");
+  const { CreateReview } = await import("./CreateReview");
+  const { useCreateState } = await import("./create-store");
+  const address = `0x${"a".repeat(64)}`;
+  const other = `0x${"b".repeat(64)}`;
+  const draftId = "recovery-test";
+  const key = `blast:create:publish:v1:${address}:${draftId}`;
+  const checkpoint = JSON.stringify({ transactions: { publish_coin: {} } });
+  function Publishing() {
+    const state = useCreateState();
+    const { onPublish, differentWallet } = useCreatePublish({
+      state, api: () => ({ getAccessToken: async () => null }), save: async () => {},
+      saving: { current: null }, session: { current: null }, privy: { current: null },
+    });
+    return <><output>{differentWallet ? "switch wallets" : "ready"}</output><CreateReview state={state} onPublish={onPublish} /></>;
+  }
+  const client = createTestQueryClient();
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  const motion = recordAnimations();
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  const button = (label: string) => [...dom.document.querySelectorAll("button")].find(node => node.textContent === label);
+  try {
+    createStore.reset({ draftId, draft: filledSample(), publish: { available: true }, phase: "ready" });
+    window.localStorage.setItem(key, checkpoint);
+    await act(async () => root.render(withQueryClient(client, <Publishing />)));
+    assert.equal(button("Resume publishing")?.disabled, true);
+    await act(async () => dom.document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
+    await act(async () => motion.finishAll());
+    await act(async () => createStore.set({ selfAddress: address }));
+    assert.equal(createStore.get().publishLocked, true);
+    await act(async () => button("View publishing progress")!.click());
+    assert.equal(button("Resume publishing")?.disabled, false);
+    // A publish operation then paused after writing its first checkpoint. Local writes emit no storage event.
+    window.localStorage.removeItem(key);
+    await act(async () => createStore.set({ selfAddress: other }));
+    assert.equal(container.querySelector("output")?.textContent, "ready");
+    await act(async () => createStore.set({ selfAddress: address }));
+    window.localStorage.setItem(key, checkpoint);
+    await act(async () => createStore.set({ selfAddress: other }));
+    assert.equal(container.querySelector("output")?.textContent, "switch wallets");
+    assert.equal(button("Resume publishing")?.disabled, true);
+    await act(async () => createStore.set({ selfAddress: address }));
+    assert.equal(button("Resume publishing")?.disabled, false);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.localStorage.removeItem(key);
+    client.clear();
+    createStore.reset();
+  }
+});
+
 test("Create updates the target check when the selected coin’s price arrives", async () => {
   const previousFetch = globalThis.fetch;
   const price = Promise.withResolvers<Response>();

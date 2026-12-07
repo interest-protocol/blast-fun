@@ -1,5 +1,6 @@
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import {
+  ACTIVE_PORTFOLIO_WALLET,
   portfolioCoinPageRowSchema,
   portfolioCoinPageSchema,
   socialPortfolioSchema,
@@ -36,9 +37,8 @@ export async function fetchPortfolio(
 ): Promise<PortfolioReadResult> {
   const params = new URLSearchParams();
   if (input.summary) params.set("view", "summary");
-  if (input.wallet) params.set("wallet", input.wallet);
-  const query = params.toString();
-  const result = await callSocialApi(input, query ? `${SOCIAL_PORTFOLIO_PATH}?${query}` : SOCIAL_PORTFOLIO_PATH, { method: "GET" }, socialPortfolioSchema);
+  params.set("wallet", input.wallet ?? ACTIVE_PORTFOLIO_WALLET);
+  const result = await callSocialApi(input, `${SOCIAL_PORTFOLIO_PATH}?${params}`, { method: "GET" }, socialPortfolioSchema);
   return result.status === "ok" ? { status: "ready", portfolio: result.body } : result;
 }
 
@@ -48,6 +48,6 @@ export function isPortfolioCoinPage(value: unknown): value is PortfolioCoinPage 
 
 export async function fetchPortfolioCoins(input: Readonly<{ getAccessToken: AccessTokenSource; page: number; search: string; hideSmall?: boolean; wallet?: string; signal?: AbortSignal }>) {
   const params = new URLSearchParams({ page: String(input.page), q: input.search, hide_small: String(input.hideSmall ?? false) });
-  if (input.wallet) params.set("wallet", input.wallet);
+  params.set("wallet", input.wallet ?? ACTIVE_PORTFOLIO_WALLET);
   return callSocialApi(input, `${SOCIAL_PORTFOLIO_COINS_PATH}?${params}`, { method: "GET" }, portfolioCoinPageSchema);
 }

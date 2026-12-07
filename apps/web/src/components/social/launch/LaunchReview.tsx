@@ -82,7 +82,7 @@ function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
-  return !ready || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -268,6 +268,7 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
         ))}
         {state.rules ? <FirstBuyFold issues={issues} rules={state.rules} state={state} /> : null}
         <SignaturesFold id="lc-rv-signatures" labels={LAUNCH_PUBLISH_STEPS.map((step) => launchSignLabel(step, state.draft.symbol))}>
+          {state.selfAddress && <CopyAddress copyLabel="Copy publishing wallet address" label="Publishing wallet" value={state.selfAddress} />}
           {state.networkFees ? <div className={cx("cr-fee-row")}><span>Network fees</span><b>{state.networkFees === "blast" ? "Paid by Blast" : "Paid from your wallet"}</b></div> : null}
         </SignaturesFold>
       </FoldList>
@@ -367,23 +368,31 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   }, []);
   const { celebrate } = useDevicePrefs();
   const reducedMotion = useReducedMotion();
-  // Open and not yet on a step: the wallet is opening, so step 1 is already under way (MA-8), never an idle sheet.
-  const opening = state.sheetOpen && state.publishStep === null && state.publishError === null && !done;
-  const current = state.publishStep ? LAUNCH_PUBLISH_STEPS.indexOf(state.publishStep) : opening ? 0 : -1;
-  const running = state.publishStep !== null && state.publishError === null && !done;
+  const { current, running, note } = launchSheetProgress(state, done);
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
-  const note = state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
     <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={state.deposit ? null : note} onLaunch={state.saveConflict ? close : onLaunch} returnToDraft={state.saveConflict} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note} onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined} returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
+}
+
+function launchSheetProgress(state: LaunchState, done: boolean) {
+  // Open and not yet on a step: the wallet is opening, so step 1 is already under way (MA-8), never an idle sheet.
+  const opening = state.sheetOpen && state.publishStep === null && state.publishError === null && !done;
+  const current = state.publishStep ? LAUNCH_PUBLISH_STEPS.indexOf(state.publishStep) : opening ? 0 : -1;
+  const running = state.publishStep !== null && state.publishError === null && !done;
+  if (!done && state.publishError && !state.saveConflict && !state.selfAddress) {
+    return { current, running, note: "Verify your selected wallet to resume launching." };
+  }
+  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
+  return { current, running, note };
 }
 
 function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
@@ -414,11 +423,11 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, returnToDraft }: Readonly<{ recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void; returnToDraft: boolean }>) {
+function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, returnToDraft }: Readonly<{ recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch?: () => void; returnToDraft: boolean }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
+      : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
   </SheetCta>;
 }
 

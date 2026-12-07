@@ -24,7 +24,8 @@ import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
-import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
+import { useActiveWalletQuery } from "../use-active-wallet";
+import { presaleDetailQuery, walletIdentityScope, walletQuery } from "../queries";
 import { useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
@@ -191,12 +192,12 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const { key: firstKey, mode: listMode } = walletListing(first, screen);
   const listing = useMemo(() => ({ page: 1, hide_small: hideSmallBalances, key: firstKey, keys: pinnedKeys, mode: listMode }), [hideSmallBalances, firstKey, pinnedKeys, listMode]);
   const currentScreen = screen ?? first;
+  const identity = useActiveWalletQuery();
   const identityOnly = currentScreen.kind === "trade" || currentScreen.kind === "wd";
   const readWallet = useCallback(
     async (fresh: boolean, signal?: AbortSignal) => {
       if (signal?.aborted) return null;
       if (identityOnly) {
-        const identity = walletIdentityQuery(accountId ?? "", api.getAccessToken);
         return queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
       }
       const query = walletQuery(api.getAccessToken, listing);
@@ -207,7 +208,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       if (signal?.aborted) return null;
       return queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
     },
-    [accountId, api, identityOnly, queries, listing],
+    [identity, api, identityOnly, queries, listing],
   );
 
   const load = useCallback(async (signal?: AbortSignal, fresh = false): Promise<SocialWallet | null> => {
@@ -216,7 +217,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     return readWallet(fresh, activeSignal).then(async (answer) => {
       if (activeSignal.aborted) return null;
       const walletKey = identityOnly
-        ? walletIdentityQuery(accountId ?? "", api.getAccessToken).queryKey
+        ? identity.queryKey
         : walletQuery(api.getAccessToken, listing).queryKey;
       if (answer === null) {
         setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load. Try again.", "service_unavailable") });
@@ -246,7 +247,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       });
       return wallet;
     });
-  }, [readWallet, accountId, identityOnly, queries, api, listing, setRead]);
+  }, [readWallet, accountId, identity, identityOnly, queries, api, listing, setRead]);
 
   useCoinNavigationDraft(draftOwner, open, viewer.signedIn, screen ?? first, show);
   // Sign-in updates balances in the existing sheet; it never starts a transaction or resets its inputs.

@@ -6,6 +6,17 @@ const accountSwitch = new AbortController();
 /** Cancels work from the old account while the browser reloads. */
 export const accountSwitchSignal = accountSwitch.signal;
 
+/** A signature returned after a menu switch cannot authorize work in the new session. */
+export async function signForActiveAccount<T>(sign: () => Promise<T>): Promise<T> {
+  const check = () => {
+    if (accountSwitchSignal.aborted) throw new Error("Your active wallet changed. Review again.");
+  };
+  check();
+  const result = await sign();
+  check();
+  return result;
+}
+
 export type AccountSession = "privy" | "wallet";
 
 /** A non-secret preference. Authentication still requires the chosen session. */

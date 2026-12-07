@@ -8,6 +8,7 @@ import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summa
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import {
+  ACTIVE_PORTFOLIO_WALLET,
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
   SOCIAL_PORTFOLIO_ROUTE,
@@ -30,11 +31,12 @@ export type SocialPortfolioRouteDependencies = Readonly<{
   kit: SocialRouteKit;
   /** The caller's wallets (`social_wallet_owners`), on the primary. */
   wallets: SocialAccountWalletLister;
+  activeWallet: (caller: SocialCaller) => Promise<string | null>;
   /** The primary in production (`socialPortfolioDatabase`). Resolved per request. */
   database: () => ReadableDatabase;
   now?: () => number;
   /** The same active-wallet read as /me/vesting; omitted for legacy fixture adapters. */
-  walletVestings?: (caller: SocialCaller) => Promise<readonly PublicVesting[]>;
+  walletVestings?: (address: string) => Promise<readonly PublicVesting[]>;
 }>;
 
 /**
@@ -63,6 +65,7 @@ export async function assemblePortfolio(
      * public. Omitted for the owner's own view, which shows the whole history.
      */
     trendPublicSinceMs?: number | null;
+    includeAccountHistory?: boolean;
     view?: "full" | "summary";
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     utilityVestings?: () => Promise<readonly PublicVesting[]>;
@@ -84,7 +87,7 @@ export async function assemblePortfolio(
     step("totals", () => readPortfolioTotals(db, accountId)),
     step("vesting", () => optionalPart("vesting", () => readPortfolioVesting(db, addresses, input.utilityVestings))),
     ledgerRead,
-    step("trend", () => optionalPart("trend", () => readPortfolioTrend(db, accountId, nowMs, input.trendPublicSinceMs ?? null))),
+    input.includeAccountHistory === false ? null : step("trend", () => optionalPart("trend", () => readPortfolioTrend(db, accountId, nowMs, input.trendPublicSinceMs ?? null))),
   ]));
   const atoms = wallet ? walletCash(wallet) : null;
   const holdings = wallet?.holdings.filter((coin) => coin.coin_type !== PORTFOLIO_COIN_TYPES.sui && coin.coin_type !== PORTFOLIO_COIN_TYPES.usdc) ?? null;
@@ -138,15 +141,19 @@ export async function assemblePortfolio(
 export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDependencies) {
   const { kit, wallets, database, walletVestings } = dependencies;
   const now = dependencies.now ?? Date.now;
-  const addressesOf = async (accountId: string, params: URLSearchParams) => {
+  const addressesOf = async (accountId: string, caller: SocialCaller, params: URLSearchParams) => {
     const selected = params.get("wallet");
-    if (selected !== null && (params.getAll("wallet").length !== 1 || !/^0x[0-9a-f]{64}$/.test(selected))) {
+    if (selected !== null && (params.getAll("wallet").length !== 1 || (selected !== ACTIVE_PORTFOLIO_WALLET && !/^0x[0-9a-f]{64}$/.test(selected)))) {
       throw new SocialRouteError("invalid_parameter", { extra: { parameter: "wallet" } });
     }
+    // A cold embedded-wallet lookup can register the address with this account.
+    const address = selected === ACTIVE_PORTFOLIO_WALLET ? await dependencies.activeWallet(caller) : selected;
     const addresses = (await wallets.wallets(accountId)).map((wallet) => wallet.address);
-    if (selected === null) return addresses;
-    if (!addresses.includes(selected)) throw new SocialRouteError("not_found");
-    return [selected];
+    if (selected === null) return { addresses, includeAccountHistory: true };
+    if (!address) return { addresses: [], includeAccountHistory: false };
+    if (!addresses.includes(address)) throw new SocialRouteError("not_found");
+    // Historical snapshots record the account total without the contributing addresses.
+    return { addresses: [address], includeAccountHistory: false };
   };
 
   return Object.freeze({
@@ -162,7 +169,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         }), {
           page: params.get("page") ?? "1", search: params.get("q") ?? "", hideSmall: params.get("hide_small") ?? "false",
         }, "invalid_parameter");
-        const addresses = await addressesOf(context.account.account_id, params);
+        const { addresses } = await addressesOf(context.account.account_id, context.caller!, params);
         return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
       },
     ),
@@ -181,14 +188,19 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         if (!account) throw new TypeError("The kit loads the account of a required-account route.");
         const params = new URL(context.request.url).searchParams;
         const view = params.get("view") === "summary" ? "summary" : "full";
-        const addresses = await readStep(view === "summary" ? "portfolio_summary" : "portfolio", "wallets", () => addressesOf(account.account_id, params), { public: false });
+        const { addresses, includeAccountHistory } = await readStep(view === "summary" ? "portfolio_summary" : "portfolio", "wallets", () => addressesOf(account.account_id, context.caller!, params), { public: false });
         const db = database();
+        async function scopedVestings() {
+          const address = params.has("wallet") ? addresses[0] : await dependencies.activeWallet(context.caller!);
+          return address && walletVestings ? walletVestings(address) : [];
+        }
         const body: SocialPortfolio = await assemblePortfolio({
           db,
           accountId: account.account_id,
           addresses,
           now,
-          utilityVestings: walletVestings ? () => walletVestings(context.caller!) : undefined,
+          utilityVestings: walletVestings ? scopedVestings : undefined,
+          includeAccountHistory,
           view,
         });
         return context.json(body);

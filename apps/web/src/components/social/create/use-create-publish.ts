@@ -1,5 +1,5 @@
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useState, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -12,6 +12,8 @@ import { review } from "./create-navigation.ts";
 import { createStore, presaleRaiseIssue, type CreateState } from "./create-store.ts";
 import { isEmptyPublishCheckpoint, publishStorageKey } from "./create-publish-storage.ts";
 
+import { pendingPublishCreator, publishWithDraftLock } from "../publish-draft-lock.ts";
+
 type PublishOptions = Readonly<{
   state: CreateState;
   api(signal?: AbortSignal): CreateApiOptions;
@@ -21,22 +23,33 @@ type PublishOptions = Readonly<{
   privy: RefObject<PrivyCoinSigner | null>;
 }>;
 
-export function useCreatePublish(options: PublishOptions): () => void {
+export function useCreatePublish(options: PublishOptions) {
   const toast = useToast();
   const captureConfirmation = usePublishConfirmationToast();
   const client = useAppQueryClient();
   const publishing = useRef(false);
   const { draftId, selfAddress } = options.state;
 
-  useEffect(() => {
-    if (hasPublishProgress(draftId, selfAddress)) {
-      createStore.set({ publishLocked: true, reviewOpen: true });
+  const [creator, setCreator] = useState<string | null>(null);
+  const differentWallet = creator !== null && creator !== selfAddress;
+  useLayoutEffect(() => {
+    function restoreLock() {
+      try {
+        const owner = draftId ? pendingPublishCreator(window.localStorage, "create", draftId) : null;
+        setCreator(owner);
+        if (owner && !createStore.get().publishLocked) createStore.set({ publishLocked: true, reviewOpen: true });
+      } catch {
+        // A storage failure cannot clear an existing lock.
+      }
     }
-  }, [draftId, selfAddress]);
+    restoreLock();
+    window.addEventListener("storage", restoreLock);
+    return () => window.removeEventListener("storage", restoreLock);
+  }, [draftId, selfAddress, options.state.publishLocked]);
 
-  return useCallback(() => {
+  const publish = useCallback(() => {
     const controller = options.session.current;
-    if (publishing.current || !controller || controller.signal.aborted) {
+    if (publishing.current || differentWallet || !selfAddress || !controller || controller.signal.aborted) {
       return;
     }
     const issue = presaleRaiseIssue(createStore.get());
@@ -54,7 +67,8 @@ export function useCreatePublish(options: PublishOptions): () => void {
     }).finally(() => {
       publishing.current = false;
     });
-  }, [options, toast, captureConfirmation, client]);
+  }, [options, selfAddress, differentWallet, toast, captureConfirmation, client]);
+  return { onPublish: selfAddress && !differentWallet ? publish : undefined, differentWallet };
 }
 
 async function runPublishing(
@@ -84,30 +98,21 @@ async function runPublishing(
       import("../sponsored-transaction.ts"),
     ]);
     const api = options.api(controller.signal);
-    const signer = await loadPublishSigner(api, draft.selfAddress, options.privy.current);
-    const presaleId = await navigator.locks.request(
-      publishStorageKey(draft.draftId, signer.address),
-      { ifAvailable: true },
-      async (lock) => {
-        if (!lock) {
-          throw new PublicError("This draft is already publishing in another tab. Finish there first.", { code: "publish_in_progress" });
-        }
-        return publishPresale({
-          api,
-          client: createMainnetClient(),
-          storage: window.localStorage,
-          draftId: draft.draftId,
-          version: draft.version,
-          creator: signer.address,
-          fee: signer.fee,
-          sign: signer.sign,
-          progress: (publishProgress) => {
-            if (!controller.signal.aborted) createStore.set({ publishProgress });
-          },
-          onConfirmed,
-        });
+    const signer = await loadPublishSigner(api, options.state.selfAddress, options.privy.current);
+    const presaleId = await publishWithDraftLock("create", draft.draftId, signer.address, () => publishPresale({
+      api,
+      client: createMainnetClient(),
+      storage: window.localStorage,
+      draftId: draft.draftId,
+      version: draft.version,
+      creator: signer.address,
+      fee: signer.fee,
+      sign: signer.sign,
+      progress: (publishProgress) => {
+        if (!controller.signal.aborted) createStore.set({ publishProgress });
       },
-    );
+      onConfirmed,
+    }));
 
     if (!controller.signal.aborted) {
       onPublished(presaleId);
@@ -124,7 +129,7 @@ async function runPublishing(
       const current = createStore.get();
       createStore.set({
         publishProgress: current.publishError ? current.publishProgress : null,
-        publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, current.selfAddress),
+        publishLocked: current.publishedPresaleId !== null || hasPublishProgress(current.draftId, options.state.selfAddress),
       });
     }
   }
