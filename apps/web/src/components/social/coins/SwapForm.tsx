@@ -538,7 +538,8 @@ export function useSwapFormControls({
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  const noRoute = quote?.unavailable_reason === "no_pool" || quote?.unavailable_reason === "pool_unavailable";
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, noRoute, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {

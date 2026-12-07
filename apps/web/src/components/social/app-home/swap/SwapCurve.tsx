@@ -45,6 +45,7 @@ type CurveSwapProps = Readonly<{
   onCurve: (curve: Curve) => void;
   onFlip: (next: TradeAmount) => void;
   onEnd: (end: SwapTradeEnd) => void;
+  retryRoute: (() => void) | null;
   children: (controls: SwapControls) => ReactNode;
 }>;
 
@@ -73,7 +74,7 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, onCurve, onFlip, onEnd, retryRoute, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const session = useCurveTrade();
@@ -151,7 +152,16 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(controls);
+  return children(withCachedCurveRetry(controls, { read: session.curve, countdownActive, retryRoute }));
+}
+
+function withCachedCurveRetry(controls: SwapControls, { read, countdownActive, retryRoute }: Readonly<{
+  read: Session["curve"];
+  countdownActive: boolean;
+  retryRoute: (() => void) | null;
+}>): SwapControls {
+  if (read.status !== "unavailable" || countdownActive || controls.locked || retryRoute === null) return controls;
+  return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
 
 type Controller = ReturnType<typeof useCurveTrade>["controllers"]["buy"];

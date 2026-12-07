@@ -173,7 +173,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <CurveSwap coin={route.coin} countdownActive={counting !== null} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} slippageBps={slippageBps}>
+      <CurveSwap coin={route.coin} countdownActive={counting !== null} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </CurveSwap>
     );
@@ -211,9 +211,10 @@ function useCurveRoute(
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, retry } = useCurveSelection(coinType, request, active, migrated);
+  const { selection, useCachedLaunch, retry } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
-  const retryRoute = selection?.launchId === null && coinType !== null && !migrated.has(coinType) ? retry : null;
+  const canRetry = coinType !== null && !migrated.has(coinType) && (selection?.launchId === null || useCachedLaunch);
+  const retryRoute = canRetry ? retry : null;
   return { route, retryRoute };
 }
 
@@ -223,23 +224,28 @@ function useCurveSelection(
 ) {
   const client = useAppQueryClient();
   const [selection, setSelection] = useState<ReturnType<typeof keepCurveSelection>>(null);
+  const [retryCoin, setRetryCoin] = useState<string | null>(null);
+  if (retryCoin !== null && retryCoin !== coinType) setRetryCoin(null);
   const alreadySelected = selection?.coinType === coinType;
   const given = coinType !== null && !alreadySelected ? givenLaunchId(request, coinType) : null;
   const lookup = useQuery({
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coinType ?? "", presale_id: null }),
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
+  // Give the aggregator the first chance after a failed read. An explicit retry can take a previously
+  // resolved launch to the chain when both the aggregator and the fresh summary are unavailable.
+  const useCachedLaunch = lookup.isRefetchError && retryCoin === coinType;
   const next = keepCurveSelection(selection, coinType, given, {
-    // An exhausted read still allows the aggregator to quote. Its unavailable state can recheck the launch.
     pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
-    launchId: lookup.isSuccess ? lookup.data ?? null : null,
+    launchId: lookup.isSuccess || useCachedLaunch ? lookup.data ?? null : null,
   });
   if (next !== selection) setSelection(next);
   const retry = () => {
     void lookup.refetch({ cancelRefetch: false });
+    setRetryCoin(coinType);
     setSelection(null);
   };
-  return { selection: next, retry };
+  return { selection: next, useCachedLaunch, retry };
 }
 
 /** Draw the pair without allowing execution until the route is known. */
@@ -270,10 +276,11 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
   });
   // Recheck the launch after an unavailable quote only on an explicit press, with no trade in progress.
   const idle = state.counting === null && !controls.locked && !controls.waiting;
-  const quoteFailed = controls.rateState === "failed" && !controls.hasQuote;
-  const canRetry = retryRoute !== null && idle && quoteFailed && !controls.cta.enabled;
+  const noQuote = !controls.hasQuote && (controls.rateState === "failed" || controls.noRoute);
+  const canRetry = retryRoute !== null && idle && noQuote && !controls.cta.enabled;
   const shown = canRetry ? {
     ...controls,
+    quoteError: controls.quoteError ?? (controls.noRoute ? "No market found." : null),
     cta: { label: "Retry", enabled: true, busy: false, action: "retry" as const },
     press: retryRoute,
   } : controls;

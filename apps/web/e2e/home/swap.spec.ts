@@ -113,41 +113,76 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
 });
 
-test("desktop: Retry discovers a picker coin's curve after an unavailable swap quote", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true });
-  const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-  await aggregatorDown(home);
-  let failedQuotes = 0;
-  await home.page.route("**/api/social/trades/quote", (route) => {
-    failedQuotes++;
-    return route.fulfill({ status: 422, json: { error: { code: "pool_unavailable", message: "No route available." } } });
-  });
-  let showCurve = false;
-  let resolved = 0;
-  await home.page.route((url) => url.pathname.includes("/market/coins/")
-    && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
-    resolved++;
-    if (showCurve) return route.fallback();
-    const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
-    const response = await fetch(url);
-    assert.ok(response.ok, "the loopback market fixture answered");
-    const summary = await response.json();
-    const pool = summary.current_pool.replace(/^blast_curve:/, "cetus:");
-    return route.fulfill({ json: { ...summary, current_pool: pool, pools: [pool] } });
-  });
+for (const scenario of ["no_pool", "quote request failure", "no_pool with a cached launch"] as const) {
+  test(`desktop: Retry discovers a picker coin's curve after ${scenario}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true });
+    const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+    await aggregatorDown(home);
+    const curveCost = new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`);
+    const summaryDown = scenario === "no_pool with a cached launch";
+    if (summaryDown) {
+      const first = swapDialog(await swapFor(home, CURVE_COIN));
+      await first.getByText(curveCost).waitFor({ timeout: 15_000 });
+      await home.page.keyboard.press("Escape");
+      await home.page.locator("[role=dialog]").filter({ visible: true }).first().waitFor({ state: "hidden" });
+      // Reopen after the shared market read has aged out.
+      await home.page.clock.setFixedTime(new Date(Date.now() + 11_000));
+    }
+    let failedQuotes = 0;
+    await home.page.route("**/api/social/trades/quote", (route) => {
+      failedQuotes++;
+      if (scenario === "quote request failure") {
+        return route.fulfill({ status: 422, json: { error: { code: "pool_unavailable", message: "No route available." } } });
+      }
+      const { side, in_coin, out_coin, slippage_bps } = route.request().postDataJSON();
+      return route.fulfill({ json: {
+        balance_failure: null, quote_id: null, expires_at_ms: null, quoted_at_ms: Date.now(),
+        side, in_coin, out_coin, slippage_bps, amount_in: null, amount_out: null, min_out: null,
+        price_impact_bps: null, price_impact_unavailable: null, fee_bps: null, fee_amount: null,
+        blast_fee_bps: null, blast_fee_amount: null, route: [], route_label: null, price_per_out: null,
+        amount_in_usd: null, amount_out_usd: null, network_fee: null, dry_run: "not_run",
+        offer_refused: null, unavailable_reason: "no_pool",
+      } });
+    });
+    let showCurve = false;
+    let resolved = 0;
+    await home.page.route((url) => url.pathname.includes("/market/coins/")
+      && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
+      resolved++;
+      if (summaryDown) return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Market summary unavailable." } } });
+      if (showCurve) return route.fallback();
+      const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
+      const response = await fetch(url);
+      assert.ok(response.ok, "the loopback market fixture answered");
+      const summary = await response.json();
+      const pool = summary.current_pool.replace(/^blast_curve:/, "cetus:");
+      return route.fulfill({ json: { ...summary, current_pool: pool, pools: [pool] } });
+    });
 
-  const dialog = swapDialog(await swapFor(home, CURVE_COIN));
-  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
-  await retry.waitFor({ timeout: 15_000 });
-  assert.equal(resolved, 1, "the picker used the dedicated route read before quoting");
-  assert.ok(failedQuotes > 0, "Retry appeared after the aggregator rejected the quote");
-  showCurve = true;
-  await retry.click();
-  await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
-  await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
-  assert.equal(resolved, 2, "Retry refreshed the route for the same selected coin");
-  assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
-});
+    const dialog = swapDialog(await swapFor(home, CURVE_COIN));
+    const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+    await retry.waitFor({ timeout: 15_000 });
+    assert.ok(resolved > 0, "the picker used the dedicated route read before quoting");
+    assert.ok(failedQuotes > 0, "Retry appeared after the aggregator reported no usable quote");
+    const readsBeforeRetry = resolved;
+    showCurve = true;
+    const curveObject = /\/sui\.rpc\.v2\.LedgerService\/BatchGetObjects$/;
+    if (summaryDown) {
+      // The cached route also stays recoverable when its first on-chain read fails.
+      await home.page.route(curveObject, (route) => route.abort("failed"));
+    }
+    await retry.click();
+    if (summaryDown) {
+      await dialog.getByText(/launch could not be read from Sui/i).waitFor({ timeout: 18_000 });
+      await home.page.unroute(curveObject);
+      await retry.click();
+    }
+    await dialog.getByText(curveCost).waitFor({ timeout: 18_000 });
+    await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
+    assert.ok(resolved > readsBeforeRetry, "Retry refreshed the route for the same selected coin");
+    assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
+  });
+}
 
 test("desktop: an unavailable launch summary still allows an aggregator quote", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
