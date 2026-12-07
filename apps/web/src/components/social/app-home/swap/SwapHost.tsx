@@ -232,7 +232,7 @@ function useCurveSelection(
   const next = keepCurveSelection(selection, coinType, given, {
     // An exhausted read still allows the aggregator to quote. Its unavailable state can recheck the launch.
     pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
-    launchId: lookup.data ?? null,
+    launchId: lookup.isSuccess ? lookup.data ?? null : null,
   });
   if (next !== selection) setSelection(next);
   const retry = () => {
