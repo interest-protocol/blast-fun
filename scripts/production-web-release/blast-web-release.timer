@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub main for Blast production web releases
+
+[Timer]
+OnStartupSec=15s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   MARKET_STREAM_BUDGET as B,
   MARKET_STREAM_PATH,
-  marketStreamPools,
+  marketStreamSubscription,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -338,8 +338,8 @@ test("an unpriced fill reaches live clients and is preserved in the next subscri
 
 test("a market subscription names one to the budget's count of canonical pools", () => {
   const full = Array.from({ length: B.maxPoolsPerClient }, (_, i) => pool(i + 1));
-  assert.deepEqual(marketStreamPools(request([pool(), pool(2)])), [pool(), pool(2)]);
-  assert.deepEqual(marketStreamPools(request(full)), full);
+  assert.deepEqual(marketStreamSubscription(request([pool(), pool(2)])).pools, [pool(), pool(2)]);
+  assert.deepEqual(marketStreamSubscription(request(full)).pools, full);
   for (const query of [
     "",
     "pool=feed",
@@ -349,7 +349,7 @@ test("a market subscription names one to the budget's count of canonical pools",
     `pool=${pool()}&cursor=invalid`,
   ]) {
     assert.throws(() =>
-      marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
+      marketStreamSubscription(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
     );
   }
 });
@@ -877,7 +877,9 @@ test("one shared stream combines sanitized activity hints with pool updates and 
   await hintOnly.cancel();
   assert.equal(socket.closed, 1);
   assert.deepEqual(
-    marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?activity=true`)),
+    marketStreamSubscription(
+      new Request(`https://frontend.test${MARKET_STREAM_PATH}?activity=true`),
+    ).pools,
     [],
   );
   for (const query of [
@@ -886,7 +888,7 @@ test("one shared stream combines sanitized activity hints with pool updates and 
     "activity=true&pool=feed",
   ]) {
     assert.throws(() =>
-      marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
+      marketStreamSubscription(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
     );
   }
 });

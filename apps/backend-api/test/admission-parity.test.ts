@@ -272,7 +272,7 @@ const SCENARIOS: readonly Scenario[] = [
     path: "/api/v1/presales",
     partnerKey: KEYS.standard,
     ip: "203.0.113.2",
-    classify: { kind: "limited", limit: "key", retryAfter: 7 },
+    classify: { kind: "limited", recognized: true, limit: "key", retryAfter: 7 },
   },
   {
     name: "partner preflight reserve full",
@@ -280,7 +280,7 @@ const SCENARIOS: readonly Scenario[] = [
     method: "OPTIONS",
     origin: "https://partner.example",
     ip: "203.0.113.2",
-    classify: { kind: "limited", limit: "preflight", retryAfter: 3 },
+    classify: { kind: "limited", recognized: false, limit: "preflight", retryAfter: 3 },
   },
   {
     name: "partner revoked key",

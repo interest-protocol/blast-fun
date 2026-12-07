@@ -38,6 +38,8 @@ export type BackendHttpOptions = Readonly<{
   gatewaySecret: string;
   /** `PRESALE_ADMIN_TOKEN`: the bearer every `operator` route requires before admission. */
   adminToken?: string;
+  /** Only the API process serves the separately credentialed login admission route. */
+  authorizeLoginAdmission?: (request: Request) => Response | null;
   /** `CRON_SECRET`: the bearer every cron route requires before admission. */
   cronSecret?: string;
   maxInflight?: number;

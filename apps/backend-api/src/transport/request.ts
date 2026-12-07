@@ -14,6 +14,8 @@ import {
 } from "@blast/core/modules/backend-api/operator-routes.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
+import { readBody } from "./body.ts";
+import { privateWorkBudget } from "./budgets.ts";
 import { unauthorizedCron } from "./cron.ts";
 
 import { TRANSPORT_LIMITS, type BackendHttpOptions } from "./contracts.ts";
@@ -36,38 +38,54 @@ export function requestTarget(request: Request, options: BackendHttpOptions) {
   const privateProof = [...request.headers.keys()].some((name) =>
     name.startsWith("x-blast-private-"),
   );
-  if (privateProof && (!privateContract || !options.privateApi)) {
-    return refusal(403, "private_gateway_forbidden");
+  if (privateContract || privateProof) {
+    if (!privateContract || !options.privateApi || !privateProof) {
+      return refusal(403, "private_gateway_forbidden");
+    }
+    return {
+      kind: "private",
+      path,
+      contract: privateContract,
+      api: options.privateApi,
+      budget: privateWorkBudget(privateContract, options.maxPrivateWorkMs),
+    } as const;
   }
-  if (privateContract && !privateProof) {
-    return refusal(403, "private_gateway_forbidden");
-  }
-  if (cronContract && !(options.cronApi && bearerMatches(request, options.cronSecret))) {
-    return unauthorizedCron();
+  if (cronContract) {
+    return options.cronApi && bearerMatches(request, options.cronSecret)
+      ? ({
+          kind: "cron",
+          path,
+          contract: cronContract,
+          api: options.cronApi,
+          budget: cronContract.workBudgetMs,
+        } as const)
+      : unauthorizedCron();
   }
   if (path === ANALYTICS_OVERVIEW_PATH) {
-    return (
-      analyticsTarget(request, search, options) ?? {
-        path,
-        operator: null,
-        privateContract,
-        cronContract,
-      }
-    );
+    return analyticsTarget(request, path, search, options);
   }
   if (path === "/api/admin" || path.startsWith("/api/admin/")) {
     const operator = operatorTarget(request, path, options);
     return operator instanceof Response
       ? operator
-      : { path, operator, privateContract, cronContract };
+      : ({
+          kind: "operator",
+          path,
+          operator,
+          budget: operator.workBudgetMs,
+        } as const);
   }
-  if (!privateContract && !cronContract && !readOnly(request)) {
-    return refusal(405, "read_only");
-  }
-  return { path, operator: null, privateContract, cronContract };
+  return readOnly(request)
+    ? ({ kind: "read", path, budget: undefined } as const)
+    : refusal(405, "read_only");
 }
 
-function analyticsTarget(request: Request, search: string, options: BackendHttpOptions) {
+function analyticsTarget(
+  request: Request,
+  path: string,
+  search: string,
+  options: BackendHttpOptions,
+) {
   if (!options.analyticsOverview) {
     return refusal(404, "not_found");
   }
@@ -80,7 +98,7 @@ function analyticsTarget(request: Request, search: string, options: BackendHttpO
   if (!bearerMatches(request, options.analyticsOverview.token)) {
     return refusal(401, "analytics_access_required");
   }
-  return null;
+  return { kind: "analytics", path, api: options.analyticsOverview, budget: undefined } as const;
 }
 
 function operatorTarget(request: Request, path: string, options: BackendHttpOptions) {
@@ -94,6 +112,15 @@ function operatorTarget(request: Request, path: string, options: BackendHttpOpti
   if (operator.auth === "operator" && !bearerMatches(request, options.adminToken)) {
     return operatorRefusal(401, "Unauthorized");
   }
+  // The v1 proof authenticates a read relay, never an operator or a write capability.
+  if (request.headers.has("x-blast-gateway-signature")) {
+    return refusal(403, "gateway_forbidden");
+  }
+  if (operator.auth === "login-admission") {
+    return options.authorizeLoginAdmission
+      ? (options.authorizeLoginAdmission(request) ?? operator)
+      : refusal(403, "private_gateway_forbidden");
+  }
   return operator;
 }
 
@@ -105,10 +132,6 @@ export async function authenticate(
   operator: boolean,
 ) {
   const suppliedGateway = request.headers.has("x-blast-gateway-signature");
-  // The v1 proof authenticates a read relay, never an operator or a write capability.
-  if (operator && suppliedGateway) {
-    return null;
-  }
   const firstPartyRead = new URL(request.url).pathname.startsWith(INTERNAL_READ_PREFIX + "/");
   // Partner proofs keep the primary namespace; an extra site relays first-party reads only.
   const namespaces = [
@@ -120,7 +143,7 @@ export async function authenticate(
     gateway ??= verifyGatewayRequest(request, options.gatewaySecret, namespace);
   }
   if (!gateway && (suppliedGateway || firstPartyRead)) {
-    return null;
+    return refusal(403, "gateway_forbidden");
   }
   signal.throwIfAborted();
   const peerIp = ingressAddress(request, peer, options.ingress ?? { mode: "direct" });
@@ -130,12 +153,15 @@ export async function authenticate(
   }
   const headers = new Headers(request.headers);
   stripGatewayHeaders(headers);
-  const body = operator
-    ? await adminBody(
+  const bytes = operator
+    ? await readBody(
         request,
+        TRANSPORT_LIMITS.adminBodyBytes,
         AbortSignal.any([signal, AbortSignal.timeout(TRANSPORT_LIMITS.deadlineMs)]),
+        "operator",
       )
     : null;
+  const body = bytes?.byteLength ? bytes : null;
   if (body && request.method === "GET") {
     throw refusal(405, "body_not_allowed");
   }
@@ -150,55 +176,6 @@ export async function authenticate(
     gateway: gateway ?? undefined,
     client,
   };
-}
-
-async function adminBody(
-  request: Request,
-  signal: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer> | null> {
-  const declared = request.headers.get("content-length");
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > TRANSPORT_LIMITS.adminBodyBytes)) {
-    throw refusal(413, "body_too_large");
-  }
-  if (!request.body) {
-    return null;
-  }
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  const cancel = () => {
-    void reader.cancel(signal.reason).catch(() => {});
-  };
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const next = await reader.read();
-      signal.throwIfAborted();
-      if (next.done) {
-        break;
-      }
-      bytes += next.value.byteLength;
-      if (bytes > TRANSPORT_LIMITS.adminBodyBytes) {
-        void reader.cancel().catch(() => {});
-        throw refusal(413, "body_too_large");
-      }
-      chunks.push(next.value);
-    }
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    reader.releaseLock();
-  }
-  if (!bytes) {
-    return null;
-  }
-  const body = new Uint8Array(bytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }
 
 function exceedsHeaderLimit(request: Request): boolean {
