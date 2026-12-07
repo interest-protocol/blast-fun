@@ -235,7 +235,7 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: /^Quick buy amount/ }).click();
+  await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
   await sheet.getByRole("button", { name: "Done" }).click();
