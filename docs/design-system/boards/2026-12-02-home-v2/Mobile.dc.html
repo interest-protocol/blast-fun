@@ -1104,6 +1104,23 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 .lg-img{box-shadow:none}
 }
 @media (prefers-contrast:no-preference) and (hover:hover) and (pointer:fine){.hp-coin:hover{background:rgba(var(--c-fg-rgb,255,255,255),.1)}}
+/* Bridge's coin picker uses the same fixed-size coin marks and corner badge as desktop. */
+#ws-sheet .ws-ic:has(>.ws-bdg){position:relative;flex:0 0 auto;display:inline-flex}
+#ws-sheet .ws-ic:has(>.ws-bdg)>img{border-radius:999px;object-fit:contain}
+#ws-sheet .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:32px;--k-r:999px;font-size:14px}
+#ws-sheet .ws-tk .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:28px;font-size:13px}
+#ws-sheet .ws-ic>.ws-bdg{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;background:var(--c-raised,#18181E);box-shadow:0 0 0 2px var(--c-raised,#18181E)}
+#ws-sheet .ws-cl:has(.ws-bdg){margin:0;padding:0;list-style:none}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr{width:100%;min-height:56px;padding:8px;display:flex;align-items:center;gap:12px;border:0;border-radius:var(--rd-s);background:transparent;text-align:left;color:inherit}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr[aria-current="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.06)}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:-2px}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn{flex:1;min-width:0;display:flex;flex-direction:column}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn>b{overflow-wrap:anywhere;font-size:15px;line-height:20px}
+#ws-sheet .ws-cl:has(.ws-bdg) :is(.ws-crn,.ws-crv)>span{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crn>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv{flex:0 0 auto;max-width:42%;min-width:0;display:flex;flex-direction:column;text-align:right}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv>*{overflow-wrap:anywhere}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-crv>b{font-size:15px;line-height:20px}
 </style>
 </helmet>
 <div data-theme="{{theme}}" data-snap="{{themeSnap}}" style="position: relative; isolation: isolate; width: 390px; height: 844px; overflow: hidden; background: var(--c-bg,#0A0A0D); color: var(--c-ink,#F5F5F7); font-family: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.47; -webkit-font-smoothing: antialiased">
