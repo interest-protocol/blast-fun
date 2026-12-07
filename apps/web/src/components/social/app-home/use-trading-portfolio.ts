@@ -20,24 +20,31 @@ function useHomeWalletIdentity(enabled: boolean) {
   const client = useAppQueryClient();
   const wallets = account?.wallets;
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
-  const embedded = wallets?.length === 1 && wallets[0]?.kind === "embedded" && viewer.sessionIdentity !== "wallet"
-    ? wallets[0].address
-    : undefined;
+  const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
+  const walletCount = wallets?.length ?? 0;
   const identity = useQuery({
     ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken),
-    enabled: active && !embedded && Boolean(wallets?.length),
+    enabled: active && !embedded && walletCount > 0,
   }, client);
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
-  const walletCount = wallets?.length ?? 0;
-  const identitySettled = status === "ready" && (walletCount === 0 || !identity.isPending);
   return {
     address,
-    unavailable: active && !address && (status === "error" || identitySettled),
+    unavailable: active && !address && identityUnavailable(status, walletCount, identity.isPending),
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
+}
+
+function embeddedWalletAddress(wallets: readonly { kind: string; address: string }[] | undefined, directSession: boolean) {
+  if (directSession || wallets?.length !== 1) return undefined;
+  const wallet = wallets[0];
+  return wallet?.kind === "embedded" ? wallet.address : undefined;
+}
+
+function identityUnavailable(status: string, walletCount: number, pending: boolean) {
+  return status === "error" || (status === "ready" && (walletCount === 0 || !pending));
 }
 
 export function useHomeWallet(enabled = true) {

@@ -97,6 +97,66 @@ export function WalletHost({ frame, portfolio = null }: WalletHostProps) {
   return <OpenWallet frame={frame} key={session} portfolio={portfolio} view={view} />;
 }
 
+type WalletCreation = "idle" | "created" | "failed";
+
+function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boolean, privy: PrivyCoinSigner | null, refreshWallet: () => void) {
+  // Sui is an extended chain in Privy: the embedded wallet is made on first use.
+  const [creation, setCreation] = useState<WalletCreation>("idle");
+  const createInFlight = useRef(false);
+  useEffect(() => {
+    if (!needsWallet || wallet === null || wallet.address !== null || wallet.signer !== "privy" || creation !== "idle" || createInFlight.current || privy === null) return;
+    createInFlight.current = true;
+
+    void privy.createWallet().then(() => {
+      setCreation("created");
+      refreshWallet();
+    }, () => {
+      createInFlight.current = false;
+      setCreation("failed");
+    });
+  }, [wallet, needsWallet, creation, refreshWallet, privy]);
+
+  const retryWallet = () => {
+    if (creation === "failed") setCreation("idle");
+    refreshWallet();
+  };
+  return { creation, retryWallet };
+}
+
+function DepositPanel({ address, qr, creation, signer, fetching, error, onRetry }: Readonly<{
+  address: string | null;
+  qr: ReturnType<typeof qrPath> | null;
+  creation: WalletCreation;
+  signer: SocialWallet["signer"] | undefined;
+  fetching: boolean;
+  error: boolean;
+  onRetry: () => void;
+}>) {
+  if (address && qr) {
+    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
+  }
+  const code = depositErrorCode(creation, signer, error);
+  if (fetching || code === null) return <SpinnerRow label="Loading your address" />;
+  const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
+  return (
+    <>
+      <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
+      <KitButton onClick={onRetry} size="sm" variant="line">Retry</KitButton>
+    </>
+  );
+}
+
+function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer"] | undefined, error: boolean) {
+  if (creation === "failed") return "wallet_creation_failed";
+  if (creation === "created") return "wallet_address_pending";
+  if (error || (signer !== undefined && signer !== "privy")) return "blast_wallet_missing";
+  return null;
+}
+
+function needsWalletAddress(view: ReturnType<typeof useWalletView>, frame: WalletHostProps["frame"]) {
+  return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
+}
+
 function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProps["frame"]; portfolio: PortfolioWalletProps | null; view: ReturnType<typeof useWalletView> }>) {
   const viewer = useSocialViewer();
   const { refresh: refreshAccount } = useSocialAccount();
@@ -108,7 +168,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const walletScope = walletIdentityScope(viewer);
   const active = view !== null;
-  const needsWallet = view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
+  const needsWallet = needsWalletAddress(view, frame);
   const bridgeWallet = useHomeWallet(view === "bridge");
 
   const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
@@ -124,21 +184,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     void refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
 
-  // Sui is an extended chain in Privy: the embedded wallet is made on first use.
-  const [creation, setCreation] = useState<"idle" | "created" | "failed">("idle");
-  const createInFlight = useRef(false);
-  useEffect(() => {
-    if (!needsWallet || wallet === null || wallet.address !== null || wallet.signer !== "privy" || creation !== "idle" || createInFlight.current || privy === null) return;
-    createInFlight.current = true;
-
-    void privy.createWallet().then(() => {
-      setCreation("created");
-      refreshWallet();
-    }, () => {
-      createInFlight.current = false;
-      setCreation("failed");
-    });
-  }, [wallet, needsWallet, creation, refreshWallet, privy]);
+  const { creation, retryWallet } = useEmbeddedWalletCreation(wallet, needsWallet, privy, refreshWallet);
 
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);
@@ -201,21 +247,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const panel = (shown: WalletTab) => {
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
     if (shown === "withdraw") return <WalletWithdraw view={withdraw} />;
-    if (address !== null && qr !== null) {
-      return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
-    }
-    const waitingForIndex = creation === "created" && address === null;
-    if (!read.isFetching && (read.isError || creation === "failed" || waitingForIndex || (wallet !== null && address === null && wallet.signer !== "privy"))) {
-      const code = creation === "failed" ? "wallet_creation_failed" : waitingForIndex ? "wallet_address_pending" : "blast_wallet_missing";
-      const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
-      return (
-        <>
-          <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
-          <KitButton onClick={() => { if (creation === "failed") setCreation("idle"); refreshWallet(); }} size="sm" variant="line">Retry</KitButton>
-        </>
-      );
-    }
-    return <SpinnerRow label="Loading your address" />;
+    return <DepositPanel address={address} qr={qr} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
   };
 
   const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;

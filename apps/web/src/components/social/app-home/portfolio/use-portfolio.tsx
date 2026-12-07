@@ -168,26 +168,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
-  const read = useMemo<PortfolioSummaryState>(() => {
-    if (shellState) return shellState;
-    return portfolio ? { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) } : PORTFOLIO_LOADING;
-  }, [portfolio, shellState]);
   const { amountsHidden: hidden } = useShellPrefs();
   const signedIn = viewer.signedIn;
-
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
-  // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
-  const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned, dataUpdatedAt } = useHoldings({
-    token: viewer.getAccessToken, open, walletOpen, address, summary: portfolio, summaryUpdatedAt,
-  });
-
-  const streamed = usePortfolioPrices(signedIn ? owned : null);
-  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
-    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
-  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  const { state, coins } = usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, board, token: viewer.getAccessToken });
   const ticks = useTicks(state, coins);
 
   const { onOpenChange } = input;
@@ -420,6 +405,30 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
+}
+
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, board, token }: Readonly<{
+  portfolio: SocialPortfolio | null;
+  shellState: PortfolioSummaryState | null;
+  summaryUpdatedAt: number;
+  address: string | undefined;
+  open: boolean;
+  board: PortfolioInput["board"];
+  token: AccessTokenSource | undefined;
+}>) {
+  const read = useMemo<PortfolioSummaryState>(() => {
+    if (shellState) return shellState;
+    return portfolio ? { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) } : PORTFOLIO_LOADING;
+  }, [portfolio, shellState]);
+  // The phone's wallet sheet lists the same holdings as desktop Portfolio.
+  const walletOpen = useWalletView() === "wallet";
+  const { holdings, owned, dataUpdatedAt } = useHoldings({ token, open, walletOpen, address, summary: portfolio, summaryUpdatedAt });
+  const streamed = usePortfolioPrices(owned);
+  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
+    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
+  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  return { state, coins };
 }
 
 /** The phone sheet once the read is in. */

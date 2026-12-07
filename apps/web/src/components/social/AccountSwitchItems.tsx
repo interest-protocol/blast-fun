@@ -152,19 +152,35 @@ function AccountChoices({ active, closeMenu, home, privyAvailable, walletScope }
           <AccountRow session="wallet" name={walletName} address={walletAddress} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
-      {privyAvailable && privy.ready && !privy.authenticated && active === "wallet" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
-      )}
-      {!wallet.active && active === "privy" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
-      )}
-      {home && (
-        <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/settings#settings-wallets">Link wallet</BlastMenuLinkItem>
-      )}
-      {home && ((wallet.active && privy.authenticated) || (account?.wallets.length ?? 0) > 1) && (
-        <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/portfolio">All wallets</BlastMenuLinkItem>
-      )}
+      <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
+        privySignedIn={privy.authenticated} walletSignedIn={wallet.active} walletCount={account?.wallets.length ?? 0} onSignIn={signIn} />
     </BlastSubmenu>
+  );
+}
+
+function AccountActions({ active, home, pending, privyReady, privySignedIn, walletSignedIn, walletCount, onSignIn }: Readonly<{
+  active: AccountSession;
+  home: boolean;
+  pending: boolean;
+  privyReady: boolean;
+  privySignedIn: boolean;
+  walletSignedIn: boolean;
+  walletCount: number;
+  onSignIn: (session: AccountSession) => void;
+}>) {
+  const multiple = walletCount > 1 || (walletSignedIn && privySignedIn);
+  const choice = clsx(styles.mitem, styles.accountChoice);
+  return (
+    <>
+      {active === "wallet" && privyReady && !privySignedIn && (
+        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
+      )}
+      {active === "privy" && !walletSignedIn && (
+        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
+      )}
+      {home && <BlastMenuLinkItem className={choice} href="/settings#settings-wallets">Link wallet</BlastMenuLinkItem>}
+      {home && multiple && <BlastMenuLinkItem className={choice} href="/portfolio">All wallets</BlastMenuLinkItem>}
+    </>
   );
 }
 
