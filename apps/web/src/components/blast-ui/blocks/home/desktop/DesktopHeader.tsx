@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
 import { HelmetMark } from "../../../Icons.tsx";
@@ -98,6 +98,7 @@ export function DesktopHeader({
             href={launch.href}
             icon={<PlusIcon className="k-ico" />}
             id="launch-b"
+            prefetch
             size="sm"
             variant="primary"
           >

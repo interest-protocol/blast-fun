@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 

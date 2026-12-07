@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
+import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
 import { serverTradeAvailability, type CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { PresaleProviders } from "#web/components/presale/providers/PresaleProviders.tsx";
@@ -62,7 +63,7 @@ export default async function AppLayout({
             accountSeed={initialAccount?.accountSeed}
           >
             <BridgeProvider enabled={bridge} reverseEnabled={bridgeOut}>
-              {shell}
+              <RouteFeedback>{shell}</RouteFeedback>
             </BridgeProvider>
           </SocialSession>
         </PresaleProviders>

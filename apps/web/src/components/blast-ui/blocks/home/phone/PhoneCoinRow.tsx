@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
