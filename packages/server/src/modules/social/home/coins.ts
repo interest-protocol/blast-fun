@@ -899,6 +899,7 @@ export type HomeReadContext = Readonly<{
   includeRollingChange?: boolean;
   includeDexVolume?: boolean;
   includeDexSwaps?: boolean;
+  includeDexSides?: boolean;
   includeLiveMetrics?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
@@ -1093,6 +1094,7 @@ export async function assembleCoins(
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
+    const dexSwaps = dex && dexSwapsForReader(dex.swaps, context.includeDexSides);
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     if (!dex && !context.includeLiveMetrics) return coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
@@ -1108,10 +1110,16 @@ export async function assembleCoins(
       ...(context.includeLiveMetrics && { pool_key: poolKey }),
       ...(dex && {
         dex_volume: dex.volume,
-        ...(context.includeDexSwaps && !candidate.sale ? { dex_swaps: dex.swaps } : {}),
+        ...(context.includeDexSwaps && !candidate.sale && dexSwaps ? { dex_swaps: dexSwaps } : {}),
       }),
     };
   });
+}
+
+function dexSwapsForReader(swaps: HomeDexRead["swaps"], includeSides?: boolean): HomeDexRead["swaps"] {
+  if (includeSides || swaps.sides === undefined) return swaps;
+  const { scope, count, market_checkpoint, to_ms } = swaps;
+  return { scope, count, market_checkpoint, to_ms };
 }
 
 /**

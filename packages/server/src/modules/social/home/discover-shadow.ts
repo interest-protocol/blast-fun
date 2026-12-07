@@ -43,6 +43,7 @@ export async function readDiscoverRankSource(
       activity_events: Number(candidate.counts?.events ?? 0), participants: Number(candidate.counts?.participants ?? 0),
       // The physical-swap view lacks trader identities. Only an empty covered window proves zero traders.
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
+      ...(trades !== null && market?.swaps.sides && { trade_sides: market.swaps.sides }),
     };
   });
   const snapshot: HomeRankSnapshot = { kind: homeRankKind(window), revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,

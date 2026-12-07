@@ -26,7 +26,7 @@ export const stub = {
   emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string; activityId?: string }) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
-  rank: (symbols: readonly string[]) => call<{ ok: true }>("rank", { symbols }),
+  rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number }>>) => call<{ ok: true }>("rank", { symbols, splits }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */

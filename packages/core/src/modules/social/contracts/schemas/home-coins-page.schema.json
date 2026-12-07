@@ -1033,6 +1033,26 @@
             },
             "to_ms": {
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "sides": {
+              "type": "object",
+              "properties": {
+                "buys": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sells": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "buys",
+                "sells"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

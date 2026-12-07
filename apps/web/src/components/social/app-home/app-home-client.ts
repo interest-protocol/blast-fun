@@ -26,8 +26,8 @@ export function appHomeQuery(window: HomeWindow) {
         signal: publicReadSignal(signal),
         networkError: () => new QueryTransientError("Home did not answer. Check your connection and try again."),
       };
-      const [current, previous, legacy] = appHomeReadPaths(window);
-      for (const path of [current, previous]) {
+      const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
+      for (const path of [preferred, ...fallbacks]) {
         try {
           return await publicJson(path, "Home", contract, options);
         } catch (error) {

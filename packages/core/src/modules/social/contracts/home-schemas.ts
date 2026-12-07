@@ -22,6 +22,11 @@ const homeIntegerSchema = z
   .refine(Number.isInteger)
   .meta({ type: "integer" });
 
+export const homeDexSidesSchema = z.strictObject({
+  buys: z.number().int().nonnegative(),
+  sells: z.number().int().nonnegative(),
+});
+
 /** Preserve readonly read models without freezing parsed JSON or changing wire output. */
 export type HomeWire<T> = T extends object
   ? { readonly [K in keyof T]: HomeWire<T[K]> }
@@ -247,7 +252,8 @@ export const homeCoinSchema = z.strictObject({
     count: homeIntegerSchema.min(0).nullable(),
     market_checkpoint: homeIntegerSchema.min(0),
     to_ms: feedItemDefinitions.millis,
-  }).optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
+    sides: homeDexSidesSchema.optional(),
+  }).refine(({ count, sides }) => !sides || sides.buys + sides.sells === count).optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
