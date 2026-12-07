@@ -4,8 +4,8 @@
  * they cost, 140.1 SUI, 25 USDC, valued at the board's prices) and its trade routes. The stub wallet records each
  * signing request; nothing reaches a chain.
  *
- * The portfolio module (`social/app-home/portfolio`, `usePortfolio`) reads the full portfolio when the sheet
- * opens, prices it live and sells in place; DesktopHome and PhoneHome mount it.
+ * The portfolio module (`social/app-home/portfolio`, `usePortfolio`) shares the full portfolio across the
+ * desktop board and wallet sheets, prices it live and sells in place; DesktopHome and PhoneHome mount it.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -306,6 +306,51 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
+test("desktop: board Quick Sell uses active holdings and the selected payout", async (t) => {
+  const { page, wallet } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    reducedMotion: true,
+    cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "4", slippageBps: 300 })) },
+  });
+  const held = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+  const unheld = page.getByRole("button", { name: "Sell Pico", exact: true });
+  await assertEventually(() => held.isEnabled(), "the active wallet's holdings", 30_000);
+  assert.equal(await unheld.isDisabled(), true);
+  assert.equal(await unheld.getAttribute("aria-description"), "No balance in your active wallet");
+
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await held.focus();
+  await held.press("Enter");
+  const cardMenu = page.getByRole("menu", { name: "Sell Paper Moon" });
+  await cardMenu.waitFor();
+  assert.equal(await cardMenu.getByRole("menuitem").count(), 4);
+  await page.keyboard.press("Escape");
+  await cardMenu.waitFor({ state: "hidden" });
+  assert.equal(await held.evaluate((button) => button === document.activeElement), true);
+
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  await page.getByRole("radio", { name: "List" }).click();
+  const sell = page.getByRole("table", { name: /^Trending coins/ }).getByRole("button", { name: "Sell August", exact: true });
+  await sell.locator('xpath=ancestor::*[@role="row"][1]').hover();
+  await sell.click();
+  const menu = page.getByRole("menu", { name: "Sell August" });
+  await menu.getByText("Max slippage").waitFor();
+  assert.equal(await menu.getByText("3%", { exact: true }).count(), 1);
+  assert.equal(await menu.getByText("USDC", { exact: true }).count(), 1);
+  const quote = page.waitForRequest(/\/api\/social\/trades\/quote$/, { timeout: 15_000 });
+  await menu.getByRole("menuitem", { name: /Sell 25% of August.*To USDC/ }).click();
+  const body = (await quote).postDataJSON();
+  assert.equal(body.side, "sell");
+  assert.equal(body.out_coin, USDC_COIN_TYPE);
+  assert.equal(body.in_coin, COINS.AUG!.coinType);
+  assert.equal(body.amount_in, String(75_000n * 10n ** 9n));
+  assert.equal(body.slippage_bps, 300);
+  const request = await wallet.next(15_000);
+  await wallet.approve();
+  await expectTradeReceipt(page, /Sold AUG/, request);
+});
+
 test("desktop: a 0.01 USDC quick buy and a Portfolio sell use the same currency", async (t) => {
   const { page, wallet } = await openHome(t, {
     frame: "desktop",
@@ -394,6 +439,7 @@ test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visi
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "0.01" })) },
   });
   await addBlastDust(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
   await openSheet(page);
   const row = holding(page, "BLAST");
   const mark = row.locator("img[data-ready][src$='v1-ourblastbot.jpg']");

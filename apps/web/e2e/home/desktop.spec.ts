@@ -550,7 +550,7 @@ test("desktop: Trending gets new holder counts from a migrated coin's live pool"
   assert.equal(await holders.locator("[data-holder-change]").count(), 0, "a reinstalled snapshot needs a fresh baseline");
 });
 
-test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {
+test("desktop: Trending quick actions stay beside the coin name and Quick Buy sends its quote", async (t) => {
   const { page, context, row: launchRow } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
@@ -579,16 +579,19 @@ test("desktop: Trending Quick Buy stays beside the coin name and sends its quote
       const cell = title.closest('[role="cell"]')!.getBoundingClientRect();
       const link = title.querySelector("a")!.getBoundingClientRect();
       const body = button.getBoundingClientRect();
+      const sell = title.querySelector('button[aria-label="Sell August"]')!.getBoundingClientRect();
       const surface = button.closest('[role="row"]')!.getBoundingClientRect();
       const content = button.firstElementChild!.getBoundingClientRect();
       return {
         besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
         fitsCell: body.right <= cell.right + 1,
+        sellBesideBuy: sell.left >= body.right && sell.y === body.y && sell.height === body.height && sell.right <= cell.right + 1,
         padding: Math.min(content.left - body.left, body.right - content.right),
         rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
+    assert.ok(layout.sellBesideBuy, "Sell fits beside Buy at " + width + "px");
     assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }
@@ -598,7 +601,9 @@ test("desktop: Trending Quick Buy stays beside the coin name and sends its quote
   const idleRow = await row.boundingBox();
   const idleCoin = await coin.boundingBox();
   await row.hover();
-  assert.equal(await opacity(), "1", "hover reveals the action");
+  assert.equal(await opacity(), "1", "hover reveals the actions");
+  assert.equal(await table.getByRole("button", { name: "Sell Sun", exact: true })
+    .evaluate((button) => getComputedStyle(button.parentElement!).opacity), "0", "the other coin's actions stay hidden");
   assert.deepEqual(await row.boundingBox(), idleRow);
   assert.deepEqual(await coin.boundingBox(), idleCoin);
 

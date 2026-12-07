@@ -130,6 +130,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const viewable = tab !== "following";
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
+    rowTrades: trading && tab !== "posts",
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   const dockAccount = useDockAccount(viewer.signedIn && !viewer.sessionPending, portfolio.desktop, balances);
@@ -166,7 +167,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell,
     tap: (buy, coin, dialog) => dialog ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
   // A changed filter or timeframe starts the list again from its first rows (the board's).

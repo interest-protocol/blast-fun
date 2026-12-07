@@ -5,6 +5,10 @@
 }
 
 :global([data-blast-ui]) .coinTitle .buyDock {
+  --quick-trade-height: 1.625rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
   flex: none;
   position: relative;
   z-index: 2;
@@ -13,7 +17,7 @@
 }
 
 :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
-  block-size: 1.625rem;
+  block-size: var(--quick-trade-height);
   min-inline-size: 2rem;
   padding-inline: .5rem;
 }
@@ -23,7 +27,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  :global(.tr-r:not(:hover, :focus-within)) .buyDock:not(:has([aria-busy="true"])) {
+  :global(.tr-r:not(:hover, :focus-within)) .buyDock:not(:has([aria-busy="true"], [aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }
@@ -34,7 +38,11 @@
     padding-block: .375rem;
   }
 
-  :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
+  :global([data-blast-ui]) .coinTitle .buyDock {
+    --quick-trade-height: 2.75rem;
+  }
+
+  :global([data-blast-ui]) .buyDock > :is(:global(.k-qbuy), [data-compact]) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;
     touch-action: manipulation;
@@ -43,6 +51,10 @@
 
 @container trending-coin-title (width < 8rem) {
   .buyDock [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container trending-coin-title (width < 11rem) {
+  .buyDock[data-sell] [data-form="desktop"] > :is(span, img) { display: none; }
 }
 
 @container trending-coin-title (width < 12.5rem) {

@@ -20,9 +20,12 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
+import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import tradeStyles from "./DesktopQuickTrade.module.css";
 import { CoinActivity } from "../CoinActivity.tsx";
 
 export type DesktopCoinCardProps = Readonly<{
+  quickSell?: QuickSellControl;
   coin: DesktopCoin;
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own card). */
   quickBuy: QuickBuySetting | null;
@@ -46,7 +49,7 @@ export function creatorTone(name: string): CreatorTone {
 }
 
 /** The stretched coin link sits beneath its separate social, copy and buy controls. */
-export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arrival, pop, inactive = false }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const noTrades = coin.changeMissing === "no-trades";
@@ -59,7 +62,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
       {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
       <span className="gc-b">
-        <CardImage busy={busy} coin={coin} quickBuy={quickBuy} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
         <span className="gc-n">
           <span aria-hidden="true"><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark size="s" /> : null}
@@ -146,9 +149,10 @@ function BondingTrack({ progress }: Readonly<{ progress: number }>) {
   );
 }
 
-function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
+function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
   quickBuy: QuickBuySetting | null;
+  quickSell?: QuickSellControl;
   busy: boolean;
   onQuickBuy: QuickBuyPress;
 }>) {
@@ -169,10 +173,11 @@ function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
       {coin.hot ? <HotTag form="card" /> : null}
       {quickBuy ? (
         // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
-        <span className="gc-qb">
+        <span className={clsx("gc-qb", quickSell && tradeStyles.card)}>
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
             onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+          {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
         </span>
       ) : null}
     </span>

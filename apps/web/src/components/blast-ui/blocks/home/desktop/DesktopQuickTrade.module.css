@@ -1,0 +1,33 @@
+/* The board keeps both actions inside the existing row or image. */
+.row { container: quick-trade-row / inline-size; }
+
+:global([data-blast-ui]) .row > :global(.k-qbo) {
+  padding-inline-start: 1rem;
+}
+
+:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo) {
+  background: transparent;
+  mask-image: none;
+}
+
+:global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),
+:global([data-blast-ui]) .card:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.card {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+:global([data-blast-ui]) :is(.row, .card) :global(.k-qbuy) {
+  min-inline-size: 2rem;
+  padding-inline: .5rem;
+}
+
+@container quick-trade-row (width < 16rem) {
+  .row [data-form="desktop"] > :is(span, img) { display: none; }
+}

@@ -3,18 +3,23 @@
 import { BlastMenu, BlastMenuItem, BlastMenuTrigger } from "../../../BlastMenu.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
-import styles from "../desktop/DesktopPortfolio.module.css";
+import styles from "./PortfolioSell.module.css";
 
 export type PortfolioSellPct = 25 | 50 | 75 | 100;
 const SELL_PRESETS: readonly PortfolioSellPct[] = [25, 50, 75, 100];
 
-export function PortfolioSell({ name, busy, disabled, onSell, slippagePct, out }: Readonly<{
-  name: string;
+export type QuickSellControl = Readonly<{
   busy?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   onSell: (pct: PortfolioSellPct) => void;
   slippagePct?: number;
   out?: PayCoin;
+}>;
+
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact }: QuickSellControl & Readonly<{
+  name: string;
+  compact?: boolean;
 }>) {
   const label = `Sell ${name}`;
   const terms = slippagePct === undefined ? undefined : `${out ? `To ${out} · ` : ""}${slippagePct}% max slippage`;
@@ -27,16 +32,24 @@ export function PortfolioSell({ name, busy, disabled, onSell, slippagePct, out }
       trigger={(
         <BlastMenuTrigger
           aria-label={label}
+          aria-description={disabledReason}
+          title={disabledReason}
           disabled={busy || disabled}
           render={(
-            <KitButton className={styles.sellTrigger} size="sm" status={busy ? "busy" : undefined} variant="line">
+            <KitButton className={styles.sellTrigger} data-compact={compact || undefined} size={compact ? "xs" : "sm"}
+              status={busy ? "busy" : undefined} variant={compact ? "default" : "line"}>
               <span className={styles.sellLabel}>Sell</span>
             </KitButton>
           )}
         />
       )}
     >
-      {terms ? <div aria-hidden="true" className={styles.sellTerms}>{terms}</div> : null}
+      {terms ? (
+        <div aria-hidden="true" className={styles.sellTerms}>
+          {out ? <div><span>Payout</span><strong>{out}</strong></div> : null}
+          <div><span>Max slippage</span><strong>{slippagePct}%</strong></div>
+        </div>
+      ) : null}
       {SELL_PRESETS.map((pct) => (
         <BlastMenuItem aria-label={terms ? `Sell ${pct}% of ${name}. ${terms}.` : `Sell ${pct}% of ${name}`} className={styles.sellPreset} key={pct} onClick={() => onSell(pct)}>
           {pct}%

@@ -19,6 +19,7 @@ import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/block
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { DesktopTrending, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -94,6 +95,7 @@ export type DesktopListContext = Readonly<{
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
   tap: (buy: RowBuy, coin: DesktopCoin, dialog: boolean) => void;
+  quickSell: (coinType: string) => QuickSellControl;
 }>;
 
 type CoinContext = DesktopListContext & Readonly<{
@@ -106,14 +108,19 @@ type CoinContext = DesktopListContext & Readonly<{
   inactive?: boolean;
 }>;
 
+function sellable(buy: RowBuy | null): boolean {
+  return buy?.route === "curve" || buy?.route === "swap";
+}
+
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, column, figures, hot = false, trail, pop = null, arrival, inactive = false }: CoinContext): ReactNode {
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false }: CoinContext): ReactNode {
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
     busy: home.buys.busy.has(homeCoinKey(row)),
     coin,
     quickBuy: buy?.pill ?? null,
+    quickSell: !inactive && sellable(buy) ? quickSell(row.coin_type) : undefined,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"
@@ -331,10 +338,13 @@ export function TrendingPanel({ board, view, window, onWindow, filter, presses, 
       const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
       const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
       if (buy) buys.set(coin.key, buy);
-      return trendingRow({
-        row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
-        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
-      });
+      return {
+        ...trendingRow({
+          row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
+          quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
+        }),
+        quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
+      };
     });
     return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
       sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
