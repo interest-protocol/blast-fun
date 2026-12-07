@@ -21,6 +21,7 @@ import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
 import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
+import { openDevHomePublisherSource } from "./dev-home-publisher.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
 import { logBackendListening } from "../logging.ts";
@@ -28,6 +29,7 @@ import { createBackendServer } from "../server.ts";
 
 export function startBackend() {
   const config = backendConfig();
+  const devHomeSource = openDevHomePublisherSource(config.devHomePublisherDatabaseUrl);
   const redis = configuredRedis("quota")!;
   // Replay deadlines may retire this socket without retiring quota/classifier work.
   // Both connections still use the same durable Redis store and hash slot.
@@ -87,8 +89,9 @@ export function startBackend() {
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled, config.homeRankWindow);
-      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
+      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled, config.homeRankWindow,
+        devHomeSource?.readRank, devHomeSource ? 5_000 : undefined);
+      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled, devHomeSource?.readLanes);
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
@@ -106,6 +109,7 @@ export function startBackend() {
       ]).then(async () => {
         await Promise.all([
           endPartnerVerifierPool(),
+          devHomeSource?.close(),
           effectHttp.dispose(),
           cronHttp.dispose(),
           analyticsHttp ? analyticsHttp.dispose() : undefined,
