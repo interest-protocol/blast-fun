@@ -180,7 +180,23 @@ const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
-/** A read row as a lane coin with the read's numbers (`k` 0: any streamed stat is newer). */
+type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "dv">;
+
+function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObservations {
+  const holder = coin.holder_observation ?? coin.holder_baseline_5m;
+  const volume = window === "24h" && coin.activity.window === window ? coin.dex_volume : undefined;
+  const volumeAt = coin.dex_swaps;
+  const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
+  return {
+    h: holder ? holder.holders : coin.holders,
+    ...(holder && { ht: holder.as_of_ms, hk: holder.market_checkpoint }),
+    // A standalone observation does not establish continuity with a tab's older baseline.
+    ...(coin.holder_observation?.holders != null && { hs: coin.holder_observation.market_checkpoint }),
+    ...(volume && volumeAt && dayUsd.success && { dv: [dayUsd.data, volume.usd_complete, volumeAt.market_checkpoint, volumeAt.to_ms] }),
+  };
+}
+
+/** A read row as a lane coin (`k` 0 for market figures; observations carry their own checkpoints). */
 export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow, clockMs: number): HomeLaneCoin {
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
   return {
@@ -192,7 +208,8 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
     q: quoteOf(coin), cl: curveStage(coin.curve?.lifecycle),
     s: {
       k: 0, t: coin.price_as_of_ms ?? clockMs, l: curveStage(coin.curve?.lifecycle), m: coin.market_cap_usd, c: coin.change_24h_bps,
-      h: coin.holders, p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
+      ...readObservations(coin, window),
+      p: coin.progress_bps, w: { [window]: [coin.volume_usd, null] }, ...(coin.last_trade_ms === null ? {} : { a: coin.last_trade_ms }),
     },
   };
 }
@@ -236,7 +253,8 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
           coins.push(homeLaneCoinOf(row, i, window, clockMs));
         } else {
           const known = coins[i]!;
-          coins[i] = { ...known, s: { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } } };
+          const s: HomeLaneStat = { ...known.s, w: { ...known.s.w, [window]: [row.volume_usd, null] } };
+          coins[i] = { ...known, s: withHomeLaneObservations(s, readObservations(row, window)) };
         }
         if (!order[window].includes(i)) order[window].push(i);
       }
@@ -286,17 +304,19 @@ export function bpsOrNull(value: string | null | undefined): number | null {
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
 }
 
-function mergeHolderSample(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs"> {
-  const datedHolders = current.ht !== undefined && (next.ht === undefined || next.ht < current.ht ||
-    (next.ht === current.ht && (current.hk ?? 0) > (next.hk ?? 0)));
-  const holder = datedHolders || (next.h === null && next.ht === undefined) ? current : next;
-  if (holder === next) return { h: next.h };
-  return {
-    h: holder.h,
-    ...(holder.ht === undefined && next.ht === undefined ? {} : { ht: holder.ht }),
-    ...(holder.hk === undefined && next.hk === undefined ? {} : { hk: holder.hk }),
-    ...(holder.hs === undefined && next.hs === undefined ? {} : { hs: holder.hs }),
-  };
+/** Price, holder data, and rolling volume can be observed at different checkpoints. */
+export function withHomeLaneObservations(stat: HomeLaneStat, other: HomeLaneObservations): HomeLaneStat {
+  const otherHolderIsNewer = other.ht !== undefined && (stat.ht === undefined ||
+    (other.hk ?? 0) > (stat.hk ?? 0) || ((other.hk ?? 0) === (stat.hk ?? 0) && other.ht > stat.ht));
+  const holder = otherHolderIsNewer || (stat.h === null && stat.ht === undefined) ? other : stat;
+  const otherVolumeIsNewer = other.dv && (!stat.dv || other.dv[2] > stat.dv[2] || (other.dv[2] === stat.dv[2] && other.dv[3] > stat.dv[3]));
+  const volume = otherVolumeIsNewer ? other.dv : stat.dv;
+  // An indexed refresh may catch up to a reinstalled stream snapshot without carrying its fence.
+  const otherFence = holder === stat ? other.hs : stat.hs;
+  const since = holder.h !== null && otherFence !== undefined && otherFence <= (holder.hk ?? -1) && otherFence > (holder.hs ?? -1)
+    ? otherFence : holder.hs;
+  if (holder === stat && volume === stat.dv && since === stat.hs) return stat;
+  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, dv: volume };
 }
 
 /**
@@ -305,7 +325,7 @@ function mergeHolderSample(current: HomeLaneStat, next: HomeLaneStat): Pick<Home
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return ringed(next);
-  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(current);
+  if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(withHomeLaneObservations(current, next));
   const l = later(current.l, next.l);
   const w = { ...current.w };
   for (const window of HOME_WINDOWS) {
@@ -313,13 +333,9 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     const known = current.w[window];
     if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
   }
-  const volume = current.dv && (!next.dv || current.dv[2] > next.dv[2] || (current.dv[2] === next.dv[2] && current.dv[3] > next.dv[3]))
-    ? current.dv : next.dv;
   return {
-    ...next,
+    ...withHomeLaneObservations(next, current),
     l,
-    ...mergeHolderSample(current, next),
-    ...(volume === undefined ? {} : { dv: volume }),
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.c ?? current.c,
     m: next.m ?? current.m,

@@ -187,11 +187,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     /**
      * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
-     * the route's): the Home lane publisher (`lanes-publisher.ts`) reads the Launches window and
-     * shares the lanes with every tab.
+     * the route's). The lane publisher uses the same enriched snapshot as the current browser,
+     * including indexed holder observations for coins that have not emitted a pool update.
      */
     readAppHome(window: HomeWindow): Promise<AppHome> {
-      const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS);
+      const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS, true);
       const cache = dependencies.caches?.appHome;
       return cache ? cache.read(key, load) : load(() => {});
     },

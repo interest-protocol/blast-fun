@@ -2,7 +2,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -172,22 +172,35 @@ function graduatedRow(coin: AppHomeCoin): AppHomeCoin {
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
 export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
-/** A lane coin's streamed numbers, or null while they are the read's (`k` 0). */
+const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined;
+
+/** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
-  if (stat.k === 0) return null;
+  const marketLive = stat.k !== 0;
+  if (!marketLive && !hasLaneObservations(stat)) return null;
   const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
-  for (const window of HOME_WINDOWS) {
+  for (const window of marketLive ? HOME_WINDOWS : []) {
     const flow = stat.w[window];
     if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
   }
   const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
+  const market = marketLive
+    ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
+    : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
   return {
-    checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c,
-    holders: stat.h, holdersAtMs: stat.ht ?? null, progressBps: stat.p, windows,
+    checkpoint: stat.k, ...market, holders: stat.h, holdersAtMs: stat.ht ?? null, windows,
     ...(stat.hk === undefined ? {} : { holdersCheckpoint: stat.hk }),
     ...(stat.hs === undefined ? {} : { holdersSinceCheckpoint: stat.hs }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
   };
+}
+
+function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
+  if (!previous) return mergeHomeLaneStat(undefined, next);
+  if (next.k === 0 && previous.k !== 0) return withHomeLaneObservations(previous, next);
+  if (previous.k === 0 && next.k !== 0) return withHomeLaneObservations(next, previous);
+  const older = next.k < previous.k || (next.k === previous.k && next.t < previous.t);
+  return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
 
 /** When a coin crosses lanes, keep observations from both until membership catches up. */
@@ -195,11 +208,9 @@ export function laneStats(views: LaneViews): LiveStats {
   const merged = new Map<string, HomeLaneStat>();
   for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
     const stat = coin.s;
-    if (stat.k === 0) continue;
+    if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     const key = statKey(coin.coin);
-    const previous = merged.get(key);
-    const older = previous && (stat.k < previous.k || (stat.k === previous.k && stat.t < previous.t));
-    merged.set(key, older ? mergeHomeLaneStat(stat, previous) : mergeHomeLaneStat(previous, stat));
+    merged.set(key, mergeLaneCoinStats(merged.get(key), stat));
   }
   const stats = new Map<string, LiveStat>();
   for (const [key, stat] of merged) {

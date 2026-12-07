@@ -31,6 +31,7 @@ import {
   type HomeFollowingResponse,
   type HomeThreadPage,
   type HomeTradersPage,
+  type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMNS, APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -147,6 +148,7 @@ type Fixture = Readonly<{
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
   appHome(query?: string): Promise<Response>;
+  readLaneSource(window: HomeWindow): Promise<AppHome>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
   market(query: string): Promise<Response>;
@@ -337,6 +339,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replicaPool,
       discover: discoverWith(all, hidden),
       appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
+      readLaneSource: all.readAppHome,
       discoverInstance: (overrides) => discoverWith(
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(false) }),
@@ -386,8 +389,8 @@ test("live Launches preserves the 24h board order and expires stale source data"
   const redis = createRedisConnection(url, "quota");
   const namespace = `lanes-fixture:${randomUUID()}`;
   try {
-    await withFixture(async ({ appHome }) => {
-      const read = await ok<AppHome>(await appHome("?window=24h"), "app-home");
+    await withFixture(async ({ readLaneSource }) => {
+      const read = await readLaneSource("24h");
       const key = homeLanesSnapshotKey(namespace);
       const windows: string[] = [];
       let source = read;
@@ -407,6 +410,8 @@ test("live Launches preserves the 24h board order and expires stale source data"
         const snapshot = homeLanesSnapshotSchema.parse(JSON.parse(String(wire)));
         assert.equal(snapshot.clock_ms, read.clock_ms);
         assert.ok(Object.values(read.columns).some((lane) => lane.length > 0));
+        const orbit = snapshot.lanes.graduated.coins.find((coin) => coin.sym === "ORBIT");
+        assert.deepEqual([orbit?.s.h, orbit?.s.ht, orbit?.s.hk], [42, read.as_of.timestamp_ms, read.as_of.checkpoint]);
         for (const column of APP_HOME_COLUMNS) {
           const lane = snapshot.lanes[column];
           assert.deepEqual(lane.order, {

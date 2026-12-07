@@ -5,7 +5,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat,
@@ -68,6 +68,43 @@ test("a coin shared between lanes keeps its own latest holder and volume observa
   const value = stats.get(statKey(`${ID(1)}::c::C`));
   assert.equal(value?.marketCapUsd, "2.00");
   assert.deepEqual([value?.holders, value?.holdersAtMs, value?.holdersSinceCheckpoint, value?.dayVolume], [12, NOW, 4, { usd: "3", complete: true, checkpoint: 5, atMs: NOW }]);
+});
+
+test("a quiet lane can update holders and volume before receiving any live price", () => {
+  const row = {
+    ...coin(1, {
+      market_cap_usd: "90.00", price_as_of_ms: NOW - 2_000,
+      holder_baseline_5m: { holders: 6, holders_at_start: 6, as_of_ms: NOW - 2_000, market_checkpoint: 98, valid_until_ms: NOW + 60_000 },
+    }),
+    activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 2_000 },
+  };
+  const found = laneStats({ new: view([laneCoin(1, 0, { s: stat({ k: 0, h: 7, ht: NOW, hk: 100, dv: ["12.34", true, 100, NOW] }) })]) });
+  const figures = liveFigures(row, { window: "24h", stat: found.get(statKey(row.coin_type)) });
+  assert.deepEqual([figures.marketCapUsd, figures.asOfMs, figures.holders, figures.holderChange?.count, figures.volume.usd], ["90.00", NOW - 2_000, 7, 1, "12.34"]);
+});
+
+test("a dated lane snapshot never supplies prices to another lane's stream", () => {
+  const row = coin(1, { market_cap_usd: "100.00", price_as_of_ms: NOW - 1_000 });
+  const snapshot = laneCoin(1, 0, { s: stat({ k: 0, t: NOW - 2_000, m: "90.00", h: 7, ht: NOW, hk: 110 }) });
+  const stream = laneCoin(1, 0, { s: stat({ k: 111, m: null, c: null, h: null, p: null, w: {} }) });
+  for (const [first, second] of [[snapshot, stream], [stream, snapshot]] as const) {
+    const found = laneStats({ new: view([first]), graduating: view([second]) }).get(statKey(row.coin_type));
+    const figures = liveFigures(row, { window: "24h", stat: found });
+    assert.deepEqual([found?.marketCapUsd, found?.progressBps, found?.windows, figures.marketCapUsd, found?.holders], [null, null, {}, "100.00", 7]);
+  }
+});
+
+test("the first indexed count without holder history supersedes the count without comparing it to old history", () => {
+  const row = coin(1, {
+    name: "Coin 1", venue: "blast_curve", decimals: 9, quote: { type: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9 },
+    holder_baseline_5m: { holders: 6, holders_at_start: 6, as_of_ms: NOW - 2_000, market_checkpoint: 98, valid_until_ms: NOW + 60_000 },
+  });
+  const snapshot = homeLaneCoinOf({
+    ...row, holder_baseline_5m: undefined, holder_observation: { holders: 11, market_checkpoint: 100, as_of_ms: NOW },
+  }, 0, "24h", NOW);
+  const figures = liveFigures(row, { window: "24h", stat: laneStat(snapshot.s) ?? undefined });
+  assert.equal(figures.holders, 11);
+  assert.equal(figures.holderChange, undefined);
 });
 
 test("legacy lanes use committed pool observations for holders and volume while keeping newer lane prices", () => {

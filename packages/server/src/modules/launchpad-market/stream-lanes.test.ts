@@ -187,6 +187,41 @@ test("a lane that takes a topic a coin page already holds gets that topic's late
   tab.sub.stop();
 });
 
+test("indexed membership refreshes holder counts and volume on quiet pools", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: Uint8Array[] = [];
+  lanes.join("new", (bytes) => sent.push(bytes), true);
+  const sample = (revision: number, holders: number | null, checkpoint: number, volume: string): HomeLanesSnapshot => {
+    const snapshot = membership(revision, [1]);
+    const coin = snapshot.lanes.new.coins[0]!;
+    const at = checkpoint * 1_000;
+    snapshot.lanes.new.coins[0] = { ...coin, s: { ...coin.s, h: holders, ht: at, hk: checkpoint, dv: [volume, false, checkpoint, at] } };
+    return snapshot;
+  };
+  const received = () => JSON.parse(new TextDecoder().decode(sent.at(-1)!).split("\n")[1]!.slice(6));
+  try {
+    lanes.apply(sample(1, 41, 10, "5.00"));
+    lanes.flush();
+    assert.equal(received().add[0].s.h, 41);
+    lanes.stats({ ...stats(1, 30, "77.00"), holders: null });
+    lanes.flush();
+    lanes.apply(sample(2, 42, 21, "8.00"));
+    lanes.flush();
+    const update = received().stat[0];
+    assert.deepEqual([update.m, update.h, update.hk, update.dv], ["77.00", 42, 21, ["8.00", false, 21, 21_000]]);
+
+    lanes.apply(sample(3, null, 25, "0.00"));
+    lanes.flush();
+    assert.deepEqual([received().stat[0].h, received().stat[0].hk], [null, 25]);
+    const count = sent.length;
+    lanes.apply(sample(4, 41, 24, "5.00"));
+    lanes.flush();
+    assert.equal(sent.length, count, "a newer membership revision cannot restore older observations");
+  } finally {
+    lanes.stop();
+  }
+});
+
 test("the last tab leaving the lanes releases their pools upstream", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, topics, publish } = harness();

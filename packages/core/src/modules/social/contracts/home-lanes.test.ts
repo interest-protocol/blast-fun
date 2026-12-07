@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
-  homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
+  homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 
 const decoder = new TextDecoder();
@@ -112,6 +112,13 @@ test("a newer stat merges each window field, and a ready curve keeps a full ring
   assert.deepEqual(next.w["5m"], [current.w["5m"]![0], 9]);
   assert.deepEqual(next.w["24h"], current.w["24h"]);
   assert.equal(next.p, 10_000);
+});
+
+test("an older holder count can still carry a later start of continuous holder history", () => {
+  const current = { ...stat(0), h: 12, ht: 110, hk: 110, hs: 20 };
+  const older = { ...stat(0), h: 11, ht: 105, hk: 105, hs: 100 };
+  const merged = withHomeLaneObservations(current, older);
+  assert.deepEqual([merged.h, merged.ht, merged.hk, merged.hs], [12, 110, 110, 100]);
 });
 
 test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {

@@ -7,7 +7,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
-  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat, withHomeLaneObservations,
   type HomeLaneCoin, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -145,16 +145,17 @@ const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((wi
  * the streamed move (the read names none). A read with no price time (`t` is its clock) never wins.
  */
 function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
-  if (current.k === 0) return read;
+  if (current.k === 0) return withHomeLaneObservations(read, current);
+  const stat = withHomeLaneObservations(current, read);
   if (read.t !== clockMs && read.t > current.t) {
     const w: Partial<Record<HomeWindow, [string | null, number | null]>> = { ...current.w };
     for (const window of HOME_WINDOWS) {
       const volume = read.w[window]?.[0];
       if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
     }
-    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: current.ht === undefined ? read.h ?? current.h : current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
+    return { ...stat, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: stat.ht === undefined ? read.h ?? stat.h : stat.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.ht === undefined ? current.h ?? read.h : current.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+  return { ...stat, m: current.m ?? read.m, c: current.c ?? read.c, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
 
 /**
