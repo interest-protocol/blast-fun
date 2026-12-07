@@ -194,7 +194,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTot
           },
           balances: { SUI: "140.1", USDC: "1,930" },
         }}
-        hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }} links={{ x: "#x", telegram: "#telegram" }}
+        hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
         onPay={setPay} onSwap={() => undefined} pay={pay}
         quickBuy={{
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),

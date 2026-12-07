@@ -13,7 +13,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { DocsIcon, KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import { useDockFit } from "./dock-fit.ts";
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
@@ -76,7 +76,7 @@ export type DesktopDockProps = Readonly<{
   onSwap: () => void;
   sound: DesktopDockSound;
   hotkeys: DesktopDockHotkeys;
-  links: Readonly<{ x: string; telegram: string }>;
+  links: Readonly<{ docs: string; x: string; telegram: string }>;
   /** What a hotkey just did, read out ("Sound off", "Pay with USDC", "Grid"). */
   announce?: string;
 }>;
@@ -85,8 +85,7 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
  * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
- * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and
- * Telegram links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
+ * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
  * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
  * the board's own toast region is left out.
  */
@@ -121,15 +120,18 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
             <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" hotkey={keys.swap} icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
               Swap
             </KitButton>
-            <div className="bb-tools">
-              <div>
-                <SoundButton hotkey={keys.sound} sound={sound} />
+            <div className={styles.tools}>
+              <div className="bb-tools">
+                <div>
+                  <SoundButton hotkey={keys.sound} sound={sound} />
+                </div>
+                <div>
+                  <HotkeysButton hotkeys={hotkeys} />
+                </div>
+                <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
+                <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
               </div>
-              <div>
-                <HotkeysButton hotkeys={hotkeys} />
-              </div>
-              <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
-              <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
+              <IconButtonLink aria-label="Docs, opens in a new tab" href={links.docs} rel="noopener noreferrer" size="xs" target="_blank" title="Docs" tone="muted"><DocsIcon /></IconButtonLink>
             </div>
           </div>
         </Glass>

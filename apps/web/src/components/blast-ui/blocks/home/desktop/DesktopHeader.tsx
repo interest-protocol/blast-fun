@@ -8,7 +8,7 @@ import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { PlusIcon } from "../../../kit/icons.tsx";
-import { LogOutIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
+import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
@@ -56,22 +56,24 @@ export type DesktopHeaderProps = Readonly<{
     /** The reader's own picture; the person glyph stands in without one. */
     avatar?: string | null;
     avatarCard?: AccountFaceCard;
-    onLogOut: () => void;
+    onLogOut?: () => void;
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
+  guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
 
 /**
  * The desktop Home bar: the logo, the live buy pill, then Launch and the account menu. Signed
- * out, Sign in takes the account menu's place. The portfolio lives in the dock.
+ * out, the header shows Sign in and optional preferences. The portfolio lives in the dock.
  */
 export function DesktopHeader({
   homeHref,
   buy,
   launch,
   account,
+  guestMenu,
   onSignIn,
 }: DesktopHeaderProps) {
   return (
@@ -96,10 +98,12 @@ export function DesktopHeader({
           {account ? (
             <AccountMenu account={account} />
           ) : (
-            // Not on the board: the signed-out bar is ours, a primary button like Launch beside it.
-            <KitButton size="sm" variant="primary" onClick={onSignIn}>
-              Sign in
-            </KitButton>
+            <>
+              <KitButton size="sm" variant="primary" onClick={onSignIn}>
+                Sign in
+              </KitButton>
+              {guestMenu?.length ? <AccountMenu account={{ menu: guestMenu }} guest /> : null}
+            </>
           )}
         </div>
       </div>
@@ -109,10 +113,12 @@ export function DesktopHeader({
 
 function AccountMenu({
   account,
-}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]> }>) {
+  guest = false,
+}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; guest?: boolean }>) {
   const id = useId();
   const [own, setOwn] = useState(false);
   const shown = account.menuOpen ?? own;
+  const label = guest ? "Preferences" : "Account";
   // The board lands on the first row when the menu opens.
   useLandFocus(shown, id, ".mm-i");
   return (
@@ -125,23 +131,21 @@ function AccountMenu({
         open={shown}
       >
         <KitMenuTrigger
-          aria-label="Account"
+          aria-label={label}
           className={`am-b press ${styles.ball}`}
         >
-          <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>
+          {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
-        <KitMenuPopup aria-label="Account" className="am" id={id}>
+        <KitMenuPopup aria-label={label} className="am" id={id}>
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
             : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
-          <KitMenuSeparator />
-          <KitMenuItem
-            className="am-out"
-            icon={<LogOutIcon />}
-            onClick={account.onLogOut}
-          >
-            Log out
-          </KitMenuItem>
+          {account.onLogOut ? <>
+            <KitMenuSeparator />
+            <KitMenuItem className="am-out" icon={<LogOutIcon />} onClick={account.onLogOut}>
+              Log out
+            </KitMenuItem>
+          </> : null}
         </KitMenuPopup>
       </KitMenu>
     </div>

@@ -419,7 +419,7 @@ A desktop Home lane row.
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and the X and Telegram links.
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and links.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -491,7 +491,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, theme, notifications and the profile ball at the foot.
+Primary actions above, notifications and optional utilities below.
 
 | Example | Title | Frame |
 | --- | --- | --- |
