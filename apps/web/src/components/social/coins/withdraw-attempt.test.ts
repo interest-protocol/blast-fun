@@ -32,3 +32,34 @@ test("a completed broadcast releases the pending reload immediately when no rece
   await send;
   assert.equal(reloaded, true);
 });
+
+test("a memory-only receipt remains recoverable on another route after switching back to its wallet", async (t) => {
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("", { url: "https://blast.test/launch#review" });
+  const returned = new JSDOM("", { url: "https://blast.test/portfolio", cookieJar: dom.cookieJar });
+  for (const page of [dom, returned]) {
+    Object.defineProperty(page.window, "sessionStorage", { get() { throw new Error("Storage is disabled"); } });
+  }
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document });
+  t.after(() => {
+    dom.window.close();
+    returned.window.close();
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "document");
+  });
+  const key = "source-account|withdrawal";
+  const receipt = { requestId: "request", digest: "11111111111111111111111111111111" };
+  saveWithdrawReceipt(key, receipt);
+  let reloaded = false;
+  reloadAfterWithdrawal(() => { reloaded = true; });
+  assert.ok(reloaded);
+  Object.assign(globalThis, { window: returned.window, document: returned.window.document });
+  const path = "./withdraw-attempt.ts?fresh-document";
+  const fresh: typeof import("./withdraw-attempt.ts") = await import(path);
+  assert.deepEqual(fresh.readWithdrawReceipt(key), receipt);
+  assert.equal(fresh.readWithdrawReceipt("replacement-account|withdrawal"), null);
+  fresh.clearWithdrawReceipt(key);
+  assert.equal(fresh.readWithdrawReceipt(key), null);
+  assert.equal(document.cookie, "");
+  clearWithdrawReceipt(key);
+});

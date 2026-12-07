@@ -467,7 +467,7 @@ test("replacing a wallet during sponsored execution blocks new sends and retains
     }],
   });
   const deps = {
-    accountSignal: account.signal, api: { getAccessToken: async () => "t", fetch }, client,
+    api: { signal: account.signal, getAccessToken: async () => "t", fetch }, client,
     signer: sponsoredSigner(signed), onDigest: (digest: string) => order.push(digest),
   };
   const result = await runWithdraw(deps, request);
@@ -478,4 +478,34 @@ test("replacing a wallet during sponsored execution blocks new sends and retains
   assert.equal((await runWithdraw(deps, request)).status, "failed");
   assert.equal((await runWithdraw({ ...deps, knownDigest: DIGEST }, request)).status, "pending");
   assert.equal(calls.length, previousCalls);
+});
+
+test("a wallet switch aborts a stalled sponsor execute and keeps its digest for the original wallet", async () => {
+  const account = new AbortController();
+  const executing = Promise.withResolvers<void>();
+  const signed: Uint8Array[] = [];
+  const order: string[] = [];
+  const scripted = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null)],
+    "POST /api/presale/sponsor": [sponsor()],
+  });
+  const fetch: typeof globalThis.fetch = async (path, init) => {
+    if (!String(path).endsWith("/execute")) return scripted.fetch(path, init);
+    assert.equal(init?.signal, account.signal);
+    executing.resolve();
+    return new Promise((_resolve, reject) => {
+      account.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    });
+  };
+  const pending = runWithdraw({
+    api: { signal: account.signal, getAccessToken: async () => "t", fetch }, client,
+    signer: sponsoredSigner(signed), onDigest: (digest) => order.push(digest),
+  }, request);
+  await executing.promise;
+  account.abort();
+  reloadAfterWithdrawal(() => order.push("reload"));
+  const result = await pending;
+  const digest = TransactionDataBuilder.getDigestFromBytes(signed[0]!);
+  assert.deepEqual(order, [digest, "reload"]);
+  assert.deepEqual(result, { status: "pending", digest, transfer: null });
 });

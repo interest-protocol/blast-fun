@@ -51,8 +51,6 @@ export type WithdrawRequest = Readonly<{
 
 export type WithdrawDependencies = Readonly<{
   api: SocialApiOptions;
-  /** Stop new work on an account change. An already-submitted withdrawal keeps its receipt. */
-  accountSignal?: AbortSignal;
   /** Mainnet, to resolve the wallet's coins while building. */
   client: ClientWithCoreApi;
   signer: WithdrawSigner;
@@ -124,17 +122,13 @@ export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | 
   return tx;
 }
 
-function walletApi(deps: WithdrawDependencies): SocialApiOptions {
-  return deps.accountSignal ? { ...deps.api, signal: deps.accountSignal } : deps.api;
-}
-
 export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const { signer } = deps;
-  const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
-  if (deps.accountSignal?.aborted) {
+  if (deps.api.signal?.aborted) {
     return deps.knownDigest ? settledResult(null, deps.knownDigest) : notSent(CANCELLED);
   }
-  const recorded = await putTransfer(walletApi(deps), request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
+  const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
+  const recorded = await putTransfer(deps.api, request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
   if (recorded.status !== "ok") {
     return deps.knownDigest
       ? { status: "pending", digest: deps.knownDigest, transfer: null }
@@ -182,11 +176,11 @@ async function sendGasless(deps: WithdrawDependencies, request: WithdrawRequest,
     return preparationFailed(error);
   }
 
-  const signed = await signExactly(signer, bytes, walletApi(deps).signal);
+  const signed = await signExactly(signer, bytes, deps.api.signal);
   if (signed.status === "unsigned") {
     return notSent(signed.reason === "mismatch" ? walletUnsignedMessage(signed) : CANCELLED);
   }
-  if (walletApi(deps).signal?.aborted) return notSent(CANCELLED);
+  if (deps.api.signal?.aborted) return notSent(CANCELLED);
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   const sent = await duringWithdrawalBroadcast(() => {
@@ -205,18 +199,18 @@ async function sendSponsored(deps: WithdrawDependencies, request: WithdrawReques
     return preparationFailed(error);
   }
 
-  const sponsorship = await requestSponsorship(walletApi(deps), { sender: signer.address, transaction_kind_bytes: toBase64(kind), intent: "withdraw" });
+  const sponsorship = await requestSponsorship(deps.api, { sender: signer.address, transaction_kind_bytes: toBase64(kind), intent: "withdraw" });
   if (sponsorship.status !== "ok") {
     return refusedWithdrawal(sponsorship);
   }
 
-  const signed = await signSponsored({ api: deps.api, sponsorship: sponsorship.body, kind, signer, signal: walletApi(deps).signal });
+  const signed = await signSponsored({ api: deps.api, sponsorship: sponsorship.body, kind, signer, signal: deps.api.signal });
   if (signed.status === "unsigned") {
     return notSent(signed.reason === "mismatch" && signed.error === undefined
       ? diagnosticMessage("Blast returned a different transaction. Nothing was signed.", { code: "invalid_response" })
       : signed.reason === "mismatch" ? walletUnsignedMessage(signed) : CANCELLED);
   }
-  if (walletApi(deps).signal?.aborted) return notSent(CANCELLED);
+  if (deps.api.signal?.aborted) return notSent(CANCELLED);
 
   const sent = await duringWithdrawalBroadcast(async () => {
     const answer = await signed.send();
@@ -242,10 +236,9 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 }
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
+  if (deps.api.signal?.aborted) return Promise.resolve(null);
   const body = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient, digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
-  const api = walletApi(deps);
-  if (api.signal?.aborted) return Promise.resolve(null);
-  return pollSettlement(() => putTransfer(api, request.requestId, body), (transfer) => transfer.status === "submitted");
+  return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
 }
 
 function settledResult(transfer: SocialTransfer | null, digest: string): WithdrawResult {
