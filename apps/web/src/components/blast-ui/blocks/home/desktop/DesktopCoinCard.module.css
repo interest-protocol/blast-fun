@@ -20,6 +20,20 @@
 .social:global(.gc-so) { inline-size: 1.5rem; block-size: 1.5rem; }
 .social:global(.gc-so)::after { content: none; }
 
+.socials { display: contents; }
+
+@media (pointer: coarse) {
+  .byline:global(.gc-m) { flex-wrap: wrap; overflow: visible; }
+  .byline:global(.gc-m) > .socials:not(:empty) {
+    display: flex;
+    flex: 0 0 100%;
+    order: 1;
+    gap: .25rem;
+    overflow: visible;
+  }
+  .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
+}
+
 .age { flex: 0 0 auto; margin-inline-start: auto; color: var(--c-muted, #98989F); font-size: .75rem; }
 
 .stats {

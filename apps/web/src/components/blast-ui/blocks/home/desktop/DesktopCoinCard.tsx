@@ -58,9 +58,11 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
         </span>
-        <span className="gc-m">
+        <span className={clsx("gc-m", styles.byline)}>
           <span aria-hidden="true"><span>{coin.symbol}</span></span>
-          <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
+          <span className={styles.socials}>
+            <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
+          </span>
           {coin.creator ? (
             <span aria-hidden="true">
               <span>·</span>
