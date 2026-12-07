@@ -39,9 +39,9 @@
 /* Under the scene, the title is centred like the presale sheet's; the scene above keeps it clear of Close. */
 /* Reserve room for the launch scene and funding prompt in the same sheet.
    The shared viewport cap keeps the action reachable on short screens. */
-:global([data-blast-ui]) .lc-launch-sheet.lc-active-sheet { height: 39rem; }
-:global([data-blast-ui]) .lc-active-sheet > .lc-deposit-body { margin-block: auto; }
-:global([data-blast-ui]) .lc-active-sheet > .lc-sheet-cta { margin-top: auto; }
+:global([data-blast-ui]) .lc-launch-sheet:has(> .lc-sheet-body[data-paused="false"][data-published="false"], > .lc-deposit-body) { height: 39rem; }
+:global([data-blast-ui]) .lc-launch-sheet > .lc-deposit-body { margin-block: auto; }
+:global([data-blast-ui]) .lc-launch-sheet > .lc-sheet-cta { margin-top: auto; }
 :global([data-blast-ui]) .lc-sheet-head { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; text-align: center; }
 :global([data-blast-ui]) .lc-sheet-head > :global(.cr-launch-title) { min-width: 0; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .lc-deposit-summary { margin: 0; text-align: center; color: var(--ink); }

@@ -379,7 +379,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   const note = state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
-    <Sheet className={`${cx("cr-sheet")} ${lcx("lc-launch-sheet", !done && (!state.publishError || state.deposit) && "lc-active-sheet")}`} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={`${cx("cr-sheet")} ${lcx("lc-launch-sheet")}`} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
