@@ -11,7 +11,7 @@ import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-hom
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 
-import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
@@ -117,7 +117,7 @@ export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinVi
 }
 
 export function swapCoinOf(coin: WalletCoinView, verified = false): SwapCoin {
-  const logo = coin.coinType === SUI_COIN_TYPE ? PAY_COIN_ICON.SUI : coin.coinType === USDC_COIN_TYPE ? PAY_COIN_ICON.USDC : coin.iconUrl;
+  const logo = coinBrand(coin.coinType)?.src ?? coin.iconUrl;
   return { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo, verified };
 }
 

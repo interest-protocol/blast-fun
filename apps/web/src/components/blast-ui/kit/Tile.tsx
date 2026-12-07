@@ -1,5 +1,6 @@
 "use client";
 
+import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
 import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
@@ -54,6 +55,38 @@ export type TileProps = Readonly<{
   decorative?: boolean;
 }>;
 
+function tileArtwork({ toneKey, src, canonical }: Pick<TileProps, "toneKey" | "src" | "canonical">, failed: (url: string) => boolean) {
+  const brand = coinBrand(toneKey);
+  if (!brand) return { url: coinLogoUrl(src, canonical, failed), brandShape: undefined };
+  const url = coinLogoUrl(brand.src, undefined, failed);
+  return { url, brandShape: url ? brand.shape : undefined };
+}
+
+function showTileImage(image: HTMLImageElement, fail: () => void) {
+  if (!image.hasAttribute("data-coin-brand")) {
+    image.dataset.ready = "";
+    return;
+  }
+  if (image.hasAttribute("data-ready")) return;
+  void image.decode().then(() => {
+    if (!image.isConnected) return;
+    image.dataset.ready = "";
+    image.parentElement?.setAttribute("data-brand-ready", "");
+  }, () => {
+    if (image.isConnected) fail();
+  });
+}
+
+function settleTileImage(image: HTMLImageElement | null, url: string, fail: (url: string) => void) {
+  if (!image?.hasAttribute("data-coin-brand")) {
+    settledImage(image, url, fail);
+    return;
+  }
+  if (image.hasAttribute("data-ready")) return;
+  image.parentElement?.removeAttribute("data-brand-ready");
+  if (image.complete) showTileImage(image, () => fail(url));
+}
+
 /**
  * The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the
  * square, or else the ticker's first letter on one of four tints. The logo goes through the
@@ -62,17 +95,18 @@ export type TileProps = Readonly<{
  */
 export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
-  const url = coinLogoUrl(src, canonical, images.failed);
+  const { url, brandShape } = tileArtwork({ toneKey, src, canonical }, images.failed);
   const art = face ? tileFace(toneKey ?? symbol) : null;
   const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (
-    <span aria-hidden={decorative || undefined} className={classes} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
+    <span aria-hidden={decorative || undefined} className={classes} data-brand-shape={brandShape} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
-          onError={() => images.fail(url)} onLoad={(event) => { event.currentTarget.dataset.ready = ""; }}
-          ref={(image) => settledImage(image, url, images.fail)} />
+        <img alt="" data-coin-img="" data-coin-brand={brandShape} decoding="async" key={`${brandShape ?? "artwork"}:${url}`} referrerPolicy="no-referrer" src={url}
+          onError={() => images.fail(url)}
+          onLoad={({ currentTarget: image }) => showTileImage(image, () => images.fail(url))}
+          ref={(image) => settleTileImage(image, url, images.fail)} />
       ) : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...symbol][0] ?? ""}</span>

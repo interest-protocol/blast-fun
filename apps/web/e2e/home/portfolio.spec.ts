@@ -67,6 +67,54 @@ test("desktop: the total and today's change show; the total button and P open th
   await sheet(home.page).waitFor();
 });
 
+for (const theme of ["dark", "light"] as const) {
+  test(`desktop: the Sui holding uses the shared transparent mark in ${theme} mode`, async (t) => {
+    const { page } = await openHome(t, { frame: "desktop", theme, signedIn: true });
+    const quickBuyMark = page.getByRole("radio", { name: /Pay with SUI/ }).locator("img");
+    const quickBuySrc = await quickBuyMark.getAttribute("src");
+    await openSheet(page);
+    const suiTile = holding(page, "SUI").locator(".k-tile");
+    const suiMark = suiTile.locator("img[data-ready]");
+    await suiMark.waitFor();
+
+    assert.equal(await suiMark.getAttribute("src"), quickBuySrc);
+    assert.deepEqual(await suiTile.evaluate(tile => {
+      const css = getComputedStyle(tile);
+      return { fill: css.backgroundColor, image: css.backgroundImage, size: tile.getBoundingClientRect().width };
+    }), { fill: "rgba(0, 0, 0, 0)", image: "none", size: 40 });
+    assert.equal(await suiMark.evaluate(image => getComputedStyle(image).objectFit), "contain");
+
+    const usdcMark = holding(page, "USDC").locator("img[data-ready]");
+    await usdcMark.waitFor();
+    assert.equal(await usdcMark.getAttribute("src"), "/blast-ui/coins/usdc.svg");
+    assert.deepEqual(await usdcMark.evaluate(image => ({
+      fit: getComputedStyle(image).objectFit,
+      fill: getComputedStyle(image.parentElement!).backgroundColor,
+    })), { fit: "cover", fill: "rgba(0, 0, 0, 0)" });
+  });
+}
+
+test("desktop: the Sui holding keeps its placeholder while loading and uses a monogram after failure", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const imageResponse = Promise.withResolvers<void>();
+  await page.route("**/blast-ui/coins/sui.svg", async (route) => {
+    await imageResponse.promise;
+    await route.abort();
+  });
+  const tile = holding(page, "SUI").locator(".k-tile");
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openSheet(page);
+    await tile.locator("img:not([data-ready])").waitFor();
+    assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
+  } finally {
+    imageResponse.resolve();
+  }
+  await tile.getByText("S", { exact: true }).waitFor();
+  assert.equal(await tile.locator("img").count(), 0);
+  assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
+});
+
 test("desktop: no coins yet shows the empty line", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);

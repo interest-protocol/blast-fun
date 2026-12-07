@@ -18,7 +18,7 @@ import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/deskto
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
@@ -334,7 +334,7 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
     key: type,
     symbol: pay,
     name: core?.name ?? pay,
-    logo: core?.logoUrl ?? null,
+    logo: PAY_COIN_ICON[pay],
     toneKey: type,
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? NO_VALUE : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,

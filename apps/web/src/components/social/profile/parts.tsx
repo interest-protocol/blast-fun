@@ -9,6 +9,7 @@ import { AccountAvatar } from "#web/components/social/AccountAvatar.tsx";
 import type { ProfilePresale, ProfilePresaleStatus } from "@blast/core/web/contracts/profile-page.ts";
 
 import styles from "./Profile.module.css";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { STATUS_LABELS } from "./profile-model";
@@ -19,7 +20,8 @@ import { STATUS_LABELS } from "./profile-model";
  * `mk-<key>`, so one coin's mark can be styled on its own.
  */
 export function PresaleMark({ presale }: Readonly<{ presale: Pick<ProfilePresale, "icon_url" | "symbol"> & Readonly<{ presale_id?: string; coin_type?: string }> }>) {
-  return <span aria-hidden="true" className={styles.mk}><CoinArtwork src={presale.icon_url} coinType={presale.coin_type} fallbackId={presale.presale_id ?? "unknown"} size={34} /></span>;
+  const brand = coinBrand(presale.coin_type);
+  return <span aria-hidden="true" className={styles.mk} data-brand-shape={brand?.shape}><CoinArtwork src={presale.icon_url} coinType={presale.coin_type} fallbackId={presale.presale_id ?? "unknown"} size={34} /></span>;
 }
 
 /** A round account avatar at one of the design's sizes, decorative. The seed keeps a generated avatar stable. */
@@ -40,24 +42,6 @@ export function StatusChip({ status }: Readonly<{ status: ProfilePresaleStatus }
   return (
     <span className="status" data-tone={status}>
       {STATUS_LABELS[status]}
-    </span>
-  );
-}
-
-/** A coin's round mark (`.mk.round.mk-<key>`, 34): USDC's logo, or SUI's drop on white, as the design's marks draw them. */
-export function CoinMark({ coin }: Readonly<{ coin: "usdc" | "sui" }>) {
-  return (
-    <span aria-hidden="true" className={clsx(styles.mk, styles.round, `mk-${coin}`)}>
-      <svg height="34" viewBox="0 0 48 48" width="34">
-        {coin === "sui" ? (
-          <>
-            <rect fill="#fff" height="48" width="48" />
-            <image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" />
-          </>
-        ) : (
-          <image height="48" href="/blast-ui/coins/usdc.svg" width="48" />
-        )}
-      </svg>
     </span>
   );
 }
