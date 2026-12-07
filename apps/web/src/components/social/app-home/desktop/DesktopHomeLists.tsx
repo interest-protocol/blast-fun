@@ -32,14 +32,15 @@ import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-
 import { HomeRetry } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
+import { homeCoinView, marketCapOf } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
-import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
+import { useLaneHold, useVisibleArrivals, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
 import { useTrendingPage } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
+import { useFilteredLaunches } from "../use-filtered-launches";
 import styles from "./DesktopHome.module.css";
 
 /** An empty lane's one line: where its coins come from (the phone's words). */
@@ -124,12 +125,9 @@ const mouse = (event: PointerEvent) => event.pointerType === "mouse";
 
 type Board = ReturnType<typeof useHomeBoard>;
 
-/** Each lane's rows through its saved filter (the phone's) and the Launches Filters, kept while nothing they read changes. */
-function useLanes(board: Board["board"], choices: HomeController["choices"], nowMs: number, figuresOf: Board["figuresOf"], filter: TabFilter) {
-  return useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
-    board ? phoneFilter(board[column], column, choices[column], nowMs, figuresOf)
-      .filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true)) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
-  [board, nowMs, figuresOf, choices, filter]);
+function launchesEmpty(column: AppHomeColumn, status: Readonly<{ failed: boolean; active: boolean }>, board: Board["board"]): string {
+  if (!status.active) return emptyWord(status.failed, board, column);
+  return status.failed ? "Filters did not load" : "No match";
 }
 
 function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows" | "empty" | "failed" | "loading" {
@@ -150,12 +148,13 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   onViewed: (keys: readonly string[]) => void;
 }>) {
   const ctx: DesktopListContext = rest;
-  const { home, nowMs } = ctx;
+  const { home } = ctx;
   const { choices } = home;
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
-  const lanes = useLanes(board, choices, nowMs, figuresOf, filter);
+  const filtered = useFilteredLaunches({ board, live, read }, choices, filter);
+  const { lanes } = filtered;
   const limit = shownRows("launches", presses);
-  const { held, hold, release } = useLaneHold(lanes);
+  const { held, hold, release } = useLaneHold(lanes, filtered.holdKey);
   const heldView = useMemo(() => {
     const current = held && lanes[held.column];
     return held && current ? heldLane(held.rows, current) : null;
@@ -189,7 +188,8 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
     const lane = home.lane;
     const rows = visible(lane);
     const cards = rowsOf(lane, "grid", rows);
-    const state = gridState(cards.length > 0, board !== null && hasCurrentHomeLane(read, live, lane), read.isError);
+    const status = filtered.status(lane);
+    const state = gridState(cards.length > 0, status.current, status.failed);
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
@@ -199,11 +199,12 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
         onPointerMove: (event) => { if (mouse(event)) hold(lane, IDLE_RELEASE_MS); },
         onPointerLeave: (event) => { if (mouse(event)) release(); },
       } }}>{cards}</DesktopCoinGrid> : null}
-      {state === "empty" ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
+      {state === "empty" ? <HomeGridEmpty title={launchesEmpty(lane, status, board)} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
-      {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">Home did not load</p> : null}
-      <Retry key={`retry:${lane}`} failed={state === "failed"} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+      {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
+      <Retry key={`retry:${lane}`} failed={state === "failed"} fetching={status.fetching}
+        name="Launches" onRetry={status.retry} />
     </div>;
   }
 
@@ -211,19 +212,21 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
     <div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = visible(column);
+        const status = filtered.status(column);
         return (
           <div className={styles.lane} key={column}
             onPointerLeave={(event) => { if (mouse(event)) release(); }}
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
               arrival={glow.lanes.has(column) ? glow.seq : undefined}
-              empty={emptyWord(failed, board, column)}
+              empty={launchesEmpty(column, status, board)}
               filter={laneFilterOf(column, home.choice(column))}
+              failed={status.failed}
               filtersOpen={filtersOpen === column}
               hidden={UNBACKED_FIELDS[column]}
               lane={column}
-              loading={board === null && !read.isError}
-              showEmptyDance={column === "graduating" && board?.[column].length === 0}
+              loading={lanes[column] === null && !status.failed}
+              showEmptyDance={column === "graduating" && !status.active && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
               onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
               title={LANE_WORD[column]}
@@ -236,6 +239,8 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
                 })}
               </RankMotion> : null}
             </DesktopLane>
+            <Retry failed={status.active && status.failed} fetching={status.active && status.fetching}
+              name={`${LANE_WORD[column]} filters`} onRetry={status.retry} />
           </div>
         );
       })}

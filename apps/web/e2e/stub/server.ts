@@ -1,3 +1,4 @@
+import { parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 /**
  * The loopback backend stub for the Home e2e specs (bun). It stands where backend-api stands: the app's
  * own relay signs and forwards `/api/*` here, and the browser's live socket connects here. The socket is
@@ -47,8 +48,8 @@ const OTHER_ACTOR = `0x${"7".repeat(63)}1`;
 const board = new Board();
 board.freeze = process.env.STUB_FREEZE === "1" || process.env.STUB_MODE === "freeze";
 
-function checkedRead(window: string, holderBaseline = false) {
-  const body = board.read(window, holderBaseline);
+function checkedRead(window: string, holderBaseline = false, filters?: AppHomeFilters) {
+  const body = board.read(window, holderBaseline, filters);
   const parsed = appHomeSchema.safeParse(body);
   if (!parsed.success) throw new Error(`stub Home read does not match appHomeSchema: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
   return body;
@@ -237,7 +238,9 @@ Bun.serve({
     const url = new URL(request.url);
     if (url.pathname === "/v1/socket") return socket.upgrade(request, server, server.requestIP(request)?.address ?? null);
     if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
-    if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
+      if (url.pathname === "/api/app/home") {
+      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1", parseAppHomeFilters(url.searchParams)));
+    }
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();
     if (url.pathname.startsWith("/sui.rpc.v2.")) return (await fullnode(request, url.pathname, live)) ?? json({ error: { code: "not_found" } }, 404);

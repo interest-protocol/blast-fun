@@ -2191,8 +2191,8 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     };
     const trade = (coin_type: string, at: number, checkpoint: number) =>
       activity("trade_buy", W.anon, null, at, { checkpoint, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" });
-    // 95 low curves (10 %), each traded in the last hour, newest LOW0.
-    const low = await Promise.all(Array.from({ length: 95 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
+    // 105 low curves (10 %), each traded in the last hour, newest LOW0.
+    const low = await Promise.all(Array.from({ length: 105 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
     // Curves at 60 to 99 % that never traded in the window, and one ready to migrate whatever its reserve reads.
     const dormant = [99, 95, 90, 85, 80, 75, 70, 65, 60];
     const coinsByPercent = new Map<number, string>();
@@ -2222,6 +2222,7 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
         { coin_type: traded, checkpoint: 99_999, timestamp_ms: now, holders: 42 },
         { coin_type: orbit, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 41 },
         { coin_type: low[0]!, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 1 },
+        { coin_type: low[104]!, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 250 },
       ],
     });
     const [page, withHistory, trending] = await Promise.all([
@@ -2273,6 +2274,18 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
       assert.equal(other.window, window);
       assert.ok(Object.values(other.columns).flat().every((coin) => coin.activity.window === window), `${window} rows carry ${window} activity`);
     }
+    const filtered = await ok<AppHome>(await appHome("?window=24h&new_min_holders=250&new_age_minutes=120&graduating_min_holders=5&graduating_progress_bps=4000"), "app-home");
+    assert.deepEqual(filtered.columns.new.map((coin) => coin.symbol), ["LOW104"], "server can find a match past New's original 100 candidates");
+    assert.deepEqual(filtered.columns.graduating.map((coin) => coin.symbol), ["T45"]);
+    const excluded = await ok<AppHome>(await appHome("?window=24h&new_min_holders=251&graduating_min_holders=42&graduating_progress_bps=4000"), "app-home");
+    assert.deepEqual(excluded.columns.new, [], "a different filter key gets a different result");
+    assert.deepEqual(excluded.columns.graduating, [], "the uncommitted count of 42 cannot match");
+    const orbitCap = page.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.market_cap_usd;
+    assert.ok(orbitCap, "the terms supply fallback values ORBIT");
+    const capMatch = await ok<AppHome>(await appHome(`?window=24h&graduated_min_cap=${orbitCap}&graduated_max_cap=${orbitCap}`), "app-home");
+    assert.ok(capMatch.columns.graduated.some((coin) => coin.symbol === "ORBIT" && coin.market_cap_usd === orbitCap));
+    const noRecentTrades = await ok<AppHome>(await appHome("?window=24h&graduated_trade_seconds=0"), "app-home");
+    assert.deepEqual(noRecentTrades.columns.graduated, []);
     assert.equal((await appHome("?window=7d")).status, 400);
   }));
 

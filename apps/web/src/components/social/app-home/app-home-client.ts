@@ -1,6 +1,6 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
-import { appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { PublicError } from "#web/lib/errors.ts";
 import { PUBLIC_STALE_MS, QueryTransientError } from "#web/lib/query/client.ts";
@@ -39,5 +39,18 @@ export function appHomeQuery(window: HomeWindow) {
     staleTime: PUBLIC_STALE_MS,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
+  });
+}
+
+/** The API owns the filter and ranking. Each normalized URL gets its own cached answer. */
+export function filteredLaunchesQuery(path: string) {
+  return queryOptions({
+    queryKey: [...queryKeys.appHome(APP_HOME_LAUNCHES_WINDOW), path] as const,
+    queryFn: ({ signal }) => publicJson(path, "Launches", contract, {
+      signal: publicReadSignal(signal),
+      networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
+    }),
+    staleTime: PUBLIC_STALE_MS,
+    refetchInterval: 30_000,
   });
 }

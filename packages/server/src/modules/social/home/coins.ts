@@ -1016,12 +1016,14 @@ export async function assembleCoins(
     dexVolumes?: ReadonlyMap<string, HomeDexRead>;
     /** The tracked pool snapshot this request already read, if any. */
     trackedMarkets?: TrackedMarkets;
+    presaleSupplies?: Awaited<ReturnType<typeof readSupplies>>;
   }>,
 ): Promise<HomeCoin[]> {
   const { candidates, span, bounds, kinds, actors, context } = input;
   const ids = candidates.map(({ facts }) => facts.presale_id ?? facts.coin_type);
   const presaleIds = candidates.flatMap(({ facts }) => facts.presale_id === null ? [] : [facts.presale_id]);
-  const missingSupply = candidates.flatMap(({ facts }) => facts.presale_id !== null && facts.total_supply === null ? [facts.presale_id] : []);
+  const missingSupply = candidates.flatMap(({ facts }) =>
+    facts.presale_id !== null && facts.total_supply === null && !input.presaleSupplies?.has(facts.presale_id) ? [facts.presale_id] : []);
   const trading = candidates.map((candidate) => candidate.facts).filter((facts) => facts.lifecycle === "migrated");
   const needsTrackedMarket = trading.some((facts) => facts.tracked_pool_only && (
     facts.total_supply === null ||
@@ -1070,7 +1072,7 @@ export async function assembleCoins(
       preview: previewOf(perSale.get(id) ?? []).map((participant) =>
         actors.kind === "followed" && participant.actor.type === "account" ? { ...participant, relation: "followed" as const } : participant),
     });
-    const terms = supplies?.get(id);
+    const terms = input.presaleSupplies?.get(id) ?? supplies?.get(id);
     const totalSupply = candidate.facts.presale_id === null
       ? candidate.facts.total_supply
       : presaleTotalSupply(candidate.facts.total_supply, terms);
@@ -1200,7 +1202,7 @@ export type HomeDiscoverBase = Readonly<{
  * bounded curves alone (`homeClosestCurveSources`), New its newest launches
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
-const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || stage === APP_GRADUATING_BASE ? stage : "all");
+const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || isNewBase(stage) || stage === APP_GRADUATING_BASE || stage === "app_graduating_filtered" ? stage : "all");
 /**
  * The app Home's Graduating column reads its own base: the live curves and
  * those ready to migrate nearest their target, fullest first, twice
@@ -1210,7 +1212,8 @@ const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "ne
  */
 export const APP_GRADUATING_BASE = "app_graduating";
 /** A Discover stage, or the app Home's Graduating base. */
-export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE;
+export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE | "app_new_filtered" | "app_graduating_filtered";
+const isNewBase = (stage: HomeBaseStage) => stage === "new" || stage === "app_new_filtered";
 /** Presales, and live curves traded in the window, join the whole list only: the Graduating curves never hold one. */
 const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
@@ -1236,9 +1239,10 @@ function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeRe
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     // The app Home's Graduating: twice its rows, so the dust test after the facts read and New's claim can drop some and leave 20.
-    ...(baseSetOf(stage) === APP_GRADUATING_BASE ? { progress: { limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
+    ...(stage === APP_GRADUATING_BASE ? { progress: { limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
+    ...(stage === "app_graduating_filtered" ? { progress: { limit: null } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
-    ...(baseSetOf(stage) === "new" ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS } } : {}),
+    ...(isNewBase(stage) ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS, allRecent: stage === "app_new_filtered" } } : {}),
     ...(basePresales(stage, context) ? {
       presales: { clockMs: bounds.clockMs, fromMs: span.fromMs },
       // Live curves join Trending only once traded in the window, so the per-coin reads stay off the idle thousand (#71).
@@ -1296,7 +1300,7 @@ export async function readHomeDiscoverBase(
       return commits && isPresaleNotTrading(row) ? saleCandidateOf(row, counts.get(id), commits.get(id), span) : candidateOf(row, counts.get(id), span);
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
-    .filter((candidate) => (baseSetOf(stage) === "new" && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
+    .filter((candidate) => (isNewBase(stage) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
   const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,

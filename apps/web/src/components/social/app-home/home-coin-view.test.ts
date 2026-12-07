@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { NO_CHOICE, liveFigures, type LaneChoice } from "./app-home-model.ts";
+import { liveFigures } from "./app-home-model.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, phoneFilter, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -179,22 +179,6 @@ test("a day row uses its actual last buy or sell to verify a shorter price compa
   const fourHoursAgo = { ...base, last_trade_ms: NOW - 4 * 3_600_000 };
   assert.equal(trendingChange(fourHoursAgo, short, "1h", NOW).text, "—", "day counts alone cannot verify the hour");
 });
-
-test("filters: each lane applies only its own chips on the shown figures; Any keeps every row", () => {
-  const rows = [
-    coin("young", { launched_ms: NOW - 5 * 60_000, market_cap_usd: "8000.00", holders: 40 }),
-    coin("old", { launched_ms: NOW - 3 * 3_600_000, market_cap_usd: "90000.00", holders: 5, known_deployer: true }),
-    coin("unpriced", { market_cap_usd: null, price_usd: null }),
-  ];
-  const keys = (out: readonly AppHomeCoin[]) => out.map((row) => row.symbol);
-  const pick = (choice: LaneChoice, column: AppHomeColumn = "new") => keys(phoneFilter(rows, column, choice, NOW, liveFigures));
-  assert.deepEqual(pick(NO_CHOICE), ["YOUNG", "OLD", "UNPRICED"]);
-  assert.deepEqual(pick({ rows: { win: "15" }, known: false }), ["YOUNG", "UNPRICED"]);
-  assert.deepEqual(pick({ rows: { mcMin: "5000", mcMax: "10000" }, known: false }), ["YOUNG"], "an unpriced coin never passes a cap bound");
-  assert.deepEqual(pick({ rows: { hold: "10" }, known: true }), [], "known deployer and holders combine");
-  assert.deepEqual(pick({ rows: { prog: "90" }, known: false }), ["YOUNG", "OLD", "UNPRICED"], "New has no progress chip: ignored");
-});
-
 
 test("Trending distinguishes an external pool, a Blast presale and an actual curve", () => {
   const curve = coin("a", { launch_id: "curve" });

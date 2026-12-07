@@ -62,7 +62,7 @@ export function laneFilterOf(column: AppHomeColumn, choice: LaneChoice): Desktop
 
 /**
  * The desktop popover's filter as the lane's saved choice, in the phone's keys and units, so the
- * phone's lane filter (`phoneFilter`) applies it. Market caps that do not read are left out.
+ * same API filter applies on both layouts. Market caps that do not read are left out.
  */
 export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): LaneChoice {
   const rows: Record<string, string> = {};

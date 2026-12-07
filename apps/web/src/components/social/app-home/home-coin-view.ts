@@ -200,38 +200,3 @@ export function phoneFilterGroups(column: AppHomeColumn) {
 export function choiceOn(column: AppHomeColumn, choice: LaneChoice): boolean {
   return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || (LANE_FILTERS[column].known && choice.known);
 }
-
-/**
- * A lane's rows under its Filters sheet choices, on the figures as shown. Market cap, holders and
- * progress are live; launch age and last trade come from the read.
- */
-export function phoneFilter(
-  rows: readonly AppHomeCoin[], column: AppHomeColumn, choice: LaneChoice, nowMs: number,
-  figures: (row: AppHomeCoin) => Pick<LiveFigures, "marketCapUsd" | "priceUsd" | "holders" | "progressBps">,
-): readonly AppHomeCoin[] {
-  const keys = new Set(PHONE_FILTER_KEYS[column]);
-  const chip = (key: string) => {
-    const value = keys.has(key) ? choice.rows[key] : undefined;
-    return value === undefined || value === ANY ? null : Number(value);
-  };
-  const win = chip("win");
-  const mcMin = chip("mcMin");
-  const mcMax = chip("mcMax");
-  const hold = chip("hold");
-  const prog = chip("prog");
-  const last = chip("last");
-  const known = LANE_FILTERS[column].known && choice.known;
-  if ([win, mcMin, mcMax, hold, prog, last].every((value) => value === null) && !known) return rows;
-  return rows.filter((row) => {
-    const shown = figures(row);
-    const cap = Number(marketCapOf(row, shown) ?? Number.NaN);
-    if (win !== null && (row.launched_ms === null || nowMs - row.launched_ms > win * 60_000)) return false;
-    if (last !== null && (row.last_trade_ms === null || nowMs - row.last_trade_ms > last * 1_000)) return false;
-    if (mcMin !== null && !(cap >= mcMin)) return false;
-    if (mcMax !== null && !(cap <= mcMax)) return false;
-    if (hold !== null && !((shown.holders ?? -1) >= hold)) return false;
-    if (prog !== null && !((shown.progressBps ?? -1) >= prog * 100)) return false;
-    if (known && !row.known_deployer) return false;
-    return true;
-  });
-}

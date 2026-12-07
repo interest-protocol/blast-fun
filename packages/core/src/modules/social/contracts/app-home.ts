@@ -52,6 +52,11 @@ import { HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeW
  * the columns. Each column is built from its own read, so a newer column can
  * hold activity after `clock_ms`; the stamp is not a common cutoff.
  *
+ * The 24h Launches read also accepts lane-prefixed predicates (see
+ * `app-home-filters.ts`). The server selects from eligible candidates before
+ * the response limits, including outside the unfiltered New and Graduating
+ * previews, and caches each normalized set of predicates independently.
+ *
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
  * as of the read; the browser reads again when the tab opens or the window

@@ -195,7 +195,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
             </div>
           ) : null}
           <div className="k-actions" ref={actions}>
-            <KitButton className={`lead ${styles.reset}`} variant="text"
+            <KitButton className="lead" variant="text"
               onClick={() => {
                 onReset();
                 setOwn(false);

@@ -40,6 +40,7 @@ import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
+import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
 import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
@@ -47,13 +48,13 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { HomeRetry } from "./HomeRetry";
-import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
+import { choiceOn, homeCoinView, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort,
   type RowBuy,
 } from "./phone-home-model";
-import { hasCurrentHomeLane, useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
+import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
@@ -320,6 +321,20 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} {...shared} />;
 }
 
+function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
+  if (!status.current || rows?.length !== 0) return undefined;
+  return status.active ? "No match" : EMPTY_WORD[column];
+}
+
+function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["view"], rows: readonly AppHomeCoin[] | null,
+  status: { active: boolean; current: boolean; failed: boolean }) {
+  const failed = status.failed && (rows === null || (view === "grid" && rows.length === 0 && !status.current));
+  const loading = rows === null && !failed;
+  const empty = failed ? (status.active ? "Filters did not load" : "Home did not load")
+    : view === "list" && rows?.length === 0 ? (status.active ? "No match" : EMPTY_WORD[column]) : null;
+  return { empty, failed, loading };
+}
+
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
 function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
@@ -337,14 +352,13 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const { read, board, live, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, followed, viewed: viewed.rows, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
-  const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
-    board ? phoneFilter(board[column], column, choices[column], nowMs, figuresOf) : null])) as Record<AppHomeColumn, readonly AppHomeCoin[] | null>,
-  [board, nowMs, figuresOf, choices]);
+  const filtered = useFilteredLaunches({ board, live, read }, choices);
+  const { lanes } = filtered;
   const shownKeys = (lanes[lane] ?? []).slice(0, VIEWED_ROWS).map((coin) => statKey(coin.coin_type));
   const shownKey = shownKeys.join(",");
   if (shownKey !== viewed.key) setViewed({ key: shownKey, rows: new Set(shownKeys) });
 
-  const { held, hold, releaseSoon } = useLaneHold(lanes);
+  const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey);
   const heldView = useMemo(() => {
     const current = held && lanes[held.column];
     return held && current ? heldLane(held.rows, current) : null;
@@ -364,9 +378,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     return {
       key: column,
       label: LANE_WORD[column],
-      emptyGridTitle: board && rows?.length === 0 && hasCurrentHomeLane(read, live, column)
-        ? board[column].length > 0 ? "No match" : EMPTY_WORD[column]
-        : undefined,
+      emptyGridTitle: phoneLaunchesGridEmpty(column, rows, filtered.status(column)),
       rows: rows?.length ? <RankMotion
         className={home.view === "grid" ? styles.gridRank : undefined}
         group={JSON.stringify(["launches", column, home.view, choices[column]])}
@@ -387,10 +399,8 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     };
   };
   const rows = shown[lane];
-  const failed = read.isError && (board === null
-    || (home.view === "grid" && rows?.length === 0 && !hasCurrentHomeLane(read, live, lane)));
-  const empty = failed ? "Home did not load"
-    : home.view === "list" && rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
+  const status = filtered.status(lane);
+  const { empty, failed, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   return <PhoneScreen
@@ -415,12 +425,13 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     <span className="vh" ref={announcement} role="status" />
     <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
-        empty={empty} heading="Launches" loading={board === null && !read.isError}
+        empty={empty} heading="Launches" loading={loading}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    <HomeRetry className={styles.retry} failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} failed={failed} fetching={status.fetching}
+      name="Launches" onRetry={status.retry} />
   </PhoneScreen>;
 }
 

@@ -334,8 +334,13 @@ export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | 
  * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
  * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
  */
-export function useLaneHold(lanes: HomeLanes) {
+export function useLaneHold(lanes: HomeLanes, filter = "") {
   const [held, setHeld] = useState<HeldLane | null>(null);
+  const [previousFilter, setPreviousFilter] = useState(filter);
+  if (filter !== previousFilter) {
+    setPreviousFilter(filter);
+    setHeld(null);
+  }
   const timer = useRef<number | null>(null);
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
