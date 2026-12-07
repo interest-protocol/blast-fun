@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
@@ -149,7 +149,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
 }
 
 function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
-  const { coin, quickBuy, quickSell, pop } = row;
+  const { coin, pop } = row;
   const bubble = pop ? popView(pop) : null;
   return (
     <span className="tr-c1" role="cell">
@@ -159,13 +159,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           <Link className="tr-a" href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag /> : null}
           {coin.verified ? <VerifiedMark /> : null}
-          {quickBuy ? (
-            <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
-              <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
-                label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
-              {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
-            </span>
-          ) : null}
+          <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
         <span className={`k-row-sub ${styles.coinSub}`}>
           <span className={styles.identity}>{row.sub}</span>
@@ -175,6 +169,18 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         {coin.activity?.recentVolume ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
       {pop && bubble ? <span aria-hidden="true" className={`hm-pop ${styles.pop}`} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+    </span>
+  );
+}
+
+function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
+  const { coin, quickBuy, quickSell } = row;
+  if (!quickBuy) return null;
+  return (
+    <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
+      <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
+        label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
+      {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </span>
   );
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import type { MouseEvent } from "react";
 
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";

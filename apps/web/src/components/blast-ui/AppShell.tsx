@@ -1,14 +1,11 @@
 "use client";
 
 import { AudioMenu } from "./AudioMenu.tsx";
-import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import clsx from "clsx";
 import { ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
-import { usePathname, useRouter } from "next/navigation";
-import * as React from "react";
+import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
-import type {} from "react/canary";
 
 import { AccountMenu } from "./AccountMenu";
 import { ServiceStatus } from "./ServiceStatus";
@@ -38,9 +35,10 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, VESTING_PATH, type ShellActionName, type ShellNavKey } from "./nav";
+import { BONDING_PATH, CLAIMS_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
+import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
 import { AccountBalance, type WalletActions } from "./AccountBalance";
 import type { PortfolioSummaryState } from "./portfolio";
@@ -118,14 +116,6 @@ function useHasNavigated(pathname: string | null): boolean {
   return navigated;
 }
 
-const PageTransition = React.ViewTransition ?? React.Fragment;
-
-function pageTransitionName(pathname: string | null, home: boolean) {
-  if (home) return "blast-home";
-  const asset = pathname?.match(/^\/(coin|presale)\/([^/]+)\/?$/);
-  return asset && (asset[1] === "coin" || isPresaleId(asset[2]!)) ? "blast-asset" : "blast-page";
-}
-
 /** Peer portfolio sections keep their mounted summary and list controls. */
 function pageIdentity(pathname: string | null): string {
   const path = pathname ?? "";
@@ -188,7 +178,7 @@ function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn
   return (
     <>
       {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}
-      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
+      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} prefetch size="chip" variant="primary">
         <PlusIcon />
         Launch
       </ButtonLink>
@@ -297,7 +287,7 @@ function RailMore() {
       placement={moreMenuPlacement}
       trigger={<RailTip label="More"><BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /></BlastMenuTrigger></RailTip>}
     >
-      <BlastMenuLinkItem className={styles.mitem} render={<Link href={VESTING_PATH} />}>
+      <BlastMenuLinkItem className={styles.mitem} render={<Link href={CLAIMS_PATH} />}>
         <PieIcon />
         Vesting
       </BlastMenuLinkItem>
@@ -360,15 +350,13 @@ function ShellFrame({
     return () => observer.disconnect();
   }, []);
   const navigated = useHasNavigated(pathname);
-  const router = useRouter();
+  const pushRoute = useRoutePush();
   const prefs = useShellPrefs();
   const run = useShellActions();
   const toast = useToast();
   // Detached menu triggers share their shell handles.
   const accountMenu = useMenuHandle<undefined>();
   const home = homeOverride ?? isHomePath(pathname);
-  const transitionName = pageTransitionName(pathname, home);
-  const transitionProps = "ViewTransition" in React ? { name: transitionName, default: "blast-route", update: "none" } : {};
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -480,13 +468,11 @@ function ShellFrame({
 
         <main className={styles.main} data-shell-column="" id="main">
           {banner}
-          <PageTransition {...transitionProps} key={pageIdentity(pathname)}>
-            <div className={styles.view} id="view">
-              <CoinPageWalletContext value={<ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" />}>
-                <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
-              </CoinPageWalletContext>
-            </div>
-          </PageTransition>
+          <div className={styles.view} id="view" key={pageIdentity(pathname)}>
+            <CoinPageWalletContext value={<ShellWallet {...wallet} available={Boolean(account)} pending={viewerLoading} size="sm" />}>
+              <MissingPageProvider onChange={setMissingPage}>{children}</MissingPageProvider>
+            </CoinPageWalletContext>
+          </div>
         </main>
 
         <PageAside actions={asideActions} home={home} hidden={noAside} collapsed={prefs.asideCollapsed} mini={asideMini} pathname={pathname}>
@@ -500,9 +486,9 @@ function ShellFrame({
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
-        onProfile={() => router.push(ownProfile)}
-        onSettings={() => router.push(SETTINGS_PATH)}
-        onInvites={() => router.push(INVITES_PATH)}
+        onProfile={() => pushRoute(ownProfile)}
+        onSettings={() => pushRoute(SETTINGS_PATH)}
+        onInvites={() => pushRoute(INVITES_PATH)}
         theme={prefs.theme}
         viewer={account}
       >
@@ -571,7 +557,7 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
 function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
     <RailTip label={label}>
-      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href}>
+      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
         {icon}
       </Link>
     </RailTip>
