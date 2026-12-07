@@ -241,13 +241,6 @@ export function nextTicks(seen: Ticks, figures: Readonly<Record<string, number |
   return values ? { values, marks: marks ?? seen.marks } : seen;
 }
 
-/**
- * How many held coins the wallet sheet lists before the rest become one line. The sheet owns the
- * finger (its pull-down gesture sets `touch-action: none`), so it cannot scroll: what it shows has
- * to fit one screen. Raise this once the sheet can scroll.
- */
-const WALLET_COIN_ROWS = 5;
-
 /** Presale funds count toward the headline, but are not coins available in the wallet. */
 export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean): string | undefined {
   if (state.status !== "ready") return undefined;
@@ -283,28 +276,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
   };
 }
 
-/** The coins past the sheet's room, as one line that says how many and what they are worth together. */
-function walletRest(rest: readonly PortfolioCoin[], hidden: boolean): readonly PortfolioWalletBalance[] {
-  if (rest.length === 0) return [];
-  const priced = rest.flatMap((coin) => {
-    const usd = heldUsd(coin);
-    return usd === null ? [] : [usd];
-  });
-  const total = priced.reduce((sum, usd) => sum + usd, 0);
-  return [{
-    key: "rest",
-    symbol: "Other coins",
-    amount: hidden ? HIDDEN_AMOUNT : `${rest.length} coins`,
-    usd: hidden || priced.length === 0 ? null : cents(total),
-  }];
-}
-
-/**
- * The wallet sheet's lines: SUI and USDC ("140.10", "$507.16"), then every coin you hold, biggest
- * first, so the lines add up to the total over them instead of leaving most of it unexplained.
- * Past the sheet's room the rest become one line, and the Portfolio link under them has them all.
- * Empty until the read has the balances; hidden amounts stay hidden.
- */
+/** The cash balances and all holdings. Empty until the read has the wallet. */
 export function walletBalances(summary: PortfolioSummary | null, coins: readonly PortfolioCoin[] | null, hidden: boolean): readonly PortfolioWalletBalance[] {
   const wallet = summary?.wallet;
   if (!wallet) return [];
@@ -318,12 +290,7 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
       usd: hidden || coin.usd === null ? null : cents(coin.usd),
     };
   });
-  const held = coins ?? [];
-  return [
-    ...cash,
-    ...held.slice(0, WALLET_COIN_ROWS).map((coin) => walletHolding(coin, hidden)),
-    ...walletRest(held.slice(WALLET_COIN_ROWS), hidden),
-  ];
+  return [...cash, ...(coins ?? []).map((coin) => walletHolding(coin, hidden))];
 }
 
 /** Which group a holding sits in: the sheet's chips, and the order its list runs in. */

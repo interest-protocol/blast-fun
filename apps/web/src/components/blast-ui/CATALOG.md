@@ -827,7 +827,7 @@ The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wall
 
 [blocks/home/wallet/PhoneWalletSheet.tsx](blocks/home/wallet/PhoneWalletSheet.tsx) · examples [blocks/home/wallet/PhoneWalletSheet.example.tsx](blocks/home/wallet/PhoneWalletSheet.example.tsx) · `/dev/ui#blocks/home/wallet/PhoneWalletSheet`
 
-The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you hold, then Deposit, Withdraw and Bridge (`.wl-acts`), then the way to the portfolio.
+The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
 
 | Example | Title | Frame |
 | --- | --- | --- |

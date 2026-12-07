@@ -19,7 +19,7 @@ export type PhoneWalletSheetProps = Readonly<{
   /** Deposit, Withdraw or Bridge: opens its flow sheet over this one. */
   onAction: (tab: WalletTab) => void;
   /**
-   * The money around the actions (the portfolio's: the total, today's move, SUI and USDC, the Portfolio link);
+   * The total, 24-hour move, and wallet balances.
    * null while it loads, when the sheet shows the actions alone.
    */
   wallet: PortfolioWalletProps | null;
@@ -27,7 +27,7 @@ export type PhoneWalletSheetProps = Readonly<{
 
 /**
  * The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you
- * hold, then Deposit, Withdraw and Bridge (`.wl-acts`), then the way to the portfolio.
+ * hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
  */
 export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: PhoneWalletSheetProps) {
   const actions = (

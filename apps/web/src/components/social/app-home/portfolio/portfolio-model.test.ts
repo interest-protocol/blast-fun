@@ -125,11 +125,16 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
   assert.deepEqual(walletBalances({ total_usd: 1, today: null }, [COIN], false), []);
 });
 
-test("past the sheet's room the rest of the coins become one line that says what they are worth", () => {
-  const many = Array.from({ length: 8 }, (_, index) => ({ ...COIN, coin_type: `0xc${index}::c::C`, symbol: `C${index}`, value_usd: "10.00" }) as PortfolioCoin);
-  const rows = walletBalances(WALLET, many, false);
-  assert.equal(rows.length, 8);
-  assert.deepEqual(rows.at(-1), { key: "rest", symbol: "Other coins", amount: "3 coins", usd: "$30.00" });
+test("every holding keeps its gain in the scrollable phone sheet", () => {
+  const holdings = Array.from({ length: 8 }, (_, index) => ({
+    ...COIN,
+    coin_type: `0xc${index}::c::C`,
+    symbol: `C${index}`,
+  }));
+  const rows = walletBalances(WALLET, holdings, false);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.at(-1)?.symbol, "C7");
+  assert.deepEqual(rows.at(-1)?.gain, { pct: "+25.0%", dir: "up" });
 });
 
 test("a holding's group comes from the curated catalog; everything it does not name is a meme", () => {
