@@ -388,6 +388,9 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   const opening = state.sheetOpen && state.publishStep === null && state.publishError === null && !done;
   const current = state.publishStep ? LAUNCH_PUBLISH_STEPS.indexOf(state.publishStep) : opening ? 0 : -1;
   const running = state.publishStep !== null && state.publishError === null && !done;
+  if (!done && state.publishError && !state.saveConflict && !state.selfAddress) {
+    return { current, running, note: "Verify your selected wallet to resume launching." };
+  }
   const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   return { current, running, note };
 }

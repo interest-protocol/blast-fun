@@ -45,7 +45,7 @@ export function useCreatePublish(options: PublishOptions) {
     restoreLock();
     window.addEventListener("storage", restoreLock);
     return () => window.removeEventListener("storage", restoreLock);
-  }, [draftId, options.state.publishLocked]);
+  }, [draftId, selfAddress, options.state.publishLocked]);
 
   const publish = useCallback(() => {
     const controller = options.session.current;

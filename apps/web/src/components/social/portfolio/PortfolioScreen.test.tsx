@@ -76,10 +76,10 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
       {loading ? <PortfolioLoading /> : <PortfolioScreen nowMs={0} />}
     </ShellPortfolioProvider>;
   }
-  const render = (loading: boolean, bothWallets = false) => act(async () => root.render(
+  const render = (loading: boolean, bothWallets = false, linkedAccount = account) => act(async () => root.render(
     <QueryProvider client={client}><AppRouterContext value={router}>
       <PrivySessionContext value={bothWallets ? otherSession : null}>
-        <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+        <SocialAccountContext value={{ status: "ready", account: linkedAccount, refresh() {} }}>
           <SocialViewerProvider signedIn callsign={account.callsign} getAccessToken={getAccessToken} sessionIdentity="wallet">
             <Route loading={loading} />
           </SocialViewerProvider>
@@ -89,7 +89,7 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
   ));
 
   await render(true);
-  assert.deepEqual(reads, []);
+  assert.equal(reads.length, 0);
   assert.equal(window.location.pathname + window.location.search, href);
   const preview = container.querySelector('[data-route-loading="portfolio"][aria-busy="true"]');
   assert.match(preview?.textContent ?? "", /\$125\.34/);
@@ -99,7 +99,7 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
 
   await render(true, true);
   assert.doesNotMatch(preview?.textContent ?? "", /\$125\.34/);
-  assert.deepEqual(reads, []);
+  assert.equal(reads.length, 0);
 
   await render(false);
   const expected = [
@@ -122,6 +122,13 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
   const groups = container.querySelectorAll("#pfBody2 section[aria-label]");
   assert.equal(groups.length, 1, "Portfolio opens with the account menu selection");
   assert.match(groups[0]!.textContent ?? "", /Active/);
+  await render(false, false, { ...account, wallets: [
+    { kind: "slush", address: activeAddress, linked_at_ms: 1 }, { kind: "embedded", address: otherAddress, linked_at_ms: 2 },
+  ] });
+  const switched = `0x${"c".repeat(64)}`;
+  await act(async () => client.setQueryData(identity("wallet", account.callsign), { address: switched, signer: "wallet", fee: "sponsored" }));
+  await waitFor(() => reads.some(path => path.includes("/portfolio/coins?") && path.endsWith(`wallet=${switched}`))
+    && reads.some(path => path.includes("/portfolio?") && path.includes(`wallet=${switched}`)), "summary and holdings scoped to the new address under the same account");
 });
 
 test("the real screen keeps shared holdings and the balance header across Claims and history navigation", async (t) => {

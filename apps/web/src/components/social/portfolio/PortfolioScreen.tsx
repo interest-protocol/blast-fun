@@ -87,7 +87,7 @@ export function PortfolioScreen({ nowMs, initialTab = "coins" }: Readonly<{ nowM
   const currentTime = useNow(nowMs, 30_000);
   const tab = usePortfolioTab(initialTab);
   const { viewer, hydrated, status, account, getAccessToken, active, settingsRead, blastWallet, commitment } = usePortfolioAccountReads(tab);
-  const wallets = useWalletPortfolios(active);
+  const wallets = useWalletPortfolios(active, (account?.wallets.length ?? 0) > 1);
   useLayoutEffect(() => { canonicalizePortfolio(); }, [tab]);
   const restoration = useListRestoration(`portfolio:${viewer.callsign ?? "visitor"}:${tab}`, null, () => undefined);
   const me = useMePresales(active, true);
@@ -145,7 +145,7 @@ function walletSelectionData(
 
 function displayedPortfolio(wallets: PortfolioWalletReads) {
   const { portfolioRead, otherRead, showingOther, showingBoth, combined } = wallets;
-  const active = portfolioRead.data ?? null;
+  const active = wallets.missingActive ? null : portfolioRead.data ?? null;
   const other = combined ? otherRead.data ?? null : null;
   const read = showingOther ? otherRead : portfolioRead;
   const portfolio = showingOther ? other : active;
@@ -167,7 +167,7 @@ function usePortfolioHoldings(tab: PortfolioTab, active: boolean, getAccessToken
   const { selection, showingBoth, showingOther, combined } = wallets;
   const shown = displayedPortfolio(wallets);
   const readingCoins = active && tab === "coins";
-  const first = usePortfolioCoins(getAccessToken, readingCoins && !showingOther && !wallets.resolving, combined ? wallets.activeAddress : undefined);
+  const first = usePortfolioCoins(getAccessToken, readingCoins && !showingOther && !wallets.resolving && !wallets.missingActive, wallets.activeAddress);
   const second = usePortfolioCoins(wallets.otherToken, readingCoins && combined && selection !== wallets.activeSession, wallets.otherAddress, first.controls.search);
 
   const visibleCoins = [...new Map([...first.coins, ...second.coins].map(coin => [coin.key, coin])).values()];
@@ -238,35 +238,40 @@ function portfolioWalletAddress(read: Read<Readonly<{ address: string | null }>>
   return read.isError ? undefined : read.data?.address ?? undefined;
 }
 
-function usePortfolioWalletIdentities(wallets: ReturnType<typeof useAccountWallets>, enabled: boolean) {
+function portfolioAddressPair(scoped: boolean, dual: boolean, active: string | undefined, other: string | undefined) {
+  const missingActive = scoped && !active;
+  return { missingActive, missing: missingActive || (dual && !other), combined: Boolean(dual && active && other && active !== other) };
+}
+
+function usePortfolioWalletIdentities(wallets: ReturnType<typeof useAccountWallets>, enabled: boolean, multipleLinked: boolean) {
   const client = useAppQueryClient();
   const dual = enabled && wallets.hasOther;
-  const identity = useActiveWallet(dual);
+  const scoped = enabled && (wallets.hasOther || multipleLinked);
+  const identity = useActiveWallet(scoped);
   const otherIdentity = useQuery({ ...walletIdentityQuery(wallets.otherScope, wallets.otherToken), enabled: dual }, client);
   const activeAddress = identity.wallet?.address ?? undefined;
   const otherAddress = portfolioWalletAddress(otherIdentity);
-  const resolving = dual && (identity.isPending || otherIdentity.isPending);
-  const bothReady = Boolean(activeAddress && otherAddress);
-  const combined = dual && bothReady && activeAddress !== otherAddress;
-  const error = otherIdentity.error ?? identity.error;
-  const unavailable = dual && !resolving && !bothReady ? {
+  const resolving = (scoped && identity.isPending) || (dual && otherIdentity.isPending);
+  const { missingActive, missing, combined } = portfolioAddressPair(scoped, dual, activeAddress, otherAddress);
+  const error = identity.error ?? otherIdentity.error;
+  const unavailable = missing && !resolving ? {
     message: diagnosticMessage(WALLET_UNAVAILABLE, error instanceof PublicError ? error : { code: "wallet_missing" }),
-    retry: () => { void identity.refetch(); void otherIdentity.refetch(); },
+    retry: () => { void identity.refetch(); if (dual) void otherIdentity.refetch(); },
   } : undefined;
-  return { activeAddress, otherAddress, resolving, combined, unavailable };
+  return { activeAddress, otherAddress, resolving, combined, unavailable, missingActive };
 }
 
-function useWalletPortfolios(enabled: boolean) {
+function useWalletPortfolios(enabled: boolean, multipleLinked: boolean) {
   const client = useAppQueryClient();
   const wallets = useAccountWallets();
   const [filter, setSelection] = useState<PortfolioWalletSelection | null>(null);
   const selection = filter ?? wallets.activeSession;
-  const { activeAddress, otherAddress, resolving, combined, unavailable } = usePortfolioWalletIdentities(wallets, enabled);
+  const { activeAddress, otherAddress, resolving, combined, unavailable, missingActive } = usePortfolioWalletIdentities(wallets, enabled, multipleLinked);
   const showingBoth = combined && selection === "all";
   const showingOther = combined && selection === wallets.otherSession;
   const portfolioRead = useQuery({
-    ...portfolioQuery(wallets.activeToken, undefined, true, combined ? activeAddress : undefined),
-    enabled: enabled && !resolving && !showingOther,
+    ...portfolioQuery(wallets.activeToken, undefined, true, activeAddress),
+    enabled: enabled && !missingActive && !resolving && !showingOther,
     refetchInterval: (query) => pollInterval(query.state.data?.wallet_sync?.status === "syncing" ? 5_000 : 60_000, query),
   }, client);
   const otherRead = useQuery({
@@ -281,7 +286,7 @@ function useWalletPortfolios(enabled: boolean) {
     return { session, address, name: suiName ?? method, method, active: session === wallets.activeSession };
   };
   const walletCards = [card(wallets.activeSession, activeAddress, activeSuiName), card(wallets.otherSession, otherAddress, otherSuiName)] as const;
-  return { ...wallets, portfolioRead, otherRead, activeAddress, otherAddress, walletCards, selection, setSelection, combined, showingBoth, showingOther, unavailable, resolving };
+  return { ...wallets, portfolioRead, otherRead, activeAddress, otherAddress, walletCards, selection, setSelection, combined, showingBoth, showingOther, unavailable, resolving, missingActive };
 }
 
 /** A visitor's sign-in, returning here; nothing while signed in or while the session is pending. */

@@ -15,10 +15,16 @@ export function pendingPublishCreator(storage: Storage, kind: "create" | "launch
 }
 
 export function publishWithDraftLock<T>(kind: "create" | "launch", draftId: string, address: string, publish: () => Promise<T>): Promise<T> {
-  return navigator.locks.request(`blast:${kind}:publish:${draftId}`, { ifAvailable: true }, async (lock) => {
-    if (!lock) throw new PublicError("This draft is already publishing in another tab. Finish there first.", { code: "publish_in_progress" });
+  const take = (key: string, run: () => Promise<T>) =>
+    navigator.locks.request(key, { ifAvailable: true }, (lock) => {
+      if (!lock) throw new PublicError("This draft is already publishing in another tab. Finish there first.", { code: "publish_in_progress" });
+      return run();
+    });
+
+  // Already-open editors use the checkpoint key as their only lock.
+  return take(`blast:${kind}:publish:${draftId}`, () => take(`blast:${kind}:publish:v1:${address}:${draftId}`, () => {
     const creator = pendingPublishCreator(window.localStorage, kind, draftId);
     if (creator && creator !== address) throw new PublicError("Switch to the wallet that started publishing to resume this draft.", { code: "publish_in_progress" });
     return publish();
-  });
+  }));
 }

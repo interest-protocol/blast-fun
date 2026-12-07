@@ -87,6 +87,19 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.match(failed, />Resume launching</);
 });
 
+test("Launch and Resume explain a missing publishing wallet until it is verified", async (t) => {
+  const page = await mountLaunch(t);
+  await page.render(review({ selfAddress: null }));
+  const launch = page.container.querySelector<HTMLButtonElement>("[data-launch]")!;
+  assert.ok(launch.disabled);
+  assert.equal(page.container.querySelector(".cr-note")?.textContent, "Verify your selected wallet to launch.");
+  const paused = review({ selfAddress: null, sheetOpen: true, publishError: "Request expired.", publishStep: "publish_coin" });
+  const sheet = (state: LaunchState) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
+  assert.match(sheet(paused), /Verify your selected wallet to resume launching/);
+  assert.match(sheet(paused), /Request expired/);
+  assert.doesNotMatch(sheet({ ...paused, selfAddress: review().selfAddress }), /Verify your selected wallet/);
+});
+
 test("the gas sheet copies the full launching address and resumes the same draft", async (t) => {
   const address = `0x${"b7".repeat(32)}`;
   const state = review({ selfAddress: address, sheetOpen: true, publishStep: "publish_coin",

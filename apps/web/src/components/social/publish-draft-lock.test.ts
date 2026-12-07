@@ -18,10 +18,14 @@ test("two wallets cannot start the same draft concurrently or take over a saved 
   } });
   try {
     for (const kind of ["create", "launch"] as const) {
+      const key = `blast:${kind}:publish:v1:alice:draft`;
+      held.add(key);
+      await assert.rejects(publishWithDraftLock(kind, "draft", "alice", async () => assert.fail()), /another tab/);
+      held.delete(key);
       const first = Promise.withResolvers<string>();
       const publish = publishWithDraftLock(kind, "draft", "alice", () => first.promise);
       await assert.rejects(publishWithDraftLock(kind, "draft", "bob", async () => assert.fail()), /another tab/);
-      const key = `blast:${kind}:publish:v1:alice:draft`;
+      assert.ok(held.has(key), "an old editor cannot start while the new editor publishes");
       window.localStorage.setItem(key, JSON.stringify({ transactions: { publish_coin: {} } }));
       first.resolve("paused");
       await publish;
