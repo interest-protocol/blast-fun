@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useState, type HTMLAttributes, type ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode, type RefCallback } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -36,6 +36,7 @@ export type DesktopCoinCardProps = Readonly<{
   arrival?: number;
   pop?: TradePop | null;
   inactive?: boolean;
+  watch?: Readonly<{ key: string; ref: RefCallback<HTMLLIElement> }>;
 }>;
 
 /** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
@@ -49,7 +50,7 @@ export function creatorTone(name: string): CreatorTone {
 }
 
 /** The stretched coin link sits beneath its separate social, copy and buy controls. */
-export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const noTrades = coin.changeMissing === "no-trades";
@@ -58,7 +59,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
   const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
   const bubble = pop ? popView(pop) : null;
   return (
-    <li className={clsx("gc", arrived)} data-list-row={coin.key} inert={inactive}>
+    <li className={clsx("gc", arrived)} data-list-row={coin.key} data-stat={watch?.key} inert={inactive} ref={watch?.ref}>
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
       {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
       <span className="gc-b">

@@ -180,16 +180,16 @@ const socket = createLiveSocket({
     admits: relay.admits.bind(relay),
     fits: relay.fits.bind(relay),
     subscribe(request: Request, sink: HintSink, options: object) {
-      if (laneMode === "full" || laneMode === "stale") return relay.subscribe(request, sink, options);
       const decoder = new TextDecoder();
       const encoder = new TextEncoder();
       return relay.subscribe(request, {
         ...sink,
         send(chunk: Uint8Array) {
           const wire = decoder.decode(chunk);
+          if (laneMode === "stale" && wire.startsWith("event: home_lane\n") && !wire.includes('"part":')) return true;
           if (laneMode === "new-only" && wire.startsWith("event: home_lane\n") && !wire.includes('"lane":"new"')) return true;
           if (!wire.startsWith("event: hint\n") || !wire.includes('"type":"hello"')) return sink.send(chunk);
-          if (laneMode === "new-only") return sink.send(chunk);
+          if (laneMode === "full" || laneMode === "stale" || laneMode === "new-only") return sink.send(chunk);
           const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "");
           return sink.send(encoder.encode(laneMode === "no-lanes" ? basic.replace(',"home_lanes":true', "") : basic));
         },

@@ -77,8 +77,6 @@ const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   graduating: "Coins past 40% land here live",
   graduated: "Graduations land here live",
 };
-/** The rows a lane streams on a relay without lanes: its first screenfuls (the pool cap). */
-const VIEWED_ROWS = 24;
 /** The Following read's one window, rows and page size (as the desktop tab reads it). */
 const FOLLOWING_ROWS = 20;
 const FOLLOWING_READ_LIMIT = 50;
@@ -348,17 +346,11 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
-  // On a relay without lanes, the shown lane's first rows stream on their pools (kept by key, so a
-  // board with the same rows changes nothing).
-  const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, nowMs, followed, viewed: viewed.rows, tradeHistory });
+  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read }, choices);
   const { lanes } = filtered;
-  const shownKeys = (lanes[lane] ?? []).slice(0, VIEWED_ROWS).map((coin) => statKey(coin.coin_type));
-  const shownKey = shownKeys.join(",");
-  if (shownKey !== viewed.key) setViewed({ key: shownKey, rows: new Set(shownKeys) });
 
   const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey);
   const heldView = useMemo(() => {
@@ -391,7 +383,8 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
-          return <div data-list-row={key} inert={inactive} key={key}>{coinNode(row, {
+          return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
+            ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
             buy: inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,

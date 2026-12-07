@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -108,12 +108,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, viewed: viewed.rows, tradeHistory, trackTrades: tab !== "trending" && tab !== "following" });
-  const onViewed = useCallback((rows: readonly string[]) => {
-    const key = rows.join(",");
-    setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
-  }, []);
+  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: !["trending", "following"].includes(tab) });
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -228,7 +223,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
                   : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} tradeHistory={tradeHistory} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel tradeHistory={tradeHistory} {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>

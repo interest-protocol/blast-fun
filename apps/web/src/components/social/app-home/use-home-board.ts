@@ -115,11 +115,6 @@ export type HomeBoardInput = Readonly<{
   nowMs: number;
   /** The lanes to stream: one on a phone, all three wider, none before the width is known. */
   followed: readonly AppHomeColumn[];
-  /**
-   * On a relay without lanes, the rows to stream by `statKey` instead of the rows seen in view (the
-   * phone's rows carry no `data-stat`: it passes its shown lane's first rows).
-   */
-  viewed?: ReadonlySet<string>;
   tradeHistory?: HomeTradeHistory;
   trackTrades?: boolean;
 }>;
@@ -151,7 +146,7 @@ export function useOnPhone(): boolean | null {
  * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
  * the latest trade, from the tab's existing activity hints and price stream.
  */
-export function useHomeBoard({ initial, initialAt, nowMs, followed, viewed: shownRows, tradeHistory, trackTrades = true }: HomeBoardInput) {
+export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory, trackTrades = true }: HomeBoardInput) {
   const client = useAppQueryClient();
   const read = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
@@ -163,9 +158,13 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, viewed: show
   const lanesLive = useHomeLive(followed);
   const laneless = lanesLive.laneless;
   const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
-  const usesPools = followed.length > 0 && (laneless || legacyMetrics);
-  const hasLaneBoard = followed.some((lane) => lanesLive.views[lane] !== undefined);
-  // Basic lanes still own the order. The visible pools supply dated holder and volume observations.
+  const poolOwnsMarket = laneless || lanesLive.health === "stale";
+  const [hadMarketFallback, setHadMarketFallback] = useState(false);
+  if (!hadMarketFallback && followed.length > 0 && poolOwnsMarket) setHadMarketFallback(true);
+  const usesPools = followed.length > 0 && (poolOwnsMarket || legacyMetrics);
+  const hasLaneBoard = followed.length > 0 && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
+  // A stale lane publisher can leave the market socket healthy. Follow visible pools until the
+  // publisher recovers. With fresh basic lanes, pools only supply the missing observations.
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools((data !== undefined || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
   const live = laneless ? pools : lanesLive;
@@ -174,10 +173,8 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, viewed: show
   const staleLaneBoard = showLaneBoard && !lanesLive.laneReady;
   const stats = useMemo(() => {
     const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
-    if (laneless) return showLaneBoard ? withLegacyPoolMetrics(lane, pools.stats, true) : pools.stats;
-    // Keep accepted observations across reconnects. A newer HTTP snapshot can replace them independently.
-    return legacyMetrics ? withLegacyPoolMetrics(lane, pools.stats) : lane;
-  }, [laneless, showLaneBoard, lanesLive.views, legacyMetrics, pools.stats]);
+    return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
+  }, [showLaneBoard, lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback]);
   const board = useMemo(() => {
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
@@ -189,8 +186,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, viewed: show
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
-  const [rowsInView, observeRow] = useRowsInView();
-  const inView = shownRows ?? rowsInView;
+  const [inView, observeRow] = useRowsInView();
   const viewed = useMemo(() => board && usesPools ? viewedPools(board, inView) : [], [board, usesPools, inView]);
   const poolKey = viewed.join(",");
   const { setPools } = pools;

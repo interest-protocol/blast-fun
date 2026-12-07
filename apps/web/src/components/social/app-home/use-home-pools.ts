@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_COLUMN_ROWS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { useLiveDiscovery } from "#web/components/launchpad/discovery/discovery-live.ts";
@@ -33,6 +33,7 @@ export type HomePools = Readonly<{
 /** Stats are applied in one batch per flush, so a burst of frames renders the Home once. */
 const FLUSH_MS = 250;
 const MAX_LAUNCHES = 20;
+const MAX_RETAINED_COINS = APP_HOME_COLUMNS.length * APP_HOME_COLUMN_ROWS;
 
 type Flush = Readonly<{ stats: ReadonlyMap<string, LiveStat>; trails: ReadonlyMap<string, Trail>; arrivals: Readonly<{ items: readonly Arrival[]; seq: number }> }>;
 const EMPTY_FLUSH: Flush = { stats: new Map(), trails: new Map(), arrivals: { items: [], seq: 0 } };
@@ -94,7 +95,7 @@ function useLaunches(newPage: ReturnType<typeof useLiveDiscovery>["pages"]["new"
  * Subscribe to stats for the pools in view. Basic lane feeds use these stats for dated holder and
  * volume observations. Without a lane feed, also follow the bonding pages and report launches,
  * curves crossing 40%, and migrations. `board` supplies each coin's current lane when a frame lands.
- * Disabling the fallback clears its state so enabling it again cannot replay an old batch.
+ * Disabling the fallback clears its cues. Committed measurements can outlive the subscription.
  */
 export function useHomePools(enabled: boolean, board: RefObject<Board | null>, homeWindow: HomeWindow, discoverLaunches: boolean): HomePools {
   const { pages } = useLiveDiscovery(enabled && discoverLaunches);
@@ -117,19 +118,10 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
   if (wasEnabled !== enabled) {
     setWasEnabled(enabled);
     if (!enabled) {
-      setFlush(EMPTY_FLUSH);
+      setFlush({ ...EMPTY_FLUSH, stats: flush.stats });
       setHealth("live");
     }
   }
-  useEffect(() => {
-    if (!enabled) return;
-    const stats = statsRef.current;
-    const trails = trailsRef.current;
-    return () => {
-      stats.clear();
-      trails.clear();
-    };
-  }, [enabled]);
   useEffect(() => {
     const hub = enabled && poolList ? tabMarketStream() : null;
     if (!hub) return;
@@ -164,7 +156,15 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     };
     const update = (key: string, row: Readonly<{ coin: AppHomeCoin; column: AppHomeColumn }> | null, next: LiveStat) => {
       const before = stats.get(key) ?? (row ? readStage(row.coin) : null);
+      stats.delete(key);
       stats.set(key, next);
+      if (stats.size > MAX_RETAINED_COINS) {
+        const oldest = stats.keys().next().value;
+        if (oldest !== undefined) {
+          stats.delete(oldest);
+          trails.delete(oldest);
+        }
+      }
       const trail = trails.get(key);
       const extended = extendTrail(trail, next.atMs, next.marketCapUsd);
       if (extended && extended !== trail) {
@@ -202,7 +202,11 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     });
     return () => {
       subscription.stop();
-      if (timer !== null) window.clearTimeout(timer);
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        const accepted = new Map(stats);
+        setFlush((current) => ({ ...current, stats: accepted }));
+      }
     };
   }, [enabled, poolList, board]);
 

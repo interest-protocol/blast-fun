@@ -29,7 +29,7 @@ import { followingCoinPagesQuery } from "../../coin-home/home-client";
 import { homeCoinKey } from "../../coin-home/home-model";
 import { useSocialViewer } from "../../SignInGate";
 import { followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
-import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
+import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
@@ -75,8 +75,6 @@ function emptyWord(failed: boolean, board: Board["board"], column: AppHomeColumn
 
 /** A parked mouse stops holding its lane after this long (the wide Home's rule). */
 const IDLE_RELEASE_MS = 3_000;
-/** Each lane's first rows stream on a relay without lanes: the pool cap shared by three lanes. */
-const LANE_POOLS = Math.floor(APP_HOME_LIVE_POOLS / APP_HOME_COLUMNS.length);
 /** The Following read's page size (as the phone reads it). */
 const FOLLOWING_READ_LIMIT = 50;
 
@@ -106,6 +104,7 @@ type CoinContext = DesktopListContext & Readonly<{
   pop?: TradePop | null;
   arrival?: number;
   inactive?: boolean;
+  observe?: Board["observe"];
 }>;
 
 function sellable(buy: RowBuy | null): boolean {
@@ -113,7 +112,7 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false }: CoinContext): ReactNode {
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe }: CoinContext): ReactNode {
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
@@ -124,7 +123,8 @@ function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, b
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"
-    ? <DesktopCoinCard arrival={arrival} inactive={inactive} key={coin.key} pop={pop} {...shared} />
+    ? <DesktopCoinCard arrival={arrival} inactive={inactive} key={coin.key} pop={pop}
+      watch={observe && !inactive ? { key: statKey(row.coin_type), ref: observe } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
 }
 
@@ -144,7 +144,7 @@ function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows"
 }
 
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
-export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, onViewed, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
+export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
@@ -152,8 +152,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   figuresOf: Board["figuresOf"];
   pops: Board["trades"]["pops"];
   view: DesktopView;
-  /** The rows to stream on a relay without lanes: each shown lane's first rows, up to the pool cap. */
-  onViewed: (keys: readonly string[]) => void;
+  observe?: Board["observe"];
 }>) {
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
@@ -173,10 +172,6 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
   const staleNotice = <LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} />;
-  const viewedKey = (view === "grid" ? [home.lane] : APP_HOME_COLUMNS)
-    .flatMap((column) => visible(column).slice(0, view === "grid" ? APP_HOME_LIVE_POOLS : LANE_POOLS).map((row) => statKey(row.coin_type)))
-    .join(",");
-  useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
 
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], filter, limit]),
@@ -188,7 +183,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
-        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat),
+        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
       });
     });
   };
@@ -250,7 +245,9 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
                 {rowsOf(column, "list", rows).map((node, index) => {
                   const row = rows[index]!;
                   const key = homeCoinKey(row);
-                  return <div data-list-row={key} inert={isInactive(column, statKey(row.coin_type))} key={key}>{node}</div>;
+                  const stat = statKey(row.coin_type);
+                  const inactive = isInactive(column, stat);
+                  return <div data-list-row={key} data-stat={stat} inert={inactive} key={key} ref={inactive ? undefined : observe}>{node}</div>;
                 })}
               </RankMotion> : null}
             </DesktopLane>

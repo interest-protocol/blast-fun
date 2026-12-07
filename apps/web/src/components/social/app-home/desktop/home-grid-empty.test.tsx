@@ -39,7 +39,6 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
     }}
     nowMs={0}
     onMore={noop}
-    onViewed={noop}
     pops={new Map()}
     presses={0}
     quickSell={() => ({ disabled: true, onSell: noop })}

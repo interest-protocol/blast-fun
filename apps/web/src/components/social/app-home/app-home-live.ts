@@ -273,7 +273,7 @@ export function laneStats(views: LaneViews): LiveStats {
   return stats;
 }
 
-/** Basic lanes own market fields while connected. With no lanes, newer visible-pool frames own them. */
+/** Keep newer pool observations across a lane outage. Fresh basic lanes keep ownership of market fields. */
 export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOwnsMarket = false): LiveStats {
   const stats = new Map(lanes);
   for (const [key, pool] of pools) {
@@ -285,7 +285,8 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
     const poolVolume = pool.dayVolume && (!lane.dayVolume ||
       (pool.dayVolume.checkpoint >= lane.dayVolume.checkpoint && pool.dayVolume.atMs >= lane.dayVolume.atMs));
-    const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs;
+    const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
+      && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
     if (!observedPoolHolders && !poolVolume && !usePoolMarket && !pool.tapeTrades) continue;
     const market = usePoolMarket ? {
       checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),

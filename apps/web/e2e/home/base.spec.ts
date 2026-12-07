@@ -139,6 +139,7 @@ for (const frame of FRAMES) {
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
+    await home.page.waitForFunction(() => !navigator.onLine);
     await moon.waitFor();
     const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
     await home.context.setOffline(false);
@@ -168,6 +169,40 @@ for (const frame of FRAMES) {
     await stub.laneMode("full");
     await stale.waitFor({ state: "hidden" });
     await home.row("MOON").waitFor();
+  });
+
+  test(`${frame}: visible launch metrics keep moving while the lane publisher is stale`, async (t) => {
+    const home = await openHome(t, { frame, homeHttpUnavailable: true, laneMode: "stale" });
+    const stale = home.page.getByText("Showing last available launches", { exact: true });
+    await stale.waitFor();
+    for (const [symbol, holders, volume] of [["MOON", 321, 723], ["SNOW", 322, 724], ["AUG", 323, 725]] as const) {
+      await showRow(home.page, frame, symbol);
+      const row = home.row(symbol);
+      await row.waitFor();
+      await home.live({ scope: `pool:${poolOf(COINS[symbol]!)}` });
+      const updated = await stub.tick({ symbol, holders, volume, capPct: 20 });
+      await row.locator(`[data-holder-count="${holders}"]`).waitFor();
+      if (symbol === "MOON") await row.locator('[data-holder-change="281"]').waitFor();
+      await row.locator(`[title="24h volume: $${volume}"]`).waitFor();
+      await eventually(async () => {
+        const shown = marketCap(await rowText(row));
+        return shown !== undefined && Math.abs(shown - updated.cap) / updated.cap < 0.006;
+      }, `${symbol} market cap from the pool`);
+    }
+    if (frame === "desktop") {
+      const tide = home.row("TIDE");
+      await tide.scrollIntoViewIfNeeded();
+      await home.live({ scope: `pool:${poolOf(COINS.TIDE!)}` });
+      await stub.tick({ symbol: "TIDE", holders: 324, volume: 726 });
+      await tide.locator('[data-holder-count="324"]').waitFor();
+    }
+    await stale.waitFor();
+    await stub.tick({ symbol: "AUG", holders: 333, volume: 735 });
+    await stub.laneMode("full");
+    await stale.waitFor({ state: "hidden" });
+    const august = home.row("AUG");
+    await august.locator('[data-holder-count="333"]').waitFor();
+    await august.locator('[title="24h volume: $735"]').waitFor();
   });
 
   test(`${frame}: the Launches, Trending, Following and Posts tabs each open their list`, async (t) => {
