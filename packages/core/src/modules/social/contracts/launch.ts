@@ -69,7 +69,7 @@ export const socialLaunchDraftPublishedPath = (id: string): string => `${socialL
 
 /** A save body is at most 16 KiB (32 recipients with labels fit in about 6 KiB). */
 export const LAUNCH_DRAFT_BODY_LIMIT_BYTES = 16 * 1_024;
-/** The editable draft quota and the size of one saved-drafts page. */
+/** The editable draft quota and maximum recent draft results. */
 export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
 export type LaunchDraftSummary = Readonly<z.infer<typeof launchDraftSummarySchema>>;
@@ -171,8 +171,8 @@ export const launchDraftSummarySchema = z.strictObject({
 });
 export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
-  next_cursor: z.string().uuid().optional(),
 });
+export const launchDraftAbandonedSchema = z.strictObject({ abandoned: z.literal(true) });
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
   creation_stamp: launchCreationStampSchema.optional(),

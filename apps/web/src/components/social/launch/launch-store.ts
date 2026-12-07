@@ -5,7 +5,7 @@ import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
-import type { LaunchDraftList, LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
@@ -56,8 +56,6 @@ export type LaunchState = Readonly<{
   amountsFor: string | null;
   /** Latest admitted server response, including fields hidden by newer local edits. */
   stored: LaunchDraftResponse | null;
-  savedDrafts: LaunchDraftList["drafts"];
-  savedDraftsCursor: string | null;
   /** Local content is not yet confirmed saved. */
   dirty: boolean;
   /**
@@ -137,8 +135,6 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     raiseMinimum: null,
     amountsFor: quote,
     stored: null,
-    savedDrafts: [],
-    savedDraftsCursor: null,
     dirty: false,
     staleDraft: false,
     saveConflict: false,

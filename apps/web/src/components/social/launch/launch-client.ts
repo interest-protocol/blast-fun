@@ -2,6 +2,7 @@ import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   SOCIAL_LAUNCH_DRAFTS_PATH,
+  launchDraftAbandonedSchema,
   launchDraftListSchema,
   launchDraftResponseSchema,
   launchPublishResponseSchema,
@@ -37,10 +38,14 @@ function generationPath(path: string, version?: number): string {
   return `${path}?${query}`;
 }
 
-export function fetchLaunchDrafts(options: LaunchApiOptions, after?: string): Promise<LaunchApiResult<LaunchDraftList>> {
-  const query = new URLSearchParams({ [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1" });
-  if (after) query.set("after", after);
-  return call(options, `${SOCIAL_LAUNCH_DRAFTS_PATH}?${query}`, { method: "GET" }, launchDraftListSchema);
+export function fetchLaunchDrafts(options: LaunchApiOptions): Promise<LaunchApiResult<LaunchDraftList>> {
+  return call(options, SOCIAL_LAUNCH_DRAFTS_PATH, { method: "GET" }, launchDraftListSchema);
+}
+
+export function abandonLaunchDraft(options: LaunchApiOptions, draftId: string, creationStamp?: string) {
+  return call(options, socialLaunchDraftPath(draftId), {
+    method: "PUT", json: { abandon: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}) },
+  }, launchDraftAbandonedSchema);
 }
 
 export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {

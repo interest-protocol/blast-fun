@@ -192,7 +192,7 @@ test("Focusing Undo after clicking Reset draft also holds the offer", async () =
 });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  test(`${viewport.width}px: a paused second step can start a fresh draft and keeps the previous attempt`, async () => {
+  test(`${viewport.width}px: resetting a paused second step opens a blank draft`, async () => {
     const target = await browser.newPage({ viewport, hasTouch: viewport.width === 390, reducedMotion: "reduce" });
     try {
       await isolateFixtureApi(target);
@@ -223,7 +223,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await sheet.waitFor({ state: "hidden" });
       await target.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Coin");
       assert.equal(await target.locator("[data-launch-page]").getAttribute("data-step"), "coin");
-      assert.equal(await target.getByRole("combobox", { name: "Saved drafts" }).locator(`option[value="${previous}"]`).count(), 1);
+      assert.equal(await target.getByRole("combobox", { name: "Saved drafts" }).count(), 0);
+      assert.notEqual(await target.evaluate(() => globalThis.launchFixture.store.get().draftId), previous);
       assert.equal(await target.evaluate(() => globalThis.launchFixture.store.get().draft.name), "");
     } finally {
       await target.close();

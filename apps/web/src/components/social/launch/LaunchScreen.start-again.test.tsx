@@ -1544,11 +1544,10 @@ test("A stale launch can reset to a fresh draft without changing the saved attem
   assert.equal(reset.version, 0);
   assert.equal(reset.draft.name, "");
   assert.equal(reset.step, "coin");
-  assert.equal(reset.savedDrafts[0]?.draft_id, initial.draftId);
+  assert.equal(reset.stored, null);
   assert.equal(new URL(dom.window.location.href).searchParams.get("new_draft"), reset.draftId);
   const saved = await draftResponse(reset, { ...reset.draft, name: "New coin" }, 1).json() as LaunchDraftResponse;
   await act(async () => { assert.equal(adoptLaunchDraft(saved, "save"), true); });
-  assert.equal(new URL(dom.window.location.href).searchParams.get("draft"), reset.draftId);
   assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false);
 });
 

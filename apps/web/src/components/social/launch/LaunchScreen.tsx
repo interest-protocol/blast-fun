@@ -8,7 +8,6 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -35,7 +34,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, useOlderLaunchDrafts, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -208,31 +207,13 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
-function SavedLaunchDrafts({ others, state, loadOlder }: Readonly<{ others: LaunchState["savedDrafts"]; state: LaunchState; loadOlder?: () => void }>) {
-  return <SelectField aria-label="Saved drafts" disabled={state.dirty || state.sheetOpen || state.checkingDraftEdit}
-    onChange={(event) => {
-      const { value } = event.currentTarget;
-      if (value === "older") loadOlder?.();
-      // Selecting another draft restarts this editor and its scoped save queue.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      else location.assign(`/launch?draft=${value}`);
-    }} size="chip" value="">
-    <option value="" disabled>Saved drafts</option>
-    {others.map((draft) => <option key={draft.draft_id} value={draft.draft_id}>
-      {`${draft.name || "Untitled draft"}${draft.symbol ? ` ($${draft.symbol})` : ""} · ${new Date(draft.updated_at_ms).toLocaleString()}`}
-    </option>)}
-    {loadOlder && state.savedDraftsCursor ? <option value="older">Load older drafts</option> : null}
-  </SelectField>;
-}
-
 /** The shared page header and body for all four draft steps. */
-export function LaunchPageFrame({ state, save, edit, loadOlder, off, children, before, after }: Readonly<{
-  state: LaunchState; save?: SaveLaunch; edit?: () => void; loadOlder?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
+export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, off, children, before, after }: Readonly<{
+  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
 }>) {
   const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
-    ? <Button className={lcx("lc-reset")} onClick={resetToFreshLaunchDraft} size="xs" variant="danger">Reset draft</Button>
+    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
     : <ResetDraft save={save} state={state} />;
-  const others = state.phase === "ready" ? state.savedDrafts.filter((draft) => draft.draft_id !== state.draftId) : [];
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
@@ -245,7 +226,7 @@ export function LaunchPageFrame({ state, save, edit, loadOlder, off, children, b
           <Button disabled={state.checkingDraftEdit} onClick={edit} size="chip" variant="secondary">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</Button>
         ) : null}
         {reset}
-      </>} sub={others.length || state.savedDraftsCursor ? <SavedLaunchDrafts loadOlder={loadOlder} others={others} state={state} /> : undefined} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
+      </>} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
           <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
@@ -331,7 +312,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);
   const edit = useLaunchDraftEdit(api);
-  const loadOlder = useOlderLaunchDrafts(api);
+  const resetFresh = useFreshLaunchReset(api);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -350,7 +331,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetToFreshLaunchDraft} state={state} />} before={bridges} edit={edit} loadOlder={loadOlder} off={off !== null} save={save} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} off={off !== null} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}

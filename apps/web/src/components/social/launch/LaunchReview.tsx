@@ -403,7 +403,7 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
       {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
         onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
         onReset={!done && state.publishError && canResetToFreshLaunchDraft(state) ? onReset : undefined}
-        resetNote={state.dirty ? "Reset clears unsaved edits." : state.stored ? "Reset keeps this attempt in Saved drafts." : "Reset opens a blank draft."}
+        resetNote={state.dirty ? "Reset clears unsaved edits." : "Reset starts a new draft."}
         returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );

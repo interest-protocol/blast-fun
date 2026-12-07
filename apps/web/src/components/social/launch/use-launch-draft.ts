@@ -16,7 +16,7 @@ import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
-import { fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
+import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
@@ -57,7 +57,6 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   if (typeof window !== "undefined" && current.accountId && freshDraftInHistory(current.accountId) === body.draft_id) {
     const url = new URL(window.location.href);
     url.searchParams.delete("new_draft");
-    url.searchParams.set("draft", body.draft_id);
     window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
   }
   const keepTyping = source === "save";
@@ -103,23 +102,17 @@ function freshDraftInHistory(owner: string): string | null {
 }
 
 /** Leave any saved transaction attached to the original draft and open a blank editor immediately. */
-export function resetToFreshLaunchDraft(): void {
+export function resetToFreshLaunchDraft(): LaunchState | null {
   const current = launchStore.get();
-  if (!current.accountId || !canResetToFreshLaunchDraft(current)) return;
+  if (!current.accountId || !canResetToFreshLaunchDraft(current)) return null;
   const draftId = crypto.randomUUID();
-  const { stored } = current;
-  const savedDrafts = current.publishedLaunchId
-    ? current.savedDrafts.filter((draft) => draft.draft_id !== current.draftId)
-    : current.savedDrafts;
-  const previous = stored && !current.publishedLaunchId && !stored.published_launch_id && !savedDrafts.some((draft) => draft.draft_id === stored.draft_id)
-    ? [{ draft_id: stored.draft_id, version: stored.version, name: stored.draft.name, symbol: stored.draft.symbol, updated_at_ms: stored.updated_at_ms, logo_url: stored.logo_url }, ...savedDrafts]
-    : savedDrafts;
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
   launchStore.reset({
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
-    selfAddress: current.selfAddress, networkFees: current.networkFees, savedDrafts: previous, savedDraftsCursor: current.savedDraftsCursor,
+    selfAddress: current.selfAddress, networkFees: current.networkFees,
   });
   goToLaunchStep("coin");
+  return current;
 }
 
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
@@ -128,15 +121,15 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
     const current = launchStore.get();
     return !signal.aborted && current.accountId === owner && current.editorEpoch === epoch && !current.saveConflict;
   };
-  const latest = await fetchLaunchDrafts(api(signal));
-  if (!inEditor()) return;
-  if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
-  const { drafts, next_cursor: cursor } = latest.body;
-  launchStore.set({ savedDrafts: drafts, savedDraftsCursor: cursor ?? null });
   const fresh = freshDraftInHistory(owner);
-  const requested = new URLSearchParams(location.search).get("draft") ?? fresh;
-  const selected = requested && CREATE_DRAFT_ID_PATTERN.test(requested) ? requested : null;
-  const draftId = selected ?? drafts[0]?.draft_id;
+  const selected = fresh && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
+  let draftId = selected;
+  if (!draftId) {
+    const latest = await fetchLaunchDrafts(api(signal));
+    if (!inEditor()) return;
+    if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
+    draftId = latest.body.drafts[0]?.draft_id ?? null;
+  }
   if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
   const draft = await fetchLaunchDraft(api(signal), draftId);
   if (!inEditor()) return;
@@ -153,26 +146,25 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   }
 }
 
-export function useOlderLaunchDrafts(api: Api): () => void {
+export function useFreshLaunchReset(api: Api): () => void {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
   return useCallback(() => {
-    const { editorEpoch, savedDraftsCursor } = launchStore.get();
-    if (!savedDraftsCursor) return;
     const scope = captureScope();
-    void draftRequestWithin(api, (options) => fetchLaunchDrafts(options, savedDraftsCursor)).then((answer) => {
-      const current = launchStore.get();
-      if (!scope() || current.editorEpoch !== editorEpoch || current.savedDraftsCursor !== savedDraftsCursor) return;
-      if (answer.status !== "ok") {
-        toast("Saved drafts couldn’t load", { tone: "error", sub: "Try again." });
-        return;
-      }
-      const known = new Set(current.savedDrafts.map((draft) => draft.draft_id));
-      launchStore.set({
-        savedDrafts: [...current.savedDrafts, ...answer.body.drafts.filter((draft) => !known.has(draft.draft_id))],
-        savedDraftsCursor: answer.body.next_cursor ?? null,
-      });
-    });
+    const old = resetToFreshLaunchDraft();
+    if (!old?.draftId || old.publishedLaunchId) return;
+    const draftId = old.draftId;
+    const retire = () => {
+      const reportFailure = () => {
+        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub: "The old draft may return when you reopen Launch.", action: { label: "Retry", onClick: retire } });
+      };
+      void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
+        if (!scope()) return;
+        const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
+        if (answer.status !== "ok") reportFailure();
+      })).catch(reportFailure);
+    };
+    retire();
   }, [api, captureScope, toast]);
 }
 

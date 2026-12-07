@@ -60,6 +60,7 @@ import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/re
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
+  abandonLaunchDraft,
   changeLaunchFirstBuy,
   deleteLaunchDraft,
   listLaunchDrafts,
@@ -433,8 +434,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     };
   }
 
-  async function ownedDraft(context: Context): Promise<LaunchDraftRow> {
-    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request)));
+  async function ownedDraft(context: Context, includeAbandoned = false): Promise<LaunchDraftRow> {
+    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request), includeAbandoned));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -657,7 +658,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * reservation was dropped cost the creator the launch.
    */
   async function stepPersisted(context: Context, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<boolean> {
-    return ownedDraft(context).then(
+    return ownedDraft(context, true).then(
       (row) => row.publication?.steps[step]?.digest === proposed.digest,
       (error: unknown) => !(error instanceof SocialRouteError && error.code === "not_found"));
   }
@@ -772,14 +773,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
-        const query = new URL(context.request.url).searchParams;
-        const paged = query.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1";
-        const after = paged ? socialInput(z.uuid().optional(), query.get("after") ?? undefined) ?? null : null;
-        const limit = LAUNCH_DRAFT_LIMIT + Number(paged);
-        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, limit, supportsCreatorRecipient(context.request), after)), { operation: "list" }, { sampleRate: 0.1 });
-        const page = drafts.slice(0, LAUNCH_DRAFT_LIMIT);
-        const next = drafts.length > page.length ? page.at(-1)?.draft_id : undefined;
-        return context.json({ drafts: page, ...(next ? { next_cursor: next } : {}) } satisfies LaunchDraftList);
+        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsCreatorRecipient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
+        return context.json({ drafts } satisfies LaunchDraftList);
       }),
     }),
 
@@ -792,6 +787,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
+        if (body.abandon === true) {
+          exactKeys(body, ["abandon"], ["creation_stamp"]);
+          const stamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
+          await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+          return context.json({ abandoned: true as const });
+        }
         if (body.edit_after_failure === true) {
           exactKeys(body, ["version", "edit_after_failure"], ["creation_stamp"]);
           return context.json(await editAfterFailure(context, versionOf(body.version), socialInput(launchCreationStampSchema.optional(), body.creation_stamp)));
@@ -911,7 +912,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
     published: Object.freeze({
       POST: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_PUBLISHED_ROUTE, bucket: "social_create" }, async (context) => {
-        const row = await ownedDraft(context);
+        const row = await ownedDraft(context, true);
         const body = await readJson(context.request, 1_024);
         exactKeys(body, ["launch_id"]);
         const launchId = socialInput(z.string().regex(SUI_OBJECT_ID_PATTERN), body.launch_id);
