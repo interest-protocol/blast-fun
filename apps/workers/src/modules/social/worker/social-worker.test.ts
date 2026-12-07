@@ -138,7 +138,7 @@ test("Discord social alerts show impact and operator guidance without account da
   const endpoint = "https://discord.com/api/webhooks/123/fixture";
   const alerts = createSocialAlerts({
     webhookUrl: endpoint + "/slack?thread_id=456", log: () => {}, fetcher: async (target, init) => {
-      assert.equal(target, endpoint + "?thread_id=456");
+      assert.equal(target, endpoint + "?thread_id=456&wait=true");
       const body = JSON.parse(String(init?.body));
       assert.deepEqual(body.allowed_mentions.parse, []);
       assert.match(body.embeds[0].title, /same wallet/);
