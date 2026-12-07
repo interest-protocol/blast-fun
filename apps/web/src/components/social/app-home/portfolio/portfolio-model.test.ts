@@ -82,13 +82,17 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
   };
   const compact: PortfolioSummaryState = { status: "ready", summary: { ...READY.summary, total_usd: 1045 } };
   const prices = new Map([[STONE, 1.1]]);
-  const live = liveSummary(compact, snapshot, prices, key, full);
+  const recent = { portfolio: full, updatedAt: 200, summaryUpdatedAt: 150 };
+  const live = liveSummary(compact, snapshot, prices, key, recent);
   assert.equal(live.status === "ready" && live.summary.total_usd, 1130);
   assert.deepEqual(live.status === "ready" && live.summary.today, rolling);
   for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }]) {
-    const unchanged = liveSummary(compact, snapshot, prices, key, stale);
+    const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }
+  const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
+  const unchanged = liveSummary(compact, snapshot, prices, key, cached);
+  assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
 });
 
 test("a sale right after another is cut from what is left until the balance read moves", () => {

@@ -153,12 +153,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio });
+  const { holdings, owned, dataUpdatedAt } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio });
 
   const streamed = usePortfolioPrices(signedIn ? owned : null);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, holdings),
-    [read, portfolio, prices, holdings]);
+  const summaryUpdatedAt = client.getQueryState(portfolioQuery(noToken).queryKey)?.dataUpdatedAt;
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
+    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   const ticks = useTicks(state, coins);
 
@@ -442,7 +443,7 @@ function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; sig
   const wanted = signedIn && (open || walletOpen) && token !== undefined;
   const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: wanted, retry: false }, client);
   const holdings = full.data ?? (full.isError ? summary : null);
-  return { holdings, owned: holdings ?? summary };
+  return { holdings, owned: holdings ?? summary, dataUpdatedAt: full.dataUpdatedAt };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */

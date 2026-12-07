@@ -80,10 +80,14 @@ export function liveCoin(coin: PortfolioCoin, price: number | undefined): Portfo
   };
 }
 
-/** An equally recent, complete wallet read can value its own rows against the live stream. */
-function liveValuation(snapshot: SocialPortfolio, holdings: SocialPortfolio | null | undefined): SocialPortfolio | null {
+type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
+
+/** A full wallet read can price its own rows when it covers the same balances and is still current. */
+function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined): SocialPortfolio | null {
+  if (read?.summaryUpdatedAt === undefined || read.updatedAt < read.summaryUpdatedAt) return null;
+  const { portfolio: holdings } = read;
   const checkpoint = snapshot.wallet_sync?.checkpoint;
-  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint
+  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint || holdings.coin_summary
     || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
     || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
   return holdings;
@@ -93,7 +97,7 @@ function liveValuation(snapshot: SocialPortfolio, holdings: SocialPortfolio | nu
  * Reprice a wallet using the values and coin rows from one read. Keep the compact
  * snapshot's 24-hour figure when another read supplies the live dollar total.
  */
-export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: SocialPortfolio | null): PortfolioSummaryState {
+export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
   const full = liveValuation(portfolio, holdings);
   const summary = full ? shellPortfolioSummary(full, new Map()) : state.summary;
