@@ -103,7 +103,7 @@ test("warm Portfolio navigation shows its saved total and starts private reads o
 
   await render(false);
   const expected = [
-    "/api/social/me/portfolio/coins?page=1&q=&hide_small=true",
+    "/api/social/me/portfolio/coins?page=1&q=&hide_small=true&wallet=active",
     "/api/social/me/portfolio/history?range=1m",
     "/api/social/me/portfolio/history?range=1w",
     "/api/social/me/portfolio/history?range=all",

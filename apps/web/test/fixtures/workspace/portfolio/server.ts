@@ -14,7 +14,7 @@ import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfol
 import { createSocialProfileRoutes } from "@blast/server/modules/social/profiles/route.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { parseTradeCoinListQuery, readTradeCoinPage } from "@blast/server/modules/social/trades/coin-list.ts";
-import { portfolioFixtureConfiguration } from "./configuration.ts";
+import { portfolioAddress, portfolioFixtureConfiguration } from "./configuration.ts";
 const configuration = portfolioFixtureConfiguration();
 const authentication = JSON.parse(readFileSync(`${configuration.directory}/auth.json`, "utf8"));
 const runtime = new URL(configuration.url);
@@ -27,7 +27,14 @@ const common = { kit, database, now: () => authentication.now, config: async () 
 export const meRoute = createSocialMeRoute({ kit, accounts });
 export const settingsRoute = createSocialSettingsRoute({ kit, database });
 export const workspaceRoute = createSocialWorkspaceRoute({ kit, database });
-export const portfolioRoute = createSocialPortfolioRoute({ ...common, wallets: accounts });
+export const portfolioRoute = createSocialPortfolioRoute({
+  ...common, wallets: accounts,
+  activeWallet: async (caller) => {
+    if (caller.kind === "wallet") return caller.address;
+    if (caller.did === "did:privy:t020-1") return portfolioAddress(1);
+    return caller.did === "did:privy:t020-2" ? portfolioAddress(3) : null;
+  },
+});
 export const profiles = createSocialProfileRoutes({ ...common, primary: database });
 export const home = createSocialHomeRoutes({ ...common, ledgerDatabase: database, wallets: accounts, terms: null });
 // The existing production public coin-list boundary, with the same parser/read and route policy.

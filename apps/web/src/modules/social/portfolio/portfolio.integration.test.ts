@@ -23,7 +23,7 @@ import { NO_COST_BASIS, type SocialPortfolio } from "@blast/core/modules/social/
 import { CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
-import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
@@ -59,6 +59,7 @@ const SUI = PORTFOLIO_COIN_TYPES.sui;
 const USDC = PORTFOLIO_COIN_TYPES.usdc;
 
 const KAI_SECOND_WALLET = hex("ca2");
+const SLUSH_SESSION = "s".repeat(43);
 const ENDED_PRESALE = hex("5eed0");
 const P = FEED_STORY_PRESALES;
 const W = FEED_STORY_WALLETS;
@@ -173,6 +174,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
         appId: APP_ID,
         verificationKey: keys.publicKey.export({ format: "pem", type: "spki" }).toString(),
       }),
+      walletSessions: { live: async (token) => token === SLUSH_SESSION ? { address: KAI_SECOND_WALLET } : null },
       limiter: new PostgresRateLimitEnforcer({ pool: webPool, subjectPepper: PEPPER }),
       accounts,
       primary: () => webPool,
@@ -183,13 +185,15 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner,timestamp_ms) VALUES ($1,$2) ON CONFLICT DO NOTHING", [owner,NOW]);
     }
     const primary = autocommitReader(webPool, "social", { prepare: true });
+    const activeWallet = async (caller: SocialCaller) =>
+      caller.kind === "wallet" ? caller.address : caller.did === "did:privy:feed-story-kai" ? W.kai : W.nova;
     const route = createSocialPortfolioRoute({
-      kit, wallets: accounts, database: () => primary, now: () => NOW,
+      kit, wallets: accounts, activeWallet, database: () => primary, now: () => NOW,
     });
     const down: ReadableDatabase = {
       read: () => Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })),
     };
-    const routeDown = createSocialPortfolioRoute({ kit, wallets: accounts, database: () => down, now: () => NOW });
+    const routeDown = createSocialPortfolioRoute({ kit, wallets: accounts, activeWallet, database: () => down, now: () => NOW });
     const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, now: () => NOW });
     const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, now: () => NOW });
     const request = (headers: Record<string, string>, query = "") =>
@@ -233,7 +237,7 @@ async function refused(response: Response, status: number, code: string, cache =
 const PORTFOLIO_KEYS = ["balances", "positions", "coins", "vesting", "totals", "trend", "wallet_sync", "commitments", "prices_as_of_ms", "unavailable"];
 
 test("T-019-AC-1 (AC-110): A and B each get only their own wallets' data; no parameter selects another account", { skip }, async () => {
-  await withFixture(async ({ get }) => {
+  await withFixture(async ({ get, getCoins }) => {
     const kai = await ok(await get({ authorization: KAI }));
     assert.equal(kai.balances?.sui.atoms, "3500000000");
     assert.deepEqual(kai.positions?.map((p) => p.presale_id).sort(), [
@@ -246,8 +250,17 @@ test("T-019-AC-1 (AC-110): A and B each get only their own wallets' data; no par
     // Nova authored nothing anyone acted through.
     assert.deepEqual(nova.totals, { people: 0, volume_usd: "0.00" });
 
+    const active = await ok(await get({ authorization: KAI }, "?wallet=active"));
+    assert.deepEqual(active.balances, (await ok(await get({ authorization: KAI }, `?wallet=${W.kai}`))).balances);
+    assert.equal(active.trend, null, "account-wide history cannot describe one of two linked wallets");
+    assert.equal(active.balances?.sui.atoms, BALANCES[`${W.kai}|${SUI}`]);
     const selected = await ok(await get({ authorization: KAI }, `?wallet=${KAI_SECOND_WALLET}`));
     assert.equal(selected.balances?.sui.atoms, "2000000000");
+    const slush = { origin: ORIGIN, cookie: `__Host-blast_wallet=${SLUSH_SESSION}` };
+    assert.deepEqual((await ok(await get(slush, "?wallet=active"))).balances, selected.balances);
+    const slushCoins = await getCoins(slush, "?wallet=active");
+    assert.equal(slushCoins.status, 200);
+    assert.deepEqual(await slushCoins.json(), await (await getCoins(slush, `?wallet=${KAI_SECOND_WALLET}`)).json());
     assert.equal(selected.positions?.find(p => p.presale_id === P.open)?.commitment, "30000000");
     await refused(await get({ authorization: NOVA }, `?wallet=${W.kai}`), 404, "not_found");
 

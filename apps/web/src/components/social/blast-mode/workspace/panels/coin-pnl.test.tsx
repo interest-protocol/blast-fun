@@ -47,7 +47,7 @@ test("reader requests the shared authenticated full portfolio, matches canonical
   let fetches = 0;
   t.mock.method(globalThis, "fetch", async (path: RequestInfo | URL, init?: RequestInit) => {
     fetches++;
-    assert.equal(path, "/api/social/me/portfolio");
+    assert.equal(path, "/api/social/me/portfolio?wallet=active");
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer owner-token");
     return failed ? new Response("unavailable", { status: 503 }) : Response.json({ balances: null, positions: [], commitments: null, coins: [{ ...coin, coin_type: "0x4::other::TEST", pnl_usd: "99999999.00" }, coin], vesting: null, totals: null, trend: null, prices_as_of_ms: null, unavailable: [], wallet_sync: { status: sync, checkpoint: null, as_of_ms: null } });
   });

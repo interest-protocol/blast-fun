@@ -37,6 +37,7 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
         return [{ address: ownedAddress, kind: "embedded", linked_at_ms: 0 }];
       },
     },
+    activeWallet: async () => outsideAddress,
     database: unused,
   });
   for (const [route, suffix] of [[routes.GET, ""], [routes.COINS, "/coins"]] as const) {
@@ -44,5 +45,7 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
       headers: { Authorization: "Bearer test" },
     });
     assert.equal((await route(request, testClient())).status, 404);
+    const active = new Request(request.url.replace(outsideAddress, "active"), request);
+    assert.equal((await route(active, testClient())).status, 404);
   }
 });

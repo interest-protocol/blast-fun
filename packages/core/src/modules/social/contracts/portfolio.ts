@@ -48,6 +48,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   history; the owner's own read shows the whole history.
  */
 export const SOCIAL_PORTFOLIO_ROUTE = "GET /api/social/me/portfolio";
+export const ACTIVE_PORTFOLIO_WALLET = "active";
 export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
 
 /** The parts a portfolio answer may be missing, in the order `unavailable` lists them. */

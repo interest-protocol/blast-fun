@@ -172,7 +172,8 @@ function usePortfolioHoldings(tab: PortfolioTab, active: boolean, getAccessToken
 
   const visibleCoins = [...new Map([...first.coins, ...second.coins].map(coin => [coin.key, coin])).values()];
   const { prices, salePrices } = usePortfolioPrices(visibleCoins, readingCoins);
-  const canReadHistory = active && !combined && !wallets.resolving;
+  const { account } = useSocialAccount();
+  const canReadHistory = active && !combined && !wallets.resolving && (account?.wallets.length ?? 0) <= 1;
   const history = usePortfolioHistory(getAccessToken, canReadHistory);
   const totals = portfolioTotals(shown, showingBoth, salePrices, prices.get("sui"));
   return {
