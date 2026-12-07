@@ -227,12 +227,15 @@ def release_main():
     result = runs / "result.json"
     promotion = runs / "promotion.json"
     if not result.exists():
-        if promotion.exists() and live_deployment()["id"] == json.loads(promotion.read_text())["candidate"]:
-            # An interrupted activation may have already switched live traffic.
-            # Preserve the deployment and report the missing hosted verdict.
-            deployment_id = None
-        else:
-            deployment_id = attempt(sha, runs)
+        # Retry an interrupted promotion only while its original predecessor is live.
+        unchanged = True
+        if promotion.exists():
+            previous = json.loads(promotion.read_text())["previous"]
+            try:
+                unchanged = live_deployment()["id"] == previous
+            except ReleaseGateError:
+                unchanged = False
+        deployment_id = attempt(sha, runs) if unchanged else None
         write_atomically(result, json.dumps({"deployment": deployment_id}))
     deployment_id = json.loads(result.read_text())["deployment"]
 
