@@ -220,20 +220,12 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   const button = row("MOON").locator('button[data-unavailable="true"]');
   await button.waitFor({ timeout: 30_000 });
   assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
+  const muted = await button.evaluate((node) => getComputedStyle(node).color);
   await page.getByRole("button", { name: "Show as grid" }).tap();
   const gridBuy = row("MOON").locator('.lg-qb[data-unavailable="true"]');
   await gridBuy.waitFor();
   assert.match(await gridBuy.getAttribute("aria-label") ?? "", /^You have 140\.10 SUI, this buy needs 200/);
-  const bolt = gridBuy.locator("svg");
-  assert.equal(await bolt.evaluate((node) => {
-    const css = getComputedStyle(node);
-    const sample = document.createElement("span");
-    sample.style.color = "var(--c-muted)";
-    node.parentElement?.append(sample);
-    const muted = getComputedStyle(sample).color;
-    sample.remove();
-    return css.color === muted;
-  }), true);
+  assert.equal(await gridBuy.locator("svg").evaluate((node) => getComputedStyle(node).color), muted);
   await gridBuy.tap();
   await page.getByText("Not enough SUI.", { exact: true }).waitFor();
 });
