@@ -227,7 +227,7 @@ def release_main():
         if live["id"] == deployment_id and commit_of(live) == sha:
             status(
                 sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified",
-                f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id}",
+                f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id.removeprefix('dpl_')}",
             )
         else:
             status(sha, "failure", "Live deployment changed before GitHub status publication")
