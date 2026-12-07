@@ -320,17 +320,8 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
     if (coin === null) return;
     const next = choosePair(pair, side, coin);
-    const candidate = curveCandidate(next.pair);
-    const market = available.find(({ coin: traded }) => traded.coin_type === candidate?.coin.coinType);
-    const quote = market?.quoteCoinType ? quoteCoinOf(market.quoteCoinType, held) : null;
-    const adjusted = candidate !== null && quote !== null ? withQuoteCoin(next.pair, candidate.direction, quote) : null;
-    const selectedPair = adjusted ?? next.pair;
-    setPair(selectedPair);
-    if (adjusted !== null && candidate !== null && pair.pay.coinType !== adjusted.pay.coinType) {
-      setField(typedAmount(switchedAmount(adjusted, candidate.direction), adjusted.pay.decimals));
-    } else if (next.clear) {
-      setField(typedAmount("", selectedPair.pay.decimals));
-    }
+    setPair(next.pair);
+    if (next.clear) setField(typedAmount("", next.pair.pay.decimals));
     onRecent(coin);
     setPicking(null);
   };
