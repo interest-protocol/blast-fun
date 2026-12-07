@@ -24,9 +24,10 @@
 }
 
 .payLabel {
-  display: grid;
-  gap: 0.0625rem;
-  text-align: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3125rem;
+  white-space: nowrap;
 }
 
 .payLabel > span {

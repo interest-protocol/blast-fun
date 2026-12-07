@@ -126,7 +126,7 @@ function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) =
 
 function notifyRevertedSale(job: SellJob, outcome: SellOutcome) {
   if (outcome.kind !== "reverted") return;
-  kitToast({ tone: "err", text: <DiagnosticText message={outcome.message} /> }, { id: `sell:${job.key}` });
+  kitToast({ tone: "err", text: <DiagnosticText message={outcome.message} />, wrapText: true }, { id: `sell:${job.key}` });
 }
 
 /** The sale's own toast when the swap path did not already show one. */

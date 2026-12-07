@@ -28,6 +28,7 @@ function quickBuyError(id: string, text: string, code: string) {
   kitToast({
     tone: "err",
     text: <DiagnosticText message={message} />,
+    wrapText: true,
     action: { label: "Dismiss", onClick: () => undefined },
   }, { id, duration: Infinity });
 }

@@ -33,6 +33,8 @@ export type KitToastContent = Readonly<{
   text: ReactNode;
   /** Tabular figures, for a line with amounts. */
   num?: boolean;
+  /** Keep a longer message readable at phone widths. */
+  wrapText?: boolean;
   /** The pill on the right (`.k-toast-act`): a link ("View") or an action. Either closes the toast. */
   action?: KitToastAction;
 }>;
@@ -56,7 +58,7 @@ export function KitToastStrong({ children }: Readonly<{ children: ReactNode }>) 
  * unmounting, and the toast answers with `aria-hidden`, which runs
  * `k-toast-out` (0.16 s). Outside sonner (a static example) it just renders.
  */
-export function KitToastView({ tone = "ok", icon, text, num = false, action, lg = false, onAction }: ViewProps) {
+export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = false, action, lg = false, onAction }: ViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -73,7 +75,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, action, lg 
   return (
     <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
       {glyph}
-      <span className={clsx("k-toast-text", styles.text, num && "num")}>{text}</span>
+      <span className={clsx("k-toast-text", wrapText && styles.wrapped, num && "num")}>{text}</span>
       {action === undefined ? null : "href" in action ? (
         <Link className="k-toast-act" href={action.href} onClick={onAction}>
           {action.label}

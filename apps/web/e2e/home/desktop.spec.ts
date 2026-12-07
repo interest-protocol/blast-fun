@@ -217,6 +217,34 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   assert.equal(await field.inputValue(), "", "the w was not typed into Search");
 });
 
+test("desktop: pay coin and wallet balance stay on one line inside each footer option", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
+  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
+  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
+  await assertEventually(async () => await options.count() === 2, "both currency balances");
+  for (const width of [1440, 960, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
+      const label = button.querySelector(":scope > span");
+      const balance = label?.querySelector("span");
+      if (!label?.firstChild || !balance) throw new Error("Missing currency label or balance");
+      const symbol = new Range();
+      symbol.selectNodeContents(label.firstChild);
+      const ticker = symbol.getBoundingClientRect();
+      const digits = balance.getBoundingClientRect();
+      const outer = button.getBoundingClientRect();
+      return { ticker: ticker.toJSON(), digits: digits.toJSON(), outer: outer.toJSON() };
+    }));
+    for (const { ticker, digits, outer } of boxes) {
+      assert.ok(digits.left > ticker.right, `at ${width}px the balance follows the symbol`);
+      assert.ok(digits.top < ticker.bottom && ticker.top < digits.bottom, `at ${width}px the text shares a line`);
+      assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
+    }
+    await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
+  }
+});
+
 test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes: Request[] = [];
