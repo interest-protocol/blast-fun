@@ -159,13 +159,14 @@ type Fixture = Readonly<{
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Readonly<{
   elapsedMs?: () => number;
+  now?: number;
   cached?: boolean;
   trackedPoolMarket?: (now: number) => ReturnType<NonNullable<SocialHomeRouteDependencies["trackedPoolMarket"]>>;
   trackedPoolLaunches?: SocialHomeRouteDependencies["trackedPoolLaunches"];
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  const now = Date.now();
+  const now = options.now ?? Date.now();
   checkpoint = 50_000;
   const mayaBuy1 = buy(W.mayaA, ORBIT, 40, now - 50 * MINUTE);
   const leoSell = sell(W.leo, ORBIT, 40, now - 9 * MINUTE);
@@ -812,11 +813,14 @@ test("Home lists opt in to circulating market cap and rolling change from a know
   withFixture(async ({ admin, coins, discover, following, now }) => {
     const orbitType = coinOf(P.orbit, "ORBIT");
     const hourStart = now - HOUR;
+    // The pinned fixture clock puts this observation in the next five-minute bucket.
+    const afterHourStart = hourStart + 1;
     const bucket = Math.floor(hourStart / (5 * MINUTE)) * (5 * MINUTE);
+    const afterHourStartBucket = Math.floor(afterHourStart / (5 * MINUTE)) * (5 * MINUTE);
     await seedChainRead(admin, {
       price_history: [
         { coin_type: orbitType, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.10", as_of_ms: bucket - MINUTE, source: "pool" },
-        { coin_type: orbitType, resolution: "5m", bucket_ms: bucket, usd_price: "0.20", as_of_ms: hourStart + 1, source: "pool" },
+        { coin_type: orbitType, resolution: "5m", bucket_ms: afterHourStartBucket, usd_price: "0.20", as_of_ms: afterHourStart, source: "pool" },
         { coin_type: coinOf(P.eman, "EMAN"), resolution: "5m", bucket_ms: bucket - 15 * MINUTE, usd_price: "0.10", as_of_ms: bucket - 12 * MINUTE, source: "pool" },
         { coin_type: coinOf(P.crowd, "CROWD"), resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.01", as_of_ms: bucket - MINUTE, source: "pool" },
       ],
@@ -857,7 +861,7 @@ test("Home lists opt in to circulating market cap and rolling change from a know
     await admin.query("INSERT INTO blast_infra_fixture.native_coin_prices VALUES ($1, $2, '0.05', $3)", [emanType, hourStart, hourStart - 3 * HOUR]);
     const quiet = await ok<HomeCoinsByIds>(await coins(`?presale=${P.eman}&mobile_market=1&live_inputs=1`), "home-coins-page");
     assert.deepEqual([quiet.coins[0]?.mobile_market?.change_1h_bps, quiet.coins[0]?.live_inputs?.open_1h_usd], [30000, "0.05"]);
-  }, { cached: true }));
+  }, { cached: true, now: Math.floor(Date.now() / (5 * MINUTE)) * (5 * MINUTE) - 1 }));
 
 test("Home volume and Trending share a committed, full-window Cetus and Bluefin sum", { skip }, () =>
   withFixture(async ({ admin, discover, coins, following, now, replicaPool }) => {
