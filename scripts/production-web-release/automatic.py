@@ -18,7 +18,7 @@ REF = "refs/remotes/origin/main"
 CONTEXT = "Production partner API (Render)"
 SCOPE = "interest-protocol"
 PROJECT_ID = "prj_frlZoERr2mIHMvaRv65hQCTNhtcW"
-CLI = [str(Path.home() / ".local/bin/npx"), "--offline", "vercel"]
+CLI = str(CONFIG / "cli/node_modules/.bin/vercel")
 DOMAINS = ("www.blast.fun", "blast.fun")
 WORKSPACE = Path.home() / "blast-home"
 
@@ -72,6 +72,11 @@ def live_deployment():
     return www
 
 
+def verify_live(deployment_id, sha):
+    live = live_deployment()
+    require(live["id"] == deployment_id and commit_of(live) == sha, "Live deployment or commit does not match")
+
+
 def status(sha, state, description, target=None):
     command = [
         "gh", "api", "--method", "POST", f"repos/{REPO}/statuses/{sha}",
@@ -87,7 +92,8 @@ def run_step(run_dir, worktree, label, *command):
     print(f"{run_dir.name} {label}", flush=True)
     with (run_dir / f"{label}.log").open("w") as log:
         subprocess.run(
-            command, cwd=worktree, stdout=log, stderr=subprocess.STDOUT, check=True,
+            command, cwd=worktree, stdout=log, stderr=subprocess.STDOUT,
+            timeout=30 * 60 if label == "build" else 5 * 60, check=True,
         )
 
 
@@ -119,13 +125,14 @@ def release(run_dir, worktree, sha):
     link = {"projectId": PROJECT_ID, "orgId": previous["ownerId"], "projectName": "blast-v2"}
     (worktree / ".vercel").mkdir()
     (worktree / ".vercel/project.json").write_text(json.dumps(link))
-    run_step(run_dir, worktree, "pull", *CLI, "pull", "--environment=production", "--scope", SCOPE, "--yes")
+    run_step(run_dir, worktree, "pull", CLI, "pull", "--environment=production", "--scope", SCOPE, "--yes")
     run_step(run_dir, worktree, "prepare", "python3", str(CONFIG / "prepare.py"))
-    run_step(run_dir, worktree, "build", *CLI, "build", "--prod", "--scope", SCOPE)
+    run_step(run_dir, worktree, "build", CLI, "build", "--prod", "--scope", SCOPE)
     compiled_checks = report(run_dir / "build.log", sha, "verifier-local-platform-simulation")
 
     run_step(
-        run_dir, worktree, "stage", "env", f"BLAST_RELEASE_BUILD_LOG={run_dir / 'build.log'}",
+        run_dir, worktree, "stage", "env",
+        f"BLAST_RELEASE_BUILD_LOG={run_dir / 'build.log'}", f"BLAST_RELEASE_VERCEL_CLI={CLI}",
         "python3", str(CONFIG / "publish.py"), previous["id"],
     )
     stage_log = (run_dir / "stage.log").read_text()
@@ -145,22 +152,43 @@ def release(run_dir, worktree, sha):
 
     verify_project()
     require(live_deployment()["id"] == previous["id"], "Production changed before promotion")
-    run_step(run_dir, worktree, "promote", *CLI, "promote", candidate["id"], "--scope", SCOPE, "--yes")
+    run_step(run_dir, worktree, "promote", CLI, "promote", candidate["id"], "--scope", SCOPE, "--yes")
 
-    def verify_live():
-        live = live_deployment()
-        require(live["id"] == candidate["id"] and commit_of(live) == sha, "Live deployment or commit does not match")
-
-    verify_live()
+    verify_live(candidate["id"], sha)
     run_step(
         run_dir, worktree, "hosted", "node", "--env-file=.vercel/.env.production.local",
         "apps/web/scripts/partner-api-live/run.mjs", "--origin", "https://www.blast.fun",
     )
     hosted_checks = report(run_dir / "hosted.log", sha, "actual-hosted-ingress")
     verify_project()
-    verify_live()
+    verify_live(candidate["id"], sha)
     print(f"{sha} {candidate['id']} compiled={compiled_checks} hosted={hosted_checks} cleanup=true", flush=True)
     return candidate["id"]
+
+
+def write_atomically(path, content):
+    temporary = path.with_suffix(".next")
+    temporary.write_text(content)
+    temporary.replace(path)
+
+
+def attempt(sha, runs):
+    subprocess.run(
+        ["python3", str(WORKSPACE / ".agents/check-disk-headroom.py"), "4", str(Path.home())], check=True,
+    )
+    mem_kib = int(re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)[1])
+    pressure = re.search(r"^full avg10=(\S+)", Path("/proc/pressure/memory").read_text(), re.M)[1]
+    require(mem_kib >= 4194304 and float(pressure) < 1, "Waiting for OVH memory headroom")
+
+    run_dir = runs / str(time.time_ns())
+    run_dir.mkdir(parents=True)
+    status(sha, "pending", "OVH detected main; checking the production release")
+    try:
+        git("worktree", "add", "--detach", str(WORKTREE), sha)
+        return release(run_dir, WORKTREE, sha)
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as error:
+        print(f"{sha} failed ({type(error).__name__}); see {run_dir}", flush=True)
+        return None
 
 
 def release_main():
@@ -178,34 +206,34 @@ def release_main():
     if WORKTREE.exists():
         git("worktree", "remove", "--force", str(WORKTREE))
 
-    for sha in pending:
-        subprocess.run(
-            ["python3", str(WORKSPACE / ".agents/check-disk-headroom.py"), "4", str(Path.home())], check=True,
-        )
-        mem_kib = int(re.search(r"^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text(), re.M)[1])
-        pressure = re.search(r"^full avg10=(\S+)", Path("/proc/pressure/memory").read_text(), re.M)[1]
-        require(mem_kib >= 4194304 and float(pressure) < 1, "Waiting for OVH memory headroom")
+    if not pending:
+        return
 
-        status(sha, "pending", "OVH detected main; checking the production release")
-        run_dir = CONFIG / "runs" / sha / str(time.time_ns())
-        run_dir.mkdir(parents=True)
-        git("worktree", "add", "--detach", str(WORKTREE), sha)
-        try:
-            try:
-                deployment_id = release(run_dir, WORKTREE, sha)
-            except (RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as error:
-                print(f"{sha} failed ({type(error).__name__}); see {run_dir}", flush=True)
-                status(sha, "failure", "Production release failed; see OVH blast-web-release logs")
-            else:
-                status(
-                    sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified",
-                    f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id}",
-                )
-            next_cursor = CURSOR.with_suffix(".next")
-            next_cursor.write_text(sha + "\n")
-            next_cursor.replace(CURSOR)
-        finally:
-            git("worktree", "remove", "--force", str(WORKTREE))
+    # Process one commit per service activation so each build gets its own timeout.
+    sha = pending[0]
+    runs = CONFIG / "runs" / sha
+    result = runs / "result.json"
+    if not result.exists():
+        deployment_id = attempt(sha, runs)
+        write_atomically(result, json.dumps({"deployment": deployment_id}))
+    deployment_id = json.loads(result.read_text())["deployment"]
+
+    if WORKTREE.exists():
+        git("worktree", "remove", "--force", str(WORKTREE))
+
+    if deployment_id:
+        verify_project()
+        live = live_deployment()
+        if live["id"] == deployment_id and commit_of(live) == sha:
+            status(
+                sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified",
+                f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id}",
+            )
+        else:
+            status(sha, "failure", "Live deployment changed before GitHub status publication")
+    else:
+        status(sha, "failure", "Production release failed; see OVH blast-web-release logs")
+    write_atomically(CURSOR, sha + "\n")
 
 
 if __name__ == "__main__":
