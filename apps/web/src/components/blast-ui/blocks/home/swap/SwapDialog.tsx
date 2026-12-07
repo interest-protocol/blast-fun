@@ -14,10 +14,11 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
-import { SpinnerRow } from "../../../kit/Spinner.tsx";
+import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
 
 /** One coin as the Swap dialog draws it: a logo, or a letter tile on the coin's art or tint. */
@@ -388,12 +389,21 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
   const message = feedback.message ?? (fetching ? lastMessage : null);
   if (message !== lastMessage) setLastMessage(message);
 
-  if (message === null) return fetching && !hasRows ? <SpinnerRow label="Loading Trending coins" /> : null;
+  if (message === null) return fetching && !hasRows ? (
+    <div className="k-spinrow"><LoadingIndicator label="Loading Trending coins" /></div>
+  ) : null;
   return (
     <div className="sw-none">
       <div role="status"><DiagnosticText message={message} /></div>
       {onRetry ? (
-        <KitButton aria-disabled={waiting || undefined} aria-label="Retry Trending" onClick={() => void onRetry()} size="sm" status={fetching && !waiting ? "busy" : "idle"}>
+        <KitButton
+          aria-disabled={waiting || undefined}
+          aria-label="Retry Trending"
+          className={retryStyles.delayedSpinner}
+          onClick={() => void onRetry()}
+          size="sm"
+          status={fetching && !waiting ? "busy" : "idle"}
+        >
           Retry
         </KitButton>
       ) : null}

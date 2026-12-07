@@ -292,13 +292,15 @@ export type ControlsState = Readonly<{
 export type SwapControls = ControlsState & Readonly<{
   locked: boolean;
   curveQuote?: Readonly<{ side: SwapSide; coinType: string }>;
+  /** The minimum payout shown before a curve trade starts its countdown. */
+  curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
   /** The pay balance is still being read (a failed or missing read is not pending). */
   inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
-  press: () => void;
+  press: (acceptedMinimumOut?: bigint) => void;
   flip: () => void;
 }>;
 

@@ -123,20 +123,27 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
 
   const controls: SwapControls = {
     ...base,
+    curveMinimumOut: estimate?.min,
     curveQuote: quote === null ? undefined : { side: direction === "buy" ? "pay" : "get", coinType: quote.coinType },
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: balance === null && session.balancesPending === true,
     usesExactBalance: false,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
-    press: () => {
+    press: (acceptedMinimumOut) => {
       if (!viewer.signedIn) {
         signIn();
         return;
       }
-      if (!base.cta.enabled || bps === null || !matches) return;
+      if (!base.cta.enabled || bps === null || !matches || acceptedMinimumOut === undefined) return;
       clearMoved();
-      controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: bps });
+      controller.edit({
+        ...controller.getState().input,
+        direction,
+        amount: field.typed,
+        slippageBps: bps,
+        minimumOut: acceptedMinimumOut,
+      });
       controller.submit({ confirmInWallet: true });
     },
     flip: () => {
@@ -208,7 +215,7 @@ function curveEstimate(curve: Curve, direction: CurveDirection, atoms: bigint, s
     const out = direction === "buy" ? previewBuy(curve.launch, atoms).memeOutNet : previewSell(curve.launch, atoms, curve.launch.sellBurnBps).quoteOutNet;
     const decimals = direction === "buy" ? curve.decimals : curve.quote.decimals;
     const min = minimumOut(out, slippageBps);
-    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }) };
+    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }, "floor") };
   } catch {
     return null;
   }

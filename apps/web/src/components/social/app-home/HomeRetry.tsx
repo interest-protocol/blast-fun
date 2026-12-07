@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import retryStyles from "./HomeRetry.module.css";
+import retryStyles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
 
 /** Keep the same focusable action while refetch puts an empty query back into loading. */
 export function HomeRetry({ className, failed, fetching, name, onRetry, waiting = false }: Readonly<{

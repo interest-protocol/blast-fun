@@ -16,7 +16,7 @@
  * open (see `SwapCurve.tsx`).
  */
 import { useQuery } from "@tanstack/react-query";
-import { use, useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { use, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
@@ -270,7 +270,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
   const { amountsHidden } = useShellPrefs();
   const { counting, setCounting } = state;
-  useCountdown(active, controls, onClose, counting, setCounting);
+  const startCountdown = useCountdown(active, controls, onClose, counting, setCounting);
   const choosingLocked = controls.locked || counting !== null;
 
   const query = picking?.query.trim() ?? "";
@@ -334,7 +334,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     if (view.action.off || action.status !== "idle" || counting !== null) return;
     // Sign-in and a review's Confirm press at once; a trade counts down first, with Undo.
     if (controls.cta.action !== "trade" || controls.review !== null) controls.press();
-    else setCounting(COUNT_SECONDS);
+    else startCountdown();
   };
 
   return (
@@ -381,7 +381,8 @@ function useCountdown(
   active: boolean, controls: SwapControls, onClose: () => void,
   counting: number | null, setCounting: Dispatch<SetStateAction<number | null>>,
 ) {
-  const press = useEffectEvent(() => controls.press());
+  const acceptedMinimum = useRef<bigint | undefined>(undefined);
+  const press = useEffectEvent(() => controls.press(acceptedMinimum.current));
   useEffect(() => {
     if (counting === null || !active) return;
     const timer = setTimeout(() => {
@@ -395,6 +396,10 @@ function useCountdown(
     const timer = setTimeout(onClose, DONE_CLOSE_MS);
     return () => clearTimeout(timer);
   }, [controls.successful, onClose]);
+  return () => {
+    acceptedMinimum.current = controls.curveMinimumOut;
+    setCounting(COUNT_SECONDS);
+  };
 }
 
 /** The listed coins matching a settled search: empty with no search or on a failed read, null while it is asked. */
