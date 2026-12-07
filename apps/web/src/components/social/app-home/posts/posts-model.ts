@@ -56,7 +56,7 @@ export type HomePost = Readonly<{
 /** The feed's rows the tab shows: a pinned sale only while it may still be pinned (as `FeedList`). */
 export function shownItems(items: readonly FeedItem[], nowMs: number): readonly FeedItem[] {
   return items.filter((item) => !item.pinned || (item.presale !== null && isPinnablePresale(item.presale, nowMs)))
-    .toSorted((a, b) => b.occurred_at_ms - a.occurred_at_ms);
+    .sort((a, b) => b.occurred_at_ms - a.occurred_at_ms);
 }
 
 /** The newest time among unpinned rows (a pin can be old): what `/feed/new?since=` counts from. */

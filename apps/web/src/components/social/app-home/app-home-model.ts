@@ -367,7 +367,9 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   const streamed = live.stat && live.stat.atMs >= (figures.asOfMs ?? 0)
     ? live.stat.windows[window]?.changeBps : null;
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
-  if (window === "1h") {
+  const until = row.live_inputs?.baselines_until_ms;
+  const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
+  if (window === "1h" && hourIsCurrent) {
     const open = Number(row.live_inputs?.open_1h_usd ?? 0);
     const price = Number(figures.priceUsd ?? 0);
     if (open > 0 && price > 0) return { changeBps: Math.round((price / open - 1) * 10_000), changeWindow: "1h" };

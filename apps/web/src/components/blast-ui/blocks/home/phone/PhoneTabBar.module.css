@@ -39,18 +39,29 @@
 
 [data-blast-ui] .bar.bar[data-quick-amount] {
   column-gap: 0.125rem;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(44px, 1fr)) minmax(44px, 1.6fr) minmax(44px, 1fr);
 }
 
-.quickAmount > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
+/* The longest allowed spend is nine whole and six decimal digits. Let those
+   digits wrap inside the same button on narrow phones. */
+[data-blast-ui] .quickAmount.tab { min-width: 0; gap: 0; padding-inline: 0; }
+.quickAmount .amount {
   max-inline-size: 100%;
-  overflow: hidden;
-  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 0.8125rem;
+  line-height: 1;
   font-weight: 700;
 }
-.quickAmount > span > svg { flex: 0 0 0.75rem; inline-size: 0.75rem; }
-.quickAmount[data-low] > span { color: var(--c-down, #ff3b64); }
+[data-blast-ui] .quickAmount .unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  overflow: visible;
+}
+[data-blast-ui] .quickAmount .unit > svg { width: 0.75rem; height: 0.75rem; }
+.quickAmount[data-low] .amount { color: var(--c-down, #ff3b64); }
+
+@media (max-width: 360px) {
+  [data-blast-ui] .bar.bar[data-quick-amount] { left: 0.25rem; right: 0.25rem; }
+}

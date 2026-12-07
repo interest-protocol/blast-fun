@@ -15,3 +15,8 @@
 }
 
 .phoneSort { display: flex; padding-block-end: 0.75rem; }
+
+[data-blast-ui] .phoneActions {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}

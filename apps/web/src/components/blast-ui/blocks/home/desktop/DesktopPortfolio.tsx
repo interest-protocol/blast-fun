@@ -15,6 +15,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
@@ -66,6 +67,7 @@ export type DesktopPortfolioCoin = Readonly<{
    */
   buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean }>;
   sellBusy?: boolean;
+  sellOut?: PayCoin;
   sellDisabled?: boolean;
 }>;
 
@@ -84,6 +86,8 @@ export type DesktopPortfolioProps = Readonly<{
   total: string;
   /** The short version shown in the dock at narrower desktop widths. The sheet stays exact. */
   compactTotal?: string;
+  pricedSubtotal?: boolean;
+  sellSlippagePct?: number;
   /** Today's change; null while unknown (the figure stays out). */
   today: DesktopMove | null;
   /** Presale funds counted in the total but not in the coin rows. */
@@ -164,13 +168,13 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
 }
 
 function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps; shown: boolean }>) {
-  const { total, compactTotal, today, hotkey } = portfolio;
+  const { total, compactTotal, pricedSubtotal, today, hotkey } = portfolio;
   const [whole, cents] = splitCents(total);
   const short = compactTotal === total ? undefined : compactTotal;
   return (
     <div className="pf-l">
       {/* Base UI's dialog trigger carries the board's classes; the kit has no portfolio button. */}
-      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}. ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
+      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}. ${shown ? "Close" : "Open"}. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd()} className="pf-b" id="pf-b" title={pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
         <KeyChip placement="above">{hotkey}</KeyChip>
         <span aria-hidden="true" className="num pf-v">
           <span className={short ? styles.dockExact : undefined}>{whole}<small>{cents}</small></span>
@@ -232,6 +236,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
       <div className="pf-hd">
         <Dialog.Title className="vh">Portfolio</Dialog.Title>
         <SheetTotal portfolio={portfolio} />
+        {portfolio.pricedSubtotal ? <p className="k-row-sub">{PARTIAL_BALANCE_NOTE}</p> : null}
         {portfolio.presaleFunds ? <p className="k-row-sub">{portfolio.presaleFunds}</p> : null}
         <span className={`pf-n num ${styles.count}`}>{coins ? coinCount(coins.length) : ""}</span>
         <Dialog.Close aria-label="Close portfolio" className="pf-x" ref={close}>
@@ -340,7 +345,7 @@ function Actions({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; por
   if (!buy) return <span className={`pf-a ${styles.actions}`} />;
   return (
     <span className={`pf-a ${styles.actions}`}>
-      <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} />
+      <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} />
     </span>

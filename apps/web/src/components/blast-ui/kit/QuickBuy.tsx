@@ -7,10 +7,11 @@ import { Spinner } from "./Spinner.tsx";
 export type QuickBuyProps = Readonly<{
   /**
    * `phone`: the phone row's button (`m-qb`), the amount then the pay coin's icon, pinned to the
-   * row's right edge inside an `m-qbw` wrapper. `desktop`: the bolt, the amount, then the pay
+   * row's right edge inside an `m-qbw` wrapper. `phone-post`: stays beside the share action
+   * with either Buy or an amount and coin. `desktop`: the bolt, the amount, then the pay
    * coin's icon when `coin` is set.
    */
-  form: "phone" | "desktop";
+  form: "phone" | "phone-post" | "desktop";
   /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
   amount?: string;
   /** The coin it pays with; its icon follows the amount (always on the phone). */
@@ -29,19 +30,19 @@ export type QuickBuyProps = Readonly<{
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
-  const post = amount === undefined;
-  const variant = form === "phone" ? " m-qb" : "";
+  const surface = form === "phone-post" ? "phone" : form;
+  const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
   const unavailable = form === "desktop" && disabled;
   return (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={unavailable && !onClick ? true : undefined}
       data-unavailable={unavailable ? true : undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${post ? " hp-qb" : variant}`} onClick={onClick}
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick}
       // The bolt shows an amount and a coin icon, so what it will buy, and why it will not, were
       // only ever spoken. A reader using a screen reader was told "Not enough USDC to quick buy 5
       // USDC of Stone Cut" while a reader using their eyes saw a dimmed button and no reason.
       title={label} type="button">
-      <span className={styles.in} data-form={form}>
-        {post ? <PostContent form={form} /> : <AmountContent amount={amount} coin={coin} form={form} />}
+      <span className={styles.in} data-form={surface}>
+        {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
       </span>
       <Spinner />
     </button>

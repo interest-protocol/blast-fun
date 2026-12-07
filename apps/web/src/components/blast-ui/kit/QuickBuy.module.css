@@ -24,3 +24,9 @@
   width: 14px;
   height: 14px;
 }
+
+:global([data-blast-ui]) .button.button[data-unavailable="true"] {
+  color: var(--c-ink-2, #d1d1d6);
+  background: var(--c-fill, #1d1d23);
+  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+}

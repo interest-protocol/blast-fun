@@ -1,5 +1,7 @@
+import { addExact, divideExact, exactAtoms, exactDecimal, exactNumber, exactText, multiplyExact, unitsAt, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { PORTFOLIO_BALANCE_DECIMALS, type PortfolioCoin, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { todayMove } from "@blast/core/modules/social/portfolio/today.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
@@ -49,10 +51,9 @@ async function portfolioMoves(
     const sui = byOrder.get(1);
     const change = changeBps(sui?.price_usd ?? null, sui?.at_24h?.split(" ")[1] ?? null);
     const suiMove = change === null ? null : { usd: suiValue, change24hPct: change / 100 };
-    const rollingSui = suiValue === 0 ? { usd: 0, change24hPct: 0 } : suiMove;
     return {
-      today: hasFullPrices ? todayMove(holdingMoves(coins, byOrder, "at_day_open"), suiMove, total) : null,
-      rolling: includeRollingMove && total > 0 ? todayMove(holdingMoves(coins, byOrder, "at_24h"), rollingSui, total) : null,
+      today: hasFullPrices ? todayMove(dayOpenMoves(coins, byOrder), suiMove, total) : null,
+      rolling: includeRollingMove ? rollingMove(coins, balances, commitments, byOrder) : null,
     };
   } catch {
     // Missing history must not hide independently known portfolio totals.
@@ -60,12 +61,57 @@ async function portfolioMoves(
   }
 }
 
-function holdingMoves(coins: readonly PortfolioCoin[], prices: ReadonlyMap<number, PriceRow>, start: "at_24h" | "at_day_open") {
+function dayOpenMoves(coins: readonly PortfolioCoin[], prices: ReadonlyMap<number, PriceRow>) {
   const moves = coins.map((coin, index) => {
     const row = prices.get(index + 2);
     const current = Number(row?.price_usd ?? 0);
-    const open = Number(row?.[start]?.split(" ")[1] ?? 0);
+    const open = Number(row?.at_day_open?.split(" ")[1] ?? 0);
     return current > 0 && open > 0 ? { held: Number(coin.value_usd_exact ?? coin.value_usd) / current, now: current, dayOpen: open } : null;
   });
   return moves.every((move) => move !== null) ? moves : null;
+}
+
+/** Value the same holdings at the original wallet snapshot and at the 24-hour cutoff. */
+function rollingMove(
+  coins: readonly PortfolioCoin[], balances: NonNullable<SocialPortfolio["balances"]>,
+  commitments: NonNullable<SocialPortfolio["commitments"]>, prices: ReadonlyMap<number, PriceRow>,
+): Move {
+  const sui = valuedDollars(balances.sui.usd, balances.sui.usd_subcent);
+  const usdc = exactAtoms(balances.usdc.atoms, PORTFOLIO_BALANCE_DECIMALS.usdc);
+  const committed = valuedDollars(commitments.committed_usd, commitments.committed_usd_subcent);
+  const claimable = valuedDollars(commitments.claimable_usd, commitments.claimable_usd_subcent);
+  const openingSui = balances.sui.atoms === "0" ? ZERO_EXACT : valueAtCutoff(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, prices.get(1));
+  if (sui === null || usdc === null || committed === null || claimable === null || openingSui === null) return null;
+  const fixed = addExact(usdc, addExact(committed, claimable));
+  let current = addExact(fixed, sui);
+  let opening = addExact(fixed, openingSui);
+  for (const [index, coin] of coins.entries()) {
+    // Test SUI has a fixed zero wallet valuation and needs no price history.
+    if (TEST_SUI_COIN_TYPES.includes(coin.coin_type)) continue;
+    const value = exactDecimal(coin.value_usd_exact ?? coin.value_usd);
+    const previous = valueAtCutoff(coin.balance, coin.decimals, prices.get(index + 2));
+    if (value === null || previous === null) return null;
+    current = addExact(current, value);
+    opening = addExact(opening, previous);
+  }
+  if (opening.n === 0n) return null;
+  const scale = Math.max(current.scale, opening.scale);
+  const delta = unitsAt(current, scale, "floor") - unitsAt(opening, scale, "floor");
+  const sign = delta < 0n ? -1 : 1;
+  const magnitude = { n: delta < 0n ? -delta : delta, scale };
+  const fraction = divideExact(magnitude, opening, 18);
+  if (fraction === null) return null;
+  const usd = sign * Number(exactText(magnitude));
+  const pct = sign * Number(exactText(fraction)) * 100;
+  return Number.isFinite(usd) && Number.isFinite(pct) ? { usd, pct } : null;
+}
+
+function valuedDollars(cents: string | null, subcent: number | undefined) {
+  return subcent === undefined ? exactDecimal(cents) : exactNumber(subcent);
+}
+
+function valueAtCutoff(atoms: string, decimals: number | null | undefined, row: PriceRow | undefined) {
+  const held = exactAtoms(atoms, decimals);
+  const price = exactDecimal(row?.at_24h?.split(" ")[1]);
+  return held !== null && price !== null && price.n > 0n ? multiplyExact(held, price) : null;
 }

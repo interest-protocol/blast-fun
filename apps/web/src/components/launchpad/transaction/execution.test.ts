@@ -48,6 +48,19 @@ test("one approval produces one signature and one submission of the reviewed byt
   assert.equal(fixture.calls.execute, 1);
 });
 
+test("switching accounts while the wallet signs stops the curve transaction before dispatch", async () => {
+  const { fixture, review } = await prepared();
+  let current = true;
+  const result = await signAndSubmitOnce({
+    canSubmit: () => current,
+    client: fixture.client,
+    signer: fixtureWalletSigner({ onRequest: () => { current = false; } }),
+    review,
+  });
+  assert.equal(result.status, "signature-failed");
+  assert.equal(fixture.calls.execute, 0);
+});
+
 test("a declined signature submits nothing", async () => {
   const { fixture, review } = await prepared();
   const result = await signAndSubmitOnce({

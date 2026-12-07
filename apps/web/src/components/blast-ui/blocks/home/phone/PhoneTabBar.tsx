@@ -66,8 +66,8 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
           data-low={quickAmount.low || undefined}
           onClick={quickAmount.onOpen}
         >
-          <span aria-hidden="true" className="num"><MenuBolt />{quickAmount.amount}</span>
-          <b aria-hidden="true" className="tab-w">{quickAmount.coin}</b>
+          <span aria-hidden="true" className={`num ${styles.amount}`}>{quickAmount.amount}</span>
+          <b aria-hidden="true" className={`tab-w ${styles.unit}`}><MenuBolt />{quickAmount.coin}</b>
         </Button>
       ) : null}
       {profile}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
@@ -27,6 +28,7 @@ export type PortfolioWalletBalance = Readonly<{
 export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"): the cents show small and grey. */
   total: string;
+  pricedSubtotal?: boolean;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
   /** Presale funds counted in the total but not in available wallet coins. */
@@ -39,7 +41,7 @@ export type PortfolioWalletProps = Readonly<{
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, today, presaleFunds, balances, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -50,8 +52,9 @@ export function PortfolioWallet({ total, today, presaleFunds, balances, children
         </span>
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
+      {pricedSubtotal ? <p className="k-row-sub">{PARTIAL_BALANCE_NOTE}</p> : null}
       {presaleFunds ? <p className="k-row-sub">{presaleFunds}</p> : null}
-      <div className="wl-bals">
+      <div className={`wl-bals ${styles.balances}`}>
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>
             {balance.pay ? (

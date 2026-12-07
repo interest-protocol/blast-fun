@@ -56,6 +56,7 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
   return {
     value: total === null ? "Wallet" : dollars(total),
+    ...(total !== null && summary?.total_usd === null && summary.unpriced_assets ? { pricedSubtotal: true } : {}),
     today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
   };
 }

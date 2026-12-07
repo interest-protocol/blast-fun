@@ -235,7 +235,7 @@ test("live figures: a newer coin_stats frame drives cap, change and holders; a f
 });
 
 test("change follows the picked window and names it; volume too", () => {
-  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001" }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 1 }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
   const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
   const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
   assert.deepEqual([five.changeBps, five.changeWindow, five.volumeUsd], [1_200, "5m", "300.00"]);
@@ -257,6 +257,15 @@ test("change follows the picked window and names it; volume too", () => {
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
   assert.equal(changeText(3), "0.0%");
   assert.equal(changeText(123_456), "+1235%");
+});
+
+test("a migrated row cannot use an expired hourly baseline for a new price", () => {
+  const row = coin("a", { lifecycle: "migrated", live_inputs: { open_1h_usd: "0.00001", baselines_until_ms: NOW },
+    mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const retained = stat({ atMs: NOW - 1_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
+  const price = { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms: NOW };
+  const figures = liveFigures(row, { window: "1h", price, stat: retained });
+  assert.deepEqual([figures.changeBps, figures.changeWindow], [100, "24h"]);
 });
 
 test("⚡: every route names what it spends, in the coin it is paid in", () => {

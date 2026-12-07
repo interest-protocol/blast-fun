@@ -221,10 +221,48 @@ test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotenc
   assert.deepEqual(keys, [key, key]);
 });
 
+test("a fresh sale expiring in the wallet can retry without dispatching its signature", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), expires_at_ms: Date.now() - 1 };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }) });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  assert.equal(result.status, "refused");
+  assert.deepEqual(h.calls.map(call => call.url), [SOCIAL_TRADES_PATH]);
+});
+
+test("switching accounts while the wallet signs stops a sale before dispatch", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), expires_at_ms: Date.now() + 60_000 };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }) });
+  let current = true;
+  const result = await sendTrade({
+    ...h.deps,
+    embedded: () => ({
+      fee: "sponsored",
+      address: ADDRESS,
+      signTransaction: async () => {
+        current = false;
+        return "c2lnbmF0dXJl";
+      },
+    }),
+  }, { quote, coins: COINS_SELL, canSubmit: () => current, trackPending: true });
+  assert.equal(result.status === "refused" && result.code, "wallet_changed");
+  assert.deepEqual(h.calls.map((call) => call.url), [SOCIAL_TRADES_PATH]);
+  assert.deepEqual(h.played, []);
+});
+
+test("replaying an expired sale with a built digest preserves the reservation", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "expired", transaction_bytes: null };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 200, body: trade }) });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  assert.ok(result.status === "pending" && result.recheck);
+});
+
 test("a refused trade plays the error cue and says the route's code (R3-27 logs it server-side)", async () => {
-  const quote = buyQuote("blast");
+  const quote = sellQuote();
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "price_moved", transaction_bytes: null } }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
   assert.deepEqual(result, { status: "refused", code: "price_moved", message: "That didn’t go through Code: price_moved." });
   assert.deepEqual(h.played, ["error"]);
   assert.deepEqual(h.toasts, []);

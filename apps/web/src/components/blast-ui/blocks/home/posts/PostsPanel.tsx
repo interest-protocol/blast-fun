@@ -74,7 +74,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     </Button>
   ) : null;
   const list = postList(props, Post);
-  const sort = props.onSort ? (
+  const sort = posts.length > 0 && props.onSort ? (
     <SegTabs aria-label="Sort posts" className="hp-seg" items={SORTS} onValueChange={props.onSort}
       size="sm" value={props.sort ?? "latest"} />
   ) : null;

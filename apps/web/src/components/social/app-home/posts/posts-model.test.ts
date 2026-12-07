@@ -117,5 +117,7 @@ test("pins show only while pinnable, and new posts count from the newest unpinne
   const rows = [pinned, feedItem({ occurred_at_ms: FIXTURE_NOW - 5 * MIN }), feedItem({ entry_id: "a:1:1:0:0", occurred_at_ms: FIXTURE_NOW - 9 * MIN })];
   assert.equal(newestAt(rows), FIXTURE_NOW - 5 * MIN);
   assert.equal(newestAt([]), null);
-  assert.equal(shownItems(rows, FIXTURE_NOW).includes(pinned), false);
+  const input = Object.freeze([...rows].reverse());
+  assert.deepEqual(shownItems(input, FIXTURE_NOW), rows.slice(1), "only visible posts, newest first");
+  assert.deepEqual(input, [...rows].reverse(), "sorting leaves the source feed intact");
 });

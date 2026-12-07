@@ -4,3 +4,5 @@
  */
 .sym.sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .figures.figures { flex: 0 0 auto; }
+
+.balances.balances { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }

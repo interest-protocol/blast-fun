@@ -73,7 +73,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, action, lg 
   return (
     <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
       {glyph}
-      <span className={clsx("k-toast-text", num && "num")}>{text}</span>
+      <span className={clsx("k-toast-text", styles.text, num && "num")}>{text}</span>
       {action === undefined ? null : "href" in action ? (
         <Link className="k-toast-act" href={action.href} onClick={onAction}>
           {action.label}

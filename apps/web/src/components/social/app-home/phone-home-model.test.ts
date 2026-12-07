@@ -33,7 +33,7 @@ test("wallet pill: the total and today's move in the board's words; hidden stays
 
 test("wallet pill shows the priced amount when a holding has no price", () => {
   assert.deepEqual(phoneWallet({ status: "ready", summary: { total_usd: null, known_value_usd: 226.77, unpriced_assets: true, today: null } }, false),
-    { value: "$227", today: null });
+    { value: "$227", pricedSubtotal: true, today: null });
 });
 
 test("wallet pill: a total of a million or more is written compactly, so the bell keeps its place", () => {

@@ -37,6 +37,8 @@ export type TradeSendInput = Readonly<{
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
+  /** Whether the account that requested the trade still authorizes submission. */
+  canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */
   trackPending?: boolean;
 }>;

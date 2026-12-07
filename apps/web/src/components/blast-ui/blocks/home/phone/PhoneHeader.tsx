@@ -3,6 +3,7 @@
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
 import { IconButtonLink } from "../../../kit/IconButton.tsx";
@@ -14,6 +15,7 @@ import styles from "./PhoneHeader.module.css";
 export type PhoneWallet = Readonly<{
   /** The wallet's total in dollars, e.g. "$14,251". */
   value: string;
+  pricedSubtotal?: boolean;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
@@ -53,7 +55,7 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
       </Link>
       <span className={styles.spacer} />
       {wallet ? (
-        <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
+        <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
           <span className="mp-v">{wallet.value}</span>
           {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
         </Button>

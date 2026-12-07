@@ -5,9 +5,13 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
+import { diagnosticMessage } from "#web/lib/errors.ts";
+
+import { encodeTradeAction } from "../coins/swap-model";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
@@ -18,6 +22,15 @@ type Runner = typeof QuickBuyRunner;
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string }>;
+
+function quickBuyError(id: string, text: string, code: string) {
+  const message = diagnosticMessage(text, { code });
+  kitToast({
+    tone: "err",
+    text: <DiagnosticText message={message} />,
+    action: { label: "Dismiss", onClick: () => undefined },
+  }, { id, duration: Infinity });
+}
 
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
@@ -43,7 +56,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     active.current.delete(lockKey(job.buy));
     dispatch({ type: outcome.kind === "ok" ? "success" : "failure", key: job.key });
     if (outcome.kind === "fallback") {
-      kitToast({ tone: "err", text: "Quick Buy unavailable. Use Swap." }, { id: `quick-buy:${job.key}` });
+      quickBuyError(`quick-buy:${job.key}`, "Quick Buy unavailable. Use Swap.", "quick_buy_unavailable");
       return;
     }
     if (outcome.kind === "failed" || outcome.kind === "cancelled") {
@@ -72,8 +85,15 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     }
     if (step === "wait") return;
     if (!buy.pill.enough) {
-      const text = Number(buy.pill.amount) > 0 ? `Not enough ${buy.pill.coin}.` : "Set a quick buy amount.";
-      kitToast({ tone: "err", text }, { id: "quick-buy-amount" });
+      if (Number(buy.pill.amount) > 0) {
+        quickBuyError("quick-buy-amount", `Not enough ${buy.pill.coin}.`, "insufficient_balance");
+      } else {
+        quickBuyError("quick-buy-amount", "Set a Quick Buy amount.", "invalid_amount");
+      }
+      return;
+    }
+    if (buy.route === "join") {
+      if (!run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href);
       return;
     }
     active.current.add(key);

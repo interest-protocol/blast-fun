@@ -87,19 +87,20 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const { runTrade } = await deps.flow();
   const client = deps.client();
-  const run = await runTrade(
-    { api: deps.api, client, signer, ...(input.onPhase ? { onPhase: input.onPhase } : {}) },
+  const result = await runTrade(
+    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit: input.canSubmit },
     {
+      trackPending: input.trackPending,
       quoteId: quote.quote_id,
       amountIn: quote.amount_in,
       minOut: quote.min_out,
       idempotencyKey: input.idempotencyKey ?? deps.key(),
-      ...(input.acceptFee === true ? { acceptFee: true } : {}),
+      acceptFee: input.acceptFee,
       inSymbol: coins.in.symbol,
       inDecimals: coins.in.decimals,
     },
   );
-  const result = keepUnverifiedSettlement(run, input.trackPending);
+  if (input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
@@ -116,6 +117,12 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   return settlementResult(result, words.title, client, input.trackPending);
 }
 
+function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {
+  if (result.status === "fee_required") return result;
+  if (result.status === "failed") return { status: "refused", code: result.code, message: result.message };
+  return settlementResult(result, result.status === "pending" ? sentToast().title : "Trade confirmed", client, trackPending);
+}
+
 function settlementResult(
   result: Extract<TradeResult, { status: "traded" | "pending" }>,
   title: string,
@@ -126,10 +133,4 @@ function settlementResult(
   const { digest } = result.trade;
   if (!trackPending || digest === null) return { status: "pending", title };
   return { status: "pending", title, recheck: () => readTradeSettlement(client, digest) };
-}
-
-function keepUnverifiedSettlement(result: TradeResult, trackPending?: boolean): TradeResult {
-  // A log expiry can mean the indexer has not seen the digest. A fill check can fail after execution.
-  if (!trackPending || result.status !== "failed" || result.trade?.status !== "failed" || result.trade.digest === null) return result;
-  return result.code === "expired" || result.code === "price_moved" ? { status: "pending", trade: result.trade } : result;
 }

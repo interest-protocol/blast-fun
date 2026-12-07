@@ -27,6 +27,8 @@ export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 export type SellJob = Readonly<{
   id: number;
   key: string;
+  owner: string;
+  isCurrentViewer: () => boolean;
   href: string;
   coin: Readonly<{ coin_type: string; symbol: string; decimals: number; icon_url: string | null }>;
   /** Through the coin's live curve, or the swap into SUI. */
@@ -96,13 +98,15 @@ function SwapJob({ job, onSettled, onDone }: JobProps) {
 }
 
 async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<SellOutcome> {
-  if (!kit || !kit.signedIn || job.atoms <= 0n) return { kind: "fallback" };
+  if (!kit || !kit.signedIn || !job.isCurrentViewer() || job.atoms <= 0n) return { kind: "fallback" };
   try {
     const answer = await kit.quote({ in_coin: job.coin.coin_type, out_coin: SUI_COIN_TYPE, side: "sell", amount_in: job.atoms.toString(), slippage_bps: homeSlippage(job.slippageBps) });
     if (answer.status !== "ok" || !isOffered(answer.quote, Date.now()) || answer.quote.offer_refused) {
       return { kind: "failed", message: answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance" ? `Not enough ${job.coin.symbol}. Nothing was sent.` : NOT_SOLD };
     }
+    if (!job.isCurrentViewer()) return { kind: "fallback" };
     const result = await kit.send({
+      canSubmit: job.isCurrentViewer,
       quote: answer.quote,
       trackPending: true,
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
@@ -126,7 +130,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
           <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -148,12 +152,14 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
 
   // Once the curve is read (and is this coin's), Sell starts at the preset's amount, signed in the wallet.
   useEffect(() => {
-    if (started.current || settled.current || session.curve.status === "reading") return;
+    if (started.current || settled.current) return;
     const fail = (message: string) => {
       settled.current = true;
       onSettled(job, { kind: "failed", message });
       onDone(job);
     };
+    if (!job.isCurrentViewer()) return fail(NOT_SOLD);
+    if (session.curve.status === "reading") return;
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
     started.current = true;
@@ -169,7 +175,7 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
     const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
-    if (step.kind === "choose" && !chosen.current && kind) {
+    if (step.kind === "choose" && !chosen.current && kind && job.isCurrentViewer()) {
       chosen.current = true;
       sell.chooseSigner(kind);
       return;

@@ -59,6 +59,7 @@ function summary(signer: LaunchpadSigner | null): SignerSummary | null {
  */
 export function createActionController<Input, Fresh>({
   adapter,
+  canSubmit,
   chain,
   signers,
   input,
@@ -68,6 +69,7 @@ export function createActionController<Input, Fresh>({
   restart,
 }: Readonly<{
   adapter: LaunchpadActionAdapter<Input, Fresh>;
+  canSubmit?: () => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   input: Input;
@@ -167,6 +169,7 @@ export function createActionController<Input, Fresh>({
       notifyConfirmation = undefined;
     }
     const result = await signAndSubmitOnce({
+      canSubmit,
       client: chain.client,
       signer,
       review,

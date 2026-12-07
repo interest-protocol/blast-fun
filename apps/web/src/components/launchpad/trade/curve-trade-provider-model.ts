@@ -48,12 +48,14 @@ export type Succeeded = Extract<ActionState<CurveTradeInput>, { phase: "succeede
  * without waiting for it; a Sale commits nothing.
  */
 export function createCurveTradeControllers({
+  canSubmit,
   chain,
   signers,
   launchId,
   commitOutcome = commitSignedOutcome,
   captureConfirmation,
 }: Readonly<{
+  canSubmit?: () => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
@@ -62,6 +64,7 @@ export function createCurveTradeControllers({
 }>): Controllers {
   const create = (direction: TradeDirection) =>
     createActionController({
+      canSubmit,
       adapter: curveTradeAdapter(direction),
       chain,
       signers,
