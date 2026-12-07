@@ -28,7 +28,7 @@ const PLACEMENT: Record<KitPopPlacement, string | undefined> = {
 
 type SurfaceProps = Readonly<{
   placement?: KitPopPlacement;
-  /** `.is-solid`: the raised fill with no blur (Quick buy, Sound, Hotkeys). The default is the board's translucent glass. */
+  /** `.is-solid`: the raised fill with no blur for content that needs an opaque surface. The default is the board's translucent glass. */
   solid?: boolean;
   /** The board's width and spacing variants: `am`, `mm`, `wal`, `lane-pop`, `lane-pop sm`, `tb-pop`, `ky-pop`, `sr-pop`. */
   className?: string;

@@ -299,7 +299,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
   };
   const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <UserIcon />}</span>;
   return (
-    <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
+    <nav aria-label="Tabs" className={clsx("k-glass-thick", styles.tabbar)} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <SwapIcon />
@@ -483,7 +483,7 @@ function ShellFrame({
   return (
     <>
       <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
-        <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
+        <nav aria-label="Primary" className={clsx("k-glass-thick", styles.rail)} data-shell-rail="">
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
           <RailTip label="Swap">
             <IconButton aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")} size="touch">

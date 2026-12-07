@@ -687,6 +687,11 @@ corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
+Opened surfaces and floating navigation use the kit's thick glass material.
+Use the same neutral tint, lit edge and elevation for menus, popovers,
+dialogs, sheets and the navigation rail. Keep the existing layout for each
+role and use an opaque fill when contrast or reduced transparency requires it.
+
 ### Compact market workspace
 
 Focus mode places discovery in a collapsible left rail on desktop; phones use

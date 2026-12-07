@@ -64,7 +64,7 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   return (
-    <Glass aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} render={<nav />}>
+    <Glass aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} render={<nav />} weight="thick">
       <div className={clsx("rail-navs", styles.navs)}>
         {items.map((item) => (
           <RailItem active={item.id === active} item={item} key={item.id} />
