@@ -29,7 +29,6 @@ export type SellJob = Readonly<{
   key: string;
   owner: string;
   isCurrentViewer: () => boolean;
-  href: string;
   coin: Readonly<{ coin_type: string; symbol: string; decimals: number; icon_url: string | null }>;
   /** Through the coin's live curve, or the swap into SUI. */
   route: Readonly<{ kind: "curve"; launchId: string }> | Readonly<{ kind: "swap" }>;
@@ -42,11 +41,10 @@ export type SellJob = Readonly<{
 }>;
 
 /**
- * How a sale ended. `ok`: filled (or sent), `toasted` when the trade path already said so.
- * `fallback`: a sale needs another route or fee approval.
+ * How a sale ended. `ok`: filled or sent. `fallback`: a sale needs another route or fee approval.
  */
 export type SellOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   | Readonly<{ kind: "failed"; message: string }>
   | Readonly<{ kind: "confirmed" }>
   | Readonly<{ kind: "reverted"; message: string }>
@@ -108,15 +106,15 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<
     const result = await kit.send({
       canSubmit: job.isCurrentViewer,
       quote: answer.quote,
+      receiptToast: "caller",
       trackPending: true,
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
-    // The swap path toasts the fill itself.
     return result.status === "pending"
-      ? { kind: "ok", sent: true, toasted: true, ...(result.recheck ? { recheck: result.recheck } : {}) }
-      : { kind: "ok", sent: false, toasted: true };
+      ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
+      : { kind: "ok", sent: false, digest: result.digest };
   } catch {
     return { kind: "failed", message: "Couldn’t check the sale. See your activity before trying again." };
   }
@@ -228,8 +226,8 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
 
 function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: boolean; digest: string }>): SellOutcome {
   return step.sent
-    ? { kind: "ok", sent: true, toasted: false, recheck: () => readTradeSettlement(client, step.digest) }
-    : { kind: "ok", sent: false, toasted: false };
+    ? { kind: "ok", sent: true, digest: step.digest, recheck: () => readTradeSettlement(client, step.digest) }
+    : { kind: "ok", sent: false, digest: step.digest };
 }
 
 /** The buy path's own words for "nothing was sent", said as a sale. */

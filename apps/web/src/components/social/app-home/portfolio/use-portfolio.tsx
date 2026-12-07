@@ -12,7 +12,7 @@ import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/component
 import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -32,6 +32,7 @@ import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-hom
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { homeSlippage } from "../quick-buy-model";
 import type { HomeController } from "../use-home-controller";
+import { useTradeReceiptToast } from "../use-trade-receipt-toast";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -129,13 +130,15 @@ function notifyRevertedSale(job: SellJob, outcome: SellOutcome) {
   kitToast({ tone: "err", text: <DiagnosticText message={outcome.message} />, wrapText: true }, { id: `sell:${job.key}` });
 }
 
-/** The sale's own toast when the swap path did not already show one. */
-function soldToast(job: SellJob, sent: boolean) {
-  kitToast({
-    text: sent ? <>Selling <KitToastStrong>{job.coin.symbol}</KitToastStrong></> : <>Sold <KitToastStrong>{job.coin.symbol}</KitToastStrong></>,
-    num: true,
-    action: { label: "View", href: job.href },
-  }, { id: `sell:${job.key}` });
+function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: string | null) {
+  const { coin } = job;
+  return {
+    id: `sell:${job.key}`,
+    coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
+    side: "sell",
+    status,
+    digest,
+  } as const;
 }
 
 /** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
@@ -160,6 +163,7 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
 export function usePortfolio(input: PortfolioInput): Portfolio {
   const { home, tap, board, balances, trading, nowMs, funds } = input;
   const viewer = useSocialViewer();
+  const showReceipt = useTradeReceiptToast();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
   const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh } = useHomeWalletPortfolio();
@@ -188,7 +192,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const active = useRef(new Set<string>());
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
-  const pendingSales = useRef(new Map<string, { job: SellJob; recheck: () => Promise<TradeSettlement> }>());
+  const pendingSales = useRef(new Map<string, { job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>());
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -264,12 +268,12 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return;
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
-    if (outcome.sent) pendingSales.current.set(key, { job, recheck: outcome.recheck ?? pendingStatus });
+    if (outcome.sent) pendingSales.current.set(key, { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus });
     setSpent((current) => new Map(current).set(key, spend(current.get(key), job.from, job.atoms)));
     if (!currentViewer) return;
     refresh();
-    if (!outcome.toasted) soldToast(job, outcome.sent);
-  }, [clearBusy, refresh]);
+    showReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
+  }, [clearBusy, refresh, showReceipt]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -290,9 +294,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
         onSettled({ ...pending.job, isCurrentViewer }, { kind: "reverted", message: diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }) });
       } else if (status === "confirmed") {
         onSettled({ ...pending.job, isCurrentViewer }, { kind: "confirmed" });
-        kitToast({ text: "Transaction confirmed. Check activity." }, { id: `sell:${key}` });
+        showReceipt(saleReceipt(pending.job, "confirmed", pending.digest));
       } else {
-        kitToast({ text: "Sale pending. Check your activity." }, { id: `sell:${key}` });
+        showReceipt(saleReceipt(pending.job, "pending", pending.digest));
       }
       return;
     }
@@ -326,7 +330,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       key,
       owner,
       isCurrentViewer,
-      href: coinPagePath(coin.coin_type),
       coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
       route: plan.route === "curve" ? { kind: "curve", launchId: plan.launchId } : { kind: "swap" },
       atoms,

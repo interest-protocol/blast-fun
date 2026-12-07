@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
@@ -256,12 +256,25 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    await home.wallet.approve();
-    const fill = await waitForToast(home.page, /Traded\s*.+\s*for\s*[\d,.]+\s*AUG/, 15_000);
-    assert.ok(fill.text.replace(/\s+/g, " ").startsWith(`Traded ${spend} for `), "the fill confirms the amount shown before signing");
-    await home.row("AUG").locator(".hm-pop").waitFor();
+    const [, fill] = await Promise.all([
+      home.wallet.approve(),
+      expectTradeReceipt(home.page, /Bought AUG/, request),
+      home.row("AUG").locator(".hm-pop").waitFor({ timeout: 15_000 }),
+    ]);
+    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
+  });
+
+  test(`${frame}: a curve buy shows the signed transaction on the selected explorer`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision" });
+    await showRow(home.page, frame, "MOON");
+    await home.row("MOON").waitFor();
+    await home.live();
+    await home.quickBuy("MOON");
+    const request = await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await expectTradeReceipt(home.page, /Bought MOON/, request, "suivision");
   });
 
   test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {

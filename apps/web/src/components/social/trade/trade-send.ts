@@ -105,16 +105,22 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   // Filled, refused or sent, a log row was written and the balances may have moved.
   try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
   if (result.status === "failed") return refuse(result.code, result.message);
-  const fill = result.status === "traded" ? tradedToast(result.trade, coins) : null;
-  const words = fill ?? sentToast();
-  const href = result.trade.digest === null ? null : explorerTransactionUrl(deps.explorer, result.trade.digest);
   try { if (result.status === "traded") deps.play({ kind: result.trade.side }); } catch { /* Feedback is best effort. */ }
+  const title = tradeTitle(deps, input, result);
+  return settlementResult(result, title, client, input.trackPending);
+}
+
+function tradeTitle(deps: TradeSendDependencies, input: TradeSendInput, result: Extract<TradeResult, { status: "traded" | "pending" }>): string {
+  const fill = result.status === "traded" ? tradedToast(result.trade, input.coins) : null;
+  const words = fill ?? sentToast();
+  if (input.receiptToast === "caller") return words.title;
+  const href = result.trade.digest === null ? null : explorerTransactionUrl(deps.explorer, result.trade.digest);
   try { deps.toast(words.title, {
     ...(fill ? { titleContent: createElement(TradeFill, { verb: "Traded", first: fill.first, second: fill.second }) } : {}),
     ...(words.sub === null ? {} : { sub: words.sub }),
     ...(href ? { href, link: `View on ${EXPLORER_NAMES[deps.explorer]}` } : {}),
   }); } catch { /* The submitted transaction remains successful or pending. */ }
-  return settlementResult(result, words.title, client, input.trackPending);
+  return words.title;
 }
 
 function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {
@@ -129,8 +135,8 @@ function settlementResult(
   client: ClientWithCoreApi,
   trackPending?: boolean,
 ): TradeSendResult {
-  if (result.status === "traded") return { status: "traded", title };
   const { digest } = result.trade;
-  if (!trackPending || digest === null) return { status: "pending", title };
-  return { status: "pending", title, recheck: () => readTradeSettlement(client, digest) };
+  if (result.status === "traded") return { status: "traded", title, digest };
+  if (!trackPending || digest === null) return { status: "pending", title, digest };
+  return { status: "pending", title, digest, recheck: () => readTradeSettlement(client, digest) };
 }

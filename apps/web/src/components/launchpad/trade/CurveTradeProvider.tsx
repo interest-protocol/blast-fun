@@ -79,6 +79,7 @@ export function CurveTradeProvider({
   commitOutcome,
   ledger,
   onInvalidate,
+  showPendingReceipt = false,
   initialCurve,
   controllers: provided,
   children,
@@ -87,6 +88,7 @@ export function CurveTradeProvider({
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
+  showPendingReceipt?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -115,13 +117,17 @@ export function CurveTradeProvider({
     signers,
     launchId,
     commitOutcome,
-    captureConfirmation(direction, signer) {
+    captureReceipt(direction, signer) {
       const show = captureToast(signer);
-      return ({ digest, explorerUrl }) => {
-        if (show(direction === "buy" ? "Buy confirmed" : "Sell confirmed", {
+      return ({ digest, explorerUrl, status }) => {
+        if (status === "pending" && !showPendingReceipt) return;
+        const title = status === "pending" ? "Trade sent" : direction === "buy" ? "Buy confirmed" : "Sell confirmed";
+        const delivered = show(title, {
           href: explorerUrl ?? undefined,
           id: `curve-trade:${digest}`,
-        })) confirmationToasts.set(digest, show);
+          transaction: { digest, side: direction, status },
+        });
+        if (delivered && status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
   }));

@@ -130,6 +130,7 @@ export function CoinFixture() {
           };
         return {
           status: "pending",
+          digest: null,
           title:
             "Send observer only: awaiting confirmation; no transaction submitted",
         };

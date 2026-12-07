@@ -101,6 +101,7 @@ test("one explicit valid coin action starts the shell send immediately once and 
           resolve({
             status: "pending",
             title: "Sandbox observer: trade sent, awaiting confirmation",
+            digest: null,
           });
       });
     },
@@ -478,7 +479,7 @@ test("two inline cards keep independent side drafts and their own busy send", as
     send: () => {
       sends++;
       return new Promise((resolve) => {
-        finish = () => resolve({ status: "pending", title: "Pending" });
+        finish = () => resolve({ status: "pending", title: "Pending", digest: null });
       });
     },
   };
@@ -769,7 +770,7 @@ test("fee payment requires explicit consent and hidden panels stop reads and sub
             requiredMist: "2000000",
             payable: true,
           }
-        : { status: "pending", title: "Observer only: awaiting confirmation" };
+        : { status: "pending", title: "Observer only: awaiting confirmation", digest: null };
     },
   };
   const reads: CoinPanelProps["reads"] = {
@@ -1699,7 +1700,7 @@ test("the composer prices typing and its presets from the browser's route; only 
     },
     send: async (input) => {
       sends.push(input);
-      return { status: "pending", title: "Pending" };
+      return { status: "pending", title: "Pending", digest: null };
     },
   };
   function Subject() {

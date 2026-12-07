@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { CURVE_COIN, openHome, type Home } from "../lib/home.ts";
+import { CURVE_COIN, expectTradeReceipt, openHome, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
@@ -309,6 +309,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.equal(request.kind, "signTransaction");
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
+  await expectTradeReceipt(page, /Bought AUG/, request);
   assert.equal(home.wallet.requests().length, 2, "one signing request per press");
 
   const asked = [...quoted.values()].filter((each) => each.amount_in === "10000000000");
@@ -320,6 +321,50 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.ok(created.length >= 1 && created.every((each) => each.amount_in === "10000000000"), "the trade is for 10 SUI");
   const kinds = (await stub.trades()).filter((each) => each.symbol === "AUG").map((each) => each.kind);
   assert.ok(kinds.includes("create"), `the trade was built (${kinds.join(", ")})`);
+});
+
+test("desktop: a curve Swap receipt arrives after closing and reopening the dialog", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await aggregatorDown(home);
+  const page = await swapFor(home, CURVE_COIN);
+  const dialog = swapDialog(page);
+  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+
+  const resume = Promise.withResolvers<void>();
+  await page.route("**/api/presale/sponsor/*/execute", async (route) => {
+    await resume.promise;
+    await route.fallback();
+  });
+  const buy = dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true });
+  await buy.click();
+  const request = await home.wallet.next(15_000);
+  try {
+    await Promise.all([
+      page.waitForRequest(/\/api\/presale\/sponsor\/[^/]+\/execute$/, { timeout: 15_000 }),
+      home.wallet.approve(),
+    ]);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await dock(page).getByRole("button", { name: /^Swap/ }).click();
+    await dialog.getByRole("heading", { name: "Swap" }).waitFor();
+  } finally {
+    resume.resolve();
+  }
+  await expectTradeReceipt(page, /Bought MOON/, request);
+});
+
+test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await aggregatorDown(home);
+  const page = await swapFor(home, CURVE_COIN);
+  const dialog = swapDialog(page);
+  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+  await page.route("**/api/presale/sponsor/*/execute", (route) => route.abort("connectionreset"));
+  await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
+  const request = await home.wallet.next(15_000);
+  await home.wallet.approve();
+  await expectTradeReceipt(page, /Buying MOON/, request);
+  await dialog.waitFor({ state: "hidden" });
 });
 
 test("desktop: signed out, Swap opens sign-in", async (t) => {

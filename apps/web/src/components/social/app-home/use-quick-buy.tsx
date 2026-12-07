@@ -6,17 +6,18 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { encodeTradeAction } from "../coins/swap-model";
-import { useSignInGate, useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
+import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 type Runner = typeof QuickBuyRunner;
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
@@ -42,8 +43,10 @@ function quickBuyError(id: string, text: string, code: string) {
 export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin) => void; runner: ReactNode }> {
   const run = useShellActions();
   const viewer = useSocialViewer();
+  const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
+  const showReceipt = useTradeReceiptToast();
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -56,6 +59,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     active.current.delete(lockKey(job.buy));
     dispatch({ type: outcome.kind === "ok" ? "success" : "failure", key: job.key });
+    if (!job.isCurrentViewer()) return;
     if (outcome.kind === "fallback") {
       quickBuyError(`quick-buy:${job.key}`, "Quick Buy unavailable. Use Swap.", "quick_buy_unavailable");
       return;
@@ -64,16 +68,16 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
       kitToast({ tone: outcome.kind === "failed" ? "err" : "neutral", text: outcome.message }, { id: `quick-buy:${job.key}` });
       return;
     }
-    if (outcome.toasted) return;
-    const paid = `${job.buy.amount} ${job.buy.pill.coin}`;
-    kitToast({
-      text: outcome.sent
-        ? <>Buying <KitToastStrong>{job.symbol}</KitToastStrong> for {paid}</>
-        : <>Bought <KitToastStrong>{job.symbol}</KitToastStrong> for {paid}</>,
-      num: true,
-      action: { label: "View", href: job.href },
-    }, { id: `quick-buy:${job.key}` });
-  }, [dispatch]);
+    const coin = job.buy.action.coin;
+    showReceipt({
+      id: `quick-buy:${job.key}`,
+      coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
+      side: "buy",
+      status: outcome.sent ? "pending" : "confirmed",
+      digest: outcome.digest,
+      paid: `${job.buy.amount} ${job.buy.pill.coin}`,
+    });
+  }, [dispatch, showReceipt]);
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -99,7 +103,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     }
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, href: coin.href, symbol: coin.symbol, buy };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, isCurrentViewer: captureViewer() };
     dispatch({ type: "start", key: coin.key });
     setJobs((current) => [...current, job]);
     if (Runner) return;

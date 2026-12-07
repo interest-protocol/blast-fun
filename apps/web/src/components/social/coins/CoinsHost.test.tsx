@@ -88,7 +88,7 @@ async function mount(t: TestContext, {
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result" }) };
+  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
   await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider>)));
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));

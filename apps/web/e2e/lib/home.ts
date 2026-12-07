@@ -10,13 +10,15 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, type TestContext } from "node:test";
 
+import { TransactionDataBuilder } from "@mysten/sui/transactions";
+import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_LANE_EVENT, homeLaneFrameSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
 import { COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
 import { BASE_URL, STUB_URL, stub, type StubMode } from "./stub.ts";
-import { installStubWallet, rememberedWalletStorage, type StubWallet } from "./wallet.ts";
+import { installStubWallet, rememberedWalletStorage, type SignRequest, type StubWallet } from "./wallet.ts";
 
 export { BASE_URL, COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE_COIN, stub, VIEWER };
 export type { StubWallet };
@@ -28,6 +30,7 @@ export type HomeOptions = {
   frame?: Frame;
   theme?: "dark" | "light";
   signedIn?: boolean;
+  explorer?: SocialExplorer;
   reducedMotion?: boolean;
   /** localStorage seeded before the first load (a returning visitor's choices). */
   storage?: Record<string, string>;
@@ -297,6 +300,14 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     return route.fulfill({ status: answer.status, headers: reply, body: Buffer.from(await answer.arrayBuffer()) });
   }
 
+  if (options.explorer) {
+    await context.route(`${APP_ORIGIN}/api/social/me/settings`, async (route) => {
+      const response = await fetch(`${STUB_URL}/api/social/me/settings`, { headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` } });
+      assert.equal(response.status, 200);
+      await route.fulfill({ json: { ...await response.json(), explorer: options.explorer } });
+    });
+  }
+
   const wallet = await installStubWallet(context);
   const storage: Record<string, string> = {
     "blast.theme": JSON.stringify(options.theme ?? "dark"),
@@ -431,4 +442,18 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
     assert.fail(`no toast matched ${text}; toasts shown: ${JSON.stringify(shown.map((line) => line.replace(/\s+/g, " ").trim()))}`);
   }
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
+}
+
+/** Check the centered toast against the same bytes the wallet was asked to sign. */
+export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = "suiscan") {
+  const toast = page.locator(".k-toast").filter({ hasText: text }).filter({ visible: true }).last();
+  await toast.waitFor({ timeout: 15_000 });
+  await toast.locator("[data-coin-mark]").waitFor();
+  const link = toast.getByRole("link", { name: "View transaction in explorer" });
+  const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
+  const expected = explorer === "suivision" ? `https://suivision.xyz/txblock/${digest}` : `https://suiscan.xyz/mainnet/tx/${digest}`;
+  assert.equal(await link.getAttribute("href"), expected);
+  assert.equal(await link.getAttribute("target"), "_blank");
+  await link.click({ trial: true, timeout: 2500 });
+  return toast;
 }

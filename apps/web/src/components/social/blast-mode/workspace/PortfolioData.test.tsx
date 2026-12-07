@@ -284,7 +284,7 @@ test("Portfolio Sell reaches the existing renderer and a valid explicit final sa
   const kit: TradeKit = {
     signedIn: true, signIn() {}, wallet: async () => wallet,
     quote: async request => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, fee: "blast", nowMs: Date.now(), wallet }) }),
-    send: async input => { sends.push(input); await refreshPortfolio!(); return { status: "traded", title: "Controlled sale settled. No chain transaction." }; },
+    send: async input => { sends.push(input); await refreshPortfolio!(); return { status: "traded", title: "Controlled sale settled. No chain transaction.", digest: null }; },
   };
   assert.ok(wallet.address);
   const reply = walletReads(walletCoinViews(wallet), wallet.address).wrap(async input => {

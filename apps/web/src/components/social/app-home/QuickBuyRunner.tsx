@@ -18,14 +18,14 @@ import type { RowBuy } from "./phone-home-model";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
 
 /** One ⚡ tap: the row's coin and what it buys. */
-export type QuickBuyJob = Readonly<{ id: number; key: string; href: string; symbol: string; buy: RowBuy }>;
+export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; isCurrentViewer: () => boolean }>;
 
 /**
- * How a tap ended. `ok`: filled (or sent), and `toasted` when the trade path already said so in its
- * own toast. `fallback`: one tap cannot finish it (a fee to accept, a sale to join): open the trade.
+ * How a tap ended. `ok`: filled or sent. `fallback`: one tap cannot finish it
+ * (a fee to accept, a sale to join).
  */
 export type QuickBuyOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
+  | Readonly<{ kind: "ok"; sent: boolean; digest: string | null }>
   | Readonly<{ kind: "failed"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
@@ -85,12 +85,12 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: QuickBuyJob): Prom
     const { coin } = job.buy.action;
     const result = await kit.send({
       quote: answer.quote,
+      receiptToast: "caller",
       coins: { in: { symbol: job.buy.pill.coin, decimals: job.buy.pay === "sui" ? 9 : 6 }, out: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
-    // The swap path toasts the fill itself.
-    return { kind: "ok", sent: result.status === "pending", toasted: true };
+    return { kind: "ok", sent: result.status === "pending", digest: result.digest };
   } catch {
     return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again." };
   }
@@ -165,7 +165,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     settled.current = true;
     if (step.kind === "done") {
       // The session stays mounted until the fill's event is read (its sound and verified report).
-      onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
+      onSettled(job, { kind: "ok", sent: step.sent, digest: step.digest });
       return;
     }
     if (step.kind === "cancelled") {

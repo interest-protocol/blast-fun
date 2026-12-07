@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
 
-import { COINS, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const totalButton = (page: Page) => page.locator("#pf-b");
@@ -244,6 +244,7 @@ test("desktop: all sell presets fit in a menu without moving the holding or the 
 test("desktop: picking 50% requests signing immediately for that coin and amount", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
+  await home.live();
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
   await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
@@ -253,12 +254,29 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal(body.side, "sell");
   assert.equal(body.in_coin, COINS.AUG!.coinType);
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
-  await home.wallet.next(15_000);
+  const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  // A graduated coin sells on the swap, whose own toast names the fill ("Traded 150K AUG for 11.2 SUI").
-  await waitForToast(home.page, /Traded\s*[\d,.]+[KMB]?\s*AUG\s*for|Sold AUG|Selling AUG|Sent/, 15_000);
+  await expectTradeReceipt(home.page, /Sold AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
+});
+
+test("desktop: a curve sale shows the coin and opens the signed transaction", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.live();
+  await openSheet(home.page);
+  await holding(home.page, "MOON").getByRole("button", { name: "Sell Paper Moon" }).click();
+  await home.page.getByRole("menuitem", { name: "Sell 25% of Paper Moon" }).click();
+  const request = await home.wallet.next(15_000);
+  await home.wallet.approve();
+  const toast = await expectTradeReceipt(home.page, /Sold MOON/, request);
+  const view = toast.getByRole("link", { name: "View transaction in explorer" });
+  const href = await view.getAttribute("href");
+  assert.ok(href);
+  await home.context.route(href, (route) => route.fulfill({ contentType: "text/html", body: "<title>Explorer fixture</title>" }));
+  const [explorer] = await Promise.all([home.page.waitForEvent("popup"), view.click()]);
+  await explorer.waitForURL(href);
+  await explorer.close();
 });
 
 test("desktop: 50% twice sells half of what is left, and a refused sale between keeps that cut", async (t) => {

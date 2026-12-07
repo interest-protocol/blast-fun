@@ -15,6 +15,7 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { minimumOut } from "@blast/core/lib/bps.ts";
+import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
@@ -28,6 +29,7 @@ import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
+import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
 import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
@@ -62,11 +64,19 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
   connection: Readonly<{ privyAppId: string | null; nonce: string }>;
 }>) {
   const chain = useLaunchpadChain(config);
+  const showReceipt = useTradeReceiptToast();
+  // The curve controller captures this route when it signs, so a receipt can still arrive after closing Swap.
+  const showCurveReceipt: ShowToast = (_title, options) => {
+    const transaction = options?.transaction;
+    if (transaction) showReceipt({ id: `swap:${transaction.digest}`, coin: props.coin, ...transaction });
+  };
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
-      <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive}>
-        <CurveSwapControls {...props} />
-      </CurveTradeProvider>
+      <ToastRoute show={showCurveReceipt}>
+        <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive} showPendingReceipt>
+          <CurveSwapControls {...props} />
+        </CurveTradeProvider>
+      </ToastRoute>
     </CoinTradeSignerProvider>
   );
 }
