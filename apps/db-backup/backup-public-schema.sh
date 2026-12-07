@@ -32,10 +32,14 @@ alert() (
       base=${BACKUP_ALERT_WEBHOOK_URL%%\?*}
       query=${BACKUP_ALERT_WEBHOOK_URL#"$base"}
       base=${base%/}
-      case "&${query#\?}&" in
-        *'&wait='*) ;;
-        *) if [ -n "$query" ]; then query="$query&wait=true"; else query='?wait=true'; fi ;;
-      esac
+      # A successful unconfirmed POST can still be discarded by Discord.
+      rest=${query#\?}
+      query='?wait=true'
+      while [ -n "$rest" ]; do
+        part=${rest%%&*}
+        case "$part" in ''|wait|wait=*) ;; *) query="$query&$part" ;; esac
+        case "$rest" in *'&'*) rest=${rest#*&} ;; *) break ;; esac
+      done
       BACKUP_ALERT_WEBHOOK_URL=${base%/slack}$query
       export BACKUP_ALERT_WEBHOOK_URL
       color=15844367
