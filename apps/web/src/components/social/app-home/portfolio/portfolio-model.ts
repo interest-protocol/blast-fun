@@ -162,7 +162,7 @@ export function spend(spent: Spent | undefined, from: string, atoms: bigint): Sp
 
 /**
  * How a sale from the sheet runs: on the coin's live curve (its quote coin comes back), through the
- * swap (into SUI), or in the trade sheet when one press cannot do it (a sale to join, another quote coin).
+ * swap (into the selected quick-trade currency), or in the trade sheet when one press cannot do it (a sale to join, another quote coin).
  */
 export type SellPlan =
   | Readonly<{ route: "curve"; launchId: string; out: QuickPay }>
@@ -208,14 +208,20 @@ export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTrade
 
 const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
 
+/** A curve buys and sells in its quote coin. A routed trade uses the quick-trade setting. */
+export function quickTradePay(plan: SellPlan, selected: QuickPay): QuickPay | null {
+  if (plan.route === "sheet") return null;
+  return plan.route === "curve" ? plan.out : selected;
+}
+
 /**
  * A holding's ⚡, as a board row's: a swap spends the saved amount in the saved coin; a curve is
  * paid in its quote coin (that coin's own saved amount). Null when one tap cannot buy it.
  */
 export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const tradeCoin = heldTradeCoin(coin, plan);
-  if (!tradeCoin || plan.route === "sheet") return null;
-  const pay = plan.route === "swap" ? quick.pay : plan.out;
+  const pay = quickTradePay(plan, quick.pay);
+  if (!tradeCoin || !pay || plan.route === "sheet") return null;
   const amount = pay === quick.pay ? quick.amount : quick.amounts?.[pay] ?? DEFAULT_QUICK_AMOUNT[pay];
   const action = plan.route === "swap"
     ? { side: "buy" as const, coin: tradeCoin, pay, amount, slippageBps: quick.slippageBps }

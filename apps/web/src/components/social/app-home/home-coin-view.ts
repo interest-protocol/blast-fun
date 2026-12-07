@@ -9,6 +9,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
@@ -159,7 +160,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     symbol: row.symbol,
     name: row.name,
     address: row.coin_type,
-    logo: row.icon_url,
+    logo: coinBrand(row.coin_type)?.src ?? row.icon_url,
     kind: KIND[column],
     progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,

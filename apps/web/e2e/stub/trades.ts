@@ -166,14 +166,17 @@ export function tradeRoutes(): Route[] {
         const quoteSui = same(body.in_coin, USDC) ? 1 / SUI_USD : 1;
         const decimalsIn = same(body.in_coin, USDC) ? 6 : 9;
         const inWhole = Number(inAtoms) / 10 ** decimalsIn;
-        const outWhole = coin ? (buying ? (inWhole * quoteSui) / coin.perCoin : inWhole * coin.perCoin) : 0;
-        const outAtoms = BigInt(Math.floor(outWhole * 1e9));
+        const outUsdc = same(body.out_coin, USDC);
+        const perCoin = coin?.perCoin ?? 1;
+        const outInRoute = buying ? (inWhole * quoteSui) / perCoin : inWhole * perCoin;
+        const atomsPerOut = outUsdc ? SUI_USD * 1e6 : 1e9;
+        const outAtoms = BigInt(Math.floor(outInRoute * atomsPerOut));
         const slippage = body.slippage_bps ?? 50;
         const minOut = (outAtoms * BigInt(10_000 - slippage)) / 10_000n;
         const quoteId = `q1.e2e${randomUUID().replaceAll("-", "")}`;
         tradeLog.push({ kind: "quote", symbol: coin?.symbol ?? null, at: now });
         if (coin) quotes.set(quoteId, { side: buying ? "buy" : "sell", in_coin: body.in_coin, out_coin: body.out_coin, amount_in: inAtoms.toString(), amount_out: outAtoms.toString(), min_out: minOut.toString() });
-        const usdIn = (buying ? inWhole * quoteSui * SUI_USD : outWhole * SUI_USD).toFixed(2);
+        const usdIn = ((buying ? inWhole * quoteSui : outInRoute) * SUI_USD).toFixed(2);
         return json(checked(socialTradeQuoteSchema, coin ? {
           balance_failure: null, quote_id: quoteId, expires_at_ms: now + QUOTE_TTL_MS, quoted_at_ms: now, side: body.side,
           in_coin: body.in_coin, out_coin: body.out_coin, amount_in: inAtoms.toString(), amount_out: outAtoms.toString(), min_out: minOut.toString(),

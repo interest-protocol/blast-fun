@@ -128,7 +128,8 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const shell = latest.current;
-        const outcome = loadTradeSend().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }]) => sendTrade(
+        const wallet = queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)).catch(() => null);
+        const outcome = Promise.all([loadTradeSend(), loadTradeFlow()]).then(([[{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
             api,
             client: () => {
@@ -136,8 +137,8 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               return client.current;
             },
             wallet: async () => {
-              const wallet = await queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)).catch(() => null);
-              return readyViewer === latest.current.readyViewer ? wallet : null;
+              const identity = await wallet;
+              return readyViewer === latest.current.readyViewer ? identity : null;
             },
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
             // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
@@ -146,7 +147,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               return embedded?.fee === "sponsored" ? embedded : null;
             },
             walletSigner: walletCommitSigner,
-            flow: () => loadTradeFlow(),
+            flow: () => Promise.resolve(flow),
             key: () => crypto.randomUUID(),
             play: (cue) => shell.feel.play(cue),
             toast: shell.toast,

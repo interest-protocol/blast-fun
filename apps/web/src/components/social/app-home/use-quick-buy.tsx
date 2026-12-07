@@ -11,10 +11,12 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
+import { useTradeKit } from "../feed-ui/shell-bridge";
 import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
+import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
@@ -22,7 +24,7 @@ import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 type Runner = typeof QuickBuyRunner;
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
-type TapCoin = Readonly<{ key: string; href: string; symbol: string }>;
+type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
@@ -37,11 +39,12 @@ function quickBuyError(id: string, text: string, code: string) {
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
  * does nothing; a short wallet shows feedback. Otherwise the button goes busy in place and the
- * runner (loaded on the first tap) buys on the shared trade path; the outcome is one kit toast.
+ * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
 export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin) => void; runner: ReactNode }> {
   const run = useShellActions();
+  const kit = useTradeKit();
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
@@ -105,6 +108,10 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     next.current += 1;
     const job: QuickBuyJob = { id: next.current, key: coin.key, buy, isCurrentViewer: captureViewer() };
     dispatch({ type: "start", key: coin.key });
+    if (buy.route === "swap") {
+      void quickBuySwap(kit, buy, job.isCurrentViewer, coin.walletAddress).then((outcome) => onSettled(job, outcome));
+      return;
+    }
     setJobs((current) => [...current, job]);
     if (Runner) return;
     waiting.current.push(job);

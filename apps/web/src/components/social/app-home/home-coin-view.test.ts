@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
@@ -200,4 +201,13 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(presaleRow.trades, null, "commitments are not trades");
   const figures = liveFigures(presale);
   assert.equal(trendingFigure(presale, "24h", figures, figures, "tx"), null, "sort uses the same trade count as the table");
+});
+
+test("Home uses the curated Blast art for the exact coin type", () => {
+  const blast = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
+  const metadata = "https://example.test/other-blast.png";
+  for (const [type, art] of [[blast.coinType, blast.logoUrl], ["0xa::blast::BLAST", metadata]]) {
+    const row = coin("a", { coin_type: type, icon_url: metadata, symbol: "BLAST" });
+    assert.equal(homeCoinView(row, liveFigures(row), { column: "graduated", hot: false, nowMs: NOW }).logo, art);
+  }
 });

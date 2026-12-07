@@ -302,6 +302,9 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
   const name = coin.name ?? coin.symbol;
   const value = holdingUsd(coin);
   const gain = hidden || value === null ? null : coinGain(coin, value);
+  const basis = figure(coin.basis_usd);
+  const cost = basis === 0 && figure(coin.pnl_multiple) !== null ? "<$0.01"
+    : basis !== null && basis > 0 ? sheetDollars(basis) : null;
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
@@ -310,7 +313,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     toneKey: coin.coin_type,
     href: coinPagePath(coin.coin_type),
     value: hidden ? HIDDEN_AMOUNT : value === null ? NO_VALUE : sheetValue(value),
-    cost: hidden || coin.basis_usd === null ? null : sheetDollars(Number(coin.basis_usd)),
+    cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     gain,
     ...(gain ? {} : { gainMissing: gainMissingOf(coin, hidden) }),

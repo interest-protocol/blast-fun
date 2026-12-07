@@ -4,7 +4,6 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
@@ -14,24 +13,20 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
-import { useTradeKit } from "../../feed-ui/shell-bridge";
 import type { TradeSettlement } from "../../trade/trade-kit";
 import { readTradeSettlement } from "../../trade/trade-settlement";
-import { isOffered } from "../../trades/trade-quote-view";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
-
-/** The words when a sale stops for a reason the trade path did not name. */
-export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
+import { NOT_SOLD } from "../quick-swap";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
 export type SellJob = Readonly<{
   id: number;
   key: string;
   owner: string;
+  walletAddress: string;
   isCurrentViewer: () => boolean;
   coin: Readonly<{ coin_type: string; symbol: string; decimals: number; icon_url: string | null }>;
-  /** Through the coin's live curve, or the swap into SUI. */
-  route: Readonly<{ kind: "curve"; launchId: string }> | Readonly<{ kind: "swap" }>;
+  launchId?: string;
   /** The coin sold, in atoms, and as the curve form takes it ("250.5"). */
   atoms: bigint;
   amount: string;
@@ -58,17 +53,14 @@ type JobProps = Readonly<{ job: SellJob; onSettled: (job: SellJob, outcome: Sell
 const SETTLE_MS = 15_000;
 
 /**
- * Runs the portfolio sheet's sales on the shared trade paths, as the one-tap buy runs its buys: a
- * coin on its curve through the coin page's curve controller (signed in the wallet, no in-app
- * review), a graduated coin through the shell's swap into SUI. Loaded on the first Sell.
+ * Runs the portfolio sheet’s curve sales through the coin page’s curve controller.
  */
 export function SellRunner({ jobs, onSettled, onDone }: Readonly<{ jobs: readonly SellJob[] }> & Omit<JobProps, "job">) {
   const setup = use(CurveTradeSetupContext);
   const config = setup?.availability.status === "available" ? setup.availability.config : null;
   return jobs.map((job) => {
-    if (job.route.kind === "swap") return <SwapJob job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
-    if (!config || !setup) return <Fallback job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
-    return <CurveJob config={config} connection={setup.connection} job={job} key={job.id} launchId={job.route.launchId} onDone={onDone} onSettled={onSettled} />;
+    if (!job.launchId || !config || !setup) return <Fallback job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
+    return <CurveJob config={config} connection={setup.connection} job={job} key={job.id} launchId={job.launchId} onDone={onDone} onSettled={onSettled} />;
   });
 }
 
@@ -79,45 +71,6 @@ function Fallback({ job, onSettled, onDone }: JobProps) {
     onDone(job);
   }, [job, onSettled, onDone]);
   return null;
-}
-
-function SwapJob({ job, onSettled, onDone }: JobProps) {
-  const kit = useTradeKit();
-  const ran = useRef(false);
-  useEffect(() => {
-    if (ran.current) return;
-    ran.current = true;
-    void swap(kit, job).then((outcome) => {
-      onSettled(job, outcome);
-      onDone(job);
-    });
-  }, [kit, job, onSettled, onDone]);
-  return null;
-}
-
-async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<SellOutcome> {
-  if (!kit || !kit.signedIn || !job.isCurrentViewer() || job.atoms <= 0n) return { kind: "fallback" };
-  try {
-    const answer = await kit.quote({ in_coin: job.coin.coin_type, out_coin: SUI_COIN_TYPE, side: "sell", amount_in: job.atoms.toString(), slippage_bps: homeSlippage(job.slippageBps) });
-    if (answer.status !== "ok" || !isOffered(answer.quote, Date.now()) || answer.quote.offer_refused) {
-      return { kind: "failed", message: answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance" ? `Not enough ${job.coin.symbol}. Nothing was sent.` : NOT_SOLD };
-    }
-    if (!job.isCurrentViewer()) return { kind: "fallback" };
-    const result = await kit.send({
-      canSubmit: job.isCurrentViewer,
-      quote: answer.quote,
-      receiptToast: "caller",
-      trackPending: true,
-      coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
-    });
-    if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
-    return result.status === "pending"
-      ? { kind: "ok", sent: true, digest: result.digest, recheck: result.recheck }
-      : { kind: "ok", sent: false, digest: result.digest };
-  } catch {
-    return { kind: "failed", message: "Couldn’t check the sale. See your activity before trying again." };
-  }
 }
 
 /** The curve session's own toasts go nowhere: the sheet says the outcome once, in the kit toast. */

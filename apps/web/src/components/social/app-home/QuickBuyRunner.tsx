@@ -12,10 +12,8 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
-import { useTradeKit } from "../feed-ui/shell-bridge";
-import { isOffered } from "../trades/trade-quote-view";
 import type { RowBuy } from "./phone-home-model";
-import { curveStep, homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
+import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "./quick-buy-model";
 
 /** One ⚡ tap: the row's coin and what it buys. */
 export type QuickBuyJob = Readonly<{ id: number; key: string; buy: RowBuy; isCurrentViewer: () => boolean }>;
@@ -38,14 +36,12 @@ const SETTLE_MS = 15_000;
 
 /**
  * Runs Home's one-tap buys on the shared trade paths, with no screen of its own: a coin on its curve
- * through the coin page's curve controller (signed in the wallet without an in-app review), a
- * graduated coin through the shell's swap (`useTradeKit`). Loaded on the first tap.
+ * through the coin page's curve controller, signed in the wallet without an in-app review.
  */
 export function QuickBuyRunner({ jobs, onSettled, onDone }: Readonly<{ jobs: readonly QuickBuyJob[] }> & Omit<JobProps, "job">) {
   const setup = use(CurveTradeSetupContext);
   const config = setup?.availability.status === "available" ? setup.availability.config : null;
   return jobs.map((job) => {
-    if (job.buy.route === "swap") return <SwapJob job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
     if (job.buy.route !== "curve" || !config || !setup) return <Fallback job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
     return <CurveJob config={config} connection={setup.connection} job={job} key={job.id} onDone={onDone} onSettled={onSettled} />;
   });
@@ -58,42 +54,6 @@ function Fallback({ job, onSettled, onDone }: JobProps) {
     onDone(job);
   }, [job, onSettled, onDone]);
   return null;
-}
-
-function SwapJob({ job, onSettled, onDone }: JobProps) {
-  const kit = useTradeKit();
-  const ran = useRef(false);
-  useEffect(() => {
-    if (ran.current) return;
-    ran.current = true;
-    void swap(kit, job).then((outcome) => {
-      onSettled(job, outcome);
-      onDone(job);
-    });
-  }, [kit, job, onSettled, onDone]);
-  return null;
-}
-
-async function swap(kit: ReturnType<typeof useTradeKit>, job: QuickBuyJob): Promise<QuickBuyOutcome> {
-  const request = swapQuoteRequest(job.buy);
-  if (!kit || !kit.signedIn || !request) return { kind: "fallback" };
-  try {
-    const answer = await kit.quote(request);
-    if (answer.status !== "ok" || !isOffered(answer.quote, Date.now()) || answer.quote.offer_refused) {
-      return { kind: "failed", message: answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance" ? `Not enough ${job.buy.pill.coin}. Nothing was sent.` : NOT_SENT };
-    }
-    const { coin } = job.buy.action;
-    const result = await kit.send({
-      quote: answer.quote,
-      receiptToast: "caller",
-      coins: { in: { symbol: job.buy.pill.coin, decimals: job.buy.pay === "sui" ? 9 : 6 }, out: { symbol: coin.symbol, decimals: coin.decimals, iconUrl: coin.icon_url } },
-    });
-    if (result.status === "fee_required") return { kind: "fallback" };
-    if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
-    return { kind: "ok", sent: result.status === "pending", digest: result.digest };
-  } catch {
-    return { kind: "failed", message: "Couldn’t check the buy. See your activity before trying again." };
-  }
 }
 
 /** The curve session's own toasts go nowhere: the tap says the outcome once, in the kit toast. */

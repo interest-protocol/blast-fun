@@ -10,6 +10,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { Page, Request } from "playwright-core";
 
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
@@ -250,8 +252,9 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
   await sellPreset(home.page, 50).click();
   await assertEventually(() => quotes.length > 0, "the sale's quote");
-  const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
+  const body = quotes[0]!.postDataJSON() as { in_coin: string; out_coin: string; amount_in: string; side: string };
   assert.equal(body.side, "sell");
+  assert.equal(body.out_coin, SUI_COIN_TYPE);
   assert.equal(body.in_coin, COINS.AUG!.coinType);
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
   const request = await home.wallet.next(15_000);
@@ -259,6 +262,83 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   await expectTradeReceipt(home.page, /Sold AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
+});
+
+test("desktop: a 0.01 USDC quick buy and a Portfolio sell use the same currency", async (t) => {
+  const { page, wallet } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "0.01" })) },
+  });
+  const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
+  await openSheet(page);
+  const row = holding(page, "AUG");
+  await row.getByRole("button", { name: "Quick buy 0.01 USDC of August" }).click();
+  await wallet.next(15_000);
+  assert.equal(quotes[0]!.postDataJSON().in_coin, USDC_COIN_TYPE);
+  assert.equal(quotes[0]!.postDataJSON().amount_in, "10000");
+  await wallet.reject();
+  await waitForToast(page, /didn.t confirm it/i);
+
+  await row.getByRole("button", { name: "Sell August" }).click();
+  await page.getByRole("menuitem", { name: /Sell 25% of August.*To USDC/ }).click();
+  const request = await wallet.next(15_000);
+  assert.equal(quotes[1]!.postDataJSON().out_coin, USDC_COIN_TYPE);
+  await wallet.approve();
+  await expectTradeReceipt(page, /Sold AUG/, request);
+});
+
+const BLAST = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
+
+async function addBlastDust(page: Page) {
+  await page.route(/\/api\/social\/me\/portfolio(?:\?|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("view") === "summary") return route.fallback();
+    const response = await fetch(new URL(url.pathname + url.search, STUB_URL), {
+      headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+    });
+    const data = await response.json();
+    data.coins.push({
+      coin_type: BLAST.coinType, name: BLAST.name, symbol: BLAST.symbol, decimals: BLAST.decimals,
+      icon_url: "https://example.test/outdated-BLAST.png", presale_id: null, balance: "1",
+      basis_usd: "0.00", basis_complete: true, value_usd: "0.00", value_usd_exact: "0.000001", pnl_usd: null, pnl_multiple: null,
+    });
+    return route.fulfill({ status: response.status, json: data });
+  });
+}
+
+test("desktop: Portfolio All uses the BLAST artwork and keeps positive dust visible", async (t) => {
+  const { page } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "0.01" })) },
+  });
+  await addBlastDust(page);
+  await openSheet(page);
+  const row = holding(page, "BLAST");
+  const mark = row.locator("img[data-ready][src$='v1-ourblastbot.jpg']");
+  await mark.waitFor();
+  assert.equal(await mark.getAttribute("src"), BLAST.logoUrl);
+  assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
+  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 BLAST");
+  const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${BLAST.name}` });
+  assert.equal(await buy.innerText(), "0.01");
+  await row.getByRole("button", { name: `Sell ${BLAST.name}` }).click();
+  await page.getByRole("menuitem", { name: /Sell 25% of OurBlastBot.*To USDC/ }).waitFor();
+});
+
+test("phone: BLAST dust and its curated artwork fit the wallet at 320px", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true });
+  await addBlastDust(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.locator("header .mp").click();
+  const row = page.locator(".wl-bal").filter({ hasText: "BLAST" });
+  await row.locator("img[data-ready][src$='v1-ourblastbot.jpg']").waitFor();
+  await row.scrollIntoViewIfNeeded();
+  assert.match(await row.innerText(), /<0.01/);
+  assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth));
+  const bounds = await row.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 844);
 });
 
 test("desktop: a curve sale shows the coin and opens the signed transaction", async (t) => {
