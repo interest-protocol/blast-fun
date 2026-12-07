@@ -2,11 +2,10 @@
 
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import { useCallback, type MouseEvent } from "react";
 
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { Glass } from "../../../kit/Glass.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -66,19 +65,23 @@ export type SearchPanelProps = Readonly<{
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
 /**
- * The search panel under Home's field (`sr-pop`): topic tabs, the grouped results as a listbox
+ * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
  * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
  * nothing matched, and the key legend with the Hotkeys button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
 export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {
+  const activeId = searchOptionId(listId, active);
+  const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
+    if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
   let n = 0;
   const none = !loading && groups.every((group) => group.rows.length === 0);
   return (
-    <Glass aria-label="Search" className="k-pop from-tl sr-pop" data-home-search="open" id={`${listId}-pop`} role="dialog" solid weight="thick">
+    <div className={styles.panel}>
       <SegTabs aria-label="Topics" className="sr-tabs" size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className="sr-list" id={listId} role="listbox">
+      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={`sr-list ${styles.results}`} id={listId} role="listbox">
         {loading ? <Placeholder /> : groups.filter((group) => group.rows.length).map((group) => (
           <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
             <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>
@@ -86,7 +89,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
               const index = n++;
               return (
                 <Link aria-label={row.label} aria-selected={index === active} className="sr-r" href={row.href} id={searchOptionId(listId, index)}
-                  key={`${group.id}:${row.key}`} role="option" tabIndex={-1}
+                  key={`${group.id}:${row.key}`} ref={index === active ? scrollToOption : undefined} role="option" tabIndex={-1}
                   onClick={(event) => onOpen(row, event)}
                   onPointerMove={() => { if (index !== active) onActive(index); }}>
                   <Face face={row.face} />
@@ -113,7 +116,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
           <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}><KeyChip>{helpKey}</KeyChip>Hotkeys</Button>
         ) : null}
       </div>
-    </Glass>
+    </div>
   );
 }
 

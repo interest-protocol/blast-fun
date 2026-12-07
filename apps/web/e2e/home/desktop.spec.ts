@@ -67,6 +67,47 @@ test("desktop: Launches' Filters narrow every lane by market cap, and Reset brin
   await home.row("MOON").waitFor();
 });
 
+test("desktop: dragging both market cap handles filters the Launches board", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  await row("AUG").waitFor();
+  const filters = page.getByRole("button", { name: /^Filters(: .*)?$/ });
+  await openPopover(page, filters, "Filters");
+  const cap = page.getByRole("group", { name: "Market cap", exact: true });
+  const min = cap.getByRole("slider", { name: "Minimum market cap" });
+  const max = cap.getByRole("slider", { name: "Maximum market cap" });
+  await min.waitFor();
+  const boxes = await cap.getByRole("slider").evaluateAll((inputs) =>
+    inputs.map((input) => {
+      const { x, y, width, height } = input.parentElement!.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+  const [left, right] = boxes.map((box) => box.x + box.width / 2);
+  const y = boxes[0].y + boxes[0].height / 2;
+  for (const [start, fraction] of [[left, 0.34], [right, 0.4]]) {
+    await page.mouse.move(start, y);
+    await page.mouse.down();
+    await page.mouse.move(left + (right - left) * fraction, y, { steps: 10 });
+    await page.mouse.up();
+  }
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await cap.waitFor({ state: "hidden" });
+  await row("MOON").waitFor({ state: "hidden" });
+  await row("AUG").waitFor({ state: "hidden" });
+  await row("SNOW").waitFor();
+
+  await openPopover(page, filters, "Filters");
+  await min.focus();
+  await page.keyboard.press("Home");
+  assert.equal(await cap.getByRole("textbox", { name: "Min", exact: true }).inputValue(), "1K");
+  await max.focus();
+  await page.keyboard.press("End");
+  assert.equal(await cap.getByRole("textbox", { name: "Max", exact: true }).inputValue(), "50M");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await row("MOON").waitFor();
+  await row("AUG").waitFor();
+});
+
 test("desktop: Show more grows the lanes by four rows a press", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
@@ -137,33 +178,34 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).waitFor();
 });
 
-test("desktop: rebinding a key to Search's skips the field; Search on a letter works; Escape gives the keys back", async (t) => {
-  const home = await openHome(t, { frame: "desktop" });
+test("desktop: a rebound Search shortcut opens the modal and Escape restores the Home shortcuts", async (t) => {
+  const home = await openHome(t, { frame: "desktop", reducedMotion: true });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const field = page.getByRole("combobox", { name: "Search coins, people and posts" });
+  const search = page.getByRole("dialog", { name: "Search", exact: true });
+  const field = search.getByRole("combobox", { name: "Search coins, people and posts" });
   const pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
 
-  // Swap takes "/": the press rebinds, it does not jump to the field. Search gets Swap's S.
+  // Swap takes "/"; Search gets Swap's S without opening during the rebind.
   await pop.getByRole("button", { name: "Swap hotkey, S. Change" }).click();
   await page.keyboard.press("/");
   await pop.getByRole("button", { name: "Search hotkey, S. Change" }).waitFor();
-  assert.equal(await field.evaluate((el) => el === document.activeElement), false, "the field stays out of the rebind");
-  assert.equal(await field.getAttribute("aria-expanded"), "false");
+  assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  // A plain "s" (not Shift+S) jumps to the field.
   await page.locator("body").press("s");
+  await field.waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
   assert.equal(await field.getAttribute("aria-expanded"), "true");
 
-  // Escape closes it and hands focus back: Home's keys work at once.
   await page.keyboard.press("Escape");
-  assert.equal(await field.evaluate((el) => el === document.activeElement), false, "focus left the field");
+  await search.waitFor({ state: "hidden" });
   await page.keyboard.press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
-  assert.equal(await field.inputValue(), "", "the w was not typed into the field");
+  await page.keyboard.press("s");
+  await field.waitFor();
+  assert.equal(await field.inputValue(), "", "the w was not typed into Search");
 });
 
 test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {

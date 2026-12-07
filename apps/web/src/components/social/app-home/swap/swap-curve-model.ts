@@ -8,6 +8,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
@@ -16,17 +17,19 @@ import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type 
 
 export type CurveDirection = "buy" | "sell";
 
-/** The coin a pair would trade on a curve: the coin bought, else the coin sold. A sale coin (presale) keeps the swap. */
+/** Curves trade against a base coin. Token-to-token pairs and presale coins use the aggregator. */
 export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: CurveDirection; coin: WalletCoinView }> | null {
-  if (get !== null && !isBaseCoin(get.coinType)) return get.presale === null ? { direction: "buy", coin: get } : null;
+  if (get !== null && !isBaseCoin(get.coinType)) {
+    return isBaseCoin(pay.coinType) && get.presale === null ? { direction: "buy", coin: get } : null;
+  }
   if (!isBaseCoin(pay.coinType) && pay.presale === null) return { direction: "sell", coin: pay };
   return null;
 }
 
-/** The launch the opener named for this coin (a board row on its curve carries it), else null. */
+/** The opener can name the launch for its coin. Picks use the shared market summary to resolve their route. */
 export function givenLaunchId(open: SwapOpen, coinType: string): string | null {
   const named = [open.to, open.from].find((coin): coin is SocialTradeCoin => coin !== undefined && sameType(coin.coin_type, coinType));
-  return named && named.presale_id === null && named.launch_id ? named.launch_id : null;
+  return named?.presale_id === null ? named.launch_id ?? null : null;
 }
 
 export type CurveRoute =
@@ -35,30 +38,57 @@ export type CurveRoute =
   | Readonly<{ kind: "pending" }>
   | Readonly<{ kind: "curve"; launchId: string; direction: CurveDirection; coin: WalletCoinView }>;
 
-/**
- * Where the dialog trades: on the coin's curve when it has a launch that has not migrated, else the
- * swap. `lookup` is the shared curve-launch read (`curveLaunchQuery`), asked only without a given launch.
- */
+type CurveSelection = Readonly<{ coinType: string; launchId: string | null }>;
+
+/** A fresh summary wins. After explicit Retry, a failed summary can send a known launch to the chain. */
+export function resolvedCurveLaunch(
+  result: Readonly<{ status: "pending" | "error" | "success"; data: string | null | undefined }>,
+  retrying: boolean, knownLaunch: string | null,
+): string | null {
+  if (result.status === "success") return result.data ?? null;
+  if (result.status === "error" && retrying) return result.data ?? knownLaunch;
+  return null;
+}
+
+/** Keep the resolved route as long as this coin stays selected, even if it leaves a live lane. */
+export function keepCurveSelection(
+  previous: CurveSelection | null,
+  coinType: string | null,
+  knownLaunch: string | null,
+  lookup: Readonly<{ pending: boolean; launchId: string | null }>,
+): CurveSelection | null {
+  if (coinType === null) return null;
+  if (previous?.coinType === coinType) return previous;
+  if (knownLaunch !== null) return { coinType, launchId: knownLaunch };
+  return lookup.pending ? null : { coinType, launchId: lookup.launchId };
+}
+
+/** A launch stays on its curve until the chain confirms migration. */
 export function curveRoute(input: Readonly<{
   candidate: ReturnType<typeof curveCandidate>;
-  /** Curve trading is set up on this request (`CurveTradeSetupContext` available). */
   enabled: boolean;
-  given: string | null;
-  lookup: Readonly<{ status: "pending" | "error" | "success"; data: string | null | undefined }>;
-  /** Coins whose curve read said they left the curve: they trade on the swap. */
+  selection: CurveSelection | null;
   migrated: ReadonlySet<string>;
 }>): CurveRoute {
-  const { candidate } = input;
+  const { candidate, selection } = input;
   if (candidate === null || !input.enabled || input.migrated.has(candidate.coin.coinType)) return { kind: "swap" };
-  const launchId = input.given ?? input.lookup.data ?? null;
-  if (launchId !== null) return { kind: "curve", launchId, direction: candidate.direction, coin: candidate.coin };
-  return input.lookup.status === "pending" ? { kind: "pending" } : { kind: "swap" };
+  if (selection === null) return { kind: "pending" };
+  if (selection.launchId === null) return { kind: "swap" };
+  return { kind: "curve", launchId: selection.launchId, direction: candidate.direction, coin: candidate.coin };
 }
 
 /** SUI or USDC as the dialog names it, for a curve's quote type; null for any other quote coin. */
 export function quoteCoinOf(quoteType: string, held: readonly WalletCoinView[]): WalletCoinView | null {
   const base = sameType(quoteType, SUI_COIN_TYPE) ? SUI_COIN : sameType(quoteType, USDC_COIN_TYPE) ? USDC_COIN : null;
   return base && (held.find((coin) => coin.coinType === base.coinType) ?? base);
+}
+
+/** Curve quotes and execution must use the exact coin types displayed by the form. */
+export function curvePairMatchesQuote(pair: SwapPair, direction: CurveDirection, quoteType: string, curveType: string): boolean {
+  if (pair.get === null) return false;
+  const quote = direction === "buy" ? pair.pay : pair.get;
+  const asset = direction === "buy" ? pair.get : pair.pay;
+  return sameType(quote.coinType, quoteType) && sameType(asset.coinType, curveType);
 }
 
 /**
@@ -96,7 +126,7 @@ export type CurveControlsInput = Readonly<{
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
-  curve: Readonly<{ status: "reading" }> | Readonly<{ status: "unavailable"; message: string }> | Readonly<{ status: "ok"; live: boolean }>;
+  curve: Readonly<{ status: "reading" | "unavailable" | "mismatch" }> | Readonly<{ status: "ok"; live: boolean }>;
   estimate: CurveEstimate | null;
   state: ActionState<unknown>;
   /** A press the curve stopped before signing because its price moved. */
@@ -141,7 +171,8 @@ function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveContro
 
 /** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */
 function curveError({ curve, state, moved }: CurveControlsInput): string | null {
-  if (curve.status === "unavailable") return shortMessage(curve.message);
+  if (curve.status === "mismatch") return diagnosticMessage("This launch belongs to another coin.", { code: "trade_coin_mismatch" });
+  if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
     case "rejected": return shortMessage(state.message);
@@ -149,6 +180,11 @@ function curveError({ curve, state, moved }: CurveControlsInput): string | null 
     case "editing": return state.notice ? shortMessage(state.notice.message) : moved ? CURVE_MOVED : null;
     default: return null;
   }
+}
+
+/** The launch asset must match before it can determine a route or change the pair. */
+export function curveAssetMatches(coinType: string, launchCoinType: string): boolean {
+  return sameType(coinType, launchCoinType);
 }
 
 function sameType(a: string, b: string): boolean {

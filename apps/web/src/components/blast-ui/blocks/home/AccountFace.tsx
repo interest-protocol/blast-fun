@@ -1,22 +1,26 @@
 "use client";
 
+import { cardRingPath, type CardIdentity } from "@blast/core/web/contracts/card-identity.ts";
 import type { ReactNode } from "react";
 
+import { Avatar } from "../../Avatar.tsx";
 import { useAvatarImage } from "../../use-avatar-image.ts";
 
-/**
- * The reader's own picture inside one of Home's round account controls — the header's Account
- * button, the rail's "Your profile" and the phone tab bar's profile tab.
- *
- * All three drew a person glyph and nothing else: not a fallback, the only thing they could draw,
- * because none of them took a picture at all. A reader with a photo on their profile still saw the
- * same grey figure everywhere on Home.
- *
- * The glyph stays for a reader who has no picture, and comes back when the picture will not load,
- * so these controls never show a broken square. The ball around it is the control's own, which is
- * why this draws only what goes inside.
- */
-export function AccountFace({ src, children }: Readonly<{ src: string | null | undefined; children: ReactNode }>) {
+export type AccountFaceCard = Readonly<{ accountId: string; edition: CardIdentity["edition"] }>;
+
+type FaceProps = Readonly<{ src: string | null | undefined; children: ReactNode }>;
+
+/** The viewer's face inside a Home account control. Only an owned card adds a ring. */
+export function AccountFace({ src, card, size, children }: FaceProps & Readonly<{ card?: AccountFaceCard; size: number }>) {
+  return card ? (
+    <Avatar accountId={card.accountId} avatarUrl={src ?? null} size={size}
+      ring={{ edition: card.edition, source: cardRingPath(card.edition) }} />
+  ) : (
+    <PhotoFace src={src}>{children}</PhotoFace>
+  );
+}
+
+function PhotoFace({ src, children }: FaceProps) {
   const { image, onFailed } = useAvatarImage(src);
   if (!image) return children;
   return (

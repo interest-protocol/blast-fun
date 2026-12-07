@@ -118,6 +118,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
       </StageSection>
       <PhoneFilterSheet
         known={set.known ? { on: mine.known === true, onChange: (known) => choose({ ...mine, known }) } : null}
+        marketCap={{ bounds: mine.rows ?? {}, onChange: (rows) => choose({ ...mine, rows }) }}
         onOpenChange={setSheet}
         onReset={on ? () => choose({}) : null}
         onRow={(key, value) => choose({ ...mine, rows: { ...mine.rows, [key]: value } })}

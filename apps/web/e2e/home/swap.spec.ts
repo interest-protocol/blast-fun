@@ -1,15 +1,15 @@
 /**
- * Swap on V2 Home. The phone board has no swap design, so the phone tab bar's Swap opens the existing swap
- * sheet (`run("openTrade")`). The desktop V2 Swap dialog (`social/app-home/swap`) opens from the dock, the
- * rail and key S; it trades a graduated coin (AUG) on the swap through the stub's trade routes.
+ * The phone tab bar and the desktop dock, rail and key S open the same Home Swap dialog.
+ * The desktop tests trade a graduated coin (AUG) through the loopback stub.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { openHome, type Home } from "../lib/home.ts";
-import { stub } from "../lib/stub.ts";
+import { CURVE_COIN, openHome, type Home } from "../lib/home.ts";
+import { STUB_URL, stub } from "../lib/stub.ts";
+import { COINS, launchIdOf } from "../stub/board.ts";
 
 const swapTab = (page: import("playwright-core").Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" });
 
@@ -37,15 +37,16 @@ async function aggregatorDown(home: Home): Promise<void> {
   await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
 }
 
-/** Opens Swap from the dock and picks `symbol` on the get side by searching for it. */
-async function swapFor(home: Home, symbol: string): Promise<Page> {
+/** Opens Swap from the dock and picks `symbol` on the receive side by searching for it. */
+async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: ReturnType<typeof swapDialog>) => Promise<void>): Promise<Page> {
   const { page } = home;
   await home.row(symbol).waitFor();
   await dock(page).getByRole("button", { name: /^Swap/ }).click();
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
+  await beforeReceive?.(dialog);
   await dialog.getByRole("button", { name: /^Select coin/ }).click();
-  await dialog.getByRole("heading", { name: "Get" }).waitFor();
+  await dialog.getByRole("heading", { name: "Select coin" }).waitFor();
   await dialog.getByRole("textbox", { name: "Search coins" }).fill(symbol);
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: new RegExp(`, ${symbol}, `) }).click();
   await dialog.getByRole("heading", { name: `Buy ${symbol}` }).waitFor();
@@ -88,7 +89,7 @@ test("desktop: Swap opens from the dock, the rail and key S", async (t) => {
   assert.deepEqual(home.wallet.requests(), [], "opening sends nothing");
 });
 
-test("desktop: each side picks from Recent, Yours, Trending and search", async (t) => {
+test("desktop: each side can browse and search for coins", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await aggregatorDown(home);
   const page = await swapFor(home, "AUG");
@@ -97,11 +98,13 @@ test("desktop: each side picks from Recent, Yours, Trending and search", async (
   // The pay side: the held coins and the screen's trending coins; AUG, just picked, is Recent.
   await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
   await dialog.getByRole("heading", { name: "Pay with" }).waitFor();
-  const groups = await dialog.locator("section[aria-label]").evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")));
-  assert.deepEqual(groups, ["Recent", "Yours", "Trending"]);
+  const scopes = dialog.getByRole("radiogroup", { name: "Browse coins" });
+  assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
   await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
   await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
-  assert.ok(await dialog.getByRole("region", { name: "Trending" }).getByRole("button").count() > 0, "Trending lists the screen's coins");
+  await scopes.getByRole("radio", { name: "Trending", exact: true }).click();
+  await dialog.getByRole("region", { name: "Trending" }).getByRole("button").first().waitFor();
+  assert.equal(await dialog.getByRole("region", { name: "Yours" }).count(), 0);
 
   // Search finds a coin by ticker; a word with no coin says so.
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("zzzz");
@@ -109,7 +112,143 @@ test("desktop: each side picks from Recent, Yours, Trending and search", async (
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
-  await dialog.getByRole("button", { name: /^Get AUG\. Change coin/ }).waitFor();
+  await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
+});
+
+for (const scenario of ["no_pool", "quote request failure", "no_pool with a cached launch"] as const) {
+  test(`desktop: Retry discovers a picker coin's curve after ${scenario}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true });
+    const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+    await aggregatorDown(home);
+    const curveCost = new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`);
+    const summaryDown = scenario === "no_pool with a cached launch";
+    if (summaryDown) {
+      const first = swapDialog(await swapFor(home, CURVE_COIN));
+      await first.getByText(curveCost).waitFor({ timeout: 15_000 });
+      await home.page.keyboard.press("Escape");
+      await home.page.locator("[role=dialog]").filter({ visible: true }).first().waitFor({ state: "hidden" });
+      // Reopen after the shared market read has aged out.
+      await home.page.clock.setFixedTime(new Date(Date.now() + 11_000));
+    }
+    let failedQuotes = 0;
+    await home.page.route("**/api/social/trades/quote", (route) => {
+      failedQuotes++;
+      if (scenario === "quote request failure") {
+        return route.fulfill({ status: 422, json: { error: { code: "pool_unavailable", message: "No route available." } } });
+      }
+      const { side, in_coin, out_coin, slippage_bps } = route.request().postDataJSON();
+      return route.fulfill({ json: {
+        balance_failure: null, quote_id: null, expires_at_ms: null, quoted_at_ms: Date.now(),
+        side, in_coin, out_coin, slippage_bps, amount_in: null, amount_out: null, min_out: null,
+        price_impact_bps: null, price_impact_unavailable: null, fee_bps: null, fee_amount: null,
+        blast_fee_bps: null, blast_fee_amount: null, route: [], route_label: null, price_per_out: null,
+        amount_in_usd: null, amount_out_usd: null, network_fee: null, dry_run: "not_run",
+        offer_refused: null, unavailable_reason: "no_pool",
+      } });
+    });
+    let showCurve = false;
+    let resolved = 0;
+    await home.page.route((url) => url.pathname.includes("/market/coins/")
+      && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
+      resolved++;
+      if (summaryDown) return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Market summary unavailable." } } });
+      if (showCurve) return route.fallback();
+      const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
+      const response = await fetch(url);
+      assert.ok(response.ok, "the loopback market fixture answered");
+      const summary = await response.json();
+      const pool = summary.current_pool.replace(/^blast_curve:/, "cetus:");
+      return route.fulfill({ json: { ...summary, current_pool: pool, pools: [pool] } });
+    });
+
+    const dialog = swapDialog(await swapFor(home, CURVE_COIN));
+    const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+    await retry.waitFor({ timeout: 15_000 });
+    assert.ok(resolved > 0, "the picker used the dedicated route read before quoting");
+    assert.ok(failedQuotes > 0, "Retry appeared after the aggregator reported no usable quote");
+    if (scenario !== "quote request failure") {
+      await dialog.getByText("Code: no_pool.", { exact: true }).waitFor();
+    }
+    const readsBeforeRetry = resolved;
+    showCurve = true;
+    const curveObject = /\/sui\.rpc\.v2\.LedgerService\/BatchGetObjects$/;
+    if (summaryDown) {
+      // The cached route also stays recoverable when its first on-chain read fails.
+      await home.page.route(curveObject, (route) => route.abort("failed"));
+    }
+    await retry.click();
+    if (summaryDown) {
+      await dialog.getByText(/launch could not be read from Sui/i).waitFor({ timeout: 18_000 });
+      await home.page.unroute(curveObject);
+      await retry.click();
+    }
+    await dialog.getByText(curveCost).waitFor({ timeout: 18_000 });
+    await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
+    assert.ok(resolved > readsBeforeRetry, "Retry refreshed the route for the same selected coin");
+    assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
+  });
+}
+
+for (const initial of ["an unreadable launch", "another coin's migrated launch"] as const) {
+  test(`desktop: Retry refreshes a summary that pointed to ${initial}`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", signedIn: true });
+    const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+    let lookups = 0;
+    await home.page.route((url) => url.pathname.includes("/market/coins/")
+      && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
+      lookups++;
+      if (lookups > 1) return route.fallback();
+      const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
+      const response = await fetch(url);
+      assert.ok(response.ok, "the loopback market fixture answered");
+      const summary = await response.json();
+      const launchId = initial === "an unreadable launch" ? `0x${"f".repeat(64)}` : launchIdOf(COINS.AUG!.n);
+      const oldPool = `blast_curve:${launchId}`;
+      return route.fulfill({ json: { ...summary, current_pool: oldPool, pools: [oldPool] } });
+    });
+
+    const dialog = swapDialog(await swapFor(home, CURVE_COIN));
+    const code = initial === "an unreadable launch" ? "service_unavailable" : "trade_coin_mismatch";
+    await dialog.getByText(`Code: ${code}.`, { exact: true }).waitFor({ timeout: 15_000 });
+    await dialog.getByRole("button", { name: /^Receive MOON\. Change coin/ }).waitFor();
+    await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+    await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
+    assert.equal(lookups, 2, "Retry resolved a fresh launch for the same coin");
+    assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
+  });
+}
+
+test("desktop: a missing curve summary leaves the chosen sell coin and amount on the aggregator", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+  await aggregatorDown(home);
+  let failedReads = 0;
+  await home.page.route((url) => url.pathname.includes("/market/coins/")
+    && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), (route) => {
+    failedReads++;
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Market summary unavailable." } } });
+  });
+
+  const page = await swapFor(home, CURVE_COIN, async (dialog) => {
+    await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
+    await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
+    await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
+    await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("7");
+  });
+  const dialog = swapDialog(page);
+  await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor({ timeout: 5_000 });
+  assert.equal(await dialog.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "7");
+  assert.ok(await quotedOut(home, CURVE_COIN) > 0);
+  await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).click();
+  const baseCoins = dialog.getByRole("group", { name: "Base coins" });
+  await baseCoins.getByRole("button", { name: "SUI", exact: true }).click();
+  await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
+  await baseCoins.getByRole("button", { name: "USDC", exact: true }).click();
+  await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
+  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("7");
+  assert.ok(await quotedOut(home, CURVE_COIN) > 0);
+  assert.ok(failedReads > 0, "the aggregator could quote despite the failed summary");
+  assert.deepEqual(home.wallet.requests(), [], "quoting asks nothing of the wallet");
 });
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
@@ -120,15 +259,15 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
   const ten = await quotedOut(home, "AUG");
   assert.ok(ten > 0, "10 SUI buys some AUG");
 
-  await dialog.getByRole("textbox", { name: "You pay" }).fill("20");
+  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("20");
   await page.waitForFunction(() => /for\s20\sSUI/.test(document.querySelector("[role=dialog]")?.textContent ?? ""), null, { timeout: 15_000 });
   const twenty = await quotedOut(home, "AUG");
   assert.ok(Math.abs(twenty / ten - 2) < 0.05, `20 SUI buys about twice 10 SUI (${twenty} vs ${ten})`);
 
-  await dialog.getByRole("button", { name: "Flip pay and get" }).click();
+  await dialog.getByRole("button", { name: "Swap sell and receive coins" }).click();
   await dialog.getByRole("heading", { name: "Sell AUG" }).waitFor();
   await dialog.getByRole("button", { name: "Pay with AUG. Change coin" }).waitFor();
-  await dialog.getByRole("button", { name: /^Get SUI\. Change coin/ }).waitFor();
+  await dialog.getByRole("button", { name: /^Receive SUI\. Change coin/ }).waitFor();
 });
 
 test("desktop: the signing request carries the right coins and amount; success and reject", async (t) => {
@@ -180,7 +319,6 @@ test("desktop: the signing request carries the right coins and amount; success a
 test("desktop: signed out, Swap opens sign-in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("AUG").waitFor();
-  await home.live();
   await dock(home.page).getByRole("button", { name: /^Swap/ }).click();
   // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
   await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();

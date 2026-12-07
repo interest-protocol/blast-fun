@@ -71,6 +71,37 @@ test("phone: the first visit lands on New, even with a lane remembered from befo
   assert.equal(await checkedLane(home.page), "New", "a new visit opens on New again");
 });
 
+test("phone: touch-dragging the market cap handles filters the Launches lane", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").waitFor();
+  await row("QUILL").waitFor();
+
+  const filters = page.getByRole("button", { name: /^New filters/i });
+  await filters.tap();
+  const cap = page.getByRole("group", { name: "Market cap", exact: true });
+  await cap.waitFor();
+  const boxes = await cap.getByRole("slider").evaluateAll((inputs) =>
+    inputs.map((input) => {
+      const { x, y, width, height } = input.parentElement!.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+  const [left, right] = boxes.map((box) => box.x + box.width / 2);
+  const y = boxes[0].y + boxes[0].height / 2;
+  assert.ok(boxes.every((box) => box.width >= 44 && box.height >= 44));
+  await swipe(page, left, y, (right - left) * 0.22, 0);
+  await swipe(page, right, y, (right - left) * -0.75, 0);
+  await page.getByRole("button", { name: "Apply", exact: true }).tap();
+  await cap.waitFor({ state: "hidden" });
+  await row("MOON").waitFor({ state: "hidden" });
+  await row("QUILL").waitFor({ state: "hidden" });
+  await row("RAD").waitFor();
+
+  await filters.tap();
+  await page.getByRole("button", { name: "Reset", exact: true }).tap();
+  await row("MOON").waitFor();
+  await row("QUILL").waitFor();
+});
+
 test("phone: a swipe changes the lane and the pill follows; a vertical scroll does not", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();

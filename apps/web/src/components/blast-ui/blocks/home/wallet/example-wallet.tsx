@@ -156,8 +156,17 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
 }
 
 function Panel({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
+  const [query, setQuery] = useState("");
   if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
-  if (tab === "withdraw") return <WalletWithdraw view={withdrawView(withdraw)} />;
+  if (tab === "withdraw") {
+    const view = withdrawView(withdraw);
+    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw view={view} />;
+    const term = query.trim().toLowerCase();
+    const rows = ROWS.filter((row) => `${row.name} ${row.mark.symbol}`.toLowerCase().includes(term));
+    return <WalletWithdraw view={{
+      ...view, query, rows, onQuery: setQuery, note: rows.length ? null : "No coin matches. Try the ticker.",
+    }} />;
+  }
   return <div data-bridge-panel="" />;
 }
 

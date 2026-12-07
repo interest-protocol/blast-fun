@@ -26,6 +26,8 @@ export const stub = {
   tick: (input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; progress?: number; volume?: number }) => call<StubCoinState>("tick", input),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
+  /** Change a launch's reserves with a purchase by another wallet on the stub chain. */
+  advanceCurve: (symbol: string, quoteAmount: bigint) => call<{ moved: true }>("advance-curve", { symbol, quoteAmount: quoteAmount.toString() }),
   state: () => call<{ mode: StubMode; autoTicker: boolean; checkpoint: number; coins: StubCoinState[] }>("state"),
   /** Backend requests the app made through its relay since the last reset ("GET /api/social/me", ...). */
   log: () => call<{ requests: string[] }>("log").then((r) => r.requests),

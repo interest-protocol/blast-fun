@@ -12,7 +12,7 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-filter-sheet-desktop-values",
-    title: "New lane filters picked on the desktop: 25+ holders and a typed $12.5K cap show as their own chips",
+    title: "New lane filters picked on the desktop: 25+ holders and a $12.5K minimum cap",
     frame: "phone",
     height: 844,
     render: () => <LaunchesScreenExample choices={{ new: { rows: { hold: "25", mcMin: "12500" }, known: false } }} filtersOpen />,

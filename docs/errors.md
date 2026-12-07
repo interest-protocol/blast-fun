@@ -65,6 +65,12 @@ automatically replay money-moving mutations after ambiguous failures. Wallet-pai
 withdrawals sign exact prebuilt bytes and retain their digest before submission;
 a lost execution reply checks that transaction instead of signing again.
 
+## Local validation codes
+
+- `invalid_swap_slippage` means the Home Swap percentage is outside the allowed
+  range or cannot be expressed as a whole number of basis points. The input
+  shows the valid range. No quote or trade is submitted for that value.
+
 ## Coverage in this change
 
 - Presale route errors log their response request ID, status, public code,

@@ -40,7 +40,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-order-changed",
-    title: "Tabs popover, order and a key changed",
+    title: "Tabs popover, order changed",
     frame: "desktop",
     height: 340,
     render: () => <TabsRowExample order={["trending", "launches", "following", "posts"]} orderOpen />,

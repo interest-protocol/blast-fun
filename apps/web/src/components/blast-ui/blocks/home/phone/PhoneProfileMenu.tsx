@@ -7,7 +7,7 @@ import Link from "next/link";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
-import { AccountFace } from "../AccountFace.tsx";
+import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
@@ -15,6 +15,7 @@ export type PhoneProfileMenuProps = Readonly<{
   profileHref: string;
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
+  avatarCard?: AccountFaceCard;
   /** The quick-buy amount every bolt spends, shown in the menu; red when the wallet holds less. */
   quickBuy: Readonly<{ amount: string; coin: PayCoin; low: boolean }>;
   /** Opens the quick-buy amount sheet. The menu closes first. */
@@ -32,12 +33,12 @@ export type PhoneProfileMenuProps = Readonly<{
  * The tab bar's profile ball and the small menu it opens above the bar: Profile, and the
  * quick-buy amount with its coin. Base UI gives the menu roles, arrow keys, Escape and focus return.
  */
-export function PhoneProfileMenu({ profileHref, avatar, quickBuy, onQuickBuy, open, onOpenChange, container }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, avatar, avatarCard, quickBuy, onQuickBuy, open, onOpenChange, container }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
       <Menu.Trigger aria-label="Your profile" className={`tab press m-pf ${styles.ball}`}>
-        <span aria-hidden="true" className={styles.face}><AccountFace src={avatar}><PersonGlyph size={15} /></AccountFace></span>
+        <span aria-hidden="true" className={styles.face}><AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace></span>
         <b aria-hidden="true" className="tab-w">You</b>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>

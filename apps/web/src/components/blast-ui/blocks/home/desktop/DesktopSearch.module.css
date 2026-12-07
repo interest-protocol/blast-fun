@@ -1,7 +1,24 @@
 /* Glue for the board's inline styles on the filters (the CSP drops inline style attributes). */
 .anchor { position: relative; }
 .soft.soft { color: var(--c-ink-3, #B4B4BB); }
-.lo { left: 0; }
-.hi { left: 100%; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 :global(.k-pop) > :global(.k-actions) > .reset.reset { margin-left: -12px; }
+
+[data-blast-ui] .searchTrigger {
+  justify-content: flex-start;
+  color: var(--c-muted, #98989F);
+  text-align: start;
+  cursor: pointer;
+}
+
+.searchTrigger > span:first-of-type {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .searchDialog.searchDialog {
+  block-size: min(36rem, calc(100dvh - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: hidden;
+}

@@ -2,18 +2,23 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+
+import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
-import { Chip } from "../../../kit/Chip.tsx";
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
+import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
 
 /** One coin as the Swap dialog draws it: a logo, or a letter tile on the coin's art or tint. */
@@ -45,23 +50,30 @@ export type SwapPickRow = Readonly<{
 }>;
 
 export type SwapPickGroup = Readonly<{
-  id: "recent" | "yours" | "trending" | "results";
+  id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "results";
   title: string;
   rows: readonly SwapPickRow[];
+}>;
+
+type TrendingFeedback = Readonly<{
+  fetching: boolean;
+  waiting: boolean;
+  message: string | null;
 }>;
 
 export type SwapPicker = Readonly<{
   side: SwapSide;
   query: string;
-  /** SUI, USDC and the top two trending coins. */
+  /** Base coins kept apart from the ranked markets. */
   chips: readonly Readonly<{ coin: SwapCoin; current: boolean }>[];
   groups: readonly SwapPickGroup[];
+  trendingFeedback?: TrendingFeedback;
   /** A search with no match. */
   empty: boolean;
 }>;
 
 export type SwapDialogView = Readonly<{
-  /** "Swap", "Buy STONE", "Sell STONE"; "Pay with" or "Get" while picking. */
+  /** "Swap", "Buy STONE", "Sell STONE"; "Pay with" or "Select coin" while picking. */
   title: string;
   /** The bought coin's live price and change, under the title. */
   price: Readonly<{ text: string; change: Readonly<{ text: string; dir: SwapDir }> | null }> | null;
@@ -79,6 +91,7 @@ export type SwapDialogView = Readonly<{
   flip: Readonly<{ off: boolean; turns: number }>;
   presets: readonly string[];
   preset: string | null;
+  slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
   /** The line above the button; `strong` when it says what blocks the trade. */
   line: Readonly<{ text: string; strong: boolean }> | null;
   action: Readonly<{ label: string; off: boolean; status: "idle" | "busy" | "done"; counting: boolean }>;
@@ -92,11 +105,13 @@ export type SwapDialogProps = Readonly<{
   view: SwapDialogView;
   onAmount: (text: string) => void;
   onPreset: (preset: string) => void;
+  onSlippage: (draft: string) => void;
   onPick: (side: SwapSide) => void;
   onBack: () => void;
   onQuery: (query: string) => void;
   /** Enter in the search: take the first result. */
   onQueryEnter: () => void;
+  onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
   onFlip: () => void;
   onPress: () => void;
@@ -104,9 +119,8 @@ export type SwapDialogProps = Readonly<{
 }>;
 
 /**
- * The desktop Swap dialog (`sw-dlg`), the board's one form for Swap and for buying a coin:
- * You pay, the flip, You get, the presets, the line and the trade button; or, while a side is
- * being picked, search, quick chips and the Recent, Yours and Trending groups.
+ * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
+ * search, base coins and groups of eligible markets.
  */
 export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
@@ -115,6 +129,25 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
   const lineId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
+  const bindViewport = useCallback((step: HTMLDivElement | null) => {
+    const popup = step?.closest<HTMLElement>(".sw-dlg");
+    const viewport = window.visualViewport;
+    if (!popup || !viewport) return;
+    // On phones the software keyboard can resize the visual viewport alone.
+    const update = () => {
+      popup.style.setProperty("--swap-viewport-height", `${viewport.height}px`);
+      popup.style.setProperty("--swap-viewport-top", `${viewport.offsetTop}px`);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      popup.style.removeProperty("--swap-viewport-height");
+      popup.style.removeProperty("--swap-viewport-top");
+    };
+  }, []);
   useEffect(() => {
     // The board moves focus with the step: into the search on picking, back to the amount after.
     if (first.current) {
@@ -125,7 +158,10 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
   }, [picking]);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className={clsx("sw-dlg", styles.dialog)} initialFocus={payRef}>
+      <KitDialogPopup
+        className={clsx("sw-dlg", styles.dialog, picking && styles.picking)}
+        initialFocus={picking ? queryRef : (type) => type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current}
+      >
         <KitDialogHeader
           back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
           className={styles.head}
@@ -137,17 +173,19 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
           ) : undefined}
           title={view.title}
         />
-        {view.picker ? (
-          <PickerStep onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} picker={view.picker} queryRef={queryRef} />
-        ) : (
-          <FormStep lineId={lineId} on={on} payId={payId} payRef={payRef} view={view} />
-        )}
+        <div className={styles.step} ref={bindViewport}>
+          {view.picker ? (
+            <PickerStep onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+          ) : (
+            <FormStep lineId={lineId} on={on} payId={payId} payRef={payRef} view={view} />
+          )}
+        </div>
       </KitDialogPopup>
     </KitDialog>
   );
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onUndo">;
+type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onUndo">;
 
 function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
   view: SwapDialogView;
@@ -158,6 +196,8 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
 }>) {
   const { pay, get, flip, action } = view;
   const flipRef = useRef<HTMLButtonElement>(null);
+  const slippageId = useId();
+  const slippageErrorId = useId();
   useEffect(() => {
     flipRef.current?.style.setProperty("--r", `${flip.turns * 180}deg`);
   }, [flip.turns]);
@@ -167,7 +207,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountField
         aria-describedby={lineId}
         id={payId}
-        label="You pay"
+        label="Sell"
         onChange={(event) => on.onAmount(event.target.value)}
         readOnly={counting}
         ref={payRef}
@@ -178,14 +218,22 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         )}
         value={pay.amount}
       />
-      <div className="sw-flipw">
-        <Button aria-disabled={flip.off} aria-label="Flip pay and get" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
+      <Presets
+        aria-label="Spend a share of your balance"
+        className={styles.presets}
+        onPick={(preset) => { if (!counting) on.onPreset(preset); }}
+        options={view.presets.map((preset) => ({ value: preset, label: preset }))}
+        value={view.preset ?? ""}
+      />
+
+      <div className={clsx("sw-flipw", styles.flipRow)}>
+        <Button aria-disabled={flip.off} aria-label="Swap sell and receive coins" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
           <FlipArrowIcon />
         </Button>
       </div>
       <AmountOutput
         className="sw-get"
-        label="You get"
+        label="You receive"
         sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (
           <span aria-label="Quick picks" className="sw-hp" role="group">
@@ -197,7 +245,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
           </span>
         ) : null}
         trailing={get.coin ? (
-          <CoinButton coin={get.coin} label={`Get ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
+          <CoinButton coin={get.coin} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
         ) : (
           <KitButton aria-haspopup="dialog" className="sw-sel" onClick={() => on.onPick("get")} variant="primary">
             <span>Select coin</span>
@@ -207,18 +255,33 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         value={get.amount}
         zero={get.coin === null || get.amount === "0"}
       />
-      {/* The share of your balance you spend, which is what they set: "Amount presets" named the
-          control and not the amount, and they sit under "You get", where they look like they set that. */}
-      <Presets
-        aria-label="Spend a share of your balance"
-        className={styles.presets}
-        onPick={(preset) => { if (!counting) on.onPreset(preset); }}
-        options={view.presets.map((preset) => ({ value: preset, label: preset }))}
-        value={view.preset ?? ""}
-      />
       <div className={styles.foot}>
+        <div className={styles.slippage}>
+          <label htmlFor={slippageId}>Max slippage</label>
+          <FieldBox className={styles.slippageInput} element="div" num size="sm">
+            <FieldBoxInput
+              aria-describedby={view.slippage.error ? slippageErrorId : undefined}
+              aria-invalid={Boolean(view.slippage.error)}
+              autoComplete="off"
+              id={slippageId}
+              inputMode="decimal"
+              maxLength={8}
+              onChange={(event) => on.onSlippage(event.target.value)}
+              readOnly={view.slippage.readOnly}
+              value={view.slippage.value}
+            />
+            <span aria-hidden="true">%</span>
+          </FieldBox>
+        </div>
+        {view.slippage.error ? (
+          <p className={styles.slippageError} id={slippageErrorId} role="status">
+            <DiagnosticText message={diagnosticMessage(view.slippage.error, { code: "invalid_swap_slippage" })} />
+          </p>
+        ) : null}
         {view.line ? (
-          <p className={styles.line} data-strong={view.line.strong || undefined} id={lineId} role="status">{view.line.text}</p>
+          <p className={styles.line} data-strong={view.line.strong || undefined} id={lineId} role="status">
+            <DiagnosticText message={view.line.text} />
+          </p>
         ) : null}
         <div className={styles.actions}>
           <KitButton aria-disabled={action.off} className={styles.trade} data-trade="" onClick={on.onPress} size="xl" status={action.status} variant="primary">
@@ -232,26 +295,44 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
   );
 }
 
-function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Readonly<{
+const PICKER_SCOPES = [
+  { value: "all", label: "All" },
+  { value: "trending", label: "Trending" },
+  { value: "new", label: "New" },
+  { value: "graduated", label: "Graduated" },
+] as const;
+
+type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
+
+function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
   picker: SwapPicker;
   onQuery: (query: string) => void;
   onQueryEnter: () => void;
+  onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
   queryRef: React.RefObject<HTMLInputElement | null>;
 }>) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scope, setScope] = useState<PickerScope>("all");
+  const browsing = !picker.query.trim();
+  const shownScope = browsing ? scope : "all";
+  const groups = shownScope === "all" ? picker.groups : picker.groups.filter(({ id }) => id === shownScope);
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [picker.query, shownScope]);
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
     onQueryEnter();
   };
   return (
-    <div className="sw-pk">
+    <div className={clsx("sw-pk", styles.picker)}>
       <FieldBox className="sw-q" element="div" size="md">
         <SearchIcon />
         <FieldBoxInput aria-label="Search coins" autoComplete="off" onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
           placeholder="Search coins" ref={queryRef} spellCheck={false} value={picker.query} />
       </FieldBox>
-      <div aria-label="Quick picks" className="sw-chips" role="group">
+      <div aria-label="Base coins" className={clsx("sw-chips", styles.baseCoins)} role="group">
         {picker.chips.map(({ coin, current }) => (
           <Chip className="sw-chip" key={coin.key} onClick={() => onChoose(coin.key, picker.side)} pressed={current}>
             <CoinFace coin={coin} />
@@ -259,10 +340,22 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
           </Chip>
         ))}
       </div>
-      <div className="sw-list">
-        {picker.groups.map((group) => (
+      <ChipGroup aria-label="Browse coins" className={styles.pickerScopes} onValueChange={(next) => {
+        setScope(next);
+        if (!browsing) onQuery("");
+      }} options={PICKER_SCOPES} value={shownScope} />
+      <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
+        {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
-            <h3 className="sw-gh"><GroupIcon group={group.id} />{group.title}</h3>
+            {shownScope === "all" ? (
+              <h3 className="sw-gh">
+                {group.id === "new" || group.id === "graduating" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
+                {group.title}
+              </h3>
+            ) : null}
+            {group.id === "trending" && picker.trendingFeedback
+              ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows={group.rows.length > 0} onRetry={onTrendingRetry} />
+              : null}
             {group.rows.map((row) => (
               <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} />
@@ -278,8 +371,42 @@ function PickerStep({ picker, onQuery, onQueryEnter, onChoose, queryRef }: Reado
             ))}
           </section>
         ))}
+        {browsing && groups.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
         {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
       </div>
+    </div>
+  );
+}
+
+function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
+  feedback: TrendingFeedback;
+  hasRows: boolean;
+  onRetry?: () => Promise<void>;
+}>) {
+  const { fetching, waiting } = feedback;
+  const [lastMessage, setLastMessage] = useState(feedback.message);
+  // Keep the focused Retry button mounted while its request settles.
+  const message = feedback.message ?? (fetching ? lastMessage : null);
+  if (message !== lastMessage) setLastMessage(message);
+
+  if (message === null) return fetching && !hasRows ? (
+    <div className="k-spinrow"><LoadingIndicator label="Loading Trending coins" /></div>
+  ) : null;
+  return (
+    <div className="sw-none">
+      <div role="status"><DiagnosticText message={message} /></div>
+      {onRetry ? (
+        <KitButton
+          aria-disabled={waiting || undefined}
+          aria-label="Retry Trending"
+          className={retryStyles.delayedSpinner}
+          onClick={() => void onRetry()}
+          size="sm"
+          status={fetching && !waiting ? "busy" : "idle"}
+        >
+          Retry
+        </KitButton>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { trendingSwapMarkets } from "../swap/swap-market-model.ts";
+
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
@@ -306,8 +309,13 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
   }) as unknown as AppHomeCoin;
   const curve = row("a", { launch_id: "0xlaunch" });
   const done = row("b", { lifecycle: "migrated", curve: null });
-  const { views, markets } = boardCoins({ new: [curve], graduating: [], graduated: [done] }, liveFigures, now);
-  assert.deepEqual(views.map((view) => [view.symbol, view.kind]), [["A", "bonding"], ["B", "graduated"]]);
+  const unsupported = row("c", { launch_id: "0xother", quote: { symbol: "OTHER", type: "0x3::other::OTHER" } });
+  const unlisted = row("d", { lifecycle: "migrated", tradable: false, curve: null });
+  const { views, markets } = boardCoins({ new: [curve, unsupported], graduating: [], graduated: [done, unlisted] }, liveFigures, now);
+  assert.deepEqual(views.map((view) => [view.symbol, view.kind]), [["A", "bonding"], ["C", "bonding"], ["B", "graduated"], ["D", "graduated"]]);
+  assert.deepEqual(markets.map((market) => [market.coin.symbol, market.column]), [["A", "new"], ["B", "graduated"]]);
+  const ranked = [done, unlisted, curve, unsupported, done] as unknown as readonly HomeCoin[];
+  assert.deepEqual(trendingSwapMarkets(ranked, now).map(({ coin }) => coin.symbol), ["B", "A"], "keeps Home's ranking after removing ineligible markets");
   assert.equal(markets[0]?.coin.launch_id, "0xlaunch", "the dialog routes a curve coin to its curve");
   assert.equal(markets[1]?.coin.launch_id, undefined);
   assert.deepEqual(markets[0]?.change, { text: "+1.8%", dir: "up" });

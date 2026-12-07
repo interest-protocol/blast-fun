@@ -9,3 +9,18 @@
 }
 
 .short { width: 32%; }
+
+.panel {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+[data-blast-ui] .panel .results {
+  flex: 1;
+  min-block-size: 0;
+  max-block-size: none;
+  scrollbar-gutter: stable;
+}

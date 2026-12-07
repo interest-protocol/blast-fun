@@ -10,7 +10,7 @@ import { Glass } from "../../../kit/Glass.tsx";
 import { BellIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
-import { AccountFace } from "../AccountFace.tsx";
+import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { KitTooltip } from "../../../kit/KitTooltip.tsx";
 import { BlastModeBolt, ExternalArrow } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
@@ -53,6 +53,7 @@ export type DesktopRailProps = Readonly<{
   profileHref: string | null;
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
+  avatarCard?: AccountFaceCard;
 }>;
 
 /**
@@ -60,7 +61,7 @@ export type DesktopRailProps = Readonly<{
  * notifications and the profile ball at the foot. Each place shows its name, and its key when it
  * has one, in a tip on hover or keyboard focus.
  */
-export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, avatar }: DesktopRailProps) {
+export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   return (
@@ -108,7 +109,7 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
           <KitTooltip label="Your profile">
             <Link aria-label="Your profile" className={clsx("nav press k-tip-host", styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
-                <AccountFace src={avatar}><ProfileIcon /></AccountFace>
+                <AccountFace card={avatarCard} size={28} src={avatar}><ProfileIcon /></AccountFace>
               </span>
             </Link>
           </KitTooltip>

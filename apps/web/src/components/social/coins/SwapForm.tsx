@@ -12,7 +12,7 @@ import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 import { isOffered, sealRefusalLine } from "../trades/trade-quote-view";
 
 import clsx from "clsx";
@@ -199,7 +199,11 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
   // If sponsorship is unavailable the money sentence names the fee the wallet pays (the quote carries it); the button keeps its verb.
   const money = costSentence({ inCoin, outCoin, quote, focus, atoms });
-  return { panels, quote, quoteError, shownFailure, summary, rows, rateState, money };
+  const routeReason = quote?.unavailable_reason;
+  const routeError = routeReason === "no_pool" || routeReason === "pool_unavailable"
+    ? diagnosticMessage(publicErrorCopy(routeReason), { code: routeReason })
+    : null;
+  return { panels, quote, quoteError, shownFailure, summary, rows, rateState, routeError, money };
 }
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
@@ -402,7 +406,7 @@ export function useSwapFormControls({
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
-  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms });
+  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, routeError, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms });
   const swapAction = swapCta({
     signedIn: trading.signedIn,
     sessionPending: trading.sessionPending,
@@ -538,7 +542,7 @@ export function useSwapFormControls({
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
-  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
+  return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, routeError, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
 export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {

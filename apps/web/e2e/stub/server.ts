@@ -12,6 +12,7 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/tr
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
+import { advanceCurve } from "./chain.ts";
 import { Board, WINDOWS } from "./home-read.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
@@ -165,6 +166,10 @@ async function control(request: Request, path: string): Promise<Response> {
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
+    case "advance-curve": {
+      const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));
+      return json({ moved }, moved ? 200 : 400);
+    }
     case "log": return json({ requests: ctx.log });
     case "trades": return json({ trades: tradeLog });
     case "fullnode": return json({ unanswered });

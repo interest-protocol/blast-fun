@@ -6,16 +6,19 @@
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
 
-/** A coin the screen lists as trending, with its figures as the screen shows them (`$40.6K`, `+16.1%`). */
+/** An eligible Home board market and its lane and displayed figures. */
 export type SwapMarket = Readonly<{
   coin: SocialTradeCoin;
+  column: AppHomeColumn;
   marketCap: string | null;
   price: string | null;
   change: Readonly<{ text: string; dir: SwapDir }> | null;
@@ -38,6 +41,16 @@ export const COUNT_SECONDS = 3;
 /** How long `Bought` shows before the dialog closes. */
 export const DONE_CLOSE_MS = 900;
 export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["100%", "max"]] as const;
+
+export const SLIPPAGE_ERROR = `Enter ${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%.`;
+
+export function parseSwapSlippage(value: string): number | null {
+  if (!/^(?:[0-9]+(?:\.[0-9]{0,2})?|\.[0-9]{1,2})$/.test(value)) return null;
+  const parsed = parseTradeAmount(value.replace(/\.$/, ""), 2);
+  if (!parsed.ok) return null;
+  const bps = Number(parsed.atomic);
+  return bps >= SOCIAL_TRADE_MIN_SLIPPAGE_BPS && bps <= SOCIAL_TRADE_MAX_SLIPPAGE_BPS ? bps : null;
+}
 
 export const isBaseCoin = (coinType: string) => coinType === SUI_COIN_TYPE || coinType === USDC_COIN_TYPE;
 
@@ -62,7 +75,7 @@ export function focusKey(pair: SwapPair): string | null {
 }
 
 export function swapTitle(pair: SwapPair, picking: SwapSide | null): string {
-  if (picking) return picking === "pay" ? "Pay with" : "Get";
+  if (picking) return picking === "pay" ? "Pay with" : "Select coin";
   const kind = swapKind(pair);
   if (kind === "buy") return `Buy ${pair.get!.symbol}`;
   if (kind === "sell") return `Sell ${pair.pay.symbol}`;
@@ -126,15 +139,17 @@ export function portfolioCoinViews(portfolio: SocialPortfolio | null): readonly 
   return [base(SUI_COIN, balances?.sui), base(USDC_COIN, balances?.usdc), ...coins].filter((coin): coin is WalletCoinView => coin !== null);
 }
 
-const changeNumber = (text: string) => Number(text.replace("−", "-").replace(/[^0-9.+-]/g, "")) || 0;
-
 type PickerInput = Readonly<{
   side: SwapSide;
   query: string;
   current: string | null;
+  opposite: string | null;
+  oppositeQuote?: string;
   recent: readonly WalletCoinView[];
   held: readonly WalletCoinView[];
   markets: readonly SwapMarket[];
+  trending: readonly SwapMarket[];
+  trendingFeedback?: SwapPicker["trendingFeedback"];
   /** The coins route's answer for the query; null while it is asked. */
   results: readonly WalletCoinView[] | null;
   hidden: boolean;
@@ -145,12 +160,9 @@ export function yoursOf(held: readonly WalletCoinView[]): readonly WalletCoinVie
   return held.filter((coin) => coin.atoms > 0n && (coin.value ?? 0) >= 1).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0));
 }
 
-/** Trending coins you do not hold, biggest move first, at most eight. */
-export function trendingOf(markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly SwapMarket[] {
+function otherMarkets(markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly SwapMarket[] {
   const owned = new Set(held.filter((coin) => coin.atoms > 0n).map((coin) => coin.coinType));
-  return markets.filter((market) => !owned.has(market.coin.coin_type))
-    .toSorted((a, b) => changeNumber(b.change?.text ?? "") - changeNumber(a.change?.text ?? ""))
-    .slice(0, 8);
+  return markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && !owned.has(coin.coin_type));
 }
 
 /** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
@@ -171,35 +183,72 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 
-/** The picker: Results for a search, else Recent, Yours and Trending; SUI, USDC and the top two trending as chips. */
+/** Only a resolved curve restricts the opposite side to its quote coin. Picking the other side still flips the pair. */
+export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<PickerInput, "opposite" | "oppositeQuote">): boolean {
+  return oppositeQuote === undefined || coinType === oppositeQuote || coinType === opposite;
+}
+
+/** Resolve either picker's choices, including base coins the wallet does not hold. */
+export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerInput, "held" | "recent" | "markets" | "results">): WalletCoinView | null {
+  const available = [...input.held, SUI_COIN, USDC_COIN, ...input.recent, ...input.markets.map(marketCoin), ...(input.results ?? []), pair.pay, pair.get];
+  return available.find((coin) => coin?.coinType === coinType) ?? null;
+}
+
+/** The picker groups use the same eligible rows as Home, with base coins in their own shortcuts. */
 export function pickerView(input: PickerInput): SwapPicker {
-  const trending = trendingOf(input.markets, input.held);
-  const chipCoins = [SUI_COIN, USDC_COIN, ...trending.slice(0, 2).map(marketCoin)];
+  const available = { ...input, markets: [...input.markets, ...input.trending] };
+  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input);
+  const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, input));
+  const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, input)).slice(0, 8);
+  const chipCoins = [SUI_COIN, USDC_COIN].filter(canPick);
   const chips = chipCoins.map((coin) => ({ coin: swapCoinOf(coin, input.markets.find((each) => each.coin.coin_type === coin.coinType)?.verified ?? false), current: coin.coinType === input.current }));
-  const row = (coin: WalletCoinView) => pickRow(coin, input);
+  const row = (coin: WalletCoinView) => pickRow(coin, available);
   const query = pickerQuery(input.query);
   if (query !== "") {
-    const rows = searchCoins(input, query).map(row);
+    const rows = searchCoins(available, query, canPick).map(row);
     return { side: input.side, query: input.query, chips, groups: rows.length ? [{ id: "results", title: "Results", rows }] : [], empty: input.results !== null && rows.length === 0 };
   }
   const groups: SwapPickGroup[] = [
-    { id: "recent", title: "Recent", rows: input.recent.slice(0, 3).map(row) },
-    { id: "yours", title: "Yours", rows: yoursOf(input.held).map(row) },
     { id: "trending", title: "Trending", rows: trending.map((market) => row(marketCoin(market))) },
+    { id: "new", title: "New", rows: markets.filter((market) => market.column === "new").map((market) => row(marketCoin(market))) },
+    { id: "graduating", title: "Graduating", rows: markets.filter((market) => market.column === "graduating").map((market) => row(marketCoin(market))) },
+    { id: "graduated", title: "Graduated", rows: markets.filter((market) => market.column === "graduated").map((market) => row(marketCoin(market))) },
+    { id: "recent", title: "Recent", rows: input.recent.filter(canPick).slice(0, 3).map(row) },
+    { id: "yours", title: "Yours", rows: yoursOf(input.held).filter(canPick).map(row) },
   ];
-  return { side: input.side, query: input.query, chips, groups: groups.filter((group) => group.rows.length > 0), empty: false };
+  const { trendingFeedback } = input;
+  return {
+    side: input.side,
+    query: input.query,
+    chips,
+    groups: groups.filter(({ id, rows }) => rows.length > 0 || (id === "trending" && (trendingFeedback?.fetching || trendingFeedback?.message))),
+    empty: false,
+    trendingFeedback,
+  };
 }
 
 /** A search's coins: your coins and the screen's that match, then the coins route's answer, twelve at most. */
-export function searchCoins(input: Pick<PickerInput, "held" | "markets" | "results">, query: string): readonly WalletCoinView[] {
+function searchCoins(
+  input: Pick<PickerInput, "held" | "markets" | "results">,
+  query: string,
+  canPick: (coin: WalletCoinView) => boolean,
+): readonly WalletCoinView[] {
   const local = [...input.held, SUI_COIN, USDC_COIN, ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
-  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && seen.add(coin.coinType)).slice(0, 12);
+  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
 }
 
-/** With no coin picked: SUI, USDC and the top three trending, minus what you pay with, five at most. */
-export function quickPicks(pay: WalletCoinView, markets: readonly SwapMarket[], held: readonly WalletCoinView[]): readonly WalletCoinView[] {
-  return [SUI_COIN, USDC_COIN, ...trendingOf(markets, held).slice(0, 3).map(marketCoin)].filter((coin) => coin.coinType !== pay.coinType).slice(0, 5);
+/** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */
+export function quickPicks(
+  pay: WalletCoinView,
+  trending: readonly SwapMarket[],
+  held: readonly WalletCoinView[],
+  canPick: (coinType: string) => boolean,
+): readonly WalletCoinView[] {
+  const eligible = (coinType: string) => coinType !== pay.coinType && canPick(coinType);
+  const bases = [SUI_COIN, USDC_COIN].filter((coin) => eligible(coin.coinType));
+  const ranked = otherMarkets(trending, held).filter(({ coin }) => eligible(coin.coin_type)).slice(0, 3).map(marketCoin);
+  return [...bases, ...ranked];
 }
 
 /** A V1 panel's dollars (`≈ $32.00`) as the board writes them (`$32.00`); nothing typed is `$0.00`; no price is nothing. */
@@ -222,7 +271,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | null; reason?: string }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string }>;
   successful: boolean;
   waiting: boolean;
   review: string | null;
@@ -237,13 +286,16 @@ export type ControlsState = Readonly<{
  */
 export type SwapControls = ControlsState & Readonly<{
   locked: boolean;
+  curveQuote?: Readonly<{ side: SwapSide; coinType: string }>;
+  /** The minimum payout shown before a curve trade starts its countdown. */
+  curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
   /** The pay balance is still being read (a failed or missing read is not pending). */
   inBalancePending: boolean;
   usesExactBalance: boolean;
   panels: Readonly<{ inUsd: string | null; out: Readonly<{ text: string; muted: boolean }>; outUsd: string | null }>;
-  press: () => void;
+  press: (acceptedMinimumOut?: bigint) => void;
   flip: () => void;
 }>;
 
@@ -274,6 +326,7 @@ function actionLine(controls: ControlsState, kind: SwapKind, reason: string | nu
 function readyAction(pair: SwapPair, controls: ControlsState, reason: string | null): SwapDialogView["action"] {
   const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const, counting: false });
   if (controls.cta.action === "sign-in") return idle("Sign in", false);
+  if (controls.cta.action === "retry") return idle(controls.cta.label, !controls.cta.enabled);
   if (reason === ENTER_AMOUNT) return idle("Enter an amount", true);
   if (reason === `Not enough ${pair.pay.symbol} for this amount.`) return idle(`Not enough ${pair.pay.symbol}`, true);
   if (controls.review !== null) return idle("Confirm", !controls.cta.enabled);

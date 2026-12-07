@@ -8,8 +8,8 @@
   },
   "src/components/blast-ui/blocks/home/desktop/example-row.tsx": {
     "TabsRowExample": {
-      "cyclomatic": 16,
-      "cognitive": 18,
+      "cyclomatic": 15,
+      "cognitive": 17,
       "nesting": 2
     }
   },
@@ -43,13 +43,6 @@
     "LaunchesTab": {
       "cyclomatic": 16,
       "cognitive": 17,
-      "nesting": 3
-    }
-  },
-  "src/components/social/app-home/desktop/DesktopHome.tsx": {
-    "DesktopHome": {
-      "cyclomatic": 15,
-      "cognitive": 16,
       "nesting": 3
     }
   },

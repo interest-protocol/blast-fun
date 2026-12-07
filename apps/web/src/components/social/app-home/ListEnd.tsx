@@ -1,7 +1,7 @@
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
-import styles from "./HomeRetry.module.css";
+import styles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
 import { useEndReached } from "./use-end-reached.ts";
 
 export type ListEndProps = Readonly<{

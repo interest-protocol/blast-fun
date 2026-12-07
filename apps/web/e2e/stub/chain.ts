@@ -102,6 +102,18 @@ function launchOf(board: Board, objectId: string): Launch | null {
   return launch;
 }
 
+/** Move the stub curve as if another wallet bought before the viewer signed. */
+export function advanceCurve(board: Board, symbol: string, quoteAmount: bigint): boolean {
+  const coin = board.bySymbol(symbol);
+  const launch = launchOf(board, launchIdOf(coin.n));
+  if (!launch || launch.lifecycle !== "Live" || quoteAmount <= 0n) return false;
+  const buy = previewBuy(launch.curve, quoteAmount);
+  if (buy.crossedThreshold) return false;
+  launch.curve = { ...launch.curve, memeReserve: buy.memeReserveAfter, realQuoteReserve: buy.realQuoteReserveAfter };
+  launch.version += 1n;
+  return true;
+}
+
 const launchType = (launch: Launch) => `${LAUNCHPAD}::launch::Launch<${launch.memeType}, ${SUI_TYPE}>`;
 
 /** The launch's `Launch` BCS, laid out as packages/core's trade fixture encodes it. */

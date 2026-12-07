@@ -10,7 +10,6 @@ import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfol
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { compactBalanceAmount } from "#web/components/blast-ui/account-balance-model.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
@@ -22,12 +21,11 @@ import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
-import { homeBuyRoute, tradeCoinOf } from "../../coin-home/home-model";
-import { priceText } from "../../coins/coin-model";
 import type { Board } from "../app-home-live";
 import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
+import { swapMarketOf } from "../swap/swap-market-model.ts";
 
 /**
  * The lane filters Home cannot apply yet: the Home read carries no dev share, no hour's volume and no
@@ -370,10 +368,8 @@ export function boardCoins(board: Board | null, figuresOf: (row: AppHomeCoin) =>
     for (const row of board[column]) {
       const view = homeCoinView(row, figuresOf(row), { column, hot: false, nowMs });
       views.push(view);
-      const home = row as unknown as HomeCoin;
-      const coin: SocialTradeCoin = tradeCoinOf(home, homeBuyRoute(home, nowMs) ?? "swap");
-      const price = view.priceUsd === null ? null : Number(view.priceUsd);
-      markets.push({ coin, marketCap: view.marketCap, price: price !== null && price > 0 ? priceText(price) : null, change: view.change, verified: view.verified });
+      const market = swapMarketOf(row as unknown as HomeCoin, view, column, nowMs);
+      if (market !== null) markets.push(market);
     }
   }
   return { views, markets };

@@ -2,16 +2,16 @@
 
 import { useContext } from "react";
 
+import type { AccountFaceCard } from "#web/components/blast-ui/blocks/home/AccountFace.tsx";
+import { useCardIdentity } from "#web/components/social/card-identity-query.ts";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 
-/**
- * The reader's own profile picture, for Home's account controls.
- *
- * `useSocialViewer` carries who the reader is but not what they look like, so Home drew a person
- * glyph for everyone. The picture is on the shared `me` read that `SocialSession` already provides
- * above this page, so this costs no request of its own; it is null until that read lands, and the
- * glyph stands in until then and for a reader who has set no picture.
- */
-export function useViewerAvatar(): string | null {
-  return useContext(SocialAccountContext)?.account?.avatar_url ?? null;
+export function useViewerAvatar(): Readonly<{ src: string | null; card?: AccountFaceCard }> {
+  const account = useContext(SocialAccountContext)?.account;
+  const callsign = account?.callsign ?? "";
+  const card = useCardIdentity(callsign);
+  return {
+    src: account?.avatar_url ?? null,
+    card: callsign && card ? { accountId: callsign, edition: card.edition } : undefined,
+  };
 }

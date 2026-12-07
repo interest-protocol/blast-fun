@@ -53,10 +53,19 @@ export function SearchExample({ query = "", groups = BOARD_GROUPS, loading, topi
   const [text, setText] = useState(query);
   const [topic, setTopic] = useState<SearchTopic>(start);
   const [active, setActive] = useState(0);
+  const term = text.trim().toLowerCase();
+  const matches = term ? groups.map((group) => ({
+    ...group,
+    rows: group.rows.filter((row) => `${row.name} ${row.sub}`.toLowerCase().includes(term)),
+  })) : groups;
+  const changeQuery = (next: string) => {
+    setText(next);
+    setActive(0);
+  };
   return (
     <div className={styles.stage}>
-      <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={setText} open={open} query={text}>
-        <SearchPanel active={active} groups={groups} helpKey="?" listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+      <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={changeQuery} open={open} query={text}>
+        <SearchPanel active={active} groups={matches} helpKey="?" listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
           onOpen={(_, event) => { event.preventDefault(); setOpen(false); }} onTopic={setTopic} topic={topic} topicKeys={KEYS} typed={text.trim() !== ""} />
       </DesktopSearch>
     </div>

@@ -105,7 +105,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
           {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
-            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" className={styles.paySegment} fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = account?.balances[coin];
                 return {
@@ -113,8 +113,8 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                   // A local static icon at a fixed size.
                   // eslint-disable-next-line @next/next/no-img-element
                   icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
-                  label: <span>{balance ?? coin}</span>,
-                  "aria-label": balance === undefined ? `Pay with ${coin}` : `Pay with ${coin}, balance ${balance}`,
+                  label: <span className={styles.payLabel}>{coin}{balance ? <span>{balance}</span> : null}</span>,
+                  "aria-label": balance ? `Pay with ${coin}, balance ${balance}` : `Pay with ${coin}`,
                   className: "num",
                 };
               })} />

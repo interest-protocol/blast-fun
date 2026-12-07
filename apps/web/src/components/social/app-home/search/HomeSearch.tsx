@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
+import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
@@ -32,25 +33,7 @@ function storage(): Storage | null {
 const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
-/** The field of the mounted panel, for `focusHomeSearch`. */
-let mounted: string | null = null;
-
-/** Focuses Home's search field, which opens the panel (the rail's Search). */
-export function focusHomeSearch(): void {
-  if (mounted) document.querySelector<HTMLInputElement>(`[aria-controls="${mounted}"]`)?.focus();
-}
-
-/** Whether Home's search panel is open: Home's own hotkeys stand down while it is. */
-export function isHomeSearchOpen(): boolean {
-  return typeof document !== "undefined" && document.querySelector('[data-home-search="open"]') !== null;
-}
-
-/**
- * Home's search: the board's field with its "/" chip and the panel under it (V60). Focus stays in
- * the field. Alt+1..4 picks All, Coins, People, Posts; ArrowUp and ArrowDown move the lit row,
- * Enter opens it, Escape and Tab close. Opening a coin or a person keeps it under Recent on this
- * device (`blast.srRecent`, five kept, three shown).
- */
+/** Home Search with keyboard navigation and locally remembered recent picks. */
 export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: HomeSearchProps) {
   const listId = `sr-list-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [raw, setRaw] = useState("");
@@ -63,18 +46,12 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const { groups, loading, typed, settled } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
   const enterHeld = useRef(false);
+  const helpRequested = useRef(false);
   const rowIds = panelRowIds(groups);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
   const setActive = (index: number) => setLitId(rowIds[index] ?? null);
   const topicKeys = Object.fromEntries(SEARCH_TOPICS.map((value, n) => [value, `${mac ? "⌥" : "Alt "}${n + 1}`])) as Record<SearchTopic, string>;
-
-  useEffect(() => {
-    mounted = listId;
-    return () => {
-      if (mounted === listId) mounted = null;
-    };
-  }, [listId]);
 
   // As a press on the row: the link navigates and the row is remembered.
   const openLit = () => document.getElementById(searchOptionId(listId, lit))?.click();
@@ -89,11 +66,6 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
     enterHeld.current = false;
     openHeld();
   }, [settled, open]);
-
-  // The lit row stays in view.
-  useEffect(() => {
-    if (open) document.getElementById(searchOptionId(listId, lit))?.scrollIntoView?.({ block: "nearest" });
-  }, [open, listId, lit]);
 
   const openChange = (next: boolean) => {
     if (next && !open) {
@@ -114,17 +86,13 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
       pickTopic(next);
       return;
     }
-    if (event.key === "Tab") {
-      setOpen(false);
-      return;
-    }
     if (!open) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setActive(moveHighlight(lit, event.key, count));
       return;
     }
-    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+    if (isEnterSubmit(event)) {
       event.preventDefault();
       if (settled) openLit();
       else enterHeld.current = true;
@@ -134,12 +102,21 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   return (
     <DesktopSearch activeId={open && count ? searchOptionId(listId, lit) : undefined} hotkey={hotkey} listId={listId} open={open} query={raw}
       onKeyDown={onKeyDown} onOpenChange={openChange}
+      onOpenChangeComplete={(next) => {
+        if (next || !helpRequested.current) return;
+        helpRequested.current = false;
+        onHotkeys?.();
+      }}
       onQueryChange={(text) => {
         setRaw(text);
         setLitId(null);
         enterHeld.current = false;
       }}>
-      <SearchPanel active={lit} groups={groups} helpKey={helpKey} listId={listId} loading={loading} onActive={setActive} onHotkeys={onHotkeys}
+      <SearchPanel active={lit} groups={groups} helpKey={helpKey} listId={listId} loading={loading} onActive={setActive}
+        onHotkeys={onHotkeys ? () => {
+          helpRequested.current = true;
+          setOpen(false);
+        } : undefined}
         onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}
         onOpen={(row) => {
           setPicks((now) => rememberPick(storage(), now, row));

@@ -17,11 +17,11 @@ const dialog = (page: Page) => page.locator("#wal-sheet");
 const flow = (page: Page) => page.locator("#ws-sheet");
 const panel = (page: Page, frame: Frame) => (frame === "desktop" ? dialog(page) : flow(page));
 
-/** Opens the wallet on `tab` as a person does: the dock's funds buttons, or the phone pill then the action. */
+/** Opens the wallet from the desktop dock or phone wallet pill, then selects the requested action. */
 async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" | "Bridge") {
   const { page } = home;
   if (frame === "desktop") {
-    await page.getByRole("group", { name: "Move funds" }).getByRole("button", { name: new RegExp(`^${tab}`) }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Wallet", exact: true }).click({ timeout: 20_000 });
     await dialog(page).waitFor({ timeout: 10_000 });
     if (tab !== "Deposit") await dialog(page).getByRole("tab", { name: tab }).click();
     return;
@@ -124,13 +124,15 @@ for (const frame of ["desktop", "phone"] as const) {
   });
 
   test(`${frame}: Withdraw search with no match says so`, async (t: TestContext) => {
-    const home = await openHome(t, { frame, signedIn: true });
+    const home = await openHome(t, { frame, signedIn: true, reducedMotion: true });
     await openWallet(home, frame, "Withdraw");
     const root = panel(home.page, frame);
     await root.locator(".ws-cr").first().waitFor({ timeout: 10_000 });
+    const height = await root.evaluate((el) => (el as HTMLElement).offsetHeight);
     await root.getByRole("searchbox", { name: "Search your coins" }).fill("zzzz");
     await root.getByText("No coin matches. Try the ticker.").waitFor();
     assert.equal(await root.locator(".ws-cr").count(), 0);
+    assert.equal(await root.evaluate((el) => (el as HTMLElement).offsetHeight), height);
   });
 
   test(`${frame}: Withdraw resolves a name.sui`, async (t: TestContext) => {
@@ -171,7 +173,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-go .k-btn.pri").click();
     await home.wallet.next();
     await home.wallet.reject();
-    await root.locator('#ws-wd-line[data-err="true"]').waitFor({ timeout: 10_000 });
+    await root.getByText("Withdrawal cancelled. Nothing was sent.").waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-stt").count(), 0);
   });
 

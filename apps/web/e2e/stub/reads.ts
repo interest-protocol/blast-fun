@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { cardEditionForCrew } from "@blast/core/modules/mission-control/card-renderer/editions.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { parseCoinSummary } from "@blast/core/modules/launchpad-contract/coin.ts";
 import { socialFollowingWalletsSchema } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { cardIdentityCallsigns, cardIdentitySchema } from "@blast/core/modules/social/contracts/card-identity.ts";
 import { socialFeedNewResponseSchema, socialFeedPageSchema } from "@blast/core/modules/social/contracts/feed.ts";
@@ -22,6 +23,7 @@ import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsRespo
 import { socialTradeCoinPageSchema } from "@blast/core/modules/social/contracts/trades.ts";
 import { socialViewerStateRequestSchema, socialViewerStateResponseSchema } from "@blast/core/modules/social/contracts/viewer-state.ts";
 
+import { wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { COINS, LANES, launchIdOf, VIEWER, type BoardCoin } from "./board.ts";
 import type { Board } from "./home-read.ts";
 import { json, sessionOf, unauthorized, type Route, type RouteRequest } from "./route.ts";
@@ -148,8 +150,37 @@ const CASH_COINS = [
   { coin_type: USDC_COIN_TYPE, symbol: "USDC", name: "USD Coin", decimals: 6, icon_url: null, usd_price: "1", presale_id: null },
 ] as const;
 
+const marketProvenance = () => ({ ...wireProvenance(Date.now(), 1_000), network: "mainnet" });
+
+/** Swap resolves the route from the current pool before requesting a quote. */
+function coinMarketSummary({ live, params }: RouteRequest): Response {
+  const coin = [...live.board.coins.values()].find((entry) => entry.coinType === params.coinType);
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown market" } }, 404);
+  const venue = coin.presale?.venue ?? (coin.lane === "graduated" ? "cetus" : "blast_curve");
+  const pool = `${venue}:${launchIdOf(coin.n)}`;
+  const window = { volume_quote: "0", volume_usd: null, buys: 0, sells: 0, trades: 0 };
+  const body = {
+    provenance: marketProvenance(),
+    coin: coin.coinType,
+    current_pool: pool,
+    pools: [pool],
+    decimals: "9",
+    quote_decimals: "9",
+    creator: null,
+    creator_source: null,
+    supply: "1000000000000000000",
+    market_cap: null,
+    holders: live.board.stats.get(coin.n)!.holders,
+    windows: { "24h": window, all: window },
+  };
+  parseCoinSummary(body, coin.coinType);
+  return json(body);
+}
+
 export function readRoutes(): Route[] {
   return [
+    { method: "GET", path: "/internal/public-read/api/v1/market/coins/:coinType", handle: coinMarketSummary },
+    { method: "GET", path: "/internal/public-read/api/v1/market/status", handle: () => json({ provenance: marketProvenance() }) },
     // Card identities: the viewer has crew 7's card, everyone else none.
     {
       method: "GET", path: "/api/social/card-identities", handle(r) {

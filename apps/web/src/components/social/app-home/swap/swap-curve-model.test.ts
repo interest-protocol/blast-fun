@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curveRoute, curveUsd, givenLaunchId, quoteCoinOf, switchedAmount, withQuoteCoin,
+  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -17,7 +17,9 @@ const tradeCoin = { coin_type: MOON_TYPE, symbol: "MOON", name: "Paper Moon", de
 const MOON: WalletCoinView = tradableCoinView(tradeCoin);
 const SALE: WalletCoinView = tradableCoinView({ ...tradeCoin, presale_id: LAUNCH });
 
-test("the curve trades the coin bought, else the coin sold; never a sale coin or SUI for USDC", () => {
+test("the curve trades a token against a base coin and leaves token pairs to the aggregator", () => {
+  const comet = tradableCoinView({ ...tradeCoin, coin_type: `0x${"c".repeat(64)}::comet::COMET`, name: "Comet", symbol: "COMET" });
+  assert.equal(curveCandidate({ pay: comet, get: MOON }), null);
   assert.deepEqual(curveCandidate({ pay: SUI_COIN, get: MOON }), { direction: "buy", coin: MOON });
   assert.deepEqual(curveCandidate({ pay: MOON, get: SUI_COIN }), { direction: "sell", coin: MOON });
   assert.equal(curveCandidate({ pay: SUI_COIN, get: SALE }), null);
@@ -33,18 +35,41 @@ test("the opener's launch id counts only for the same coin, and never for a sale
   assert.equal(givenLaunchId({ to: { ...tradeCoin, launch_id: LAUNCH } }, SUI_COIN_TYPE), null);
 });
 
+test("a failed refresh can reuse the opener or cached launch only on Retry", () => {
+  const replacement = `0x${"d".repeat(64)}`;
+  assert.equal(resolvedCurveLaunch({ status: "error", data: undefined }, false, LAUNCH), null);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: undefined }, true, LAUNCH), LAUNCH);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: replacement }, true, LAUNCH), replacement);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: replacement }, false, LAUNCH), null);
+  assert.equal(resolvedCurveLaunch({ status: "success", data: replacement }, true, LAUNCH), replacement);
+  assert.equal(resolvedCurveLaunch({ status: "success", data: null }, true, LAUNCH), null);
+});
+
 test("route: curve with a launch, pending while it is looked up, swap otherwise", () => {
   const candidate = curveCandidate({ pay: SUI_COIN, get: MOON });
-  const none = new Set<string>();
-  const base = { candidate, enabled: true, given: null, migrated: none };
-  assert.deepEqual(curveRoute({ ...base, given: LAUNCH, lookup: { status: "pending", data: undefined } }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "success", data: LAUNCH } }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "pending", data: undefined } }), { kind: "pending" });
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "success", data: null } }), { kind: "swap" }, "graduated: no curve pool");
-  assert.deepEqual(curveRoute({ ...base, lookup: { status: "error", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, enabled: false, given: LAUNCH, lookup: { status: "pending", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, given: LAUNCH, migrated: new Set([MOON_TYPE]), lookup: { status: "pending", data: undefined } }), { kind: "swap" });
-  assert.deepEqual(curveRoute({ ...base, candidate: null, lookup: { status: "pending", data: undefined } }), { kind: "swap" });
+  const pending = { pending: true, launchId: null };
+  const settled = { pending: false, launchId: null };
+  const base = { candidate, enabled: true, migrated: new Set<string>() };
+  const selected = keepCurveSelection(null, MOON_TYPE, LAUNCH, pending);
+  const discovered = keepCurveSelection(null, MOON_TYPE, null, { ...settled, launchId: LAUNCH });
+  assert.deepEqual(selected, discovered);
+  assert.deepEqual(curveRoute({ ...base, selection: selected }), { kind: "curve", launchId: LAUNCH, direction: "buy", coin: MOON });
+  assert.deepEqual(curveRoute({ ...base, selection: keepCurveSelection(null, MOON_TYPE, null, pending) }), { kind: "pending" });
+  assert.deepEqual(curveRoute({ ...base, selection: keepCurveSelection(null, MOON_TYPE, null, settled) }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, enabled: false, selection: selected }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, migrated: new Set([MOON_TYPE]), selection: selected }), { kind: "swap" });
+  assert.deepEqual(curveRoute({ ...base, candidate: null, selection: null }), { kind: "swap" });
+});
+
+test("live board and lookup changes cannot replace the route of the selected coin", () => {
+  const curve = keepCurveSelection(null, MOON_TYPE, LAUNCH, { pending: true, launchId: null });
+  const pool = keepCurveSelection(null, MOON_TYPE, null, { pending: false, launchId: null });
+  assert.strictEqual(keepCurveSelection(curve, MOON_TYPE, null, { pending: true, launchId: null }), curve);
+  assert.strictEqual(keepCurveSelection(curve, MOON_TYPE, null, { pending: false, launchId: null }), curve);
+  assert.strictEqual(keepCurveSelection(pool, MOON_TYPE, LAUNCH, { pending: false, launchId: LAUNCH }), pool);
+  assert.equal(keepCurveSelection(curve, null, null, { pending: true, launchId: null }), null);
+  const other = `0x${"c".repeat(64)}::other::OTHER`;
+  assert.equal(keepCurveSelection(curve, other, null, { pending: true, launchId: null }), null);
 });
 
 test("the other side becomes the curve's quote coin; a fitting pair is left alone", () => {
@@ -58,6 +83,15 @@ test("the other side becomes the curve's quote coin; a fitting pair is left alon
   assert.deepEqual(withQuoteCoin({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN), { pay: MOON, get: SUI_COIN });
   assert.equal(switchedAmount({ pay: SUI_COIN, get: MOON }, "buy"), "10");
   assert.equal(switchedAmount({ pay: USDC_COIN, get: MOON }, "buy"), "");
+});
+
+test("a quote or execution can use only the displayed paid and received coin types", () => {
+  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", "0x2::sui::SUI", MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: USDC_COIN, get: MOON }, "buy", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: SUI_COIN, get: MOON }, "buy", SUI_COIN_TYPE, USDC_COIN_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: SUI_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), true);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: USDC_COIN }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
+  assert.equal(curvePairMatchesQuote({ pay: MOON, get: null }, "sell", SUI_COIN_TYPE, MOON_TYPE), false);
 });
 
 test("dollars: the quote amount at its rate, the dash without one", () => {
@@ -104,12 +138,12 @@ test("in flight: Buying; filled or sent: Bought, locked", () => {
   assert.equal(curveControls({ ...input, state: { phase: "ambiguous", review, digest: "d", reason: "confirmation-pending", message: "m", input: {}, attempt: 1 } }).successful, true);
 });
 
-test("errors are said once, without their code; a moved price says press again", () => {
+test("curve read errors carry a support code and a moved price asks for another press", () => {
   const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. (code: x)", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
   assert.equal(actionView(pair, failed, null).line?.strong, true);
   assert.equal(failed.cta.enabled, true, "a failed press can be pressed again");
   const blocked = curveControls({ ...input, state: { phase: "blocked", block: { stage: "preview", code: "insufficient-balance", message: "Your wallet holds 1 SUI, less than this buy.", details: [] }, input: {}, attempt: 1 } });
   assert.equal(blocked.quoteError, "Your wallet holds 1 SUI, less than this buy.");
   assert.equal(curveControls({ ...input, moved: true }).quoteError, CURVE_MOVED);
-  assert.equal(curveControls({ ...input, curve: { status: "unavailable", message: "The launch could not be read from Sui." }, estimate: null }).quoteError, "The launch could not be read from Sui.");
+  assert.equal(curveControls({ ...input, curve: { status: "unavailable" }, estimate: null }).quoteError, "The launch could not be read from Sui. Code: service_unavailable.");
 });

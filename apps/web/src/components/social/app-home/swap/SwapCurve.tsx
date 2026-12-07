@@ -10,7 +10,7 @@
  * wallet is attached), again after a trade; each press reads fresh, simulates and signs once.
  * Typing asks nothing: the estimate is computed in the browser.
  */
-import { use, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
 
 import { amtExact } from "@blast/core/web/exact-amount.ts";
@@ -21,16 +21,15 @@ import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/tra
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { AMOUNT_REFUSALS, parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
-import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
-import { useSocialViewer } from "../../SignInGate.tsx";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
-import { curveControls, curveUsd, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
-import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
+import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 type CurveSwapProps = Readonly<{
@@ -40,10 +39,13 @@ type CurveSwapProps = Readonly<{
   coin: WalletCoinView;
   pair: SwapPair;
   field: TradeAmount;
+  slippageBps: number | null;
+  countdownActive: boolean;
   /** The curve was read: its quote coin, and whether it still trades (a migrated coin goes to the swap). */
   onCurve: (curve: Curve) => void;
   onFlip: (next: TradeAmount) => void;
   onEnd: (end: SwapTradeEnd) => void;
+  retryRoute: (() => void) | null;
   children: (controls: SwapControls) => ReactNode;
 }>;
 
@@ -72,42 +74,51 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, coin, onCurve, onFlip, onEnd, retryRoute, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
+  const signIn = useOpenSignIn();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
-  const curve = session.curve.status === "ok" ? session.curve.curve : null;
+  const { refreshing, updated } = useRefreshRefusedQuote(session, controller, state);
+  const read = selectedCurveRead(session.curve, coin.coinType);
+  const curve = read.status === "ok" ? read.curve : null;
+  const bps = slippageBps === null ? null : BigInt(slippageBps);
+  const quote = activeQuoteCoin(curve);
+  const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
+  const payType = pair.pay.coinType;
+  const getType = pair.get?.coinType;
 
-  const onCurveRef = useRef(onCurve);
+  const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
-    onCurveRef.current = onCurve;
-  }, [onCurve]);
-  useEffect(() => {
-    if (session.curve.status === "ok") onCurveRef.current(session.curve.curve);
-  }, [session.curve]);
+    // A chain refresh cannot replace the pair or controller during an unresolved trade.
+    if (!countdownActive && curve !== null && EDITABLE_PHASES.has(controller.getState().phase)) {
+      // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent -- The controller owns when changing the pair or leaving the curve is safe.
+      syncCurve(curve);
+    }
+  }, [countdownActive, curve, payType, getType, controller, state.phase]);
 
   // The controller follows the typed amount while nothing is in flight or done.
   useEffect(() => {
     const current = controller.getState();
-    if (!["editing", "blocked", "failed", "rejected"].includes(current.phase)) return;
-    if (current.input.amount === field.typed && current.input.direction === direction) return;
-    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
-  }, [controller, direction, field.typed]);
+    if (bps === null || !matches || !EDITABLE_PHASES.has(current.phase)) return;
+    if (current.input.amount === field.typed && current.input.direction === direction && current.input.slippageBps === bps) return;
+    controller.edit({ ...current.input, direction, amount: field.typed, slippageBps: bps });
+  }, [controller, direction, field.typed, bps, matches]);
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
 
   const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
   const amountAtoms = parsed.ok ? parsed.atomic : null;
-  const estimate = curve === null || amountAtoms === null ? null : curveEstimate(curve, direction, amountAtoms);
-  const balance = payBalance(session.balances, direction, pair);
+  const estimate = matches && !refreshing ? curveEstimate(curve, direction, amountAtoms, bps) : null;
+  const balance = payBalance(session.balances, read, direction, pair);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const base = curveControls({
     pair, direction, signedIn: viewer.signedIn, typed: field.typed,
     refusal: parsed.ok ? null : AMOUNT_REFUSALS[parsed.reason], amountAtoms, balance,
-    curve: curveStatus(session.curve),
+    curve: curveStatus(read),
     estimate, state, moved,
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
@@ -115,15 +126,27 @@ function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, chi
 
   const controls: SwapControls = {
     ...base,
+    curveMinimumOut: estimate?.min,
+    curveQuote: quote === null ? undefined : { side: direction === "buy" ? "pay" : "get", coinType: quote.coinType },
     inCoin: balance === null ? pair.pay : { ...pair.pay, atoms: balance },
     inBalanceShown: balance !== null,
     inBalancePending: balance === null && session.balancesPending === true,
     usesExactBalance: false,
     panels: { inUsd: usd, out: base.out, outUsd: usd },
-    press: () => {
-      if (!base.cta.enabled) return;
+    press: (acceptedMinimumOut) => {
+      if (!viewer.signedIn) {
+        signIn();
+        return;
+      }
+      if (!base.cta.enabled || bps === null || !matches || acceptedMinimumOut === undefined) return;
       clearMoved();
-      controller.edit({ ...controller.getState().input, direction, amount: field.typed, slippageBps: DEFAULT_SLIPPAGE_BPS });
+      controller.edit({
+        ...controller.getState().input,
+        direction,
+        amount: field.typed,
+        slippageBps: bps,
+        minimumOut: acceptedMinimumOut,
+      });
       controller.submit({ confirmInWallet: true });
     },
     flip: () => {
@@ -131,11 +154,55 @@ function CurveSwapControls({ direction, pair, field, onCurve, onFlip, onEnd, chi
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(controls);
+  return children(withCurveQuoteFeedback(controls, { read, countdownActive, retryRoute, updated, pair }));
+}
+
+function withCurveQuoteFeedback(controls: SwapControls, { read, countdownActive, retryRoute, updated, pair }: Readonly<{
+  read: SelectedCurveRead;
+  countdownActive: boolean;
+  retryRoute: (() => void) | null;
+  updated: boolean;
+  pair: SwapPair;
+}>): SwapControls {
+  if (updated && controls.cost !== null) {
+    return { ...controls, quoteError: `Quote updated. ${boardLine(controls.cost, swapKind(pair))}` };
+  }
+  if (read.status === "ok" || read.status === "reading" || countdownActive || controls.locked || retryRoute === null) return controls;
+  return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
 
 type Controller = ReturnType<typeof useCurveTrade>["controllers"]["buy"];
 type State = ReturnType<Controller["getState"]>;
+const EDITABLE_PHASES: ReadonlySet<State["phase"]> = new Set(["editing", "blocked", "failed", "rejected"]);
+
+/** A refused minimum needs a fresh read and a new press against the updated quote. */
+function useRefreshRefusedQuote({ curveGeneration, refresh }: Session, controller: Controller, state: State) {
+  const [request, setRequest] = useState<Readonly<{ refusal: State; generation: number }> | null>(null);
+  useEffect(() => {
+    let active = true;
+    let lastRefusal: State | null = null;
+    const reconcileRefusal = () => {
+      const current = controller.getState();
+      if (!active || current === lastRefusal || !needsQuoteRefresh(current)) return;
+      lastRefusal = current;
+      setRequest({ refusal: current, generation: refresh() });
+    };
+    const stop = controller.subscribe(reconcileRefusal);
+    // Switching directions can return to a refusal that was already present when we subscribed.
+    queueMicrotask(reconcileRefusal);
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [controller, refresh]);
+  const requested = request?.refusal === state;
+  const refreshing = (needsQuoteRefresh(state) && !requested) || (request !== null && curveGeneration < request.generation);
+  return { refreshing, updated: requested && !refreshing };
+}
+
+function needsQuoteRefresh(state: State): boolean {
+  return state.phase === "blocked" && state.block.code === "ineligible" && state.input.minimumOut !== undefined;
+}
 
 /** Signing as quick buy does: the session's first wallet, confirmed in the wallet; a moved price stops the press. */
 function useQuickBuySigning(controller: Controller, state: State) {
@@ -170,6 +237,11 @@ function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => 
 
 type Session = ReturnType<typeof useCurveTrade>;
 
+/** The other side is constrained only while the matching launch still uses the curve. */
+function activeQuoteCoin(curve: Curve | null): WalletCoinView | null {
+  return curve === null || curve.launch.lifecycle === "Migrated" ? null : quoteCoinOf(curve.launch.quoteType, []);
+}
+
 /** The paid coin's decimals: the curve's quote coin on a buy, the curve coin on a sell. */
 function payDecimals(curve: Curve | null, direction: CurveDirection, pair: SwapPair): number {
   if (curve === null) return pair.pay.decimals;
@@ -177,24 +249,31 @@ function payDecimals(curve: Curve | null, direction: CurveDirection, pair: SwapP
 }
 
 /** The paid coin's balance from the curve session, else the wallet's list, else unknown. */
-function payBalance(balances: Session["balances"], direction: CurveDirection, pair: SwapPair): bigint | null {
-  const held = balances === null ? null : direction === "buy" ? balances.quote : balances.meme;
+function payBalance(balances: Session["balances"], read: SelectedCurveRead, direction: CurveDirection, pair: SwapPair): bigint | null {
+  const held = balances === null || read.status !== "ok" ? null : direction === "buy" ? balances.quote : balances.meme;
   return held ?? (pair.pay.atoms > 0n ? pair.pay.atoms : null);
 }
 
-function curveStatus(read: Session["curve"]): CurveControlsInput["curve"] {
+type SelectedCurveRead = Session["curve"] | Readonly<{ status: "mismatch" }>;
+
+function selectedCurveRead(read: Session["curve"], coinType: string): SelectedCurveRead {
+  if (read.status === "ok" && !curveAssetMatches(coinType, read.curve.launch.memeType)) return { status: "mismatch" };
+  return read;
+}
+
+function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
   if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
-  return read.status === "unavailable" ? { status: "unavailable", message: read.message } : { status: "reading" };
+  return { status: read.status };
 }
 
 /** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */
-function curveEstimate(curve: Curve, direction: CurveDirection, atoms: bigint): CurveEstimate | null {
-  if (curve.launch.lifecycle !== "Live") return null;
+function curveEstimate(curve: Curve | null, direction: CurveDirection, atoms: bigint | null, slippageBps: bigint | null): CurveEstimate | null {
+  if (curve === null || atoms === null || slippageBps === null || curve.launch.lifecycle !== "Live") return null;
   try {
     const out = direction === "buy" ? previewBuy(curve.launch, atoms).memeOutNet : previewSell(curve.launch, atoms, curve.launch.sellBurnBps).quoteOutNet;
     const decimals = direction === "buy" ? curve.decimals : curve.quote.decimals;
-    const min = minimumOut(out, DEFAULT_SLIPPAGE_BPS);
-    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }) };
+    const min = minimumOut(out, slippageBps);
+    return { out, min, outText: amtExact({ n: out, scale: decimals }), minText: amtExact({ n: min, scale: decimals }, "floor") };
   } catch {
     return null;
   }

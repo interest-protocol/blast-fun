@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
+import { useRef } from "react";
 
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
@@ -9,6 +10,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { SentCheck } from "./wallet-icons.tsx";
+import styles from "./WalletWithdraw.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick, a change or an unready press. */
 export const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to", line: "ws-wd-line" } as const;
@@ -136,6 +138,7 @@ export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>)
 }
 
 function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "list" }> }>) {
+  const results = useRef<HTMLDivElement>(null);
   return (
     <>
       <FieldBox className="ws-sr" element="div" size="md">
@@ -144,29 +147,34 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           aria-label="Search your coins"
           autoComplete="off"
           id={WITHDRAW_FIELD.query}
-          onChange={(event) => view.onQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            if (results.current) results.current.scrollTop = 0;
+            view.onQuery(event.currentTarget.value);
+          }}
           placeholder="Search coin"
           spellCheck={false}
           type="search"
           value={view.query}
         />
       </FieldBox>
-      {view.rows === null ? (
-        <div className="k-sk-visual"><SkeletonCoins /></div>
-      ) : (
-        <ul aria-label="Your coins" className="ws-cl">
-          {view.rows.map((row) => (
-            <li key={row.key}>
-              <Button aria-label={row.aria} className="ws-cr" onClick={() => view.onPick(row.key)}>
-                <Mark mark={row.mark} size={32} />
-                <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
-                <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {view.note ? <p className="ws-note">{view.note}</p> : null}
+      <div className={styles.results} ref={results}>
+        {view.rows === null ? (
+          <div className="k-sk-visual"><SkeletonCoins /></div>
+        ) : (
+          <ul aria-label="Your coins" className="ws-cl">
+            {view.rows.map((row) => (
+              <li key={row.key}>
+                <Button aria-label={row.aria} className="ws-cr" onClick={() => view.onPick(row.key)}>
+                  <Mark mark={row.mark} size={32} />
+                  <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
+                  <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {view.note ? <p className={`ws-note ${styles.note}`} role="status">{view.note}</p> : null}
+      </div>
     </>
   );
 }
