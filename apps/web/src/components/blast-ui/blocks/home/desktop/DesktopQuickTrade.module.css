@@ -20,9 +20,45 @@
 .cardImage { container: quick-trade-card / inline-size; }
 
 .card {
+  composes: pair;
   display: inline-flex;
   align-items: center;
   gap: .25rem;
+}
+
+/* The shared height and inset edge keep the two faces aligned. */
+:global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)) {
+  height: var(--quick-trade-height, 2rem);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) var(--trade-edge, 8%), transparent);
+  transform: none;
+  filter: none;
+}
+
+:is(.row > :global(.k-qbo), .pair) > :global(.k-qbuy) { --trade-accent: var(--pink-text); }
+:is(.row > :global(.k-qbo), .pair) > :global(.k-btn) { --trade-accent: var(--down); }
+
+:global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) > :global(.k-btn)::before {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) >
+    :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):hover {
+    background: color-mix(in srgb, var(--trade-accent) 20%, var(--track));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trade-accent) 50%, transparent);
+  }
+}
+
+:global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) >
+  :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):is(:active, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--trade-accent) 32%, var(--track));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trade-accent) 70%, transparent);
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-contrast: more) {
+  :is(.row > :global(.k-qbo), .pair) { --trade-edge: 40%; }
 }
 
 :global([data-blast-ui]) :is(.row, .card) :global(.k-qbuy) {

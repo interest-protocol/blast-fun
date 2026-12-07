@@ -160,7 +160,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           {row.blast ? <BlastTag /> : null}
           {coin.verified ? <VerifiedMark /> : null}
           {quickBuy ? (
-            <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
+            <span className={clsx(styles.buyDock, quickSell && styles.paired, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
               <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
                 label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
               {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
