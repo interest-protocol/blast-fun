@@ -339,7 +339,7 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
 });
 
-test("desktop: Trending's timeframe changes the read and Show more raises its limit", async (t) => {
+test("desktop: Trending's timeframe changes the read and reaching the list end raises its limit", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   const asked = homeReads(home.page);
   await home.row("MOON").waitFor();
@@ -355,8 +355,11 @@ test("desktop: Trending's timeframe changes the read and Show more raises its li
   await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
   assert.equal(asked.length, reads);
 
-  await home.page.getByRole("button", { name: "Show more" }).click();
-  await assertEventually(() => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22"), "a 22-row read");
+  const askedForMore = () => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22");
+  if (!askedForMore()) {
+    await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
+  }
+  await assertEventually(askedForMore, "a 22-row read");
 
   await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "24 hours" }).click();
   await assertEventually(() => asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "12"), () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
