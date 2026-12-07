@@ -52,7 +52,7 @@ test("view: a coin nobody traded shows no percentage, whatever the dollar price 
   const traded = still();
   const live = liveFigures(traded, { window: "24h", stat: {
     checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: null, changeBps: null,
-    holders: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
+    holders: null, holdersAtMs: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
   } });
   assert.equal(live.liveTradeWindow, "24h");
   assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
