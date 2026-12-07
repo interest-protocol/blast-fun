@@ -146,6 +146,13 @@ const homeDexVolumeSchema = homeDexVolumeAmountSchema.extend({
   venues: z.strictObject({ cetus: homeDexVolumeAmountSchema, bluefin: homeDexVolumeAmountSchema }),
 });
 
+export const homeRecentVolumeSchema = homeDexVolumeAmountSchema.extend({
+  usd: homeDexVolumeAmountSchema.shape.usd.unwrap().max(80).nullable(),
+  market_checkpoint: homeIntegerSchema.nonnegative(),
+  as_of_ms: feedItemDefinitions.millis,
+}).refine((value) => !value.usd_complete || value.usd !== null);
+export type HomeRecentVolume = Readonly<z.infer<typeof homeRecentVolumeSchema>>;
+
 export const homeCoinSchema = z.strictObject({
   presale_id: z
     .string()

@@ -6,6 +6,7 @@ import {
   replicaPooledUrl,
 } from "@blast/core/modules/database/topology.ts";
 import { homeRankWindowSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { devHomePublisherUrl } from "./dev-home-publisher.ts";
 import { parseRuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { validateBackendFleet } from "../config/fleet.ts";
@@ -56,6 +57,7 @@ export function backendConfig(environment: Environment = process.env) {
     homeRankEnabled,
     homeRankWindow,
     homeLanesEnabled,
+    devHomePublisherDatabaseUrl: devHomePublisherUrl(environment),
     analyticsOverviewToken,
   };
 }

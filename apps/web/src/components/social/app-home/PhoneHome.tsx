@@ -502,7 +502,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
-      return <PhoneCoinRow coin={rankedHomeCoinView(row)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
+      return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
     return coinNode(row, {
       column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",

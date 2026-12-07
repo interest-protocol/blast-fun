@@ -30,6 +30,7 @@ import {
   type HomeReadContext,
 } from "./coins.ts";
 import { fdvOf, readSupplies, supplyOf } from "./fdv.ts";
+import { readHomeRecentVolumes } from "./dex-volume.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
@@ -175,19 +176,20 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * primary fails, the rows keep their sale and on-chain links.
  */
 export async function readAppHomeDetails(
-  db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>,
+  db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
   read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
+  const { primary } = db;
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
   const [{ rows }, drafts] = await Promise.all([
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => (await db.primary.read<DraftRow>(`
+    launchIds.length === 0 || !primary ? [] : optionalSource("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
     SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
     FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, [] as DraftRow[]),
   ]);
@@ -285,7 +287,7 @@ async function readRecentTrades(db: ReadableDatabase, base: HomeDiscoverBase, se
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
+export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const seconds = filters.graduated?.trade_seconds;
   const cap = filters.graduated;
@@ -318,7 +320,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
   const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
-  const [assembled, details, heat] = await Promise.all([
+  const [assembled, details, heat, recentVolume] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -331,6 +333,10 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
     readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, picked.map(({ facts }) => facts.coin_type), {
       clockMs: heatClockMs, marketCheckpoint, kinds: visible,
     }), NO_HEAT_READ), { window }),
+    context.includeRecentVolume
+      ? readStep("app_home", "recent_volume", () => readHomeRecentVolumes(db.replica,
+          picked.map(({ facts }) => facts), oldest.bounds, visible), { window })
+      : undefined,
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
@@ -339,7 +345,11 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
-      return [matchedTrade === undefined ? row : { ...row, last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }];
+      const shortVolume = recentVolume?.get(coin.coin_type);
+      return [{ ...row,
+        ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
+        ...(shortVolume && { volume_5m: shortVolume }),
+      }];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

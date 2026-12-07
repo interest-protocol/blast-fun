@@ -13,7 +13,7 @@ import { coinAtPrice } from "../coin-home/live-market.ts";
 import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
-import type { LiveStat, TapeTrades } from "./app-home-live.ts";
+import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
 
 /**
  * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
@@ -440,7 +440,9 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withMetric(row, withPrice(row, figures, live.price), live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume: live.stat?.recentVolume };
+  const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
+  const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
+  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

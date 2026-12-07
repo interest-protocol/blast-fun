@@ -4,7 +4,8 @@ import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
-import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
+import { isFillingCurve, readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
+import { readHomeRecentVolumes } from "./dex-volume.ts";
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
@@ -13,7 +14,7 @@ export type HomeRankSource = Readonly<{ snapshot: HomeRankSnapshot; asOf: AsOf }
 /** Read rank and Home's slowest committed pipeline time from the same replica snapshot. */
 export async function readDiscoverRankSource(
   db: ReadableDatabase,
-  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches">,
+  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume">,
   revision: number,
   window: HomeRankWindow = "1h",
 ): Promise<HomeRankSource> {
@@ -25,6 +26,10 @@ export async function readDiscoverRankSource(
     includeDexVolume: true, includeCurve: true,
   });
   const { page, total } = selectHomeDiscoverPage(base, query, null);
+  const recentVolume = context.includeRecentVolume
+    ? await readHomeRecentVolumes(db, page.map(({ facts }) => facts)
+      .filter((facts) => isFillingCurve(facts) || facts.lifecycle === "migrated"), base.bounds, base.kinds)
+    : undefined;
   const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;
     const market = base.dexVolumes?.get(candidate.coinType);
@@ -34,12 +39,14 @@ export async function readDiscoverRankSource(
     const amounts = ["trade_buy", "trade_sell", "presale_commit"].flatMap(kind => totalsOf(sides.filter(row => row.kind === kind)));
     const priced = amounts.flatMap(amount => amount.usd === null ? [] : [amount.usd]);
     const volume = dex ? dex.usd : priced.length ? priced.reduce(addDecimal) : null;
+    const shortVolume = recentVolume?.get(candidate.coinType);
     return {
       key, coin_type: candidate.coinType, ...coinLabel({ coinType: candidate.coinType, symbol: candidate.facts.symbol, name: candidate.facts.name }),
       icon_url: candidate.facts.icon_url || null, lifecycle: candidate.facts.lifecycle, venue: candidate.facts.venue, score: candidate.score,
       volume_source: dex ? "dex_volume" : "activity",
       volume_usd: volume, volume_complete: dex?.usd_complete ?? (volume !== null && amounts.every(amount => amount.usd_complete)),
       volume_below_cent: !dex && volume !== null && !/[1-9]/.test(volume) && amounts.some(amount => amount.usd !== null && /[1-9]/.test(amount.atoms)),
+      ...(shortVolume && { volume_5m: shortVolume }),
       activity_events: Number(candidate.counts?.events ?? 0), participants: Number(candidate.counts?.participants ?? 0),
       // The physical-swap view lacks trader identities. Only an empty covered window proves zero traders.
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,

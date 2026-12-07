@@ -193,6 +193,7 @@ function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObserv
   const volume = window === "24h" && coin.activity.window === window ? coin.dex_volume : undefined;
   const volumeAt = coin.dex_swaps;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
+  const recent = coin.volume_5m;
   return {
     h: holder ? holder.holders : coin.holders,
     ...(holder && { ht: holder.as_of_ms, hk: holder.market_checkpoint }),
@@ -200,6 +201,7 @@ function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObserv
     ...(coin.holder_observation?.holders != null && { hs: coin.holder_observation.market_checkpoint }),
     ...(baseline && { hb: [baseline.holders, baseline.holders_at_start, baseline.market_checkpoint, baseline.as_of_ms, baseline.valid_until_ms] }),
     ...(volume && volumeAt && dayUsd.success && { dv: [dayUsd.data, volume.usd_complete, volumeAt.market_checkpoint, volumeAt.to_ms] }),
+    ...(recent && { rv: [recent.usd, recent.usd_complete, recent.market_checkpoint, recent.as_of_ms] }),
   };
 }
 
@@ -331,7 +333,7 @@ export function withHomeLaneObservations(stat: HomeLaneStat, other: HomeLaneObse
 }
 
 function newestVolumeObservation(a: HomeLaneStat["dv"], b: HomeLaneStat["dv"]): HomeLaneStat["dv"] {
-  return b && (!a || b[2] > a[2] || (b[2] === a[2] && b[3] > a[3])) ? b : a;
+  return b && (!a || (b[2] >= a[2] && b[3] >= a[3] && (b[2] > a[2] || b[3] > a[3]))) ? b : a;
 }
 
 function newestHolderBaseline(a: HomeLaneStat["hb"], b: HomeLaneStat["hb"]): HomeLaneStat["hb"] {
@@ -354,6 +356,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   }
   return {
     ...withHomeLaneObservations(next, current),
+    dv: newestVolumeObservation(current.dv, next.dv),
+    rv: newestVolumeObservation(current.rv, next.rv),
     l,
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.c ?? current.c,

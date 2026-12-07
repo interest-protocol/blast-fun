@@ -16,7 +16,7 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 
 import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
-import type { TapeTrades, Trail } from "./app-home-live.ts";
+import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 import type { RankedTrendingCoin } from "./use-trending-page.ts";
 
@@ -234,7 +234,7 @@ export function rankedHomeColumn(row: CompactCoin): AppHomeColumn {
 }
 
 /** The rank frame has no price, holder count or trade route. Keep those fields unknown until the full read. */
-export function rankedHomeCoinView(row: RankedTrendingCoin): HomeCoinView {
+export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): HomeCoinView {
   const { window } = row;
   const trades = row.metrics.trades;
   const sides = row.metrics.trade_sides;
@@ -260,6 +260,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin): HomeCoinView {
     verified: false,
     activity: {
       volume: rankVolume(row.metrics, window),
+      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
       dexSwaps: trades === null ? undefined : {
         text: shortQty(trades),
         label: `${trades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[window]}`,
