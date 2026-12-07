@@ -12,6 +12,7 @@ import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX } from "@blast/core/modules/social/c
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
+import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
@@ -155,11 +156,12 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   const lanes = useLanes(board, choices, nowMs, figuresOf, filter);
   const limit = shownRows("launches", presses);
   const { held, hold, release } = useLaneHold(lanes);
-  const shown = useMemo(() => {
-    if (!held) return lanes;
-    const current = lanes[held.column];
-    return current ? { ...lanes, [held.column]: heldLane(held.rows, current).rows } : lanes;
+  const heldView = useMemo(() => {
+    const current = held && lanes[held.column];
+    return held && current ? heldLane(held.rows, current) : null;
   }, [lanes, held]);
+  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
+  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const failed = board === null && read.isError;
   const viewedKey = (view === "grid" ? [home.lane] : APP_HOME_COLUMNS)
@@ -167,27 +169,36 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
     .join(",");
   useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
 
-  const rowsOf = (column: AppHomeColumn, as: DesktopView) => {
-    return (shown[column] ?? []).slice(0, limit).map((row) => {
+  const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
+  const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
+    group: JSON.stringify(["launches", column, choices[column], filter, limit]),
+    order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
+  });
+  const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
+    return rows.map((row) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
-        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined,
+        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat),
       });
     });
   };
 
   if (view === "grid") {
     const lane = home.lane;
-    const cards = rowsOf(lane, "grid");
+    const rows = visible(lane);
+    const cards = rowsOf(lane, "grid", rows);
     const state = gridState(cards.length > 0, board !== null && hasCurrentHomeLane(read, live, lane), read.isError);
     return <div aria-label="Launches" role="tabpanel">
       <div className="gc-tabs">
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
-      {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]}>{cards}</DesktopCoinGrid> : null}
+      {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: {
+        onPointerMove: (event) => { if (mouse(event)) hold(lane, IDLE_RELEASE_MS); },
+        onPointerLeave: (event) => { if (mouse(event)) release(); },
+      } }}>{cards}</DesktopCoinGrid> : null}
       {state === "empty" ? <HomeGridEmpty title={emptyWord(false, board, lane)} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
@@ -198,27 +209,36 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
 
   return <div aria-label="Launches" role="tabpanel">
     <div className={styles.lanes}>
-      {APP_HOME_COLUMNS.map((column) => (
-        <div className={styles.lane} key={column}
-          onPointerLeave={(event) => { if (mouse(event)) release(); }}
-          onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
-          <DesktopLane
-            arrival={glow.lanes.has(column) ? glow.seq : undefined}
-            empty={emptyWord(failed, board, column)}
-            filter={laneFilterOf(column, home.choice(column))}
-            filtersOpen={filtersOpen === column}
-            hidden={UNBACKED_FIELDS[column]}
-            lane={column}
-            loading={board === null && !read.isError}
-            showEmptyDance={column === "graduating" && board?.[column].length === 0}
-            onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
-            onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
-            title={LANE_WORD[column]}
-          >
-            {rowsOf(column, "list")}
-          </DesktopLane>
-        </div>
-      ))}
+      {APP_HOME_COLUMNS.map((column) => {
+        const rows = visible(column);
+        return (
+          <div className={styles.lane} key={column}
+            onPointerLeave={(event) => { if (mouse(event)) release(); }}
+            onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
+            <DesktopLane
+              arrival={glow.lanes.has(column) ? glow.seq : undefined}
+              empty={emptyWord(failed, board, column)}
+              filter={laneFilterOf(column, home.choice(column))}
+              filtersOpen={filtersOpen === column}
+              hidden={UNBACKED_FIELDS[column]}
+              lane={column}
+              loading={board === null && !read.isError}
+              showEmptyDance={column === "graduating" && board?.[column].length === 0}
+              onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
+              onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
+              title={LANE_WORD[column]}
+            >
+              {rows.length ? <RankMotion {...rank(column, rows)}>
+                {rowsOf(column, "list", rows).map((node, index) => {
+                  const row = rows[index]!;
+                  const key = homeCoinKey(row);
+                  return <div data-list-row={key} inert={isInactive(column, statKey(row.coin_type))} key={key}>{node}</div>;
+                })}
+              </RankMotion> : null}
+            </DesktopLane>
+          </div>
+        );
+      })}
     </div>
     <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
     <Retry failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />

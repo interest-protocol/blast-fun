@@ -82,6 +82,8 @@ export const homeLaneStatSchema = z.strictObject({
   ht: ms.optional(),
   /** Checkpoint of the holder observation, carried with its time. */
   hk: ms.optional(),
+  /** Checkpoint that installed this holder snapshot. */
+  hs: ms.optional(),
   /** Covered 24h market volume: [USD, complete, checkpoint, checkpoint time]. */
   dv: z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]).optional(),
 });
@@ -255,12 +257,14 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
     if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
   }
   const holders = frame.health?.holders ?? frame.holders ?? null;
+  const hasHolderObservation = holders !== null || frame.holders_unavailable === true;
   const volume = frame.volume_24h;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
     c: bpsOrNull(frame.market?.change_24h_bps), h: holders, p: frame.progress_bps ?? null, w,
-    ...(holders === null ? {} : { ht: frame.timestamp_ms, hk: frame.checkpoint }),
+    ...(hasHolderObservation ? { ht: frame.timestamp_ms, hk: frame.checkpoint } : {}),
+    ...(frame.holders_since_checkpoint === undefined ? {} : { hs: frame.holders_since_checkpoint }),
     ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
   };
 }
@@ -282,15 +286,16 @@ export function bpsOrNull(value: string | null | undefined): number | null {
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
 }
 
-function mergeHolderSample(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "h" | "ht" | "hk"> {
+function mergeHolderSample(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs"> {
   const datedHolders = current.ht !== undefined && (next.ht === undefined || next.ht < current.ht ||
     (next.ht === current.ht && (current.hk ?? 0) > (next.hk ?? 0)));
-  const holder = datedHolders || next.h === null ? current : next;
+  const holder = datedHolders || (next.h === null && next.ht === undefined) ? current : next;
   if (holder === next) return { h: next.h };
   return {
     h: holder.h,
     ...(holder.ht === undefined && next.ht === undefined ? {} : { ht: holder.ht }),
     ...(holder.hk === undefined && next.hk === undefined ? {} : { hk: holder.hk }),
+    ...(holder.hs === undefined && next.hs === undefined ? {} : { hs: holder.hs }),
   };
 }
 
@@ -380,8 +385,8 @@ export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: H
 }
 
 function withoutLaneMetrics<T extends HomeLaneStat>(stat: T) {
-  const { ht, hk, dv, ...legacy } = stat;
-  return ht === undefined && hk === undefined && dv === undefined ? stat : legacy;
+  const { ht, hk, hs, dv, ...legacy } = stat;
+  return ht === undefined && hk === undefined && hs === undefined && dv === undefined ? stat : legacy;
 }
 
 type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;

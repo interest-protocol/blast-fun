@@ -61,12 +61,12 @@ test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint w
 });
 
 test("a coin shared between lanes keeps its own latest holder and volume observations", () => {
-  const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, dv: ["3", true, 5, NOW] });
+  const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, hs: 4, dv: ["3", true, 5, NOW] });
   const next = stat({ k: 9, t: NOW + 100, m: "2.00", h: null });
   const stats = laneStats({ new: view([laneCoin(1, 0, { s: next })]), graduating: view([laneCoin(1, 0, { s: old })]) });
   const value = stats.get(statKey(`${ID(1)}::c::C`));
   assert.equal(value?.marketCapUsd, "2.00");
-  assert.deepEqual([value?.holders, value?.holdersAtMs, value?.dayVolume], [12, NOW, { usd: "3", complete: true, checkpoint: 5, atMs: NOW }]);
+  assert.deepEqual([value?.holders, value?.holdersAtMs, value?.holdersSinceCheckpoint, value?.dayVolume], [12, NOW, 4, { usd: "3", complete: true, checkpoint: 5, atMs: NOW }]);
 });
 
 test("arrivals: a 40 % crossing and a migration; churn under the cut is none", () => {
@@ -134,6 +134,14 @@ test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go b
   assert.deepEqual(next.windows, {});
   const migrated = { ...first, lifecycle: "migrated" };
   assert.equal(mergeStat(migrated, frame(1, { checkpoint: 102, lifecycle: "live" })).lifecycle, "migrated");
+});
+
+test("an explicit holder reset clears the pool count until a fresh snapshot publishes", () => {
+  const first = mergeStat(undefined, frame(1, { holders_since_checkpoint: 75 }));
+  const reset = mergeStat(first, frame(1, { checkpoint: 101, holders: null, holders_unavailable: true }));
+  assert.deepEqual([reset.holders, reset.holdersAtMs, reset.holdersCheckpoint], [null, NOW, 101]);
+  const newer = mergeStat(reset, frame(1, { checkpoint: 102, holders: 0, holders_since_checkpoint: 102 }));
+  assert.deepEqual([newer.holders, newer.holdersCheckpoint, newer.holdersSinceCheckpoint], [0, 102, 102]);
 });
 
 test("curve lifecycle frames step live → ready → migrated", () => {
@@ -230,6 +238,11 @@ test("held lane: keeps the order under the pointer with fresh data, and counts w
   const [a, b, c] = [coin(1), coin(2), coin(3)];
   const fresher = coin(2, { symbol: "B2" });
   const held = heldLane([a, b], [c, fresher, a]);
+  assert.equal(held.inactive.size, 0);
+  const leaving = heldLane([a, b], [c, fresher]);
+  assert.deepEqual(leaving.rows.map((row) => row.coin_type), [a.coin_type, b.coin_type], "a removed coin leaves its slot in place");
+  assert.deepEqual([...leaving.inactive], [statKey(a.coin_type)], "the removed coin can no longer be bought");
+
   assert.deepEqual(held.rows.map((row) => row.symbol), ["C1", "B2"]);
   assert.equal(held.queued, 1);
 });

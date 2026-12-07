@@ -219,6 +219,11 @@ export const homeCoinSchema = z.strictObject({
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
   pool_key: z.string().regex(POOL_KEY).nullable().optional().describe("The current market's subscription key. Discover returns it with live_metrics=1."),
+  holder_observation: z.strictObject({
+    holders: homeIntegerSchema.nonnegative().nullable(),
+    market_checkpoint: homeIntegerSchema.nonnegative(),
+    as_of_ms: feedItemDefinitions.millis,
+  }).optional().describe("The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot."),
   holder_baseline_5m: z.strictObject({
     holders: homeIntegerSchema.min(0),
     holders_at_start: homeIntegerSchema.min(0),

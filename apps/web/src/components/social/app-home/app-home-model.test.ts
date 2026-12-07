@@ -254,6 +254,20 @@ test("live figures use the newest holder observation independently of price", ()
   assert.equal(liveFigures({ ...freshHolders, holders: null, holders_as_of_ms: null }, { stat: laneStat }).holders, 18);
 });
 
+test("an HTTP refresh clears a missed holder reset until a newer observation arrives", () => {
+  const row = coin("a", {
+    holders: null, holders_as_of_ms: null, holder_observation: { holders: null, as_of_ms: NOW, market_checkpoint: 50 },
+  });
+  assert.equal(liveFigures(row, { stat: stat({ holders: 22, holdersAtMs: NOW, holdersCheckpoint: 50 }) }).holders, null);
+  assert.equal(liveFigures(row, { stat: stat({ holders: 22, holdersAtMs: NOW - 1 }) }).holders, null);
+  assert.equal(liveFigures(row, { stat: stat({ holders: 23, holdersAtMs: NOW + 1, holdersCheckpoint: 49 }) }).holders, null);
+  const reinstalled = liveFigures(row, { stat: stat({ holders: 0, holdersAtMs: NOW, holdersCheckpoint: 51 }) });
+  assert.deepEqual([reinstalled.holders, reinstalled.holderChange], [0, undefined]);
+  const recentInstall = coin("a", { holder_observation: { holders: 0, as_of_ms: NOW, market_checkpoint: 50 } });
+  const corrected = liveFigures(recentInstall, { stat: stat({ holders: 23, holdersAtMs: NOW - 1 }) });
+  assert.deepEqual([corrected.holders, corrected.holderChange], [0, undefined]);
+});
+
 test("recent holder change uses committed counts and stops at the next baseline boundary", () => {
   const snapshot = { holders: 20, holders_at_start: 17, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
   const row = coin("a", { holder_baseline_5m: snapshot });
@@ -267,8 +281,11 @@ test("recent holder change uses committed counts and stops at the next baseline 
   assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW + 1 })), [16, -1]);
   assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW, holdersCheckpoint: 51 })), [16, -1]);
   assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW, holdersCheckpoint: 50 })), [20, 3]);
+  assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW + 1, holdersCheckpoint: 49 })), [20, 3]);
   assert.deepEqual(holders(stat({ holders: 17, holdersAtMs: NOW + 1 })), [17, undefined]);
   assert.deepEqual(holders(stat({ holders: 22, holdersAtMs: NOW + 1000 })), [22, undefined]);
+  assert.deepEqual(holders(stat({ holders: null, holdersAtMs: NOW, holdersCheckpoint: 51 })), [null, undefined]);
+  assert.deepEqual(holders(stat({ holders: 21, holdersAtMs: NOW + 1, holdersSinceCheckpoint: 51 })), [21, undefined]);
 });
 
 test("change follows the picked window and names it; volume too", () => {

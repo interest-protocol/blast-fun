@@ -23,7 +23,7 @@ export const stub = {
   /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
   emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
-  tick: (input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; progress?: number; volume?: number }) => call<StubCoinState>("tick", input),
+  tick: (input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; holderSnapshot?: "unavailable" | "reinstalled"; progress?: number; volume?: number }) => call<StubCoinState>("tick", input),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */

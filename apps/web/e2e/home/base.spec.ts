@@ -124,6 +124,28 @@ for (const frame of FRAMES) {
     await moon.locator('[title="24h volume: $724"]').waitFor();
   });
 
+  test(`${frame}: an incoming New coin moves existing rows with a short layout animation`, async (t) => {
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    const moon = home.row("MOON");
+    await moon.waitFor();
+    await home.live();
+    const original = await moon.elementHandle();
+    assert.ok(original);
+    const moving = home.page.waitForFunction((node) => {
+      const wrapper = node.closest("[data-list-row]");
+      return wrapper?.getAnimations().some((animation) => animation.effect instanceof KeyframeEffect &&
+        animation.effect.getKeyframes().some((keyframe) => typeof keyframe.translate === "string" && keyframe.translate !== "0px"));
+    }, original);
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    const comet = home.page.getByRole("link", { name: /Comet/ }).first();
+    await comet.waitFor();
+    await moving;
+    assert.equal(await moon.evaluate((element, previous) => element === previous, original), true, "moving an existing row keeps its DOM identity");
+    await home.page.waitForFunction((node) => node.closest("[data-list-row]")?.getAnimations().length === 0, original);
+    const [existing, incoming] = await Promise.all([moon.boundingBox(), comet.boundingBox()]);
+    assert.ok(existing && incoming && incoming.y < existing.y, "the incoming coin settles above the existing row");
+  });
+
   test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
@@ -170,6 +192,8 @@ for (const frame of FRAMES) {
     await home.row("AUG").waitFor();
     await home.live();
     const pill = home.buyButton("AUG");
+    const spend = /^Quick buy ([\d.]+ SUI) of /i.exec(await pill.getAttribute("aria-label") ?? "")?.[1];
+    assert.ok(spend, "the displayed Quick Buy amount is in SUI");
     const width = (await pill.boundingBox())!.width;
 
     await home.quickBuy("AUG");
@@ -180,8 +204,8 @@ for (const frame of FRAMES) {
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
     await home.wallet.approve();
-    // The toast keeps amounts and tickers together with non-breaking spaces, so match any space.
-    await waitForToast(home.page, /Traded\s*1\s*SUI\s*for\s*[\d,]+\s*AUG/, 15_000);
+    const fill = await waitForToast(home.page, /Traded\s*.+\s*for\s*[\d,.]+\s*AUG/, 15_000);
+    assert.ok(fill.text.replace(/\s+/g, " ").startsWith(`Traded ${spend} for `), "the fill confirms the amount shown before signing");
     await home.row("AUG").locator(".hm-pop").waitFor();
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");

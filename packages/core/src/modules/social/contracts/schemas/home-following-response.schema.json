@@ -1175,6 +1175,36 @@
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           ]
+        },
+        "holder_observation": {
+          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

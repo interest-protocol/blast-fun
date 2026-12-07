@@ -380,14 +380,25 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   return { changeBps: figures.changeBps, changeWindow: "24h" };
 }
 
-/** Compare holder observations independently of prices. A missing observation keeps the last count. */
+/** A checkpointed read already includes holder history through its watermark. */
+function hasNewerHolders(stat: LiveStat | undefined, read: { as_of_ms: number; market_checkpoint: number }): stat is LiveStat & { holdersAtMs: number } {
+  if (stat?.holdersAtMs == null || stat.holdersAtMs < read.as_of_ms) return false;
+  return stat.holdersCheckpoint === undefined
+    ? stat.holdersAtMs > read.as_of_ms
+    : stat.holdersCheckpoint > read.market_checkpoint;
+}
+
+/** Compare holder observations independently of prices. */
 function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | null {
+  const observation = row.holder_observation;
+  if (observation) return hasNewerHolders(stat, observation) ? stat.holders : observation.holders;
   const readAt = row.holders_as_of_ms ?? 0;
   const metricAt = metric?.market?.interval_end_ms ?? 0;
   const hasMetric = metric?.holders != null && metricAt >= readAt;
   const newestAt = hasMetric ? metricAt : readAt;
   // Only an individually dated observation can replace a dated count.
-  if (stat?.holders != null && (newestAt === 0 || (stat.holdersAtMs ?? 0) > newestAt)) return stat.holders;
+  if (stat && (stat.holdersAtMs ?? 0) > newestAt) return stat.holders;
+  if (stat?.holders != null && newestAt === 0) return stat.holders;
   return hasMetric ? metric.holders : row.holders;
 }
 
@@ -395,11 +406,9 @@ function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "h
   const snapshot = row.holder_baseline_5m;
   if (!snapshot) return { holders: holdersOf(row, live) };
   const stat = live.stat;
-  const newer = stat?.holders != null && stat.holdersAtMs !== null && (
-    stat.holdersAtMs > snapshot.as_of_ms ||
-    (stat.holdersAtMs === snapshot.as_of_ms && (stat.holdersCheckpoint ?? 0) > snapshot.market_checkpoint)
-  );
+  const newer = hasNewerHolders(stat, snapshot);
   const holders = newer ? stat.holders : snapshot.holders;
+  if (holders === null || (newer && (stat.holdersSinceCheckpoint ?? 0) > snapshot.market_checkpoint)) return { holders };
   const observedAt = newer ? stat.holdersAtMs : snapshot.as_of_ms;
   const count = holders - snapshot.holders_at_start;
   return {

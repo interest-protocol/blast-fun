@@ -157,6 +157,8 @@ export const coinStatsFrameSchema = z.object({
   /** The 24h volume every page shows: curve tape trades plus Cetus and Bluefin swaps, `usd_complete` false on a partial sum. */
   volume_24h: z.object({ usd: decimal, usd_complete: z.boolean() }).partial().nullable(),
   holders: count,
+  holders_unavailable: z.literal(true).optional().catch(undefined),
+  holders_since_checkpoint: z.number().int().nonnegative().optional().catch(undefined),
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
   /** Per-window flow (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */

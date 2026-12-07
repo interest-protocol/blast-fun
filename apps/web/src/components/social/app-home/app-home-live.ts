@@ -27,6 +27,7 @@ export type LiveStat = Readonly<{
   holders: number | null;
   holdersAtMs: number | null;
   holdersCheckpoint?: number;
+  holdersSinceCheckpoint?: number;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
@@ -64,14 +65,17 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
   };
   const holders = frame.health?.holders ?? frame.holders;
-  const holdersCheckpoint = holders == null ? current?.holdersCheckpoint : frame.checkpoint;
+  const observedHolders = holders != null || frame.holders_unavailable === true;
+  const holdersCheckpoint = observedHolders ? frame.checkpoint : current?.holdersCheckpoint;
+  const holdersSinceCheckpoint = observedHolders ? frame.holders_since_checkpoint : current?.holdersSinceCheckpoint;
   return {
     checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
-    holders: holders ?? current?.holders ?? null,
-    holdersAtMs: holders == null ? current?.holdersAtMs ?? null : frame.timestamp_ms,
+    holders: observedHolders ? holders ?? null : current?.holders ?? null,
+    holdersAtMs: observedHolders ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
+    ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
     progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
     ...(dayVolume === undefined ? {} : { dayVolume }),
   };
@@ -181,6 +185,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c,
     holders: stat.h, holdersAtMs: stat.ht ?? null, progressBps: stat.p, windows,
     ...(stat.hk === undefined ? {} : { holdersCheckpoint: stat.hk }),
+    ...(stat.hs === undefined ? {} : { holdersSinceCheckpoint: stat.hs }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
   };
 }
@@ -240,7 +245,7 @@ function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): 
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
   const traded = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
   // A lane can carry a count over from a previous frame. Its price time cannot date that count.
-  const row = s.k === 0 && traded.holders === null && s.h !== null ? { ...traded, holders: s.h } : traded;
+  const row = s.k === 0 && traded.holders === null && !traded.holder_observation && s.h !== null ? { ...traded, holders: s.h } : traded;
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
     ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: s.p ?? row.progress_bps,
@@ -311,11 +316,21 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
  * A lane held still under the reader's pointer or finger: the rows keep the order shown when the hold
  * began, each with its newest data; a coin that arrived since waits (`queued`) until the hold ends.
  */
-export function heldLane(shown: readonly AppHomeCoin[], current: readonly AppHomeCoin[]): Readonly<{ rows: readonly AppHomeCoin[]; queued: number }> {
+export function heldLane(shown: readonly AppHomeCoin[], current: readonly AppHomeCoin[]): Readonly<{
+  rows: readonly AppHomeCoin[];
+  inactive: ReadonlySet<string>;
+  queued: number;
+}> {
   const now = new Map(current.map((coin) => [statKey(coin.coin_type), coin]));
-  const rows = shown.map((coin) => now.get(statKey(coin.coin_type)) ?? coin);
+  const inactive = new Set<string>();
+  const rows = shown.map((coin) => {
+    const key = statKey(coin.coin_type);
+    const latest = now.get(key);
+    if (!latest) inactive.add(key);
+    return latest ?? coin;
+  });
   const kept = new Set(shown.map((coin) => statKey(coin.coin_type)));
-  return { rows, queued: current.filter((coin) => !kept.has(statKey(coin.coin_type))).length };
+  return { rows, inactive, queued: current.filter((coin) => !kept.has(statKey(coin.coin_type))).length };
 }
 
 /** A live price line from market-cap frames (supply is fixed, so its shape is the price's): one point per `TRAIL_STEP_MS`. */

@@ -24,6 +24,13 @@
   display: block;
 }
 
+.gridRank {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: inherit;
+}
+
 .retry {
   margin-top: 12px;
 }

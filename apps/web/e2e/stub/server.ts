@@ -96,7 +96,7 @@ const live: StubLive = {
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
     return id;
   },
-  tick({ symbol, capPct, cap, change, holders, progress, volume }) {
+  tick({ symbol, capPct, cap, change, holders, holderSnapshot, progress, volume }) {
     const coin = board.bySymbol(symbol);
     const s = board.stats.get(coin.n)!;
     if (cap !== undefined) s.cap = Math.round(cap);
@@ -107,7 +107,10 @@ const live: StubLive = {
     if (progress !== undefined) s.progress = Math.round(progress * 100);
     if (volume !== undefined) s.vol = volume;
     checkpoint++;
-    receive(board.statsFrame(coin.n, checkpoint, provenance(checkpoint)));
+    const frame = board.statsFrame(coin.n, checkpoint, provenance(checkpoint));
+    if (holderSnapshot === "unavailable") receive({ ...frame, holders: null, holders_unavailable: true });
+    else if (holderSnapshot === "reinstalled") receive({ ...frame, holders_since_checkpoint: checkpoint });
+    else receive(frame);
     return { ...s };
   },
   addCoin({ lane, symbol, name, cap }) {

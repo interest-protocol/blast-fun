@@ -133,7 +133,7 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
-const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.p, stat.w, stat.a, stat.dv]);
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.p, stat.w, stat.a, stat.dv]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
@@ -154,7 +154,7 @@ function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): H
     }
     return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: current.ht === undefined ? read.h ?? current.h : current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
-  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+  return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.ht === undefined ? current.h ?? read.h : current.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
 
 /**

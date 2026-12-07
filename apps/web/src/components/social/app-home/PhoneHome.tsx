@@ -340,11 +340,12 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   if (shownKey !== viewed.key) setViewed({ key: shownKey, rows: new Set(shownKeys) });
 
   const { held, hold, releaseSoon } = useLaneHold(lanes);
-  const shown = useMemo(() => {
-    if (!held) return lanes;
-    const current = lanes[held.column];
-    return current ? { ...lanes, [held.column]: heldLane(held.rows, current).rows } : lanes;
+  const heldView = useMemo(() => {
+    const current = held && lanes[held.column];
+    return held && current ? heldLane(held.rows, current) : null;
   }, [lanes, held]);
+  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
+  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const [position, setPosition] = useState<number | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -361,15 +362,23 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       emptyGridTitle: board && rows?.length === 0 && hasCurrentHomeLane(read, live, column)
         ? board[column].length > 0 ? "No match" : EMPTY_WORD[column]
         : undefined,
-      rows: rows?.map((row) => {
-        const key = homeCoinKey(row);
-        const stat = statKey(row.coin_type);
-        return coinNode(row, {
-          column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
-          buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-          pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
-        });
-      }) ?? null,
+      rows: rows?.length ? <RankMotion
+        className={home.view === "grid" ? styles.gridRank : undefined}
+        group={JSON.stringify(["launches", column, home.view, choices[column]])}
+        order={JSON.stringify(rows.map(homeCoinKey))}
+        paused={held?.column === column}
+      >
+        {rows.map((row) => {
+          const key = homeCoinKey(row);
+          const stat = statKey(row.coin_type);
+          const inactive = isInactive(column, stat);
+          return <div data-list-row={key} inert={inactive} key={key}>{coinNode(row, {
+            column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
+            buy: inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
+            pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
+          })}</div>;
+        })}
+      </RankMotion> : null,
     };
   };
   const rows = shown[lane];

@@ -900,17 +900,17 @@ CROSS JOIN (
   FROM chain_read_v1.watermark
   WHERE market_timestamp_ms IS NOT NULL AND market_checkpoint IS NOT NULL
 ) w
-CROSS JOIN LATERAL (
+LEFT JOIN LATERAL (
   SELECT h.holders, h.checkpoint FROM chain_read_v1.coin_holder_history h
   WHERE h.coin_type = requested.coin_type AND h.checkpoint <= w.checkpoint
     AND h.timestamp_ms <= w.end_ms - ${HOME_WINDOW_MS["5m"]}
   ORDER BY h.checkpoint DESC LIMIT 1
-) baseline
-CROSS JOIN LATERAL (
+) baseline ON TRUE
+LEFT JOIN LATERAL (
   SELECT h.holders, h.checkpoint FROM chain_read_v1.coin_holder_history h
   WHERE h.coin_type = requested.coin_type AND h.checkpoint <= w.checkpoint AND h.timestamp_ms <= w.end_ms
   ORDER BY h.checkpoint DESC LIMIT 1
-) latest
+) latest ON TRUE
 LEFT JOIN LATERAL (
   SELECT h.timestamp_ms FROM chain_read_v1.coin_holder_history h
   WHERE h.coin_type = requested.coin_type AND h.checkpoint > baseline.checkpoint AND h.checkpoint <= latest.checkpoint
@@ -919,18 +919,25 @@ LEFT JOIN LATERAL (
 assertChainReadThroughViews(HOLDER_BASELINES_SQL);
 
 type HolderBaseline = NonNullable<HomeCoin["holder_baseline_5m"]>;
+type HolderCoverage = Pick<HomeCoin, "holder_baseline_5m" | "holder_observation">;
 
-async function readHolderBaselines(db: ReadableDatabase, coins: readonly string[], nowMs: number): Promise<ReadonlyMap<string, HolderBaseline>> {
-  const { rows } = await db.read<Readonly<{ coin_type: string } & Record<keyof HolderBaseline, string>>>(
+async function readHolderCoverage(db: ReadableDatabase, coins: readonly string[], nowMs: number): Promise<ReadonlyMap<string, HolderCoverage>> {
+  const { rows } = await db.read<Readonly<{ coin_type: string } & Record<keyof HolderBaseline, string | null>>>(
     HOLDER_BASELINES_SQL, [[...new Set(coins)], nowMs],
   );
-  return new Map(rows.map((row) => [row.coin_type, {
-    holders: Number(row.holders),
-    holders_at_start: Number(row.holders_at_start),
-    market_checkpoint: Number(row.market_checkpoint),
-    as_of_ms: Number(row.as_of_ms),
-    valid_until_ms: Number(row.valid_until_ms),
-  }]));
+  return new Map(rows.map((row): [string, HolderCoverage] => {
+    const at = { market_checkpoint: Number(row.market_checkpoint), as_of_ms: Number(row.as_of_ms) };
+    const holders = row.holders === null ? null : Number(row.holders);
+    if (holders === null || row.holders_at_start === null) {
+      return [row.coin_type, { holder_observation: { ...at, holders } }];
+    }
+    return [row.coin_type, {
+      holder_baseline_5m: {
+        ...at, holders, holders_at_start: Number(row.holders_at_start),
+        valid_until_ms: Number(row.valid_until_ms),
+      },
+    }];
+  }));
 }
 
 function withTrackedPoolMarket(
@@ -998,7 +1005,7 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes, holderBaselines] = await Promise.all([
+  const [grouped, holders, dexVolumes, holderCoverage] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
@@ -1007,7 +1014,7 @@ export async function assembleCoins(
       : null),
     context.includeLiveMetrics && candidates.length > 0
       ? optionalSource("home_holder_baseline", () => step("holder_baseline", () =>
-          readHolderBaselines(db, candidates.map(({ facts }) => facts.coin_type), context.nowMs)), null)
+          readHolderCoverage(db, candidates.map(({ facts }) => facts.coin_type), context.nowMs)), null)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1054,11 +1061,15 @@ export async function assembleCoins(
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
-    const baseline = holderBaselines?.get(candidate.facts.coin_type);
+    const coverage = holderCoverage?.get(candidate.facts.coin_type);
     if (!dex && !context.includeLiveMetrics) return coin;
     return {
       ...coin,
-      ...(baseline && { holder_baseline_5m: baseline }),
+      ...coverage,
+      ...(coverage?.holder_observation && {
+        holders: coverage.holder_observation.holders,
+        holders_as_of_ms: coverage.holder_observation.holders === null ? null : coverage.holder_observation.as_of_ms,
+      }),
       ...(context.includeLiveMetrics && { pool_key: livePoolKey(candidate.facts) }),
       ...(dex && {
         dex_volume: dex.volume,

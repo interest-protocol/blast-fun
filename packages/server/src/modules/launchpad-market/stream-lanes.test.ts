@@ -145,6 +145,25 @@ test("lane metric subscribers receive dated holders and covered volume with the 
   assert.deepEqual(snapshot.part, [0, 1]);
   assert.equal(snapshot.add[0].s.hk, 23);
   assert.deepEqual(snapshot.add[0].s.dv, refreshed.stat[0].dv);
+  sockets[0]!.receive({ ...stats(1, 24, "12.00"), holders: null, holders_unavailable: true });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const unavailable = reconnect.frames("home_lane").at(-1).stat[0];
+  assert.deepEqual([unavailable.h, unavailable.ht, unavailable.hk], [null, 24_000, 24]);
+  const staleRead = membership(2, [1]);
+  const coin = staleRead.lanes.new.coins[0]!;
+  staleRead.lanes.new.coins[0] = { ...coin, s: { ...coin.s, h: 42, m: "30.00" } };
+  publish(staleRead);
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const laterTab = join();
+  laterTab.sub.set({ ...wanted, homeLaneMetrics: true });
+  assert.equal(laterTab.frames("home_lane").at(-1).add[0].s.h, null, "membership refresh cannot restore a reset count");
+
+  sockets[0]!.receive({ ...stats(1, 25, "13.00"), holders: 51, holders_since_checkpoint: 25 });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const reinstalled = reconnect.frames("home_lane").at(-1).stat[0];
+  assert.deepEqual([reinstalled.h, reinstalled.hk, reinstalled.hs], [51, 25, 25]);
+  assert.ok(!("hs" in legacy.frames("home_lane").at(-1).stat[0]));
+  laterTab.sub.stop();
   legacy.sub.stop();
   current.sub.stop();
   reconnect.sub.stop();

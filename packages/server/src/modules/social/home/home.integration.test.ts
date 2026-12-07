@@ -251,8 +251,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     ],
     activity: rows,
   });
-  await admin.query(advanceWatermark(marketCheckpoint, 0, "market"));
-  await admin.query(advanceWatermark(checkpoint, 0, "presale"));
+  await admin.query(`UPDATE watermarks
+    SET checkpoint_hi_inclusive = CASE pipeline WHEN 'market' THEN $1::bigint ELSE $2::bigint END,
+        timestamp_ms_hi_inclusive = $3
+    WHERE pipeline IN ('market', 'presale')`, [marketCheckpoint, checkpoint, now]);
   const since = new Date(now - 400 * DAY).toISOString();
   const people: readonly [string, string, readonly string[], "public" | "private", string | null][] = [
     ["maya", A.maya, [W.mayaA, W.mayaB], "public", since],
@@ -2179,6 +2181,10 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     assert.equal(orbitTrending?.pool_key, launchRows.find((coin) => coin.symbol === "ORBIT")?.pool_key);
     assert.ok(orbitTrending?.pool_key?.startsWith("cetus:"));
     assert.equal(counts("LOW0"), undefined, "a recent initial count alone cannot establish the opening count");
+    assert.deepEqual(launchRows.find((coin) => coin.symbol === "LOW0")?.holder_observation,
+      { holders: 1, as_of_ms: now, market_checkpoint: withHistory.as_of!.checkpoint });
+    assert.deepEqual(launchRows.find((coin) => coin.symbol === "LOW1")?.holder_observation,
+      { holders: null, as_of_ms: now, market_checkpoint: withHistory.as_of!.checkpoint });
     assert.ok(Object.values(page.columns).flat().every((coin) => coin.holder_baseline_5m === undefined));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);

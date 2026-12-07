@@ -513,6 +513,12 @@ test("desktop: Trending gets new holder counts from a migrated coin's live pool"
     await stub.tick({ symbol: "AUG", holders: 52 });
     return await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').isVisible();
   }, "August's pool observations reach Trending");
+  await stub.tick({ symbol: "AUG", capPct: 0, holderSnapshot: "unavailable" });
+  await holders.locator("[data-holder-change]").waitFor({ state: "hidden" });
+  await holders.getByTitle("Holder count unavailable", { exact: true }).waitFor();
+  await stub.tick({ symbol: "AUG", capPct: 0, holders: 60, holderSnapshot: "reinstalled" });
+  await holders.getByText("60 holders", { exact: true }).waitFor({ state: "attached" });
+  assert.equal(await holders.locator("[data-holder-change]").count(), 0, "a reinstalled snapshot needs a fresh baseline");
 });
 
 test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {
