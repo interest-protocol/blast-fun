@@ -80,6 +80,15 @@ for (const frame of FRAMES) {
     else assert.equal(await home.page.locator("h3").first().innerText(), "New");
   });
 
+  test(`${frame}: Graduated Launches rows show the covered DEX buy and sell split from HTTP`, async (t) => {
+    const home = await openHome(t, { frame });
+    await showRow(home.page, frame, "AUG");
+    const august = home.row("AUG");
+    const split = august.locator('[title="21 Cetus and Bluefin buys and 7 sells in the last 24 hours"]');
+    await split.waitFor();
+    assert.match(await split.innerText(), /21 buys · 7 sells/);
+  });
+
   test(`${frame}: Launches loads and updates over the socket when Home HTTP returns 503`, async (t) => {
     const home = await openHome(t, { frame, homeHttpUnavailable: true });
     const snapshot = await home.context.request.get("/api/app/home?window=24h&live_metrics=1");
@@ -252,8 +261,12 @@ for (const frame of FRAMES) {
     assert.ok(original);
     const readsBefore = (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length;
     const moving = waitForRowSlide(home.page, original);
-    await stub.rank(["MOON", "AUG"]);
+    await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } });
     await moving;
+    const dexSplit = tab.locator('[title$="21 Cetus and Bluefin buys and 7 sells in the last 24 hours"]');
+    await dexSplit.waitFor();
+    if (frame === "desktop") await tab.locator('[data-tr="MOON"] [data-buys="75"]').waitFor();
+    else assert.match(await dexSplit.innerText(), /21 buys · 7 sells/);
     await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "the second socket rank puts Paper Moon first");
     assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
     await stub.rank(["MOON"]);

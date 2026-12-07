@@ -32,12 +32,13 @@ function eligibleCoinsSql(includeTracked: boolean): string {
  * minute (`$2`) to the chain clock (`$3`). A sum is complete only when the DEX coverage
  * reaches the window start and no row in it is unpriced.
  */
-function volumeSql(includeTracked: boolean): string {
+function volumeSql(includeTracked: boolean, includeSides = false): string {
   return `SELECT c.coin_type,
   trim_scale(CASE WHEN d.usd IS NULL AND t.usd IS NULL THEN NULL ELSE coalesce(d.usd, 0) + coalesce(t.usd, 0) END)::text AS usd,
   trim_scale(d.cetus_usd)::text AS cetus_usd,
   trim_scale(d.bluefin_usd)::text AS bluefin_usd,
   CASE WHEN c.window_complete THEN d.swaps::text END AS swaps,
+  ${includeSides ? 'd.buys::text AS buys, d.sells::text AS sells,' : ''}
   c.window_complete AND d.unpriced = 0 AND t.unpriced = 0 AS complete,
   c.window_complete AND d.cetus_unpriced = 0 AS cetus_complete,
   c.window_complete AND d.bluefin_unpriced = 0 AS bluefin_complete
@@ -45,6 +46,7 @@ FROM ${eligibleCoinsSql(includeTracked)} c
 CROSS JOIN LATERAL (
   SELECT sum(s.usd_value) AS usd,
     count(*) AS swaps,
+    ${includeSides ? "count(*) FILTER (WHERE s.trade_side = 'buy') AS buys, count(*) FILTER (WHERE s.trade_side = 'sell') AS sells," : ""}
     sum(s.usd_value) FILTER (WHERE s.venue = 'cetus') AS cetus_usd,
     sum(s.usd_value) FILTER (WHERE s.venue = 'bluefin') AS bluefin_usd,
     count(*) FILTER (WHERE s.usd_value IS NULL) AS unpriced,
@@ -64,8 +66,12 @@ CROSS JOIN LATERAL (
 
 const VOLUME_SQL = volumeSql(false);
 const TRACKED_VOLUME_SQL = volumeSql(true);
+const VOLUME_WITH_SIDES_SQL = volumeSql(false, true);
+const TRACKED_VOLUME_WITH_SIDES_SQL = volumeSql(true, true);
 assertChainReadThroughViews(VOLUME_SQL);
 assertChainReadThroughViews(TRACKED_VOLUME_SQL);
+assertChainReadThroughViews(VOLUME_WITH_SIDES_SQL);
+assertChainReadThroughViews(TRACKED_VOLUME_WITH_SIDES_SQL);
 
 type VolumeRow = Readonly<{
   coin_type: string;
@@ -74,6 +80,8 @@ type VolumeRow = Readonly<{
   bluefin_usd: string | null;
   complete: boolean;
   swaps: string | null;
+  buys?: string;
+  sells?: string;
   cetus_complete: boolean;
   bluefin_complete: boolean;
 }>;
@@ -112,6 +120,14 @@ export type HomeDexRead = Readonly<{
   swaps: NonNullable<HomeCoin["dex_swaps"]>;
 }>;
 
+function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDexRead["swaps"] {
+  const count = row.swaps === null ? null : Number(row.swaps);
+  const buys = Number(row.buys);
+  const sells = Number(row.sells);
+  const sides = count !== null && buys + sells === count ? { buys, sells } : undefined;
+  return { scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs, ...(sides && { sides }) };
+}
+
 /** Tracked coins can show priced swaps while their coverage fills the requested window. */
 export async function readDexVolumes(
   db: ReadableDatabase,
@@ -123,7 +139,10 @@ export async function readDexVolumes(
 ): Promise<ReadonlyMap<string, HomeDexRead>> {
   const args = dexReadArgs(coins, window, bounds, kinds, minFromMs);
   if (!args) return new Map();
-  const { rows } = await db.read<VolumeRow>(args.tracked ? TRACKED_VOLUME_SQL : VOLUME_SQL, args.values);
+  const sql = bounds.hasDexTradeSides
+    ? (args.tracked ? TRACKED_VOLUME_WITH_SIDES_SQL : VOLUME_WITH_SIDES_SQL)
+    : (args.tracked ? TRACKED_VOLUME_SQL : VOLUME_SQL);
+  const { rows } = await db.read<VolumeRow>(sql, args.values);
   return new Map(rows.map((row) => [row.coin_type, {
     volume: {
       ...pricedVolume(row.usd, row.complete),
@@ -132,11 +151,6 @@ export async function readDexVolumes(
         bluefin: pricedVolume(row.bluefin_usd, row.bluefin_complete),
       },
     },
-    swaps: {
-      scope: "cetus_bluefin",
-      count: row.swaps === null ? null : Number(row.swaps),
-      market_checkpoint: bounds.marketCheckpoint,
-      to_ms: args.toMs,
-    },
+    swaps: swapsOf(row, bounds.marketCheckpoint, args.toMs),
   }]));
 }

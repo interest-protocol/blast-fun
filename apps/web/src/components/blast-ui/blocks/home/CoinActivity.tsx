@@ -7,7 +7,7 @@ export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
   liquidity?: Readonly<{ text: string; label: string }>;
   dexSwaps?: Readonly<{ text: string; label: string }>;
-  tapeTrades?: Readonly<{ buys: string; sells: string; label: string }>;
+  tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
 }>;
 
 export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange }>) {
@@ -25,11 +25,11 @@ export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: C
         </span>
         <span className="vh">{activity.dexSwaps.label}</span>
       </> : null}
-      {activity.tapeTrades ? <>
-        <span aria-hidden="true" className="num" title={activity.tapeTrades.label}>
-          <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tapeTrades.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tapeTrades.sells} /> sells
+      {activity.tradeSides ? <>
+        <span aria-hidden="true" className="num" title={activity.tradeSides.label}>
+          <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tradeSides.sells} /> sells
         </span>
-        <span className="vh">{activity.tapeTrades.label}</span>
+        <span className="vh">{activity.tradeSides.label}</span>
       </> : null}
       {activity.liquidity ? <>
         <span aria-hidden="true" className="num" title={activity.liquidity.label}>Liq {activity.liquidity.text}</span>

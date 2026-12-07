@@ -48,8 +48,8 @@ const OTHER_ACTOR = `0x${"7".repeat(63)}1`;
 const board = new Board();
 board.freeze = process.env.STUB_FREEZE === "1" || process.env.STUB_MODE === "freeze";
 
-function checkedRead(window: string, holderBaseline = false) {
-  const body = board.read(window, holderBaseline);
+function checkedRead(window: string, holderBaseline = false, dexSides = false) {
+  const body = board.read(window, holderBaseline, dexSides);
   const parsed = appHomeSchema.safeParse(body);
   if (!parsed.success) throw new Error(`stub Home read does not match appHomeSchema: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
   return body;
@@ -209,7 +209,39 @@ function setLaneMode(next: StubLaneMode) {
   lanesStaleness?.(next === "stale");
 }
 
-type ControlBody = { mode?: string; autoTicker?: boolean; laneMode?: StubLaneMode; homeHttpUnavailable?: boolean; empty?: boolean } & Record<string, unknown>;
+type ControlBody = {
+  mode?: string;
+  autoTicker?: boolean;
+  laneMode?: StubLaneMode;
+  homeHttpUnavailable?: boolean;
+  empty?: boolean;
+  splits?: Readonly<Record<string, { buys: number; sells: number }>>;
+} & Record<string, unknown>;
+
+function stubRank(symbols: unknown, splits: ControlBody["splits"]): Response {
+  if (!Array.isArray(symbols) || !symbols.every((symbol) => typeof symbol === "string")) {
+    return json({ error: "rank needs symbols" }, 400);
+  }
+  const rows = symbols.map((symbol, index) => {
+    const sides = splits?.[symbol];
+    const trades = sides ? sides.buys + sides.sells : null;
+    const coin = board.bySymbol(symbol);
+    const row = appHomeCoinSchema.parse(board.row(coin.n, "24h"));
+    return {
+      key: row.presale_id ?? row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: row.name,
+      icon_url: row.icon_url, lifecycle: row.lifecycle, venue: row.venue, score: symbols.length - index,
+      volume_source: "activity", volume_usd: row.volume_usd, volume_complete: true, volume_below_cent: false,
+      activity_events: row.activity.events, participants: row.activity.participants,
+      trade_scope: sides ? "cetus_bluefin" : null, trades, traders: trades === 0 ? 0 : null,
+      ...(sides && { trade_sides: sides }),
+    } as const;
+  });
+  rankWire = encodeHomeRankSnapshot({
+    kind: "home_discover_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
+    presale_checkpoint: checkpoint, dex_clock_ms: splits ? Date.now() : null, total: rows.length, rows,
+  });
+  return json({ ok: true });
+}
 
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
@@ -240,27 +272,7 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
-    case "rank": {
-      const { symbols } = body;
-      if (!Array.isArray(symbols) || !symbols.every((symbol) => typeof symbol === "string")) {
-        return json({ error: "rank needs symbols" }, 400);
-      }
-      const rows = symbols.map((symbol, index) => {
-        const coin = board.bySymbol(symbol);
-        const row = appHomeCoinSchema.parse(board.row(coin.n, "24h"));
-        return {
-          key: row.presale_id ?? row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: row.name,
-          icon_url: row.icon_url, lifecycle: row.lifecycle, venue: row.venue, score: symbols.length - index,
-          volume_source: "activity", volume_usd: row.volume_usd, volume_complete: true, volume_below_cent: false,
-          activity_events: row.activity.events, participants: row.activity.participants, trade_scope: null, trades: null, traders: null,
-        } as const;
-      });
-      rankWire = encodeHomeRankSnapshot({
-        kind: "home_discover_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
-        presale_checkpoint: checkpoint, dex_clock_ms: null, total: rows.length, rows,
-      });
-      return json({ ok: true });
-    }
+    case "rank": return stubRank(body.symbols, body.splits);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));
@@ -284,7 +296,8 @@ Bun.serve({
     if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
     if (url.pathname === "/api/app/home") {
       if (homeHttpUnavailable) return json({ error: { code: "service_unavailable" } }, 503);
-      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
+      const dexSides = url.searchParams.get("dex_swaps") === "1" && url.searchParams.get("dex_sides") === "1";
+      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1", dexSides));
     }
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();

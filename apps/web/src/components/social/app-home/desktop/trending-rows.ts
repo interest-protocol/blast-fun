@@ -10,7 +10,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, isNewInWindow, marketCapOf, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, dexTradeSidesLabel, isNewInWindow, marketCapOf, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
@@ -56,7 +56,12 @@ function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingW
   if (figures.dexTrades !== null) {
     const count = countText(figures.dexTrades);
     const dexLabel = `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${period}`;
-    return { text: `${count} DEX`, buyPct: null, say: tapeLabel ? `${dexLabel}. ${tapeLabel}` : dexLabel };
+    const sides = figures.dexTradeSides;
+    const label = sides ? dexTradeSidesLabel(sides, timeframe) : tapeLabel;
+    return {
+      text: `${count} DEX`, buyPct: sides && figures.dexTrades > 0 ? sides.buys / figures.dexTrades * 100 : null,
+      say: label ? `${dexLabel}. ${label}` : dexLabel,
+    };
   }
   if (total !== null && tapeLabel) return { text: countText(total), buyPct, say: tapeLabel };
   const trades = trackedTrades(row, timeframe);

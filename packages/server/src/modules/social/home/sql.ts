@@ -41,12 +41,16 @@ type BoundsRow = {
   presale_timestamp_ms: string | null;
   has_dex_volume: boolean;
   has_tracked_dex_volume: boolean;
+  has_dex_trade_sides: boolean;
 };
 
 const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
   to_regclass('chain_read_v1.dex_swap_volume') IS NOT NULL
     AND to_regclass('chain_read_v1.dex_swap_volume_coverage') IS NOT NULL AS has_dex_volume,
-  to_regclass('chain_read_v1.dex_swap_volume_tracked_coverage') IS NOT NULL AS has_tracked_dex_volume
+  to_regclass('chain_read_v1.dex_swap_volume_tracked_coverage') IS NOT NULL AS has_tracked_dex_volume,
+  EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid = to_regclass('chain_read_v1.dex_swap_volume')
+      AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides
 FROM chain_read_v1.watermark`;
 assertChainReadThroughViews(BOUNDS_SQL);
 
@@ -58,6 +62,7 @@ export type HomeBounds = Readonly<{
   /** DEX volume ends at the market pipeline's time once its projection exists on the replica. */
   dexClockMs?: number;
   hasTrackedDexVolume?: boolean;
+  hasDexTradeSides?: boolean;
 }>;
 
 /** The watermark's bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
@@ -75,6 +80,7 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
     ...(row.has_dex_volume && row.market_timestamp_ms !== null ? {
       dexClockMs: Math.min(nowMs, marketMs),
       hasTrackedDexVolume: row.has_tracked_dex_volume,
+      hasDexTradeSides: row.has_dex_trade_sides,
     } : {}),
   };
 }

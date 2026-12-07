@@ -403,6 +403,13 @@ test("HTTP can advance the presale clock without wiping the socket's confirmed D
   assert.deepEqual([earlierInterval.dexTrades, earlierInterval.volume.text], [16, "$500"], "a higher checkpoint does not move the window endpoint backward");
   const newerRank = liveFigures(covered, { window: "1h", rank: { ...rank, marketCheckpoint: 51, dexClockMs: NOW } });
   assert.deepEqual([newerRank.dexTrades, newerRank.volume.text], [12, "$600"]);
+  const splitAtSameCut = { ...rank, dexClockMs: covered.dex_swaps.to_ms, metrics: {
+    ...rank.metrics, trades: 16, trade_sides: { buys: 10, sells: 6 },
+  } };
+  const joined = liveFigures(covered, { window: "1h", rank: splitAtSameCut });
+  assert.deepEqual([joined.dexTrades, joined.dexTradeSides, joined.volume.text], [16, { buys: 10, sells: 6 }, "$500"]);
+  const differentCount = { ...splitAtSameCut, metrics: { ...splitAtSameCut.metrics, trades: 12, trade_sides: { buys: 10, sells: 2 } } };
+  assert.equal(liveFigures(covered, { window: "1h", rank: differentCount }).dexTradeSides, undefined);
   const daily = { ...covered, activity: { ...covered.activity, window: "24h" as const } };
   assert.equal(liveFigures(daily, { window: "24h", rank }).dexTrades, 16);
   const dailyRank = liveFigures(daily, { window: "24h", rank: { ...rank, window: "24h", marketCheckpoint: 51, dexClockMs: NOW } });

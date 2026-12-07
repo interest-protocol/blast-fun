@@ -53,18 +53,19 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     const { default: Home } = await import("./page.tsx");
     const { SEED_BUDGET_MS } = await import("#web/components/social/app-home/home-seeds.ts");
     const first = await Home();
-    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h&dex_swaps=1&live_metrics=1"], "every reader shares one URL");
+    const newest = "/api/app/home?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1";
+    assert.deepEqual(state.requests.splice(0), [newest], "every reader shares one URL");
     assert.equal(screen(first).trading, true);
     assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "unavailable", read: "app-home" }]], "a read that answers nothing is counted");
 
     state.mode = "legacy";
     await Home();
-    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
+    assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
     state.mode = "missing";
 
     state.cookie = saved({ window: "5m", view: "grid" });
     const grid = await Home();
-    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h&dex_swaps=1&live_metrics=1"], "a saved window does not change the board read");
+    assert.deepEqual(state.requests.splice(0), [newest], "a saved window does not change the board read");
     assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
 
     state.cookie = saved({ tab: "following" });

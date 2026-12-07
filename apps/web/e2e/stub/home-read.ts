@@ -94,7 +94,7 @@ export class Board {
     return coin;
   }
 
-  row(n: number, window: string, liveMetrics = false) {
+  row(n: number, window: string, liveMetrics = false, dexSides = false) {
     const now = Date.now();
     const coin = this.coins.get(n)!;
     const s = this.stats.get(n)!;
@@ -118,6 +118,9 @@ export class Board {
         holders: s.holders, holders_at_start: 40, market_checkpoint: 100, as_of_ms: now - 1_000, valid_until_ms: now + 60_000,
       } }),
       activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, buyers: 3, sellers: 1, backers: 0, claimers: 0, bought: [AMOUNT], sold: [], committed: [], latest_ms: now - 10_000, preview: [] },
+      ...(dexSides && coin.symbol === "AUG" && { dex_swaps: {
+        scope: "cetus_bluefin", count: 28, to_ms: now, market_checkpoint: 100, sides: { buys: 21, sells: 7 },
+      } }),
       sale: null, top_holders: { holders: [], share_bps: null },
       discussion: { posts: 0 }, rank: { score: 100 - Math.max(0, index), why: "volume" },
       market_cap_usd: `${s.cap}.00`, volume_usd: `${s.vol}.00`, last_trade_ms: now - 10_000, progress_bps: s.progress, known_deployer: coin.seed[7],
@@ -129,10 +132,10 @@ export class Board {
     };
   }
 
-  read(window: string, liveMetrics = false) {
+  read(window: string, liveMetrics = false, dexSides = false) {
     return {
       window, clock_ms: Date.now(), as_of: { checkpoint: 100, timestamp_ms: Date.now() - 1_000, lag_ms: 1_000 },
-      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window, liveMetrics))])),
+      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window, liveMetrics, dexSides))])),
     };
   }
 

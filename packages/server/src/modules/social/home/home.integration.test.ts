@@ -1002,11 +1002,26 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const expectedCount = (count: number | null, toMs = now) => ({ scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs });
     assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
       "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
+    await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
+      CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume`);
+    await admin.query(`UPDATE blast_infra_fixture.dex_swap_volume
+      SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END
+      WHERE coin_type IN ($1, $2) OR (coin_type = $3 AND usd_value IS NOT NULL)`,
+    [bcat, coinOf(P.orbit, "ORBIT"), joey]);
+    const sides = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_sides=1&limit=2"), "home-coins-page");
+    assert.deepEqual(sides.coins.map((coin) => coin.dex_swaps), [
+      { ...expectedCount(1), sides: { buys: 0, sells: 1 } }, expectedCount(3),
+    ], "a legacy unknown swap preserves its count and suppresses the split");
+    assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
+      [expectedCount(1), expectedCount(3)], "an old client keeps the original response shape");
     const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");
     assert.ok(Object.values(legacyLanes.columns).flat().every((coin) => coin.dex_swaps === undefined));
     const lanes = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1"), "app-home");
     const migratedOrbit = lanes.columns.graduated.find((coin) => coin.symbol === "ORBIT");
-    assert.deepEqual(migratedOrbit?.dex_swaps, expectedCount(2), "migrated rows carry the same covered count from app Home");
+    assert.deepEqual(migratedOrbit?.dex_swaps, expectedCount(2), "legacy app Home readers still get the original count");
+    const lanesWithSides = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1&dex_sides=1"), "app-home");
+    assert.deepEqual(lanesWithSides.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.dex_swaps,
+      { ...expectedCount(2), sides: { buys: 1, sells: 1 } }, "migrated rows carry their verified split in Launches");
     assert.ok(daily.next_cursor);
     const next = await ok<HomeCoinsPage>(await discover(`${dailyTrending}&cursor=${encodeURIComponent(daily.next_cursor)}`), "home-coins-page");
     assert.equal(next.coins[0]?.symbol, "ORBIT");
@@ -1060,17 +1075,21 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume SET trade_side = CASE WHEN venue = 'cetus' THEN 'buy' ELSE 'sell' END WHERE coin_type = $1", [one.coinType]);
     const coveredRank = await shadow();
     const dexOrbit = coveredRank.rows.find(row => row.key === P.orbit);
     assert.deepEqual([dexOrbit?.volume_source, dexOrbit?.volume_usd], ["dex_volume", "0.011"]);
     const physical = coveredRank.rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([physical?.trade_scope, physical?.trades, physical?.traders, physical?.volume_usd, physical?.volume_complete],
       ["cetus_bluefin", 3, null, "3", false], "unpriced physical swaps count without inventing their traders");
+    assert.deepEqual(physical?.trade_sides, { buys: 1, sells: 2 }, "an unpriced swap with a known direction counts in the split");
     const quietDex = coveredRank.rows.find(row => row.trade_scope === "cetus_bluefin" && row.trades === 0);
     assert.equal(quietDex?.traders, 0);
+    assert.deepEqual(quietDex?.trade_sides, { buys: 0, sells: 0 });
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - MINUTE]);
     const incomplete = (await shadow()).rows.find(row => row.coin_type === one.coinType);
     assert.deepEqual([incomplete?.trades, incomplete?.traders, incomplete?.volume_usd, incomplete?.volume_complete], [null, null, "3", false]);
+    assert.equal(incomplete?.trade_sides, undefined);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - 2 * HOUR]);
 
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET checkpoint = checkpoint - 1");

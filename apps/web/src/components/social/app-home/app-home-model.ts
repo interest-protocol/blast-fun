@@ -279,6 +279,7 @@ export type LiveFigures = Readonly<{
   /** Count of physical Cetus and Bluefin swaps, when coverage exists for the selected window. */
   dexTrades: number | null;
   dexAsOfMs: number | null;
+  dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
   tapeTrades?: TapeTrades;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeWindow | null;
@@ -316,7 +317,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "liveTradeWindow" | "holders" | "tapeTrades">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "holders" | "tapeTrades">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
   if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
@@ -458,7 +459,7 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeWindo
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "liveTradeWindow" | "tapeTrades"> {
+function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -477,16 +478,28 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
       rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
       currentFlow, dayVolume, hasDexRead, sameWindow,
     });
-  const dexTrades = (newerDexRank ? newerDexRank.metrics.trades : dexRead?.count) ?? null;
   const tape = currentTapeTrades(row, live, window);
   const traded = tape && tape.buys + tape.sells > 0;
   return {
     volume,
-    dexTrades,
-    dexAsOfMs: (newerDexRank ? newerDexRank.dexClockMs : dexRead?.to_ms) ?? null,
+    ...dexSwapFigures(dexRead, rank, newerDexRank),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
+}
+
+function dexSwapFigures(
+  read: AppHomeCoin["dex_swaps"],
+  rank: LiveInputs["rank"],
+  newerRank: LiveInputs["rank"],
+): Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "dexTradeSides"> {
+  const hasSameCutSplit = read && !read.sides && rank?.metrics.trade_sides
+    && rank.marketCheckpoint === read.market_checkpoint && rank.dexClockMs === read.to_ms && rank.metrics.trades === read.count;
+  const source = newerRank ?? (hasSameCutSplit ? rank : undefined);
+  if (source) {
+    return { dexTrades: source.metrics.trades, dexAsOfMs: source.dexClockMs, dexTradeSides: source.metrics.trade_sides };
+  }
+  return { dexTrades: read?.count ?? null, dexAsOfMs: read?.to_ms ?? null, dexTradeSides: read?.sides };
 }
 
 function windowFlow(stat: LiveStat | undefined, window: HomeWindow, observedAt: number) {
