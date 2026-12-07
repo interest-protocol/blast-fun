@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, type RefObject } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
+import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { CoinActivity } from "../CoinActivity.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
@@ -38,18 +40,11 @@ export type PhoneCoinRowProps = Readonly<{
   arrival?: number;
   /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
+  showChart?: boolean;
 }>;
 
-/**
- * A phone Home row. New and Graduating draw the rich row: the ringed tile, ticker with verified
- * and HOT, the price, the coin's links and its age (New only), and the live market cap and change.
- * Graduated draws the line row: name, then ticker and price. The board drew a 44px sparkline on
- * that second line instead of a price; measured, the line holds one or the other, and a graduated
- * coin's price is the figure no row of its kind was showing, while the day's shape is the % change
- * standing beside it. So the price has it, and the phone draws no sparkline there. The row is one link to the coin;
- * the quick buy beside it is its own button.
- */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter }: PhoneCoinRowProps) {
+/** A phone Home row. The quick buy is a separate button. */
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
   const row = [
@@ -59,7 +54,8 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     enter === undefined ? "" : `k-new ${styles.enter}`,
     arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
   ].filter(Boolean).join(" ");
-  const link = { coin, className: row, enter, pop };
+  const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" values={coin.spark} /> : null;
+  const link = { coin, className: row, enter, pop, chart };
 
   return (
     <div className={`m-qbw ${styles.wrap}`} ref={wrap}>
@@ -74,10 +70,10 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   );
 }
 
-type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null }>;
+type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
 
 /** The rich row's link: tile with its bonding ring, ticker line, price line, live figures. */
-function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
+function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
   return (
@@ -102,6 +98,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
         <Pop pop={pop} />
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
         {change}
+        {chart}
       </span>
       <RichLabel coin={coin} id={id + "-facts"} showAge={showAge} />
     </div>
@@ -109,7 +106,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
 }
 
 /** The graduated line row's link: plain tile, name, ticker and price, live figures. */
-function LineLink({ coin, className, enter, pop }: LinkProps) {
+function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
   return (
@@ -142,6 +139,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
           </span>
         ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
         {change}
+        {chart}
       </span>
       <LineLabel coin={coin} id={id + "-facts"} />
     </div>

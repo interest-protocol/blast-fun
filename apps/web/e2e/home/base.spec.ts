@@ -41,6 +41,35 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   await home.row("MOON").waitFor();
 });
 
+test("phone: Trending keeps the chart below both market explanations on a narrow screen", async (t) => {
+  const { page } = await openHome(t, { frame: "phone" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route((url) => url.pathname === "/api/social/home", async (route) => {
+    const url = new URL(route.request().url());
+    const answer = await fetch(new URL(url.pathname + url.search, STUB_URL));
+    const payload = await answer.json();
+    const coins = payload.coins as Record<string, unknown>[];
+    const august = coins.find((coin) => coin.symbol === "AUG");
+    assert.ok(august, "the Trending fixture includes August");
+    Object.assign(august, { change_24h_bps: null, fdv_usd: null, live_inputs: undefined, mobile_market: undefined });
+    await route.fulfill({ json: payload });
+  });
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const tab = page.getByRole("tabpanel", { name: "Trending", exact: true });
+  const row = tab.locator("[data-list-row]").filter({ has: page.getByRole("link", { name: /August/ }) });
+  const notes = row.locator(".lr-end [data-figure-explanation]");
+  const [cap, change, chart, price, buy] = await Promise.all([
+    notes.nth(0).boundingBox(),
+    notes.nth(1).boundingBox(),
+    row.locator("svg.k-spark").boundingBox(),
+    row.locator('.k-row-sub > .num[aria-hidden="true"]').boundingBox(),
+    row.getByRole("button", { name: /buy/i }).boundingBox(),
+  ]);
+  assert.ok(cap && change && chart && price && buy);
+  assert.ok(price.x + price.width <= cap.x && cap.x + cap.width <= change.x && change.x + change.width <= buy.x);
+  assert.ok(chart.y >= change.y + change.height && chart.x + chart.width <= buy.x);
+});
+
 /** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 async function rowText(row: Locator): Promise<string> {
   const link = row.locator("a[href^='/coin/']").first();
@@ -241,12 +270,22 @@ for (const frame of FRAMES) {
     } else assert.match(await split.innerText(), /18 buys · 6 sells/);
     await stub.tick({ symbol: "AUG", capPct: 0, marketOnly: true });
     await split.waitFor();
-    if (frame === "desktop") {
-      const augustChart = tab.locator('[data-tr="AUG"] svg.k-spark path.ln');
-      const history = await augustChart.getAttribute("d");
-      assert.ok(history, "Trending has a chart from the HTTP price history");
-      await stub.tick({ symbol: "AUG", capPct: 20 });
-      await eventually(async () => (await augustChart.getAttribute("d")) !== history, "the live price extends the chart");
+    const augustChart = list.first().locator("svg.k-spark path.ln");
+    const history = await augustChart.getAttribute("d");
+    assert.ok(history, "Trending has a chart from the HTTP price history");
+    await stub.tick({ symbol: "AUG", capPct: 20 });
+    await eventually(async () => (await augustChart.getAttribute("d")) !== history, "the live price extends the chart");
+    if (frame === "phone") {
+      assert.equal(await list.nth(1).locator("svg.k-spark").count(), 0, "a coin without price history leaves the chart empty");
+      await home.page.setViewportSize({ width: 320, height: 640 });
+      const august = list.first();
+      const [chart, price, buy] = await Promise.all([
+        august.locator("svg.k-spark").boundingBox(),
+        august.locator('.k-row-sub > .num[aria-hidden="true"]').boundingBox(),
+        august.getByRole("button", { name: /buy/i }).boundingBox(),
+      ]);
+      assert.ok(chart && price && buy, "the chart, price and quick buy fit on a narrow phone");
+      assert.ok(price.x + price.width <= chart.x && chart.x + chart.width <= buy.x, "the chart sits between the price and the quick buy");
     }
     const original = await coinName("Paper Moon").elementHandle();
     assert.ok(original);
@@ -266,6 +305,11 @@ for (const frame of FRAMES) {
     await eventually(async () => (await first())?.includes("Comet") ?? false, "HTTP hydrates the new socket-ranked coin in first place");
     await coinName("Paper Moon").waitFor();
     assert.ok((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore);
+    if (frame === "phone") {
+      await home.page.getByRole("radio", { name: "1 hour", exact: true }).click();
+      await coinName("August").waitFor();
+      assert.equal(await list.locator("svg.k-spark").count(), 0, "the hourly change never shows the daily chart beside it");
+    }
   });
 
   test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {

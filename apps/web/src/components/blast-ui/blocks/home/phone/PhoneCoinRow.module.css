@@ -86,9 +86,16 @@
 
   /* Two unknown figures share the right-hand area; each gets its own target. */
   [data-blast-ui] .figures:has(> [data-figure-explanation] ~ [data-figure-explanation]) {
-    flex-direction: row;
-    justify-content: flex-end;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    align-items: end;
+    justify-content: end;
+    column-gap: 0.5rem;
+  }
+
+  [data-blast-ui] .figures > :global(.k-spark) {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 }
 

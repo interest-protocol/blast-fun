@@ -306,17 +306,18 @@ type RowContext = Readonly<{
   bought: number | undefined;
   pop: TradePop | null;
   arrival?: number;
+  showChart?: boolean;
   onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, onBuy }: RowContext) {
+function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, onBuy }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
     ? <PhoneCoinCard key={coin.key} {...shared} />
-    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} {...shared} />;
+    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} showChart={showChart} {...shared} />;
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
@@ -454,7 +455,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     <ListCard
       empty={page.failed ? "Trending did not load" : page.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} trading={trading} balances={balances}
+      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
@@ -470,7 +471,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
 }
 
 /** One list of Home rows (Trending, Following), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup }: Readonly<{
+function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
   heading: string;
   rows: readonly AppHomeCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -484,13 +485,14 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   empty: string | null;
   more?: ReactNode;
   rankGroup?: string;
+  showChart?: boolean;
 }>) {
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     return coinNode(row, {
-      column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, view: "list",
+      column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
     });
