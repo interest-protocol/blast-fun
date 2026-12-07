@@ -239,6 +239,14 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor({ timeout: 5_000 });
   assert.equal(await dialog.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "7");
   assert.ok(await quotedOut(home, CURVE_COIN) > 0);
+  await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).click();
+  const baseCoins = dialog.getByRole("group", { name: "Base coins" });
+  await baseCoins.getByRole("button", { name: "SUI", exact: true }).click();
+  await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).click();
+  await baseCoins.getByRole("button", { name: "USDC", exact: true }).click();
+  await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
+  await dialog.getByRole("textbox", { name: "Sell", exact: true }).fill("7");
+  assert.ok(await quotedOut(home, CURVE_COIN) > 0);
   assert.ok(failedReads > 0, "the aggregator could quote despite the failed summary");
   assert.deepEqual(home.wallet.requests(), [], "quoting asks nothing of the wallet");
 });

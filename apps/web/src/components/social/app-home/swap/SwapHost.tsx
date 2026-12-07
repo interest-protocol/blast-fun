@@ -313,10 +313,10 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     oppositeQuote: controls.curveQuote?.side === side ? controls.curveQuote.coinType : undefined,
   });
   const available = [...markets, ...trending];
-  const receive = { ...pairFor("get"), markets: available };
+  const receive = pairFor("get");
   const picks = quickPicks(pair.pay, trending, held, (coinType) => canPickCoin(coinType, receive));
   const choose = (key: string, side: SwapSide) => {
-    if (choosingLocked || !canPickCoin(key, { ...pairFor(side), markets: available })) return;
+    if (choosingLocked || !canPickCoin(key, pairFor(side))) return;
     const coin = pickedCoin(key, pair, { held, recent, markets: available, results: searchResults });
     if (coin === null) return;
     const next = choosePair(pair, side, coin);

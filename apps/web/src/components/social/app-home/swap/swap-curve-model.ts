@@ -17,9 +17,11 @@ import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type 
 
 export type CurveDirection = "buy" | "sell";
 
-/** The coin a pair would trade on a curve: the coin bought, else the coin sold. A sale coin (presale) keeps the swap. */
+/** Curves trade against a base coin. Token-to-token pairs and presale coins use the aggregator. */
 export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: CurveDirection; coin: WalletCoinView }> | null {
-  if (get !== null && !isBaseCoin(get.coinType)) return get.presale === null ? { direction: "buy", coin: get } : null;
+  if (get !== null && !isBaseCoin(get.coinType)) {
+    return isBaseCoin(pay.coinType) && get.presale === null ? { direction: "buy", coin: get } : null;
+  }
   if (!isBaseCoin(pay.coinType) && pay.presale === null) return { direction: "sell", coin: pay };
   return null;
 }

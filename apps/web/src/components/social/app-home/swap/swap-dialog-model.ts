@@ -19,7 +19,6 @@ import { pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../..
 export type SwapMarket = Readonly<{
   coin: SocialTradeCoin;
   column: AppHomeColumn;
-  quoteCoinType?: string;
   marketCap: string | null;
   price: string | null;
   change: Readonly<{ text: string; dir: SwapDir }> | null;
@@ -184,13 +183,9 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 
-/** An existing curve needs its own quote coin. A new curve can be chosen from either base. */
-export function canPickCoin(coinType: string, input: Pick<PickerInput, "current" | "opposite" | "oppositeQuote" | "markets">): boolean {
-  if (coinType === input.opposite) return true;
-  const quote = input.oppositeQuote ?? input.markets.find(({ coin }) => coin.coin_type === input.opposite)?.quoteCoinType;
-  if (quote !== undefined) return coinType === quote;
-  if (coinType === input.current || isBaseCoin(coinType) || input.opposite === null || isBaseCoin(input.opposite)) return true;
-  return !input.markets.some(({ coin }) => coin.launch_id && (coin.coin_type === coinType || coin.coin_type === input.opposite));
+/** Only a resolved curve restricts the opposite side to its quote coin. Picking the other side still flips the pair. */
+export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<PickerInput, "opposite" | "oppositeQuote">): boolean {
+  return oppositeQuote === undefined || coinType === oppositeQuote || coinType === opposite;
 }
 
 /** Resolve either picker's choices, including base coins the wallet does not hold. */
@@ -202,9 +197,9 @@ export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerI
 /** The picker groups use the same eligible rows as Home, with base coins in their own shortcuts. */
 export function pickerView(input: PickerInput): SwapPicker {
   const available = { ...input, markets: [...input.markets, ...input.trending] };
-  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, available);
-  const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, available));
-  const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, available)).slice(0, 8);
+  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input);
+  const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, input));
+  const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, input)).slice(0, 8);
   const chipCoins = [SUI_COIN, USDC_COIN].filter(canPick);
   const chips = chipCoins.map((coin) => ({ coin: swapCoinOf(coin, input.markets.find((each) => each.coin.coin_type === coin.coinType)?.verified ?? false), current: coin.coinType === input.current }));
   const row = (coin: WalletCoinView) => pickRow(coin, available);

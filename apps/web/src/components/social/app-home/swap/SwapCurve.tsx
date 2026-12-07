@@ -83,7 +83,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
   const read = selectedCurveRead(session.curve, coin.coinType);
   const curve = read.status === "ok" ? read.curve : null;
   const bps = slippageBps === null ? null : BigInt(slippageBps);
-  const quote = curve === null ? null : quoteCoinOf(curve.launch.quoteType, []);
+  const quote = curve === null || curve.launch.lifecycle === "Migrated" ? null : quoteCoinOf(curve.launch.quoteType, []);
   const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
   const payType = pair.pay.coinType;
   const getType = pair.get?.coinType;

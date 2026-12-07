@@ -17,7 +17,9 @@ const tradeCoin = { coin_type: MOON_TYPE, symbol: "MOON", name: "Paper Moon", de
 const MOON: WalletCoinView = tradableCoinView(tradeCoin);
 const SALE: WalletCoinView = tradableCoinView({ ...tradeCoin, presale_id: LAUNCH });
 
-test("the curve trades the coin bought, else the coin sold; never a sale coin or SUI for USDC", () => {
+test("the curve trades a token against a base coin and leaves token pairs to the aggregator", () => {
+  const comet = tradableCoinView({ ...tradeCoin, coin_type: `0x${"c".repeat(64)}::comet::COMET`, name: "Comet", symbol: "COMET" });
+  assert.equal(curveCandidate({ pay: comet, get: MOON }), null);
   assert.deepEqual(curveCandidate({ pay: SUI_COIN, get: MOON }), { direction: "buy", coin: MOON });
   assert.deepEqual(curveCandidate({ pay: MOON, get: SUI_COIN }), { direction: "sell", coin: MOON });
   assert.equal(curveCandidate({ pay: SUI_COIN, get: SALE }), null);

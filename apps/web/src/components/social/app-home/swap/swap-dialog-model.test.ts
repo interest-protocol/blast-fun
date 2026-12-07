@@ -81,8 +81,8 @@ test("ineligible local search matches leave space for eligible server results in
   const first = coin("MOONARENA");
   const second = coin("MOONBAY");
   const view = pickerView({
-    side: "get", query: "moon", current: null, opposite: STONE.coinType, recent: [], held: [],
-    markets, trending: [], results: [first, first, second], hidden: false,
+    side: "get", query: "moon", current: null, opposite: second.coinType, oppositeQuote: first.coinType,
+    recent: [], held: [], markets, trending: [], results: [first, first, second], hidden: false,
   });
   assert.deepEqual(view.groups.map(({ title, rows }) => [title, rows.map(({ coin }) => coin.symbol)]), [
     ["Results", ["MOONARENA", "MOONBAY"]],
@@ -119,22 +119,22 @@ test("either base shortcut can be selected without a balance or a quick-pick ent
   assert.equal(pickedCoin(SUI_COIN.coinType, { pay: USDC_COIN, get: STONE }, input), SUI_COIN);
 });
 
-test("a known bonding-curve coin is not offered against a different non-base coin", () => {
+test("a launch in the ranking remains discoverable while the route is unresolved", () => {
   const moon = market("MOON", "+1%");
   const curve = { ...moon, coin: { ...moon.coin, launch_id: "curve" } };
   const input = { side: "get" as const, query: "moon", current: null, recent: [], held: [], markets: [curve], trending: [], results: [tradableCoinView(curve.coin)], hidden: false };
-  assert.equal(pickerView({ ...input, opposite: STONE.coinType }).empty, true);
+  assert.equal(pickerView({ ...input, opposite: STONE.coinType }).groups[0]?.rows[0]?.coin.symbol, "MOON");
   assert.equal(pickerView({ ...input, opposite: SUI_COIN.coinType }).groups[0]?.rows[0]?.coin.symbol, "MOON");
 });
 
-test("a known curve and a curve discovered in the wallet offer only their canonical quote coin", () => {
+test("only a confirmed curve restricts the base shortcuts", () => {
   const marketRow = market("STONE", "+1%");
-  const marketStone = { ...marketRow, coin: { ...marketRow.coin, launch_id: "curve" }, quoteCoinType: USDC_COIN.coinType };
+  const marketStone = { ...marketRow, coin: { ...marketRow.coin, launch_id: "curve" } };
   const input = {
     side: "pay" as const, query: "", current: USDC_COIN.coinType, opposite: STONE.coinType,
     recent: [], held: [], markets: [], trending: [], results: [], hidden: false,
   };
-  assert.deepEqual(pickerView({ ...input, markets: [marketStone] }).chips.map(({ coin }) => coin.symbol), ["USDC"]);
+  assert.deepEqual(pickerView({ ...input, markets: [marketStone] }).chips.map(({ coin }) => coin.symbol), ["SUI", "USDC"]);
   assert.deepEqual(pickerView({ ...input, oppositeQuote: USDC_COIN.coinType }).chips.map(({ coin }) => coin.symbol), ["USDC"]);
 });
 

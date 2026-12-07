@@ -13,13 +13,11 @@ import type { SwapMarket } from "./swap-dialog-model";
 export function swapMarketOf(home: HomeCoin, view: HomeCoinView, column: AppHomeColumn, nowMs: number): SwapMarket | null {
   const route = homeBuyRoute(home, nowMs);
   if (route !== "swap" && route !== "curve") return null;
-  const quote = route === "curve" ? quoteCoinOf(home.quote.type, []) : null;
-  if (route === "curve" && quote === null) return null;
+  if (route === "curve" && quoteCoinOf(home.quote.type, []) === null) return null;
   const price = view.priceUsd === null ? null : Number(view.priceUsd);
   return {
     coin: tradeCoinOf(home, route),
     column,
-    quoteCoinType: quote?.coinType,
     marketCap: view.marketCap,
     price: price !== null && price > 0 ? priceText(price) : null,
     change: view.change,
