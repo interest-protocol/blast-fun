@@ -4,6 +4,7 @@
  * the V1 swap controller (`useSwapFormControls`); this file only words them as the board draws them.
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -13,7 +14,7 @@ import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 import { PAY_COIN_ICON } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
-import { pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
+import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
 
 /** An eligible Home board market and its lane and displayed figures. */
 export type SwapMarket = Readonly<{
@@ -182,6 +183,10 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
+const PICKER_ECOSYSTEM = ECOSYSTEM_COIN_VIEWS.filter((coin) => {
+  const category = coreCoin(coin.coinType)?.category;
+  return !isBaseCoin(coin.coinType) && category !== "Legacy" && category !== "Community";
+});
 
 /** Only a resolved curve restricts the opposite side to its quote coin. Picking the other side still flips the pair. */
 export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<PickerInput, "opposite" | "oppositeQuote">): boolean {
@@ -190,7 +195,7 @@ export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<
 
 /** Resolve either picker's choices, including base coins the wallet does not hold. */
 export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerInput, "held" | "recent" | "markets" | "results">): WalletCoinView | null {
-  const available = [...input.held, SUI_COIN, USDC_COIN, ...input.recent, ...input.markets.map(marketCoin), ...(input.results ?? []), pair.pay, pair.get];
+  const available = [...input.held, SUI_COIN, USDC_COIN, ...input.recent, ...PUBLIC_PREFERRED_COINS, ...input.markets.map(marketCoin), ...(input.results ?? []), ...PICKER_ECOSYSTEM, pair.pay, pair.get];
   return available.find((coin) => coin?.coinType === coinType) ?? null;
 }
 
@@ -208,6 +213,8 @@ export function pickerView(input: PickerInput): SwapPicker {
     const rows = searchCoins(available, query, canPick).map(row);
     return { side: input.side, query: input.query, chips, groups: rows.length ? [{ id: "results", title: "Results", rows }] : [], empty: input.results !== null && rows.length === 0 };
   }
+  const ecosystem = PICKER_ECOSYSTEM.filter(canPick);
+  const ecosystemKeys = new Set(ecosystem.map((coin) => coin.coinType));
   const groups: SwapPickGroup[] = [
     { id: "trending", title: "Trending", rows: trending.map((market) => row(marketCoin(market))) },
     { id: "new", title: "New", rows: markets.filter((market) => market.column === "new").map((market) => row(marketCoin(market))) },
@@ -215,6 +222,8 @@ export function pickerView(input: PickerInput): SwapPicker {
     { id: "graduated", title: "Graduated", rows: markets.filter((market) => market.column === "graduated").map((market) => row(marketCoin(market))) },
     { id: "recent", title: "Recent", rows: input.recent.filter(canPick).slice(0, 3).map(row) },
     { id: "yours", title: "Yours", rows: yoursOf(input.held).filter(canPick).map(row) },
+    { id: "ecosystem", title: "Ecosystem", rows: ecosystem.map(row) },
+    { id: "memes", title: "Memes", rows: markets.filter(({ coin }) => !ecosystemKeys.has(coin.coin_type)).map((market) => row(marketCoin(market))) },
   ];
   const { trendingFeedback } = input;
   return {
@@ -233,7 +242,7 @@ function searchCoins(
   query: string,
   canPick: (coin: WalletCoinView) => boolean,
 ): readonly WalletCoinView[] {
-  const local = [...input.held, SUI_COIN, USDC_COIN, ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
+  const local = [...input.held, ...PUBLIC_PREFERRED_COINS, ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
   return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
 }

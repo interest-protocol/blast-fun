@@ -1,3 +1,15 @@
+/* Keep the trade action separate from the chart and visible over the row link. */
+.withBuy :is(:global(.tr-hd), :global(.tr-r)) { grid-template-columns: var(--tr) 5.25rem; }
+.buyCell { display: flex; justify-content: flex-end; position: relative; z-index: 2; }
+.buyCell > button { inline-size: 100%; }
+@media (pointer: coarse) {
+  .buyCell > button { min-block-size: 2.75rem; }
+}
+@container (640px < width <= 740px) {
+  .withBuy.withBuy.withBuy { --tr: 2.25rem minmax(0, 1fr) 5.75rem 4.25rem 5.25rem 5.25rem; }
+  .withBuy :global(.tr-sp) { display: none; }
+}
+
 /* Keep column tracks aligned with the optional headers and cells. The kit hides
  * holders at 840px, trades at 940px and liquidity at 1040px. */
 .noLiq,

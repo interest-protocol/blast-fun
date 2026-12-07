@@ -20,7 +20,7 @@ import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-mo
 /** The words when a sale stops for a reason the trade path did not name. */
 export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
-/** One "Sell $X" press: the coin, how it trades, and exactly what it sells. */
+/** One preset press: the coin, how it trades, and exactly what it sells. */
 export type SellJob = Readonly<{
   id: number;
   key: string;
@@ -38,11 +38,12 @@ export type SellJob = Readonly<{
 
 /**
  * How a sale ended. `ok`: filled (or sent), `toasted` when the trade path already said so.
- * `fallback`: one press cannot finish it (a fee to accept): the trade sheet does it.
+ * `fallback`: a sale needs another route or fee approval.
  */
 export type SellOutcome =
   | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
   | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "reverted"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -136,6 +137,8 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
   const state = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const started = useRef(false);
   const settled = useRef(false);
+  const pending = useRef(false);
+  const rechecked = useRef(false);
   const chosen = useRef(false);
 
   // Once the curve is read (and is this coin's), Sell starts at the preset's amount, signed in the wallet.
@@ -157,7 +160,16 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
   // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render
   // later. An effect event reads the newest signers and callbacks without re-subscribing.
   const settle = useEffectEvent((current: ActionState<unknown>) => {
-    if (!started.current || settled.current) return;
+    if (!started.current) return;
+    if (pending.current) {
+      if (current.phase === "failed") {
+        pending.current = false;
+        onSettled(job, { kind: "reverted", message: soldWords(current.message) });
+        onDone(job);
+      }
+      return;
+    }
+    if (settled.current) return;
     const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
@@ -168,6 +180,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     }
     settled.current = true;
     if (step.kind === "done") {
+      pending.current = step.sent;
       onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
       return;
     }
@@ -191,8 +204,22 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     };
   }, [sell]);
 
-  // Only this press's submit reaches these phases: the session is the press's own.
-  const landed = state.phase === "succeeded" || state.phase === "ambiguous" ? state.digest : null;
+  // Recheck the existing digest once. This reads chain status and never submits another transaction.
+  useEffect(() => {
+    if (state.phase !== "ambiguous") return;
+    const timer = window.setTimeout(() => {
+      if (rechecked.current) {
+        onDone(job);
+        return;
+      }
+      rechecked.current = true;
+      sell.recheck();
+    }, SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [state, sell, job, onDone]);
+
+  // A confirmed transaction's fill can arrive after its status.
+  const landed = state.phase === "succeeded" ? state.digest : null;
   const read = landed === null ? undefined : session.completed[landed];
   useEffect(() => {
     if (landed === null) return;

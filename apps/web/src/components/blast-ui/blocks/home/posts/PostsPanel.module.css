@@ -7,3 +7,11 @@
 
 /* The phone list sits 16px under the tab row, as the board's list does. */
 .phoneList { margin-top: 16px; }
+
+.panel :global(.hp-wrap) { justify-content: start; }
+.panel :global(.hp-rail) {
+  top: calc(64px + var(--home-tabs-height, 0px));
+  padding-top: 60px;
+}
+
+.phoneSort { display: flex; padding-block-end: 0.75rem; }

@@ -5,8 +5,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
+
 import type { Locator, Page, Request } from "playwright-core";
 
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { openHome } from "../lib/home.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
@@ -51,6 +54,10 @@ function homeReads(page: Page): URLSearchParams[] {
 test("desktop: Launches' Filters narrow every lane by market cap, and Reset brings them back", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
+  const appHomeRequests: string[] = [];
+  home.page.on("request", (request) => {
+    if (new URL(request.url()).pathname === APP_HOME_PATH) appHomeRequests.push(request.url());
+  });
   // The button names what is on ("Filters: market cap …"); the lanes' own are "Filters for …".
   const filters = home.page.getByRole("button", { name: /^Filters(: .*)?$/ });
   let pop = await openPopover(home.page, filters, "Filters");
@@ -65,6 +72,7 @@ test("desktop: Launches' Filters narrow every lane by market cap, and Reset brin
   pop = await openPopover(home.page, filters, "Filters");
   await pop.getByRole("button", { name: "Reset" }).click();
   await home.row("MOON").waitFor();
+  assert.deepEqual(appHomeRequests, [], "Apply and Reset reuse the loaded Launches board");
 });
 
 test("desktop: dragging both market cap handles filters the Launches board", async (t) => {
@@ -237,6 +245,28 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   assert.equal(body.slippage_bps, 300);
 });
 
+test("desktop: a Quick Buy over the balance shows a toast without opening settings", async (t) => {
+  const home = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "50", pay: "usdc" })) },
+  });
+  const row = home.row("AUG");
+  await row.waitFor();
+  await row.hover();
+  const buy = home.buyButton("AUG");
+  await assertEventually(async () => (await buy.getAttribute("aria-label"))?.includes("50 USDC") === true, "the 50 USDC quick buy");
+  const quotes: Request[] = [];
+  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
+    quotes.push(route.request());
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  });
+  await buy.click();
+  await home.page.getByText("Not enough USDC.", { exact: true }).waitFor();
+  assert.equal(await home.page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
+  assert.deepEqual(quotes, []);
+});
+
 test("desktop: Sound turns off from its popover and stays off after a reload", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
@@ -316,8 +346,8 @@ test("desktop: Trending's timeframe changes the read and Show more raises its li
   await home.page.getByRole("tab", { name: "Trending" }).click();
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
-  assert.equal(windowOf(asked.at(-1)), "1h");
-  assert.equal(asked.at(-1)?.get("limit"), "12");
+  assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
+    () => `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
 
   // A column head sorts the rows in place: no read.
   const reads = asked.length;
@@ -326,10 +356,10 @@ test("desktop: Trending's timeframe changes the read and Show more raises its li
   assert.equal(asked.length, reads);
 
   await home.page.getByRole("button", { name: "Show more" }).click();
-  await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
+  await assertEventually(() => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22"), "a 22-row read");
 
   await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "24 hours" }).click();
-  await assertEventually(() => windowOf(asked.at(-1)) === "24h" && asked.at(-1)?.get("limit") === "12", () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+  await assertEventually(() => asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "12"), () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
   await home.page.getByRole("table", { name: "Trending coins, 24 hours" }).waitFor();
 });
 

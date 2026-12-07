@@ -19,7 +19,7 @@ export type QuickBuyProps = Readonly<{
   label: string;
   /** A buy in flight: the content hides and the spinner turns. Further taps should be ignored. */
   busy?: boolean;
-  /** Desktop only: the board's `aria-disabled` (no wallet funds, a closed market); it stays focusable. */
+  /** Desktop styling for an unavailable trade. When present, the handler explains why. */
   disabled?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -31,9 +31,10 @@ export type QuickBuyProps = Readonly<{
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
   const post = amount === undefined;
   const variant = form === "phone" ? " m-qb" : "";
-  const disabledState = disabled ? "true" : "false";
+  const unavailable = form === "desktop" && disabled;
   return (
-    <button aria-busy={busy ? "true" : "false"} aria-disabled={form === "desktop" ? disabledState : undefined}
+    <button aria-busy={busy ? "true" : "false"} aria-disabled={unavailable && !onClick ? true : undefined}
+      data-unavailable={unavailable ? true : undefined}
       aria-label={label} className={`k-qbuy ct-bolt${post ? " hp-qb" : variant}`} onClick={onClick}
       // The bolt shows an amount and a coin icon, so what it will buy, and why it will not, were
       // only ever spoken. A reader using a screen reader was told "Not enough USDC to quick buy 5

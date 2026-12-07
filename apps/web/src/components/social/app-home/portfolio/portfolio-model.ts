@@ -21,7 +21,7 @@ import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { dollarCoin } from "../../coins/swap-model.ts";
 import type { Board } from "../app-home-live.ts";
 import { DEFAULT_QUICK_AMOUNT, type QuickBuy, type QuickPay } from "../app-home-model.ts";
-import { coinUnits, sheetDollars } from "../desktop/desktop-home-model.ts";
+import { coinGain, coinUnits } from "../desktop/desktop-home-model.ts";
 import { payAtoms, type RowBuy } from "../phone-home-model.ts";
 
 /** Live USD prices by normalized coin type. */
@@ -68,10 +68,11 @@ function liveValue(coin: PortfolioCoin, price: number | undefined): number | nul
 export function liveCoin(coin: PortfolioCoin, price: number | undefined): PortfolioCoin {
   const value = liveValue(coin, price);
   if (value === null) return coin;
-  const basis = coin.basis_complete && coin.basis_usd !== null ? Number(coin.basis_usd) : null;
+  const basis = coin.basis_complete && coin.basis_usd !== null && Number(coin.basis_usd) > 0 ? Number(coin.basis_usd) : null;
   return {
     ...coin,
     value_usd: value.toFixed(2),
+    value_usd_exact: value.toFixed(20).replace(/(?:\.0+|(\.\d*?[1-9])0+)$/, "$1"),
     pnl_usd: basis === null ? coin.pnl_usd : (value - basis).toFixed(2),
     pnl_multiple: basis === null || !(basis > 0) ? coin.pnl_multiple : (value / basis).toFixed(4),
   };
@@ -83,20 +84,23 @@ export function liveCoin(coin: PortfolioCoin, price: number | undefined): Portfo
  * stays out, as it is in the read's total. The day's starting value does not move, so today's
  * percent scales with its dollars.
  */
-export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null): PortfolioSummaryState {
-  if (state.status !== "ready" || !portfolio || prices.size === 0) return state;
+export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, sameReadCoins?: readonly PortfolioCoin[] | null): PortfolioSummaryState {
+  if (state.status !== "ready" || !portfolio) return state;
   const suiPrice = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  const moved = movedSinceRead(portfolio, prices, key, suiPrice);
-  if (moved === 0) return state;
+  const moved = movedSinceRead(sameReadCoins ? { ...portfolio, coins: [...sameReadCoins] } : portfolio, prices, key, suiPrice);
   const { summary } = state;
-  const today = summary.today;
+  const today = portfolio.coin_summary?.move_24h ?? null;
+  const total = summary.total_usd ?? summary.known_value_usd ?? null;
+  const base = today === null || total === null ? null : total - today.usd;
+  const move = today === null || moved === 0 || base === null || base <= 0
+    ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };
   return {
     status: "ready",
     summary: {
       ...summary,
       total_usd: summary.total_usd === null ? null : summary.total_usd + moved,
       ...(summary.known_value_usd === undefined ? {} : { known_value_usd: summary.known_value_usd + moved }),
-      today: today === null ? null : { usd: today.usd + moved, pct: today.usd === 0 ? today.pct : today.pct * (today.usd + moved) / today.usd },
+      today: move,
       ...(summary.wallet && suiPrice !== undefined ? { wallet: { ...summary.wallet, sui: { units: summary.wallet.sui.units, usd: summary.wallet.sui.units * suiPrice } } } : {}),
     },
   };
@@ -140,26 +144,6 @@ export function unsold(balance: string, spent: Spent | undefined): string {
 /** Adds a sale cut from `from` to what was spent; a newer read starts over. */
 export function spend(spent: Spent | undefined, from: string, atoms: bigint): Spent {
   return spent?.from === from ? { from, atoms: spent.atoms + atoms } : { from, atoms };
-}
-
-/** "1%", "0.5%": the slippage the quick buy uses, as the board's line says it. */
-function slipText(bps: number): string {
-  return `${Number((bps / 100).toFixed(2))}%`;
-}
-
-/**
- * The sell row's line and button for a pick: about what it gets, in what, and how far the price may
- * move. Without a price (or with amounts hidden) no dollar figure is shown.
- */
-export function sellCopy(input: Readonly<{ pct: PortfolioSellPct; symbol: string; valueUsd: number | null; out: string; slippageBps: number; hidden: boolean }>): Readonly<{ line: string; go: string }> {
-  const { pct, symbol, valueUsd, out, slippageBps, hidden } = input;
-  const get = valueUsd === null ? null : valueUsd * pct / 100;
-  const slip = `Price can move ${slipText(slippageBps)} before it lands.`;
-  if (get === null || hidden) {
-    return { line: `You sell ${pct}% of your ${symbol} for ${out}. ${slip}`, go: hidden && get !== null ? `Sell ${HIDDEN_AMOUNT}` : `Sell ${pct}%` };
-  }
-  const money = sheetDollars(get);
-  return { line: `You sell ${pct}% of your ${symbol} for about ${money} in ${out}. ${slip}`, go: `Sell ${money}` };
 }
 
 /**
@@ -228,12 +212,6 @@ export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, ba
   return { route: plan.route, action, pay, amount, pill: { amount, coin: PAY_COIN[pay], enough } };
 }
 
-/** The out coin's word in the sell line. */
-export function sellOut(plan: SellPlan): PayCoin | null {
-  if (plan.route === "curve") return PAY_COIN[plan.out];
-  return plan.route === "swap" ? "SUI" : null;
-}
-
 /** Each figure's last flashed value and its flash: the update count and which way it went. */
 export type Ticks = Readonly<{ values: Readonly<Record<string, number>>; marks: Readonly<Record<string, Readonly<{ tick: number; fx: DeltaDir }>>> }>;
 export const NO_TICKS: Ticks = Object.freeze({ values: Object.freeze({}), marks: Object.freeze({}) });
@@ -294,12 +272,14 @@ function heldUsd(coin: PortfolioCoin): number | null {
 function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
   const units = typeof coin.decimals === "number" ? atomsNumber(coin.balance, coin.decimals) : null;
   const usd = heldUsd(coin);
+  const gain = hidden ? null : coinGain(coin);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
     icon: coin.icon_url ?? null,
     amount: hidden ? HIDDEN_AMOUNT : units === null ? "—" : coinUnits(units),
     usd: hidden || usd === null ? null : cents(usd),
+    ...(gain ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
   };
 }
 

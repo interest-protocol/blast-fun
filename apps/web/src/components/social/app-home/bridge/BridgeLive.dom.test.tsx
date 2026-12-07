@@ -169,17 +169,14 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
   }
 });
 
-test("the pickers: seven chains then all, search narrows, a chain and coin change the form, Sui lists SUI and USDC", async (t) => {
+test("the pickers show all chains, search narrows, and choosing a chain or coin changes the form", async (t) => {
   await mayan(t);
   const panel = await mount({ signedIn: true });
   try {
     await panel.click(await waitFor(() => panel.coin("From"), "the From coin"));
     const radios = () => panel.q("[role=radiogroup]")?.querySelectorAll("[role=radio]").length ?? 0;
-    await waitFor(() => radios() === 7, "seven chain tiles");
-    const more = panel.q(".ws-more");
-    assert.ok(more?.textContent?.endsWith(`+${BRIDGE_CHAINS.length - 7} chains`));
-    await panel.click(more);
-    assert.equal(radios(), BRIDGE_CHAINS.length);
+    await waitFor(() => radios() === BRIDGE_CHAINS.length, "all supported chain tiles");
+    assert.ok(panel.q("[role=radiogroup]")?.textContent?.includes("HyperEVM"));
 
     await waitFor(() => panel.rows("Coins on Base").length === 2, "Base's ETH and USDC");
     await panel.type("ws-br-q", "usd");

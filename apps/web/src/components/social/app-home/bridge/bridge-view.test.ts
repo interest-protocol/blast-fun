@@ -4,23 +4,11 @@ import test from "node:test";
 import { BRIDGE_CHAINS } from "../../bridge/bridge-config.ts";
 import { chainTiles, etaShort, formStep, matchTokens, pickStep, PICK_ROWS, plainLine, recentRow, routeName, statusStep, walletsStep, type FormInputs, type StatusInputs } from "./bridge-view.ts";
 
-test("chain tiles show seven, keep the picked chain in view, and expand to all", () => {
-  const tiles = (current: (typeof BRIDGE_CHAINS)[number], expanded: boolean) => {
-    const shown = chainTiles(current, expanded);
-    assert.ok(shown?.more);
-    return { ...shown, more: shown.more };
-  };
-  const first = tiles(BRIDGE_CHAINS[0], false);
-  assert.equal(first.options.length, 7);
-  assert.equal(first.more.label, `+${BRIDGE_CHAINS.length - 7} chains`);
-  const last = BRIDGE_CHAINS[BRIDGE_CHAINS.length - 1];
-  const folded = tiles(last, false);
-  assert.equal(folded.options.length, 7);
-  assert.equal(folded.options[6]?.key, last);
-  assert.equal(folded.options[6]?.on, true);
-  const all = tiles(last, true);
-  assert.equal(all.options.length, BRIDGE_CHAINS.length);
-  assert.equal(all.more.label, "Less");
+test("chain tiles show every supported chain with its logo and current selection", () => {
+  const tiles = chainTiles("hyperevm");
+  assert.deepEqual(tiles?.options.map(({ key }) => key), [...BRIDGE_CHAINS]);
+  assert.deepEqual(tiles?.options.filter(({ on }) => on).map(({ key }) => key), ["hyperevm"]);
+  assert.equal(tiles?.options.find(({ key }) => key === "avalanche")?.logo, "/blast-ui/chains/avalanche.svg");
 });
 
 test("the coin picker matches ticker, name and contract, and caps its rows", () => {
@@ -33,17 +21,17 @@ test("the coin picker matches ticker, name and contract, and caps its rows", () 
   assert.deepEqual(matchTokens(tokens, "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913", "base").map((t) => t.key), ["usdc"]);
   assert.deepEqual(matchTokens(tokens, "  ", "base").length, 2);
 
-  const none = pickStep({ title: "From", chain: "base", chains: { expanded: false }, query: "zzz", tokens, current: "usdc", held: "" });
+  const none = pickStep({ title: "From", chain: "base", chains: true, query: "zzz", tokens, current: "usdc", held: "" });
   assert.equal(none.rows.length, 0);
   assert.equal(none.none, "No coin matches on Base. Try the ticker.");
 
   const many = Array.from({ length: PICK_ROWS + 10 }, (_, i) => ({ key: `t${i}`, symbol: `T${i}`, logo: null }));
-  const capped = pickStep({ title: "From", chain: "base", chains: { expanded: false }, query: "", tokens: many, current: "t0", held: "450 T0" });
+  const capped = pickStep({ title: "From", chain: "base", chains: true, query: "", tokens: many, current: "t0", held: "450 T0" });
   assert.equal(capped.rows.length, PICK_ROWS);
   assert.equal(capped.rows[0]?.amount, "450 T0");
   assert.equal(capped.rows[1]?.amount, "");
 
-  const sui = pickStep({ title: "To", chain: "sui", chains: null, query: "", tokens, current: "native", held: "" });
+  const sui = pickStep({ title: "To", chain: "sui", chains: false, query: "", tokens, current: "native", held: "" });
   assert.equal(sui.chains, null);
   assert.equal(sui.search, null);
 });

@@ -22,6 +22,7 @@ export type PortfolioWalletBalance = Readonly<{
   icon?: string | null;
   amount: string;
   usd: string | null;
+  gain?: Readonly<{ pct: string; dir: DeltaDir }>;
 }>;
 
 export type PortfolioWalletProps = Readonly<{
@@ -29,11 +30,6 @@ export type PortfolioWalletProps = Readonly<{
   total: string;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
-  /**
-   * Some of what you hold has no price, so the total is a subtotal: the sheet says " · Partial"
-   * after it and explains which assets were excluded. Absent when the total is complete.
-   */
-  partial?: string;
   /** Presale funds counted in the total but not in available wallet coins. */
   presaleFunds?: string;
   balances: readonly PortfolioWalletBalance[];
@@ -48,7 +44,7 @@ export type PortfolioWalletProps = Readonly<{
  * today's move, every coin you hold, and the way to the full portfolio. The sheet itself and its
  * funding row belong to the wallet; this fills it.
  */
-export function PortfolioWallet({ total, today, partial, presaleFunds, balances, profileHref, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, today, presaleFunds, balances, profileHref, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -56,11 +52,9 @@ export function PortfolioWallet({ total, today, partial, presaleFunds, balances,
         <h2 className="vh" id="wl-t">Wallet</h2>
         <span className="wl-v num">
           {whole}{cents ? <span className="rf-c">{cents}</span> : null}
-          {partial ? <span className="rf-c"> · Partial</span> : null}
         </span>
-        {today ? <Delta dir={today.dir} num text={`${today.text} today`} /> : null}
+        {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
-      {partial ? <p className={`k-row-sub ${styles.partialNote}`}>{partial}</p> : null}
       {presaleFunds ? <p className="k-row-sub">{presaleFunds}</p> : null}
       <div className="wl-bals">
         {balances.map((balance) => (
@@ -72,7 +66,9 @@ export function PortfolioWallet({ total, today, partial, presaleFunds, balances,
               <Tile decorative size="sm" src={balance.icon} symbol={balance.symbol} toneKey={balance.key} />
             )}
             <span className={`wl-sym ${styles.sym}`}>{balance.symbol}</span>
-            <span className={`num ${styles.figures}`}>{balance.amount}{balance.usd ? <span>{balance.usd}</span> : null}</span>
+            <span className={`num ${styles.figures}`}>{balance.amount}{balance.usd ? <span>{balance.usd}</span> : null}
+              {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
+            </span>
           </div>
         ))}
       </div>

@@ -8,10 +8,9 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
@@ -28,8 +27,7 @@ import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/bla
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
-import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
@@ -129,39 +127,19 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const recoverQuickBuy = useRef(false);
   const [feedback, setFeedback] = useState(false);
 
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
   const quick = home.quick;
   const viewable = tab === "launches" || tab === "trending";
-  const { open: openSwap } = swap;
-  const trade = useCallback((side: "buy" | "sell", coin: SocialTradeCoin) => openSwap(side === "buy" ? { to: coin } : { from: coin }), [openSwap]);
   const portfolio = usePortfolio({
-    home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen, trade,
+    home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(portfolio.desktop, balances, (open) => {
-    if (open || !recoverQuickBuy.current) return;
-    recoverQuickBuy.current = false;
-    setDockOpen("quick-buy");
-  });
+  const dockAccount = useDockAccount(portfolio.desktop, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
-  // A short or unset amount opens the dock's amount with the board's toast (the ⚡ and the portfolio's bolts).
-  useShellAction("openQuickBuy", () => {
-    const amount = Number(quick.amount);
-    const other = quick.pay === "sui" ? "USDC" : "SUI";
-    kitToast({ text: amount > 0 ? `Not enough ${PAY_COIN[quick.pay]}. Lower the amount, flip to ${other} or top up.` : "Set a quick buy amount first." }, { id: "quick-buy-amount" });
-    if (sheetOpen) {
-      // The modal keeps focus during its exit. Let it finish before opening the amount field.
-      recoverQuickBuy.current = true;
-      setSheetOpen(false);
-      return;
-    }
-    setDockOpen("quick-buy");
-  });
   const announce = useHomeKeys({
     keys, home, viewable, sheet: portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
     onHelp: () => setDockOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
@@ -347,12 +325,11 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
 function useDockAccount(
   portfolio: Portfolio["desktop"],
   balances: Readonly<Record<QuickPay, string>> | null,
-  onOpenChangeComplete: (open: boolean) => void,
 ): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
   if (!portfolio) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
-  return { portfolio: { ...portfolio, onOpenChangeComplete }, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
+  return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }
 
 /**

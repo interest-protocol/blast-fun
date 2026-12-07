@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
@@ -14,7 +14,8 @@ import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import { PortfolioSell, type PortfolioSellPct, type PortfolioSellView } from "../portfolio/PortfolioSell.tsx";
+import scrimStyles from "../../../kit/overlay-scrim.module.css";
+import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import styles from "./DesktopPortfolio.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 
@@ -64,8 +65,8 @@ export type DesktopPortfolioCoin = Readonly<{
    * Left out for the wallet's own SUI and USDC: they are cash, so that row sells and buys nothing.
    */
   buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean }>;
-  /** Its sell row, while open (Sell pressed). */
-  selling?: PortfolioSellView | null;
+  sellBusy?: boolean;
+  sellDisabled?: boolean;
 }>;
 
 /**
@@ -85,11 +86,6 @@ export type DesktopPortfolioProps = Readonly<{
   compactTotal?: string;
   /** Today's change; null while unknown (the figure stays out). */
   today: DesktopMove | null;
-  /**
-   * Some of what you hold has no price, so the total is a subtotal: the dock and the sheet say
-   * " · Partial" after it and explain which assets were excluded. Absent when the total is complete.
-   */
-  partial?: string;
   /** Presale funds counted in the total but not in the coin rows. */
   presaleFunds?: string;
   /** The key that opens the sheet ("P"). */
@@ -98,17 +94,11 @@ export type DesktopPortfolioProps = Readonly<{
   coins: readonly DesktopPortfolioCoin[] | null;
   /** The group chips over the list; left out when every coin is in one group. */
   tabs?: DesktopPortfolioTabs;
-  profileHref: string;
   onDeposit: () => void;
   onWithdraw: () => void;
   onBridge: () => void;
-  /** Sell pressed: opens that coin's sell row, or closes it when open. */
-  onSell: (key: string) => void;
+  onSell: (key: string, pct: PortfolioSellPct) => void;
   onBuy: (key: string) => void;
-  /** A preset picked in the open sell row. */
-  onSellPct?: (key: string, pct: PortfolioSellPct) => void;
-  /** "Sell $X" pressed. */
-  onSellGo?: (key: string) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onOpenChangeComplete?: (open: boolean) => void;
@@ -136,7 +126,7 @@ export function coinCount(count: number): string {
 
 /** Today's move in words, for a total's spoken name: ", up $96.40 today". */
 function todaySaid(today: DesktopMove | null): string {
-  return today ? `, ${today.dir === "flat" ? "flat" : today.dir} ${today.amount} today` : "";
+  return today ? `, ${today.dir === "flat" ? "flat" : today.dir} ${today.amount} over 24 hours` : "";
 }
 
 /**
@@ -150,15 +140,7 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
   const container = usePortalContainer();
   if (!portfolio) return <div className={styles.host}>{children(null)}</div>;
   const shown = portfolio.open ?? own;
-  const selling = portfolio.coins?.find((coin) => coin.selling);
-  const setOpen = (open: boolean, details?: Dialog.Root.ChangeEventDetails) => {
-    // Escape closes an open sell row first, then the sheet (the board's order).
-    if (!open && details?.reason === "escape-key" && selling) {
-      details.cancel();
-      portfolio.onSell(selling.key);
-      document.querySelector<HTMLElement>(`#pf-sheet [data-pt="${CSS.escape(selling.symbol)}"] .pf-sb`)?.focus();
-      return;
-    }
+  const setOpen = (open: boolean) => {
     setOwn(open);
     portfolio.onOpenChange?.(open);
   };
@@ -173,7 +155,7 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
       <Dialog.Root onOpenChange={setOpen} onOpenChangeComplete={portfolio.onOpenChangeComplete} open={shown}>
         {children(<Left portfolio={portfolio} shown={shown} />)}
         <Dialog.Portal container={container}>
-          <Dialog.Backdrop className="k-scrim fixed" data-kit="" />
+          <Dialog.Backdrop className={`k-scrim fixed ${scrimStyles.scrim}`} data-kit="" />
           <Sheet portfolio={portfolio} />
         </Dialog.Portal>
       </Dialog.Root>
@@ -182,22 +164,21 @@ export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: 
 }
 
 function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps; shown: boolean }>) {
-  const { total, compactTotal, today, hotkey, partial } = portfolio;
+  const { total, compactTotal, today, hotkey } = portfolio;
   const [whole, cents] = splitCents(total);
   const short = compactTotal === total ? undefined : compactTotal;
   return (
     <div className="pf-l">
       {/* Base UI's dialog trigger carries the board's classes; the kit has no portfolio button. */}
-      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}.${partial ? ` ${partial}` : ""} ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
+      <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}. ${shown ? "Close" : "Open"}`} className="pf-b" id="pf-b">
         <KeyChip placement="above">{hotkey}</KeyChip>
         <span aria-hidden="true" className="num pf-v">
           <span className={short ? styles.dockExact : undefined}>{whole}<small>{cents}</small></span>
           {short ? <span className={styles.dockCompact}>{short}</span> : null}
-          {partial ? <small className={styles.partial}> · Partial</small> : null}
         </span>
         {today ? (
           <span aria-hidden="true" className="k-delta num pf-d" data-dir={today.dir} data-fx={flash(today)}>
-            {sign(today.dir)}{today.amount} today
+            {sign(today.dir)}{today.amount} 24h
           </span>
         ) : null}
         <svg aria-hidden="true" className="pf-chev" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24">
@@ -225,17 +206,16 @@ function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps;
  * shows, so the sheet never makes you look back at the dock to read them.
  */
 function SheetTotal({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
-  const { total, today, partial } = portfolio;
+  const { total, today } = portfolio;
   const [whole, cents] = splitCents(total);
   return (
     <div className={styles.sum}>
       <span aria-hidden="true" className="num">
         {whole}<small>{cents}</small>
-        {partial ? <small className={styles.partial}> · Partial</small> : null}
       </span>
       {today ? (
         <span aria-hidden="true" className={`k-delta num ${styles.today}`} data-dir={today.dir} data-fx={flash(today)}>
-          {sign(today.dir)}{today.amount} today
+          {sign(today.dir)}{today.amount} 24h
         </span>
       ) : null}
       <span className="vh">{`Worth ${total}${todaySaid(today)}.`}</span>
@@ -248,21 +228,16 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { coins, tabs } = portfolio;
   return (
     // The board lands on Close when the sheet rises; Base UI hands focus back to the total after.
-    <Dialog.Popup className="pf-sheet" id="pf-sheet" initialFocus={close} render={<section />}>
+    <Dialog.Popup className={`pf-sheet ${styles.sheet}`} id="pf-sheet" initialFocus={close} render={<section />}>
       <div className="pf-hd">
-        <Dialog.Title className="pf-h" render={<h2 />}>Portfolio</Dialog.Title>
+        <Dialog.Title className="vh" render={<h2 />}>Portfolio</Dialog.Title>
         <SheetTotal portfolio={portfolio} />
         {portfolio.presaleFunds ? <p className="k-row-sub">{portfolio.presaleFunds}</p> : null}
         <span className={`pf-n num ${styles.count}`}>{coins ? coinCount(coins.length) : ""}</span>
-        <Link className="pf-all" href={portfolio.profileHref}>
-          Profile
-          <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
-        </Link>
         <Dialog.Close aria-label="Close portfolio" className="pf-x" ref={close}>
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
-      {portfolio.partial ? <p className={`k-row-sub ${styles.partialNote}`}>{portfolio.partial}</p> : null}
       {tabs ? (
         <ChipGroup aria-label="Which coins to show" className={styles.tabs} num onValueChange={tabs.onValue} value={tabs.value}
           options={tabs.items.map((item) => ({
@@ -272,7 +247,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           }))} />
       ) : null}
       <div aria-hidden="true" className="pf-th"><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
-      <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list${coins === null ? " k-sk-list" : ""}`}>
+      <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list ${styles.list}${coins === null ? " k-sk-list" : ""}`}>
         {coins === null ? (
           <SkeletonCoins />
         ) : coins.length === 0 ? (
@@ -310,7 +285,7 @@ function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
   const holding = `${coin.name}, ${amount}worth ${coin.value}`;
-  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}.`;
+  if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount} (${gain.pct}).`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
 
@@ -360,41 +335,28 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
 }
 
 /** Sell and the one-tap buy. Cash carries neither, and its cell keeps the column's width. */
-function Actions({ coin, portfolio, sell }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; sell: RefObject<HTMLButtonElement | null> }>) {
-  const { buy, selling } = coin;
+function Actions({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps }>) {
+  const { buy } = coin;
   if (!buy) return <span className={`pf-a ${styles.actions}`} />;
   return (
     <span className={`pf-a ${styles.actions}`}>
-      <KitButton aria-expanded={Boolean(selling)} aria-label={`Sell ${coin.name}`} className="pf-sb" onClick={() => portfolio.onSell(coin.key)} ref={sell} size="xs" variant="line">Sell</KitButton>
+      <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
-        onClick={() => {
-          if (!buy.busy) portfolio.onBuy(coin.key);
-        }} />
+        onClick={() => portfolio.onBuy(coin.key)} />
     </span>
   );
 }
 
 function Row({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps }>) {
-  const { selling } = coin;
   const missing = coin.gainMissing ?? {};
-  const sell = useRef<HTMLButtonElement>(null);
-  const wasBusy = useRef(false);
-  // A sale that ends closes the row; focus goes back to its Sell, as the board's does.
-  useEffect(() => {
-    if (wasBusy.current && !selling?.busy) sell.current?.focus();
-    wasBusy.current = selling?.busy ?? false;
-  }, [selling?.busy]);
   return (
-    <li className="pf-r" data-pt={coin.symbol} data-sell={selling ? "true" : "false"}>
+    <li className="pf-r" data-pt={coin.symbol}>
       <div className="pf-row">
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />
         <GainCell coin={coin} missing={missing} />
-        <Actions coin={coin} portfolio={portfolio} sell={sell} />
+        <Actions coin={coin} portfolio={portfolio} />
       </div>
-      {selling ? (
-        <PortfolioSell name={coin.name} onGo={() => portfolio.onSellGo?.(coin.key)} onPct={(pct) => portfolio.onSellPct?.(coin.key, pct)} sell={selling} />
-      ) : null}
     </li>
   );
 }

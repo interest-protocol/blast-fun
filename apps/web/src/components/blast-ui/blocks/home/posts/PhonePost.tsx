@@ -62,7 +62,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
             {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
           </Button>
           {post.quickBuy ? (
-            <QuickBuy busy={post.quickBuy.busy} form="phone" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
+            <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} form="phone" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
           ) : null}
         </div>
         {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}

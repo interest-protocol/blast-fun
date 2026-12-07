@@ -4,4 +4,3 @@
  */
 .sym.sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .figures.figures { flex: 0 0 auto; }
-.partialNote.partialNote { white-space: normal; overflow-wrap: anywhere; }

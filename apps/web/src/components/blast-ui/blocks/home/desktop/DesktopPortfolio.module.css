@@ -22,9 +22,6 @@
 .sum > :global(.num) { font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .sum > :global(.num) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
 .today { font-size: 13px; line-height: 18px; font-weight: 600; }
-/* " · Partial" after a subtotal: the same muted small as the cents, never bold, never wrapped. */
-.partial { font-weight: 500; white-space: nowrap; }
-.partialNote.partialNote { margin: 0 1rem 0.5rem; white-space: normal; overflow-wrap: anywhere; }
 /* The group chips over the list, lined up with the Coin column. */
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px 16px; }
 .tabs :global(.k-chip) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
@@ -33,3 +30,22 @@
 .none { color: var(--c-muted, #98989F); }
 /* The chips already count each group, so the header's count goes before the title's figures do. */
 @media (max-width: 860px) { .count { display: none; } }
+
+.sheet.sheet { block-size: min(35rem, calc(100dvh - 4rem)); }
+.list.list { flex: 1; min-block-size: 0; }
+
+.sellMenu {
+  min-inline-size: 5rem;
+  padding: 4px;
+  border-radius: var(--rd-m);
+  background: var(--c-card, #141419);
+  box-shadow: inset 0 0 0 1px var(--c-hair, #292931), 0 8px 24px #0005;
+}
+.sellPreset {
+  padding: 8px 16px;
+  border-radius: var(--rd-s);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sellPreset:is(:hover, [data-highlighted]) { background: var(--c-raised, #24242b); }

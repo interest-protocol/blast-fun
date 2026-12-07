@@ -190,7 +190,11 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
       spark: view.spark ?? null,
       curve: view.progress,
       ...(view.tick === undefined ? {} : { tick: view.tick }),
-      buy: buy ? { label: quickBuyLabel(buy.pill.amount, buy.pill.coin, coin.row.name), busy: home.buys.busy.has(homeCoinKey(coin.row)) } : null,
+      buy: buy ? {
+        label: quickBuyLabel(buy.pill.amount, buy.pill.coin, coin.row.name),
+        busy: home.buys.busy.has(homeCoinKey(coin.row)),
+        ...(buy.pay === home.quick.pay ? {} : { amount: buy.pill.amount, coin: buy.pill.coin }),
+      } : null,
     };
   };
 

@@ -3,9 +3,8 @@ import { PortfolioSheetExample } from "../portfolio/example-portfolio.tsx";
 
 const examples: KitExample[] = [
   {
-    // Every control works: Sell opens a row, a preset fills the line, "Sell $X" goes busy then closes it.
     id: "desktop-portfolio",
-    title: "Portfolio sheet (Sell, presets and Sell $X work)",
+    title: "Portfolio sheet with Quick Sell",
     frame: "desktop",
     height: 900,
     render: () => <PortfolioSheetExample />,
@@ -16,14 +15,6 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 900,
     render: () => <PortfolioSheetExample coins="loading" />,
-  },
-  {
-    // Some of what you hold has no price, so the total is a subtotal: " · Partial" on the dock and in the sheet.
-    id: "desktop-portfolio-partial",
-    title: "Portfolio sheet, a partial total (an unpriced holding)",
-    frame: "desktop",
-    height: 900,
-    render: () => <PortfolioSheetExample partial />,
   },
   {
     id: "desktop-portfolio-empty",

@@ -241,7 +241,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, sho
 }>) {
   const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
   if (rows.length === 0) {
-    if (view === "grid" && !loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
+    if (!loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
@@ -350,7 +350,7 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
   const empty = followingEmpty(signedOut, failed, all.length > 0);
   return <div aria-label="Following" role="tabpanel">
     <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label="Following" loading={loading} pops={pops}
-      rows={signedOut ? [] : rows} view="list" />
+      rows={signedOut ? [] : rows} showEmptyDance={data !== undefined && !signedOut && !failed && all.length === 0} view="list" />
     {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
     <ListEnd key={JSON.stringify(filter)} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore}
       pending={read.isFetchingNextPage} retry={read.isFetchNextPageError ? () => void fetchNextPage() : undefined} shown={want} />

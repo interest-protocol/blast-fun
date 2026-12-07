@@ -34,6 +34,7 @@ test("summary keeps exact totals and whole-wallet daily change without chart ser
   assert.ok(Math.abs(result.coin_summary!.today!.pct - 12.005 / 22.005 * 100) < 1e-10);
   assert.equal(calls.length, 1);
   assert.ok(calls[0]!.includes("at_day_open"));
+  assert.equal("move_24h" in result.coin_summary!, false, "older summary clients keep the strict response shape");
 });
 
 test("an unpriced coin preserves known cents, omits daily change, and avoids history reads", async () => {
@@ -43,6 +44,19 @@ test("an unpriced coin preserves known cents, omits daily change, and avoids his
   const missing = await summarizePortfolio(db, { ...portfolio, coins: null }, 1000);
   assert.equal(missing.coins, null);
   assert.equal(missing.coin_summary?.value_usd, null);
+});
+
+test("opted-in summaries measure the priced holdings against rolling 24-hour prices", async () => {
+  const db = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "4", at_24h: "0 2", at_day_open: "0 4" },
+    { ord: 2, price_usd: "2", at_24h: "0 1", at_day_open: "0 2" },
+  ] }) } as unknown as ReadableDatabase;
+  const full = await summarizePortfolio(db, portfolio, 1000, true);
+  assert.equal(full.coin_summary?.today?.usd, 2, "legacy daily figure still uses the coin's midnight price");
+  assert.equal(full.coin_summary?.move_24h?.usd, 12.005);
+  const partial = await summarizePortfolio(db, { ...portfolio, coins: [...portfolio.coins!, { ...portfolio.coins![0]!, coin_type: "unknown", value_usd: null }] }, 1000, true);
+  assert.equal(partial.coin_summary?.today, null);
+  assert.deepEqual(partial.coin_summary?.move_24h, full.coin_summary?.move_24h);
 });
 
 test("history failure leaves the portfolio summary usable", async () => {

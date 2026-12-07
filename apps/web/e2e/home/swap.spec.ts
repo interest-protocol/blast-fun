@@ -102,6 +102,9 @@ test("desktop: each side can browse and search for coins", async (t) => {
   assert.deepEqual(await scopes.getByRole("radio").allTextContents(), ["All", "Trending", "New", "Graduated"]);
   await dialog.getByRole("region", { name: "Recent" }).getByRole("button", { name: /, AUG, / }).waitFor();
   await dialog.getByRole("region", { name: "Yours" }).getByRole("button", { name: /^Sui, SUI, you hold / }).waitFor();
+  await dialog.getByRole("region", { name: "Ecosystem" }).getByRole("button", { name: /^Walrus, WAL/ }).waitFor();
+  await dialog.getByRole("region", { name: "Memes" }).getByRole("button").first().waitFor();
+  const pickerHeight = (await dialog.boundingBox())?.height;
   await scopes.getByRole("radio", { name: "Trending", exact: true }).click();
   await dialog.getByRole("region", { name: "Trending" }).getByRole("button").first().waitFor();
   assert.equal(await dialog.getByRole("region", { name: "Yours" }).count(), 0);
@@ -109,7 +112,10 @@ test("desktop: each side can browse and search for coins", async (t) => {
   // Search finds a coin by ticker; a word with no coin says so.
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("zzzz");
   await dialog.getByText("Try a ticker or a name").waitFor();
+  assert.equal((await dialog.boundingBox())?.height, pickerHeight, "no matches use the same height as a full picker");
   await dialog.getByRole("textbox", { name: "Search coins" }).fill("USDC");
+  await dialog.getByRole("region", { name: "Results" }).waitFor();
+  assert.equal((await dialog.boundingBox())?.height, pickerHeight, "one match uses the same height as a full picker");
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();

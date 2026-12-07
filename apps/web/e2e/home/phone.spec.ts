@@ -180,8 +180,7 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   });
   await home.row("MOON").waitFor();
 
-  await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: /^Quick buy amount/ }).click();
+  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.waitFor();
   const field = sheet.getByRole("textbox", { name: "Amount" });

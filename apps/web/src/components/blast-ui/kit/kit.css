@@ -555,7 +555,7 @@
 [data-blast-ui] .k-qbuy>.k-spin{display:none;width:14px;height:14px}
 [data-blast-ui] .k-qbuy[aria-busy="true"]{cursor:progress}
 [data-blast-ui] .k-qbuy[aria-busy="true"]>.k-spin{display:block;animation:k-spin .8s linear infinite}
-[data-blast-ui] .k-qbuy:disabled,[data-blast-ui] .k-qbuy[aria-disabled="true"]{color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);cursor:not-allowed}
+[data-blast-ui] .k-qbuy:disabled,[data-blast-ui] .k-qbuy[data-unavailable="true"]{color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08)}
 [data-blast-ui] .k-toast-act:focus-visible,[data-blast-ui] .k-qbuy:focus-visible,[data-blast-ui] .k-scrim:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 [data-blast-ui] .k-toast-act:active,[data-blast-ui] .k-qbuy:active{transform:scale(.97)}
 [data-blast-ui] .k-qbuy:disabled:active,[data-blast-ui] .k-qbuy[aria-busy="true"]:active{transform:none;background-color:transparent}
@@ -1424,7 +1424,7 @@
 [data-blast-ui] .k-qbuy>.k-spin{display:none;width:14px;height:14px}
 [data-blast-ui] .k-qbuy[aria-busy="true"]{cursor:progress}
 [data-blast-ui] .k-qbuy[aria-busy="true"]>.k-spin{display:block;animation:k-spin .8s linear infinite}
-[data-blast-ui] .k-qbuy:disabled,[data-blast-ui] .k-qbuy[aria-disabled="true"]{color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);cursor:not-allowed}
+[data-blast-ui] .k-qbuy:disabled,[data-blast-ui] .k-qbuy[data-unavailable="true"]{color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08)}
 [data-blast-ui] .k-qb:focus-within>.k-qbo{opacity:1;pointer-events:auto}
 [data-blast-ui] .k-qb:focus-within .k-qbuy{transform:none}
 [data-blast-ui] .k-x:focus-visible,[data-blast-ui] .k-toast-act:focus-visible,[data-blast-ui] .k-qbuy:focus-visible,[data-blast-ui] .k-scrim:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}

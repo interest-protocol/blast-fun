@@ -134,16 +134,21 @@ async function quoteEth(sheet: Locator, amount: string) {
 }
 
 for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: the chain picker searches and opens more chains`, async (t) => {
+  test(`${frame}: the chain picker shows all eleven chains and searches within the selected chain`, async (t) => {
     const { sheet } = await catalogFrame(t, frame, LIVE[frame]);
     await fromCoin(sheet).waitFor();
     assert.equal(await fromCoin(sheet).getAttribute("aria-label"), "From USDC on Base. Change", "the board's USDC on Base first");
     await fromCoin(sheet).click();
     const radios = sheet.locator("[role=radiogroup] [role=radio]");
     await radios.first().waitFor();
-    assert.equal(await radios.count(), 7, "seven chain tiles");
-    await sheet.locator(".ws-more").click();
-    assert.ok((await radios.count()) > 7, "+N chains opens them all");
+    assert.equal(await radios.count(), 11, "all available chain tiles");
+    const hyper = sheet.getByRole("radio", { name: /HyperEVM/ });
+    await hyper.scrollIntoViewIfNeeded();
+    await hyper.waitFor();
+    for (const [chain, file] of [["Avalanche", "avalanche"], ["Solana", "solana"], ["Optimism", "optimism"]]) {
+      const icon = sheet.getByRole("radio", { name: new RegExp(chain) }).locator("img");
+      assert.equal(await icon.getAttribute("src"), `/blast-ui/chains/${file}.svg`);
+    }
 
     const coins = sheet.locator("ul[aria-label='Coins on Base'] button");
     await sheet.locator("#ws-br-q").fill("usd");

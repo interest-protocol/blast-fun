@@ -13,7 +13,7 @@ export function ChainChoice({ chain, disabled, onChange, side }: Readonly<{ chai
     <BlastMenu
       className={styles.chainMenu}
       label={`${side} chain`}
-      placement={() => ({ side: "bottom", align: "start", sideOffset: 6, avoid: "flip", originX: "1.5rem" })}
+      placement={() => ({ side: "bottom", align: "start", sideOffset: 6, avoid: "shift", originX: "1.5rem" })}
       trigger={
         <BlastMenuTrigger
           aria-label={`${side} ${chosen.label}. Change chain`}
@@ -23,7 +23,10 @@ export function ChainChoice({ chain, disabled, onChange, side }: Readonly<{ chai
         />
       }
     >
-      <BlastMenuRadioGroup onValueChange={(next: string) => onChange(next as BridgeChain)} value={chain}>
+      <BlastMenuRadioGroup className={styles.chainGrid} onValueChange={(next) => {
+        const chain = BRIDGE_CHAINS.find((key) => key === next);
+        if (chain) onChange(chain);
+      }} value={chain}>
         {BRIDGE_CHAINS.map((key) => (
           <BlastMenuRadioItem closeOnClick className={styles.chainOption} key={key} label={CHAINS[key].label} onClick={key === chain ? () => onChange(key) : undefined} value={key}>
             <BridgeLogo size={24} src={CHAINS[key].logo} />

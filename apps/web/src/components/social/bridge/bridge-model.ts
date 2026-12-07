@@ -1,3 +1,4 @@
+import { BRIDGE_LOGO } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import { MAYAN_BRIDGE_NETWORKS, mayanBridgeOutput } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
@@ -25,23 +26,6 @@ export type SourceToken = Readonly<{
 
 export type ChainInfo = Readonly<{ label: string; logo: string; kind: "evm" | "solana"; chainId: number | null; tokens: readonly [SourceToken, SourceToken] }>;
 
-/** Local brand marks (public/blast-ui): Ethereum's mark is also ETH's on every EVM chain, Polygon's is POL's, Solana's is SOL's. */
-const LOGO = {
-  base: "/blast-ui/chains/base.svg",
-  ethereum: "/blast-ui/chains/ethereum.svg",
-  arbitrum: "/blast-ui/chains/arbitrum.svg",
-  optimism: "/blast-ui/chains/optimism.svg",
-  polygon: "/blast-ui/chains/polygon.svg",
-  solana: "/blast-ui/chains/solana.svg",
-  avalanche: "/blast-ui/chains/avalanche.png",
-  linea: "/blast-ui/chains/linea.png",
-  unichain: "/blast-ui/chains/unichain.png",
-  hyperevm: "/blast-ui/chains/hyperevm.png",
-  monad: "/blast-ui/chains/monad.png",
-  usdc: "/blast-ui/coins/usdc.svg",
-  sui: "/blast-ui/coins/sui.svg",
-} as const;
-
 /** Leave enough of the native coin for ordinary network fees when using Max. */
 const NATIVE_RESERVE: Readonly<Record<BridgeChain, bigint>> = {
   base: 20_000_000_000_000n,
@@ -60,15 +44,15 @@ const NATIVE_RESERVE: Readonly<Record<BridgeChain, bigint>> = {
 function chainInfo(chain: BridgeChain): ChainInfo {
   const { chainId, label } = MAYAN_BRIDGE_NETWORKS[chain];
   const native = mayanBridgeOutput(chain, "native");
-  const logo = LOGO[chain];
+  const logo = BRIDGE_LOGO[chain];
   return {
     label,
     logo,
     kind: chain === "solana" ? "solana" : "evm",
     chainId: chainId || null,
     tokens: [
-      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: native.symbol === "ETH" ? LOGO.ethereum : logo },
-      { symbol: "USDC", name: "USD Coin", decimals: 6, mayan: MAYAN_BRIDGE_NETWORKS[chain].usdc, native: false, reserve: 0n, logo: LOGO.usdc, standard: chain === "solana" ? "spl" : undefined },
+      { symbol: native.symbol, decimals: native.decimals, mayan: native.contract, native: true, reserve: NATIVE_RESERVE[chain], logo: native.symbol === "ETH" ? BRIDGE_LOGO.ethereum : logo },
+      { symbol: "USDC", name: "USD Coin", decimals: 6, mayan: MAYAN_BRIDGE_NETWORKS[chain].usdc, native: false, reserve: 0n, logo: BRIDGE_LOGO.usdc, standard: chain === "solana" ? "spl" : undefined },
     ],
   };
 }
@@ -97,7 +81,7 @@ export const DESTINATIONS: readonly DestinationToken[] = [
     coinType: "0x2::sui::SUI",
     metadataId: "0x9258181f5ceac8dbffb7030890243caed69a9599d2886d957a9cb7656af3bdb3",
     currencyId: "0xf256d3fb6a50eaa748d94335b34f2982fbc3b63ceec78cafaa29ebc9ebaf2bbc",
-    logo: LOGO.sui,
+    logo: BRIDGE_LOGO.sui,
   },
   {
     symbol: "USDC",
@@ -105,7 +89,7 @@ export const DESTINATIONS: readonly DestinationToken[] = [
     coinType: USDC_COIN_TYPE,
     metadataId: "0x69b7a7c3c200439c1b5f3b19d7d495d5966d5f08de66c69276152f8db3992ec6",
     currencyId: "0x75cfbbf8c962d542e99a1d15731e6069f60a00db895407785b15d14f606f2b4a",
-    logo: LOGO.usdc,
+    logo: BRIDGE_LOGO.usdc,
   },
 ];
 

@@ -203,28 +203,26 @@ export function sheetDollars(usd: number): string {
   return usd < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
-/**
- * The dock's total and today's move from the shell's portfolio read; null before it is known.
- * `partial` says the figure is only the priced part of what you hold, so the dock and the sheet can
- * say " · Partial" instead of passing a subtotal off as the whole portfolio. Hidden amounts
- * qualify nothing: there is no figure to qualify.
- */
-export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; compactTotal: string; today: DesktopMove | null; partial: boolean }> | null {
+/** The rolling 24-hour move, shown consistently in the Home dock and mobile wallet. */
+export function portfolioMove(pct: number | null): DesktopMove | null {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  const rounded = Math.round(Math.abs(pct) * 100) / 100;
+  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(rounded);
+  return { amount: `${amount}%`, dir: rounded === 0 ? "flat" : pct > 0 ? "up" : "down" };
+}
+
+/** The dock's total and 24-hour price move from the shell's portfolio read. */
+export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; compactTotal: string; today: DesktopMove | null }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   if (total === null) return null;
-  if (hidden) return { total: HIDDEN_AMOUNT, compactTotal: HIDDEN_AMOUNT, today: null, partial: false };
-  const today = summary.today;
+  if (hidden) return { total: HIDDEN_AMOUNT, compactTotal: HIDDEN_AMOUNT, today: null };
   const exact = MONEY.format(total);
   return {
     total: exact,
     compactTotal: compactBalanceAmount(summary, false, exact),
-    today: today === null ? null : {
-      amount: MONEY.format(Math.abs(today.usd)),
-      dir: moveDir(today.usd),
-    },
-    partial: summary.total_usd === null && summary.unpriced_assets === true,
+    today: portfolioMove(summary.today?.pct ?? null),
   };
 }
 
@@ -244,11 +242,14 @@ function gainPct(multiple: number): string {
   return `${sign}${Math.abs(pct).toFixed(1)}%`;
 }
 
-function coinGain(coin: PortfolioCoin): DesktopPortfolioCoin["gain"] {
-  const pnl = figure(coin.pnl_usd);
-  const multiple = figure(coin.pnl_multiple);
-  if (pnl === null || multiple === null) return null;
-  return { amount: sheetDollars(Math.abs(pnl)), dir: moveDir(pnl), pct: gainPct(multiple) };
+export function coinGain(coin: PortfolioCoin, value = holdingUsd(coin)): DesktopPortfolioCoin["gain"] {
+  const basis = figure(coin.basis_usd);
+  const knownBasis = coin.basis_complete && value !== null && basis !== null && basis > 0;
+  const pnl = figure(coin.pnl_usd) ?? (knownBasis ? value - basis : null);
+  const multiple = figure(coin.pnl_multiple) ?? (knownBasis ? value / basis : null);
+  if (pnl === null || multiple === null || !Number.isFinite(pnl) || !Number.isFinite(multiple)) return null;
+  const dir = multiple === 1 ? moveDir(pnl) : multiple > 1 ? "up" : "down";
+  return { amount: sheetDollars(Math.abs(pnl)), dir, pct: gainPct(multiple) };
 }
 
 /**
@@ -276,7 +277,7 @@ function sheetValue(usd: number): string {
 
 /** A holding's dollars, taking the served exact value when the rounded one is a sub-cent zero. */
 function holdingUsd(coin: PortfolioCoin): number | null {
-  return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
+  return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
 }
 
 /** A balance in whole coins, as the sheet and the wallet show it ("140.10"); dust reads <0.01, never 0.00. */
@@ -299,7 +300,7 @@ function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCo
 export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin {
   const name = coin.name ?? coin.symbol;
   const value = holdingUsd(coin);
-  const gain = hidden || value === null ? null : coinGain(coin);
+  const gain = hidden || value === null ? null : coinGain(coin, value);
   return {
     key: coin.coin_type,
     symbol: coin.symbol,

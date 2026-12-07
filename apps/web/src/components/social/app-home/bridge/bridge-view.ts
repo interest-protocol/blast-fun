@@ -13,8 +13,6 @@ import { splitDiagnostic } from "#web/lib/errors.ts";
 import { BRIDGE_CHAINS, type BridgeChain } from "../../bridge/bridge-config.ts";
 import { CHAINS, sourceAddressKey, type TransferState } from "../../bridge/bridge-model.ts";
 
-/** The board shows seven chain tiles, then "+N chains". */
-const SHOWN_CHAINS = 7;
 /** Ours: a chain's token list can run to thousands; the picker draws the first 50 matches (search finds the rest). */
 export const PICK_ROWS = 50;
 
@@ -58,13 +56,10 @@ export function routeName(type: string | null | undefined): string {
   return type === "MCTP" || type === "WH" ? "Standard" : "Fast";
 }
 
-/** The chain tiles: the first seven (the picked chain takes the last tile when it is further down), or all. */
-export function chainTiles(current: BridgeChain, expanded: boolean): BridgePickStep["chains"] {
-  const keys: BridgeChain[] = expanded ? [...BRIDGE_CHAINS] : BRIDGE_CHAINS.slice(0, SHOWN_CHAINS);
-  if (!expanded && !keys.includes(current)) keys[SHOWN_CHAINS - 1] = current;
+/** The bridge lists every external chain with its own brand mark. */
+export function chainTiles(current: BridgeChain): BridgePickStep["chains"] {
   return {
-    options: keys.map((key) => ({ key, name: CHAINS[key].label, tile: chainTile(key), on: key === current })),
-    more: { expanded, label: expanded ? "Less" : `+${BRIDGE_CHAINS.length - SHOWN_CHAINS} chains` },
+    options: BRIDGE_CHAINS.map((key) => ({ key, name: CHAINS[key].label, logo: CHAINS[key].logo, tile: chainTile(key), on: key === current })),
   };
 }
 
@@ -85,7 +80,7 @@ export type PickInputs = Readonly<{
   title: string;
   chain: BridgeChain | "sui";
   /** Chain tiles and search: the other chain's side only. */
-  chains: Readonly<{ expanded: boolean }> | null;
+  chains: boolean;
   query: string;
   tokens: readonly PickToken[];
   current: string;
@@ -113,7 +108,7 @@ export function pickStep({ title, chain, chains, query, tokens, current, held }:
   return {
     step: "pick",
     title,
-    chains: other && chains ? chainTiles(other, chains.expanded) : null,
+    chains: other && chains ? chainTiles(other) : null,
     search: other ? { query, placeholder: `Search coin on ${name}` } : null,
     listLabel: `Coins on ${name}`,
     rows,

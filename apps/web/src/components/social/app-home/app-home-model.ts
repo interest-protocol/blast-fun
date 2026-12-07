@@ -364,7 +364,8 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
 /** The move over the picked window: the stream's, else the read's 1 h baseline, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeWindow }> {
   const window = live.window ?? "24h";
-  const streamed = live.stat?.windows[window]?.changeBps;
+  const streamed = live.stat && live.stat.atMs >= (figures.asOfMs ?? 0)
+    ? live.stat.windows[window]?.changeBps : null;
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
   if (window === "1h") {
     const open = Number(row.live_inputs?.open_1h_usd ?? 0);
@@ -389,7 +390,8 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
   const window = live.window;
-  const streamedVolume = window && live.stat?.windows[window]?.volumeUsd;
+  const streamedVolume = window && live.stat && live.stat.atMs >= row.activity.to_ms
+    ? live.stat.windows[window]?.volumeUsd : null;
   const volumeUsd = streamedVolume ?? row.volume_usd;
   const liveTradeWindow = window && Number(streamedVolume ?? 0) > 0 ? window : null;
   return { ...figures, ...windowChange(row, figures, live), volumeUsd, liveTradeWindow };

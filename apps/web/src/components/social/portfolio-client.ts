@@ -4,6 +4,7 @@ import {
   portfolioCoinPageSchema,
   socialPortfolioSchema,
   PORTFOLIO_BASIS_REASON_PARAM,
+  PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_COINS_PATH,
   SOCIAL_PORTFOLIO_PATH,
   type PortfolioCoinPage,
@@ -36,7 +37,10 @@ export async function fetchPortfolio(
   input: Readonly<{ getAccessToken: AccessTokenSource; summary?: boolean; wallet?: string; signal?: AbortSignal; fetch?: typeof globalThis.fetch }>,
 ): Promise<PortfolioReadResult> {
   const params = new URLSearchParams();
-  if (input.summary) params.set("view", "summary");
+  if (input.summary) {
+    params.set("view", "summary");
+    params.set(PORTFOLIO_ROLLING_MOVE_PARAM, "1");
+  }
   if (input.wallet) params.set("wallet", input.wallet);
   params.set(PORTFOLIO_BASIS_REASON_PARAM, "1");
   const result = await callSocialApi(input, `${SOCIAL_PORTFOLIO_PATH}?${params}`, { method: "GET" }, socialPortfolioSchema);
