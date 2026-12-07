@@ -1,6 +1,6 @@
 /* The board's inline gutter around the ticker pill. */
 [data-blast-ui] .wrap {
-  padding: 0 16px;
+  padding: 0 1rem;
 }
 
 /* The slot before the first buy: the pill's shape, no fill, so a real buy still reads as the loud thing. */
@@ -11,8 +11,8 @@
 
 [data-blast-ui] .bolt {
   flex: 0 0 auto;
-  width: 13px;
-  height: 13px;
+  width: .8125rem;
+  height: .8125rem;
   color: var(--c-bolt, #FFD233);
 }
 
@@ -50,7 +50,7 @@
 
 @media (max-width: 22.5rem) {
   [data-blast-ui] .wrap :global(.tk-in) {
-    gap: 4px;
+    gap: .25rem;
   }
 
   [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) {
