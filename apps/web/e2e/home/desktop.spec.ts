@@ -416,6 +416,8 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   const pico = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
   await pico.getByText("Market cap", { exact: true }).waitFor();
   await pico.getByText("$6.7K", { exact: true }).waitFor();
+  await pico.getByRole("link", { name: /\b\d+ holders\b/ }).waitFor();
+  await pico.locator("[data-holder-count] svg").waitFor();
   assert.equal(await pico.getByRole("link", { name: "Pico website" }).getAttribute("href"), "https://pico.example");
   await pico.getByRole("link", { name: "Pico website" }).click({ trial: true });
   await pico.getByRole("link", { name: "Pico on X" }).click({ trial: true });
@@ -454,6 +456,7 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   const trending = page.getByRole("list", { name: "Trending", exact: true });
   const trendingPico = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
   await trendingPico.getByRole("link", { name: "Pico website" }).waitFor();
+  await trendingPico.locator("[data-holder-count] svg").waitFor();
   const trendingAugust = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
   await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
 });
@@ -490,6 +493,8 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   await table.waitFor({ timeout: 15_000 });
   assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
     `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+
+  await table.getByRole("cell", { name: /^\d+ holders$/ }).first().waitFor();
 
   // The column header controls the order of the visible table.
   await table.getByRole("button", { name: /^Sort by market cap/ }).click();

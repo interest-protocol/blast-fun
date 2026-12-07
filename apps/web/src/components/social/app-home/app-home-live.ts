@@ -22,6 +22,7 @@ export type LiveStat = Readonly<{
   /** The market cap's 24 h move, in basis points. */
   changeBps: number | null;
   holders: number | null;
+  holdersAtMs: number | null;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, Readonly<{ volumeUsd: string | null; changeBps: number | null }>>>>;
@@ -57,7 +58,9 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
-    holders: frame.holders ?? current?.holders ?? null, progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
+    holders: frame.holders ?? current?.holders ?? null,
+    holdersAtMs: frame.holders == null ? current?.holdersAtMs ?? null : frame.timestamp_ms,
+    progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
   };
 }
 
@@ -68,7 +71,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
 export function advanceLifecycle(current: LiveStat | undefined, known: string | null, checkpoint: number, atMs: number): LiveStat {
   const from = later(known, current?.lifecycle ?? null);
   const next = LIFECYCLES[Math.min(stage(from) + 1, LIFECYCLES.length - 1)] ?? null;
-  const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, progressBps: null, windows: {} };
+  const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {} };
   return { ...base, lifecycle: next, ...(next === "migration_ready" || next === "migrated" ? { progressBps: 10_000 } : {}) };
 }
 
@@ -160,7 +163,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     const flow = stat.w[window];
     if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
   }
-  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, progressBps: stat.p, windows };
+  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, holdersAtMs: stat.h === null ? null : stat.t, progressBps: stat.p, windows };
 }
 
 /** Every lane coin's streamed numbers, by stat key; the newest checkpoint wins where lanes share a coin. */

@@ -14,6 +14,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { HolderCount } from "../HolderCount.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 
@@ -86,6 +87,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           <b><span>{coin.symbol}</span></b>
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           {coin.verified ? <VerifiedMark size="s" /> : null}
+          <HolderCount count={coin.holders} hidden />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <span className="lr2-l2">
@@ -114,6 +116,7 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
         <span className="k-row-title k-name">
           <span><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
+          <HolderCount count={coin.holders} hidden />
         </span>
         <span className="k-row-sub ps-sub">
           <span className="ps-tk"><span>{coin.symbol}</span></span>

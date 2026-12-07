@@ -13,6 +13,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
+import { HolderCount, HolderIcon, holdersLabel } from "../HolderCount.tsx";
 import styles from "./DesktopTrending.module.css";
 
 /** A column the table sorts by. */
@@ -105,6 +106,7 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
 
 function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; hasBuy: boolean; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
+  const holderLabel = coin.holders == null ? undefined : holdersLabel(coin.holders);
   const tick = coin.tick ?? 0;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
@@ -117,7 +119,10 @@ function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{
             {row.blast ? <BlastTag /> : null}
             {coin.verified ? <VerifiedMark /> : null}
           </span>
-          <span className="k-row-sub">{row.sub}</span>
+          <span className={`k-row-sub ${styles.coinSub}`}>
+            <span className={styles.identity}>{row.sub}</span>
+            <span className={styles.inlineHolders}><HolderCount count={coin.holders} /></span>
+          </span>
         </span>
       </span>
       <Figure className="tr-px" note="No price for this coin yet" say={row.price?.say} text={row.price?.text} tick={tick} />
@@ -130,7 +135,11 @@ function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{
       <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
-      {holders ? <span className="tr-n tr-hold" role="cell">{row.holders}</span> : null}
+      {holders ? (
+        <span aria-label={holderLabel} className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={holderLabel}>
+          {row.holders === null ? null : <><HolderIcon />{row.holders}</>}
+        </span>
+      ) : null}
       <TradesCell tick={tick} trades={row.trades} />
       {hasBuy ? <span className={styles.buyCell} role="cell">
         {quickBuy ? (

@@ -100,3 +100,14 @@
     column-gap: 0.5rem;
   }
 }
+
+@media (max-width: 24rem) {
+  [data-blast-ui] .row:global(.m) {
+    column-gap: .375rem;
+    padding-inline-start: .375rem;
+  }
+
+  [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
+    min-inline-size: 0;
+  }
+}

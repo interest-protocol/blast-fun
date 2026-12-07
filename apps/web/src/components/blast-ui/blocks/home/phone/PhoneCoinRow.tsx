@@ -10,6 +10,7 @@ import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
+import { HolderCount } from "../HolderCount.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -86,6 +87,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
         <span className="lr-l1">
           <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
+          <HolderCount count={coin.holders} />
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
@@ -116,6 +118,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
+          <HolderCount count={coin.holders} />
         </span>
         <span className="k-row-sub">
           <span className="lr-tk">{coin.symbol}</span>

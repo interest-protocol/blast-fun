@@ -25,6 +25,7 @@ export type HomeCoinView = Readonly<{
   progress: number | null;
   priceUsd: string | null;
   marketCap: string | null;
+  holders: number | null;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
@@ -124,6 +125,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,
     marketCap: shownCap === "—" ? null : shownCap,
+    holders: figures.holders,
     change: traded === true ? changeView(figures.changeBps) : null,
     changeMissing: traded === false ? "no-trades" : "no-baseline",
     changePeriod: SPOKEN_WINDOW[window],

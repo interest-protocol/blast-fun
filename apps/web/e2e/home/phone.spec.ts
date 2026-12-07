@@ -71,6 +71,27 @@ test("phone: the first visit lands on New, even with a lane remembered from befo
   assert.equal(await checkedLane(home.page), "New", "a new visit opens on New again");
 });
 
+test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 844 });
+  const coin = row("PICO");
+  const count = coin.locator("[data-holder-count]");
+  await count.locator("svg").waitFor();
+  const before = await count.boundingBox();
+  assert.ok(before);
+  await live();
+
+  await stub.tick({ symbol: "PICO", capPct: 0, holders: 0 });
+  await coin.getByRole("link", { name: /\b0 holders\b/ }).waitFor();
+  await stub.tick({ symbol: "PICO", capPct: 0, holders: 1200 });
+  await coin.getByRole("link", { name: /\b1,200 holders\b/ }).waitFor();
+  assert.equal(await count.locator("span[aria-hidden]").innerText(), "1.2K");
+  assert.deepEqual(await count.boundingBox(), before);
+  const number = await count.locator("span[aria-hidden]").boundingBox();
+  const figures = await coin.locator(".lr-end").boundingBox();
+  assert.ok(number && figures && number.x + number.width <= figures.x);
+});
+
 test("phone: touch-dragging the market cap handles filters the Launches lane", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();

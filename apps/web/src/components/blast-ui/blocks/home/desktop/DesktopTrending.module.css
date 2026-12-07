@@ -31,6 +31,29 @@
   .noHold.noHold.noLiq { --tr: var(--tr-main-columns) 5.25rem; }
 }
 
+.holdersCell {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .1875rem;
+}
+
+.inlineHolders { display: none; }
+
+@container (max-width: 840px) {
+  .coinSub {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+  }
+  .identity {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inlineHolders:not(:empty) { display: inline-flex; }
+}
+
 /* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */
 .buys[data-buys="0"] { width: 0%; }
 .buys[data-buys="1"] { width: 1%; }

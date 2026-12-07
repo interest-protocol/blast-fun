@@ -55,7 +55,7 @@ const stats = (entries: readonly (readonly [number, LiveStat])[]) => new Map(ent
 
 test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint wins across lanes", () => {
   assert.equal(laneStat(stat({ k: 0 })), null);
-  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
+  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
   const stats = laneStats({ new: view([laneCoin(1, 0, { s: stat({ k: 5, m: "1.00" }) })]), graduating: view([laneCoin(1, 0, { s: stat({ k: 9, m: "2.00" }) })]) });
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });
@@ -112,10 +112,11 @@ test("lane board: a read row takes the lane's newer unstreamed numbers, never ol
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
-  const next = mergeStat(first, frame(1, { checkpoint: 101, holders: null, windows: undefined }));
+  const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");
+  assert.equal(next.holdersAtMs, first.holdersAtMs);
   assert.deepEqual(next.windows, {});
   const migrated = { ...first, lifecycle: "migrated" };
   assert.equal(mergeStat(migrated, frame(1, { checkpoint: 102, lifecycle: "live" })).lifecycle, "migrated");

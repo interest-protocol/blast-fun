@@ -43,3 +43,16 @@
 [data-blast-ui] .enter[data-enter="6"] {
   animation-delay: 168ms;
 }
+
+.byline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem;
+}
+
+.identity {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

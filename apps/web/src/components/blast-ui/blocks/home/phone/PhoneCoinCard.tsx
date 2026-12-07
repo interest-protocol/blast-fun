@@ -10,6 +10,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
+import { HolderCount } from "../HolderCount.tsx";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
@@ -55,9 +56,12 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <span className="lg-sub">
-          <span>{coin.symbol}</span>
-          {coin.creator ? <> · <span>{`@${coin.creator.name}`}</span></> : null}
+        <span className={`lg-sub ${styles.byline}`}>
+          <span className={styles.identity}>
+            {coin.symbol}
+            {coin.creator ? ` · @${coin.creator.name}` : null}
+          </span>
+          <HolderCount count={coin.holders} />
         </span>
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
       </Link>

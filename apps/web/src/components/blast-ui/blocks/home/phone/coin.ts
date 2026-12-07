@@ -20,6 +20,7 @@ export type PhoneCoin = Readonly<{
   priceUsd: string | null;
   /** As shown: "$9.4K". */
   marketCap: string | null;
+  holders?: number | null;
   /** The 24-hour change as shown ("+1.8%", "−6.0%"). */
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("2m", "1h", "3d"). */

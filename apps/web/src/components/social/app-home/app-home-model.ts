@@ -308,7 +308,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd" | "liveTradeWindow">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd" | "liveTradeWindow" | "holders">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
   if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
@@ -329,23 +329,18 @@ function capFromPrice(row: AppHomeCoin, priceUsd: string | null): string | null 
 
 function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics | undefined): Figures {
   const market = metric?.market;
-  let next = figures;
-  if (market && market.interval_end_ms > (figures.asOfMs ?? 0)) {
-    const cap = market.market_cap_usd;
-    next = {
-      ...next,
-      marketCapUsd: cap ?? next.marketCapUsd,
-      priceUsd: (cap && priceFromCap(row, cap)) ?? next.priceUsd,
-      changeBps: market.change_24h_bps === null ? next.changeBps : Number(market.change_24h_bps),
-      asOfMs: market.interval_end_ms,
-    };
-  }
-  const holders = metric?.holders;
-  if (holders != null && (row.holders_as_of_ms === null || (market?.interval_end_ms ?? 0) >= row.holders_as_of_ms)) next = { ...next, holders };
-  return next;
+  if (!market || market.interval_end_ms <= (figures.asOfMs ?? 0)) return figures;
+  const cap = market.market_cap_usd;
+  return {
+    ...figures,
+    marketCapUsd: cap ?? figures.marketCapUsd,
+    priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
+    changeBps: market.change_24h_bps === null ? figures.changeBps : Number(market.change_24h_bps),
+    asOfMs: market.interval_end_ms,
+  };
 }
 
-/** A `coin_stats` frame newer than what is shown replaces its numbers; holders stay when it has none. */
+/** A newer `coin_stats` frame updates the price-based figures. */
 function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
   if (!stat) return figures;
   const progressBps = stat.progressBps ?? figures.progressBps;
@@ -355,7 +350,6 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
     priceUsd: (cap && priceFromCap(row, cap)) ?? figures.priceUsd,
     marketCapUsd: cap ?? figures.marketCapUsd,
     changeBps: stat.changeBps ?? figures.changeBps,
-    holders: stat.holders ?? figures.holders,
     progressBps,
     asOfMs: stat.atMs,
   };
@@ -378,13 +372,21 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   return { changeBps: figures.changeBps, changeWindow: "24h" };
 }
 
+/** Compare holder observations independently of prices. A missing observation keeps the last count. */
+function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | null {
+  const readAt = row.holders_as_of_ms ?? 0;
+  const metricAt = metric?.market?.interval_end_ms ?? 0;
+  const hasMetric = metric?.holders != null && metricAt >= readAt;
+  if (stat?.holders != null && (stat.holdersAtMs ?? 0) > (hasMetric ? metricAt : readAt)) return stat.holders;
+  return hasMetric ? metric.holders : row.holders;
+}
+
 /** Newest wins: a live figure replaces the read's only when it was observed after the read's own. */
 export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigures {
   let figures: Figures = {
     priceUsd: row.price_usd,
     marketCapUsd: row.market_cap_usd,
     changeBps: row.change_24h_bps,
-    holders: row.holders,
     progressBps: row.progress_bps,
     asOfMs: row.price_as_of_ms,
   };
@@ -396,7 +398,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     ? live.stat.windows[window]?.volumeUsd : null;
   const volumeUsd = streamedVolume ?? row.volume_usd;
   const liveTradeWindow = window && Number(streamedVolume ?? 0) > 0 ? window : null;
-  return { ...figures, ...windowChange(row, figures, live), volumeUsd, liveTradeWindow };
+  return { ...figures, ...windowChange(row, figures, live), holders: holdersOf(row, live), volumeUsd, liveTradeWindow };
 }
 
 /** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
