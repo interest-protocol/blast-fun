@@ -16,6 +16,7 @@ import { useLaunchpadSigners } from "#web/components/launchpad/transaction/Launc
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import type { TradeSettlement } from "../../trade/trade-kit";
+import { readTradeSettlement } from "../../trade/trade-settlement";
 import { isOffered } from "../../trades/trade-quote-view";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
 
@@ -221,15 +222,8 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
 
 function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: boolean; digest: string }>): SellOutcome {
   return step.sent
-    ? { kind: "ok", sent: true, toasted: false, recheck: () => readCurveSettlement(client, step.digest) }
+    ? { kind: "ok", sent: true, toasted: false, recheck: () => readTradeSettlement(client, step.digest) }
     : { kind: "ok", sent: false, toasted: false };
-}
-
-async function readCurveSettlement(client: ClientWithCoreApi, digest: string): Promise<TradeSettlement> {
-  const result = await client.core.getTransaction({ digest, include: { effects: true } });
-  const transaction = result.Transaction ?? result.FailedTransaction;
-  if (!transaction?.effects || transaction.checkpoint == null || transaction.effects.transactionDigest !== digest) return "pending";
-  return transaction.effects.status.success ? "confirmed" : "failed";
 }
 
 /** The buy path's own words for "nothing was sent", said as a sale. */

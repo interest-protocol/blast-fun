@@ -11,9 +11,9 @@ import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
-import type { runTrade as RunTrade } from "../trades/trade-flow";
-import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
-import { settleTrade } from "../trades/trades-client";
+import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
+import type { TradeSendInput, TradeSendResult } from "./trade-kit";
+import { readTradeSettlement } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -86,8 +86,9 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const { runTrade } = await deps.flow();
-  const result = await runTrade(
-    { api: deps.api, client: deps.client(), signer, ...(input.onPhase ? { onPhase: input.onPhase } : {}) },
+  const client = deps.client();
+  const run = await runTrade(
+    { api: deps.api, client, signer, ...(input.onPhase ? { onPhase: input.onPhase } : {}) },
     {
       quoteId: quote.quote_id,
       amountIn: quote.amount_in,
@@ -98,6 +99,7 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
       inDecimals: coins.in.decimals,
     },
   );
+  const result = keepUnverifiedSettlement(run, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
@@ -111,23 +113,23 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
     ...(words.sub === null ? {} : { sub: words.sub }),
     ...(href ? { href, link: `View on ${EXPLORER_NAMES[deps.explorer]}` } : {}),
   }); } catch { /* The submitted transaction remains successful or pending. */ }
-  return settlementResult(result, words.title, deps.api, input.trackPending);
+  return settlementResult(result, words.title, client, input.trackPending);
 }
 
 function settlementResult(
-  result: Extract<Awaited<ReturnType<typeof RunTrade>>, { status: "traded" | "pending" }>,
+  result: Extract<TradeResult, { status: "traded" | "pending" }>,
   title: string,
-  api: SocialApiOptions,
+  client: ClientWithCoreApi,
   trackPending?: boolean,
 ): TradeSendResult {
   if (result.status === "traded") return { status: "traded", title };
-  if (!trackPending) return { status: "pending", title };
-  return { status: "pending", title, recheck: () => readTradeSettlement(api, result.trade.trade_id) };
+  const { digest } = result.trade;
+  if (!trackPending || digest === null) return { status: "pending", title };
+  return { status: "pending", title, recheck: () => readTradeSettlement(client, digest) };
 }
 
-async function readTradeSettlement(api: SocialApiOptions, tradeId: string): Promise<TradeSettlement> {
-  const answer = await settleTrade(api, tradeId);
-  if (answer.status !== "ok" || answer.body.trade_id !== tradeId) return "pending";
-  if (answer.body.status === "confirmed") return "confirmed";
-  return answer.body.status === "failed" ? "failed" : "pending";
+function keepUnverifiedSettlement(result: TradeResult, trackPending?: boolean): TradeResult {
+  // A log expiry can mean the indexer has not seen the digest. A fill check can fail after execution.
+  if (!trackPending || result.status !== "failed" || result.trade?.status !== "failed" || result.trade.digest === null) return result;
+  return result.code === "expired" || result.code === "price_moved" ? { status: "pending", trade: result.trade } : result;
 }

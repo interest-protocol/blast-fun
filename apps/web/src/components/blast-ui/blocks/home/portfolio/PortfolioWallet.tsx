@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
-import { KitButtonLink } from "../../../kit/KitButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import styles from "./PortfolioWallet.module.css";
@@ -33,18 +32,14 @@ export type PortfolioWalletProps = Readonly<{
   /** Presale funds counted in the total but not in available wallet coins. */
   presaleFunds?: string;
   balances: readonly PortfolioWalletBalance[];
-  /** Your profile, where the whole portfolio lives. */
-  profileHref: string;
-  /** The wallet sheet's own row between the balances and the Portfolio link (Deposit, Withdraw, Bridge). */
+  /** The wallet sheet's funding actions (Deposit, Withdraw, Bridge). */
   children?: ReactNode;
 }>;
 
 /**
- * The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with
- * today's move, every coin you hold, and the way to the full portfolio. The sheet itself and its
- * funding row belong to the wallet; this fills it.
+ * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, today, presaleFunds, balances, profileHref, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, today, presaleFunds, balances, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -73,10 +68,6 @@ export function PortfolioWallet({ total, today, presaleFunds, balances, profileH
         ))}
       </div>
       {children}
-      <KitButtonLink className="wl-pf" href={profileHref} variant="text"
-        icon={<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="18"><path d="M3 3v18h18M7 15l4-4 3 3 6-6" /></svg>}>
-        Portfolio
-      </KitButtonLink>
     </>
   );
 }

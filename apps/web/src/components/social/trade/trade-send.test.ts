@@ -73,7 +73,7 @@ function built(quote: SocialTradeQuote, payer: "blast" | "wallet", bytes: Uint8A
 
 type Call = Readonly<{ url: string; body: unknown }>;
 
-function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolean; create: (body: Record<string, unknown>) => { status: number; body: unknown }; settled?: SocialTrade | (() => SocialTrade) }>) {
+function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolean; create: (body: Record<string, unknown>) => { status: number; body: unknown }; settled?: SocialTrade }>) {
   const calls: Call[] = [];
   const executed: Uint8Array[] = [];
   const played: string[] = [];
@@ -91,9 +91,7 @@ function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolea
       return Response.json(answer.body, { status: answer.status });
     }
     if (path.endsWith("/execute")) return Response.json({ digest: trade?.digest, effects: { status: "success" } });
-    if (trade !== null && path === socialTradeSettlePath(trade.trade_id)) return Response.json(
-      typeof options.settled === "function" ? options.settled() : options.settled ?? { ...trade, status: "confirmed", amount_out_filled: trade.amount_out, transaction_bytes: null },
-    );
+    if (trade !== null && path === socialTradeSettlePath(trade.trade_id)) return Response.json(options.settled ?? { ...trade, status: "confirmed", amount_out_filled: trade.amount_out, transaction_bytes: null });
     throw new Error(`unexpected ${path}`);
   }) as typeof globalThis.fetch;
   const sponsored: CommitSigner = { fee: "sponsored", address: ADDRESS, signTransaction: async (bytes) => { signed.push(bytes); return "c2lnbmF0dXJl"; } };
@@ -271,20 +269,29 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   assert.equal(h.moved(), 1);
 });
 
-test("a pending trade can reconcile the same record after a failure without signing or sending again", async () => {
-  const quote = buyQuote("blast");
+test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {
+  const quote = sellQuote();
   const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
-  let settled: SocialTrade = { ...pending, transaction_bytes: null };
-  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: () => settled });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY, trackPending: true });
+  const settled: SocialTrade = { ...pending, status: "failed", failure_code: "expired", transaction_bytes: null };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled });
+  const client = h.deps.client();
+  let effectDigest = "other-digest";
+  let checkpoint: string | null = "100";
+  client.core.getTransaction = (async ({ digest }: { digest: string }) => {
+    assert.equal(digest, pending.digest);
+    return { $kind: "FailedTransaction", FailedTransaction: { checkpoint, effects: { status: { success: false }, transactionDigest: effectDigest } } };
+  }) as typeof client.core.getTransaction;
+  const result = await sendTrade({ ...h.deps, client: () => client }, { quote, coins: COINS_SELL, trackPending: true });
   assert.ok(result.status === "pending" && result.recheck);
   const calls = h.calls.length;
-  assert.equal(await result.recheck(), "pending");
-  settled = { ...settled, status: "failed", failure_code: "execution_failed" };
+  assert.equal(await result.recheck(), "pending", "an expired server record or another digest cannot release the sale");
+  effectDigest = pending.digest!;
+  checkpoint = null;
+  assert.equal(await result.recheck(), "pending", "effects must have a checkpoint");
+  checkpoint = "100";
   assert.equal(await result.recheck(), "failed");
-  assert.deepEqual(h.calls.slice(calls).map((call) => call.url), [
-    socialTradeSettlePath(pending.trade_id), socialTradeSettlePath(pending.trade_id),
-  ]);
+  assert.equal(h.calls.length, calls, "status checks never resubmit or change the server record");
+  assert.equal(h.signed.length, 1);
 });
 
 test("sponsorship refusal with zero native SUI cannot offer a payable fallback", async () => {

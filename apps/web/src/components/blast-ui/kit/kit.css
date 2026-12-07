@@ -703,7 +703,6 @@
 [data-blast-ui] .wl-bal>.num>span{font-size:13px;font-weight:400;line-height:18px;color:var(--c-muted,#98989F)}
 [data-blast-ui] .wl-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 [data-blast-ui] .wl-acts>.k-btn{--h:44px;--fs:15px;--ic:18px;padding:0 8px}
-[data-blast-ui] .wl-pf{align-self:center;--h:44px;--fs:15px}
 [data-blast-ui] .m-sub{position:absolute;z-index:41;left:12px;right:12px;bottom:80px;padding:4px;border-radius:var(--rd-f)}
 [data-blast-ui] .m-sub>.mn-lanes{padding:0}
 [data-blast-ui] .m-sub .mn-lthumb{top:0;height:40px;border-radius:calc(var(--rd-f) - 4px)}

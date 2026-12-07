@@ -12,7 +12,6 @@ import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/port
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
-import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -22,7 +21,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { curveLaunchQuery, curvePoolQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { portfolioQuery } from "../../queries";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import { useSocialViewer } from "../../SignInGate";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
@@ -54,6 +53,8 @@ import {
 } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
 import type { TradeSettlement } from "../../trade/trade-kit";
+
+const pendingStatus = async (): Promise<TradeSettlement> => "pending";
 
 function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): ReadonlyMap<string, Spent> {
   const previous = current.get(job.key);
@@ -143,7 +144,6 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
 export function usePortfolio(input: PortfolioInput): Portfolio {
   const { home, tap, board, balances, trading, nowMs, funds } = input;
   const viewer = useSocialViewer();
-  const gate = useSignInGate();
   const client = useAppQueryClient();
   const { state: read, portfolio, refresh } = useShellPortfolioContext();
   const { amountsHidden: hidden } = useShellPrefs();
@@ -254,7 +254,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return;
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
-    if (outcome.recheck) pendingSales.current.set(job.key, { job, recheck: outcome.recheck });
+    if (outcome.sent) pendingSales.current.set(job.key, { job, recheck: outcome.recheck ?? pendingStatus });
     setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (!outcome.toasted) soldToast(job, outcome.sent);
@@ -276,7 +276,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
         onSettled(pending.job, { kind: "reverted", message: "Sale failed on Sui. You can try again." });
       } else if (status === "confirmed") {
         onSettled(pending.job, { kind: "confirmed" });
-        kitToast({ text: "Sale confirmed." }, { id: `sell:${key}` });
+        kitToast({ text: "Transaction confirmed. Check activity." }, { id: `sell:${key}` });
       } else {
         kitToast({ text: "Sale pending. Check your activity." }, { id: `sell:${key}` });
       }
@@ -354,7 +354,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const figures = signedIn ? dockFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
-  const profileHref = viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
     compactTotal: figures.compactTotal,
@@ -368,7 +367,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, profileHref) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures) : null;
 
   return {
     state,
@@ -382,7 +381,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, profileHref: string): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
@@ -391,7 +390,6 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),
     balances: walletBalances(state.summary, coins, hidden),
-    profileHref,
   };
 }
 

@@ -69,7 +69,6 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
 test("the mobile wallet shows its 24-hour percentage and holding gain", async () => {
   const { root, container, dispose } = mountHome();
   try {
-    await act(async () => root.render(<PortfolioWallet total="$44.00" today={{ text: "+3.4%", dir: "up" }} balances={[{ key: "moon", symbol: "MOON", amount: "12", usd: "$44.00", gain: { pct: "+25%", dir: "up" } }]} profileHref="/profile/test" />));
     assert.match(container.textContent ?? "", /\+3\.4% 24h/);
     assert.match(container.textContent ?? "", /Gain \+25%/);
   } finally {

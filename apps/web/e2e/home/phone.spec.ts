@@ -145,6 +145,7 @@ test("phone: a tab picked from the keyboard keeps focus on the tabs row", async 
 
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
   const home = await openHome(t, { frame: "phone" });
+  await home.row("MOON").waitFor();
   const asked = await answerTrending(home.page);
   await home.page.getByRole("tab", { name: /^Trending/ }).click();
   const timeframe = home.page.getByRole("radiogroup", { name: "Timeframe" });

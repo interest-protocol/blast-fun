@@ -220,7 +220,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
 });
 
-test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", async (t) => {
+test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const wallet = home.page.locator("#wl-sheet");
@@ -228,6 +228,7 @@ test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", 
   assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);
   assert.deepEqual((await wallet.locator(".wl-sym").allInnerTexts()).slice(0, 2), ["SUI", "USDC"]);
   assert.match(await wallet.locator(".wl-tot").innerText(), /% 24h/);
+  assert.equal(await wallet.getByRole("link", { name: "Portfolio", exact: true }).count(), 0);
 });
 
 test("phone: the wallet total moves on a stub tick", async (t) => {

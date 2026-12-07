@@ -189,7 +189,6 @@ const PHONE_WALLET: PortfolioWalletProps = {
     { key: "usdc", symbol: "USDC", pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
     { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1,204,000.00", usd: "$4,298.00" },
   ],
-  profileHref: "#portfolio",
 };
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */

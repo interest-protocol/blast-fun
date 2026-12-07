@@ -711,7 +711,7 @@ Trending's controls on the phone, above its list: the timeframe and which coins 
 
 [blocks/home/portfolio/PortfolioWallet.tsx](blocks/home/portfolio/PortfolioWallet.tsx) · examples [blocks/home/portfolio/PortfolioWallet.example.tsx](blocks/home/portfolio/PortfolioWallet.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioWallet`
 
-The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, every coin you hold, and the way to the full portfolio.
+The phone wallet sheet's total, 24-hour move, and balances.
 
 | Example | Title | Frame |
 | --- | --- | --- |

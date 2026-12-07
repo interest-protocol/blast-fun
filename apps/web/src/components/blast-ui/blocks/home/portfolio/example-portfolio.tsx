@@ -140,7 +140,6 @@ const PHONE_WALLET: PortfolioWalletProps = {
     { key: "0xvela::vela::VELA", symbol: "VELA", amount: "412,000.00", usd: "$982.01" },
     { key: "rest", symbol: "Other coins", amount: "4 coins", usd: "$2,309.21" },
   ],
-  profileHref: "#portfolio",
 };
 
 /** The phone wallet sheet open on its money; `wallet` changes it. */
@@ -157,5 +156,4 @@ export const DOWN_DAY: PortfolioWalletProps = {
     { key: "0xdrift::drift::DRIFT", symbol: "DRIFT", amount: "9,120.00", usd: "$411.46" },
     { key: "0xfog::fog::FOG", symbol: "FOG", amount: "2,400,000.00", usd: null },
   ],
-  profileHref: "#portfolio",
 };
