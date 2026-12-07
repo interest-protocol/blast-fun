@@ -116,11 +116,11 @@ export function requestLifetime(
   return {
     signal: controller.signal,
     run(operation: Promise<Response>) {
-      return Promise.race([operation.then(responseBody).catch(failed), aborted.promise]);
+      const response = operation
+        .catch((error: unknown) => (error instanceof Response ? error : refusal(503, code, 5)))
+        .then(responseBody)
+        .catch(() => responseBody(refusal(503, code, 5)));
+      return Promise.race([response, aborted.promise]);
     },
   };
-
-  function failed(error: unknown) {
-    return responseBody(error instanceof Response ? error : refusal(503, code, 5));
-  }
 }

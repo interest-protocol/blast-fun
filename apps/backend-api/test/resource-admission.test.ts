@@ -66,6 +66,26 @@ test("gateway refusals hold ordinary capacity until their response body settles"
   }
 });
 
+test("an unreadable owner refusal returns 503 and releases admission", async () => {
+  const refusal = new Response("unavailable");
+  const reader = refusal.body!.getReader();
+  const { backend } = fixture({
+    maxInflight: 1,
+    handle: async () => {
+      throw refusal;
+    },
+  });
+  const request = () =>
+    backend.fetch(new Request("https://backend.test/api/v1/prices"), "127.0.0.1");
+  try {
+    assert.equal(await consumed(await request()), 503);
+    assert.equal((await (await request()).json()).error.code, "service_unavailable");
+  } finally {
+    reader.releaseLock();
+    await backend.drain();
+  }
+});
+
 for (const first of ["response", "upload"] as const) {
   test(`operator refusals retain admission when the ${first} settles first`, async () => {
     const cleanup = deferred();
