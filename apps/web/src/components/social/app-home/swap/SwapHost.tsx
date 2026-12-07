@@ -15,7 +15,7 @@
  * shared curve-launch read once (cached per coin); a curve coin reads its launch from Sui once per
  * open (see `SwapCurve.tsx`).
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { use, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -232,20 +232,25 @@ function useCurveSelection(
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coinType ?? "", presale_id: null }),
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
-  // Give the aggregator the first chance after a failed read. An explicit retry can take a previously
-  // resolved launch to the chain when both the aggregator and the fresh summary are unavailable.
-  const useCachedLaunch = lookup.isRefetchError && retryCoin === coinType;
-  const next = keepCurveSelection(selection, coinType, given, {
-    pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
-    launchId: lookup.isSuccess || useCachedLaunch ? lookup.data ?? null : null,
-  });
+  const read = curveLookupResult(lookup, retryCoin !== null && retryCoin === coinType);
+  const next = keepCurveSelection(selection, coinType, given, read);
   if (next !== selection) setSelection(next);
   const retry = () => {
     void lookup.refetch({ cancelRefetch: false });
     setRetryCoin(coinType);
     setSelection(null);
   };
-  return { selection: next, useCachedLaunch, retry };
+  return { selection: next, useCachedLaunch: read.useCachedLaunch, retry };
+}
+
+/** Prefer a usable aggregator quote after a failed summary. Retry may take a cached launch to the chain. */
+function curveLookupResult(lookup: UseQueryResult<string | null>, retried: boolean) {
+  const useCachedLaunch = lookup.isRefetchError && retried;
+  return {
+    useCachedLaunch,
+    pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
+    launchId: lookup.isSuccess || useCachedLaunch ? lookup.data ?? null : null,
+  };
 }
 
 /** Draw the pair without allowing execution until the route is known. */

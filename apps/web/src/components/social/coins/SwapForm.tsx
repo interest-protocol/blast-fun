@@ -199,7 +199,8 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
   // If sponsorship is unavailable the money sentence names the fee the wallet pays (the quote carries it); the button keeps its verb.
   const money = costSentence({ inCoin, outCoin, quote, focus, atoms });
-  return { panels, quote, quoteError, shownFailure, summary, rows, rateState, money };
+  const noRoute = quote?.unavailable_reason === "no_pool" || quote?.unavailable_reason === "pool_unavailable";
+  return { panels, quote, quoteError, shownFailure, summary, rows, rateState, noRoute, money };
 }
 
 /** Hold the estimate while a press requests its sealed quote for the same amount. */
@@ -402,7 +403,7 @@ export function useSwapFormControls({
 
   // Filled as the screen is drawn: a cached quote does not change when a price arrives later.
   const priced = { ...snapshot, quote: quoteWithUsd(snapshot.quote, inPrice, outPrice), shown: quoteWithUsd(snapshot.shown, inPrice, outPrice) };
-  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms });
+  const { panels, quote, quoteError, shownFailure, summary, rows, rateState, noRoute, money } = swapDisplay({ inLine: balance.line, outLine, inCoin, outCoin, snapshot: priced, hidden, key, fee, failure, walletFee, focus, atoms });
   const swapAction = swapCta({
     signedIn: trading.signedIn,
     sessionPending: trading.sessionPending,
@@ -538,7 +539,6 @@ export function useSwapFormControls({
 
   const walletSwitch = sheetWalletSwitch(draftSurface, inCoin, outCoin, atoms, focus, detail, slippageBps, funding);
   const outReading = usesExactBalance && !outLine.known && (trading.sessionPending === true || outRead.status === "loading");
-  const noRoute = quote?.unavailable_reason === "no_pool" || quote?.unavailable_reason === "pool_unavailable";
   return { inCoin, outCoin, field, onField: changeField, detail, onDetail, onPick, id, locked, successful, pending, inputRef, scope, panels, summary, rows, rateState, hasQuote: quote?.amount_out != null, noRoute, cost: swapFundingCost(inCoin, cost, hidden, funding), warning, review, cta: action, verb, quoteError: funding.canSwitch ? null : shownFailure?.message ?? quoteError, cancelled: !funding.canSwitch && shownFailure?.cancelled === true, flip, press, waiting, balanceKnown, balancePending, inBalanceShown: balance.line.known, inBalancePending: balancePending, outReading, retryBalance, usesExactBalance, walletSwitch };
 }
 
