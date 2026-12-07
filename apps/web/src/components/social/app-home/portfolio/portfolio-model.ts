@@ -19,6 +19,8 @@ import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/bl
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { dollarCoin } from "../../coins/swap-model.ts";
+import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
+import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { DEFAULT_QUICK_AMOUNT, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { coinGain, coinUnits } from "../desktop/desktop-home-model.ts";
@@ -78,21 +80,29 @@ export function liveCoin(coin: PortfolioCoin, price: number | undefined): Portfo
   };
 }
 
+/** An equally recent, complete wallet read can value its own rows against the live stream. */
+function liveValuation(snapshot: SocialPortfolio, holdings: SocialPortfolio | null | undefined): SocialPortfolio | null {
+  const checkpoint = snapshot.wallet_sync?.checkpoint;
+  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint
+    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
+    || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
+  return holdings;
+}
+
 /**
- * The shell's summary moved by live prices: each priced coin (and the wallet's SUI) adds what it
- * gained or lost since the read to the total and to today's change. A coin the read could not value
- * stays out, as it is in the read's total. The day's starting value does not move, so today's
- * percent scales with its dollars.
+ * Reprice a wallet using the values and coin rows from one read. Keep the compact
+ * snapshot's 24-hour figure when another read supplies the live dollar total.
  */
-export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, sameReadCoins?: readonly PortfolioCoin[] | null): PortfolioSummaryState {
+export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: SocialPortfolio | null): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
+  const full = liveValuation(portfolio, holdings);
+  const summary = full ? shellPortfolioSummary(full, new Map()) : state.summary;
   const suiPrice = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  const moved = movedSinceRead(sameReadCoins ? { ...portfolio, coins: [...sameReadCoins] } : portfolio, prices, key, suiPrice);
-  const { summary } = state;
+  const moved = movedSinceRead(full ?? portfolio, prices, key, suiPrice);
   const today = portfolio.coin_summary?.move_24h ?? null;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   const base = today === null || total === null ? null : total - today.usd;
-  const move = today === null || moved === 0 || base === null || base <= 0
+  const move = full || today === null || moved === 0 || base === null || base <= 0
     ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };
   return {
     status: "ready",

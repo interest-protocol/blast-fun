@@ -236,6 +236,7 @@ test("phone: the wallet total moves on a stub tick", async (t) => {
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const value = home.page.locator("#wl-sheet .wl-v");
   await value.waitFor();
+  await home.page.locator("#wl-sheet .wl-sym").filter({ hasText: /^MOON$/ }).waitFor();
   await home.live();
   const before = await value.innerText();
   // MOON is held and on the open New lane, whose live row lends the wallet its price.

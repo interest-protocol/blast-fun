@@ -157,12 +157,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   const streamed = usePortfolioPrices(signedIn ? owned : null);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const sameValuation = holdings?.wallet_sync?.checkpoint != null
-    && holdings.wallet_sync.checkpoint === portfolio?.wallet_sync?.checkpoint
-    && holdings.prices_as_of_ms != null
-    && holdings.prices_as_of_ms === portfolio.prices_as_of_ms;
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, sameValuation ? holdings?.coins : undefined),
-    [read, portfolio, prices, holdings?.coins, sameValuation]);
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, holdings),
+    [read, portfolio, prices, holdings]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   const ticks = useTicks(state, coins);
 
