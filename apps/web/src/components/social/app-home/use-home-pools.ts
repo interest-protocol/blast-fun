@@ -91,16 +91,13 @@ function useLaunches(newPage: ReturnType<typeof useLiveDiscovery>["pages"]["new"
 }
 
 /**
- * The app Home's pool fallback, used while the relay serves no lanes (an older relay, or the lane feed
- * switched off): Home as it streamed before the shared lane feed. It streams `coin_stats` (and curve
- * lifecycle frames) for the pools set with `setPools` (the rows in view); follows the bonding views'
- * New and Graduating pages; and reports each real arrival: a launch after the first New page, a curve
- * crossing 40 %, a migration. Rank churn is not an arrival. `board` is the board as shown, read when a
- * frame lands, to know each coin's column and read state. Off (`enabled` false), it holds nothing and
- * shows nothing, so turning it on again never replays an old batch.
+ * Subscribe to stats for the pools in view. Basic lane feeds use these stats for dated holder and
+ * volume observations. Without a lane feed, also follow the bonding pages and report launches,
+ * curves crossing 40%, and migrations. `board` supplies each coin's current lane when a frame lands.
+ * Disabling the fallback clears its state so enabling it again cannot replay an old batch.
  */
-export function useHomePools(enabled: boolean, board: RefObject<Board | null>, homeWindow: HomeWindow): HomePools {
-  const { pages } = useLiveDiscovery(enabled);
+export function useHomePools(enabled: boolean, board: RefObject<Board | null>, homeWindow: HomeWindow, discoverLaunches: boolean): HomePools {
+  const { pages } = useLiveDiscovery(enabled && discoverLaunches);
   const curves = useMemo(() => {
     const map = new Map<string, CurveLive>();
     for (const page of [pages.new, pages.near_graduation]) {
@@ -109,7 +106,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     }
     return map;
   }, [pages]);
-  const launchState = useLaunches(pages.new, homeWindow, enabled);
+  const launchState = useLaunches(pages.new, homeWindow, enabled && discoverLaunches);
 
   const [poolList, setPools] = usePoolSet();
   const [health, setHealth] = useState<StreamHealth>("live");

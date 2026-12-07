@@ -86,6 +86,7 @@ test("a failed refresh needs a live result for the selected lane", () => {
     trails: new Map(),
     arrivals: { seq: 0, items: [] },
     laneless: false,
+    legacyMetrics: false,
   };
 
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "graduating"), true);

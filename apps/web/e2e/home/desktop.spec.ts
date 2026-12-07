@@ -12,8 +12,9 @@ import type { Locator, Page, Request } from "playwright-core";
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
-import { openHome } from "../lib/home.ts";
+import { COINS, openHome } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
+import { poolOf } from "../stub/board.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
@@ -548,6 +549,20 @@ test("desktop: Trending gets new holder counts from a migrated coin's live pool"
   await stub.tick({ symbol: "AUG", capPct: 0, holders: 60, holderSnapshot: "reinstalled" });
   await holders.getByText("60 holders", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await holders.locator("[data-holder-change]").count(), 0, "a reinstalled snapshot needs a fresh baseline");
+});
+
+test("desktop: legacy Launches lanes still show a migrated coin's live holders and volume", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "desktop", reducedMotion: true, legacyLaneMetrics: true });
+  await page.getByRole("radio", { name: "Grid" }).click();
+  await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduated" }).click();
+  const august = row("AUG");
+  await august.getByRole("link", { name: /\b540 holders\b/ }).waitFor();
+  await live({ scope: "home:graduated" });
+  await live({ scope: `pool:${poolOf(COINS.AUG!)}` });
+
+  await stub.tick({ symbol: "AUG", holders: 552, volume: 8_888, capPct: 0 });
+  await august.getByRole("link", { name: /\b552 holders\b/ }).waitFor();
+  await august.getByTitle("24h volume: $8.9K", { exact: true }).waitFor();
 });
 
 test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {

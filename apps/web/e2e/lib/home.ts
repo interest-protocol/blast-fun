@@ -38,9 +38,10 @@ export type HomeOptions = {
   stubMode?: StubMode;
   /** Keep the stub's automatic ticker buy on each new socket (default false under freeze, true under walk). */
   autoTicker?: boolean;
+  legacyLaneMetrics?: boolean;
 };
 
-type LiveScope = "market" | "home_lanes" | `home:${AppHomeColumn}`;
+type LiveScope = "market" | "home_lanes" | `home:${AppHomeColumn}` | `pool:${string}`;
 
 export type Home = {
   page: Page;
@@ -211,7 +212,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   const frame = options.frame ?? "desktop";
   const mode = options.stubMode ?? "freeze";
   await lockStub();
-  await stub.reset(mode, { autoTicker: options.autoTicker ?? mode === "walk" });
+  await stub.reset(mode, { autoTicker: options.autoTicker ?? mode === "walk", legacyLaneMetrics: options.legacyLaneMetrics });
 
   const context = await (await getBrowser()).newContext({
     viewport: FRAMES[frame],
@@ -355,6 +356,10 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
         const lane = homeLaneFrameSchema.parse(JSON.parse(payload.slice(laneEvent.length)));
         if (lane.part && lane.part[0] + 1 === lane.part[1]) markFresh(`home:${lane.lane}`);
         return;
+      }
+      if (payload.startsWith("event: status\ndata: ")) {
+        const status = JSON.parse(payload.split("\n", 2)[1]!.slice(6));
+        if (status.state === "live" && typeof status.pool_key === "string") markFresh(`pool:${status.pool_key}`);
       }
       if (!payload.includes('"state":"fresh"')) return;
       markFresh("market");

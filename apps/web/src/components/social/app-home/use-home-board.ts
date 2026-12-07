@@ -21,7 +21,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, type Board, type LiveStats } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type LiveStats } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
@@ -100,17 +100,20 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
   const data = read.data;
   const lanesLive = useHomeLive(data !== undefined, followed);
   const laneless = lanesLive.laneless;
-  // Without lanes (an older relay, or the lane feed off), Home streams as before it: launches from the
-  // bonding views' New page, and each row in view on its pool.
+  const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
+  const usesPools = followed.length > 0 && (laneless || legacyMetrics);
+  // Basic lanes still own the order. The visible pools supply dated holder and volume observations.
   const boardRef = useRef<Board | null>(null);
-  const pools = useHomePools(data !== undefined && laneless, boardRef, LAUNCHES_WINDOW);
+  const pools = useHomePools(data !== undefined && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
   const live = laneless ? pools : lanesLive;
   // While the lanes are down or stale, the 30 s recovery read is the board: kept lanes would hide its coins.
   const lanesUp = !laneless && lanesLive.health === "live";
   const stats = useMemo(() => {
     if (laneless) return pools.stats;
-    return lanesUp ? laneStats(lanesLive.views) : NO_STATS;
-  }, [laneless, lanesUp, lanesLive.views, pools.stats]);
+    const lane = lanesUp ? laneStats(lanesLive.views) : NO_STATS;
+    // Keep accepted observations across reconnects. A newer HTTP snapshot can replace them independently.
+    return legacyMetrics ? withLegacyPoolMetrics(lane, pools.stats) : lane;
+  }, [laneless, lanesUp, lanesLive.views, legacyMetrics, pools.stats]);
   const board = useMemo(() => {
     if (!data) return null;
     if (laneless) return liveBoard(data.columns, pools.launches, stats);
@@ -120,10 +123,10 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
-  // Without lanes, stream the rows a reader can see; the pool set changes at most once per delay.
+  // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [rowsInView, observeRow] = useRowsInView();
   const inView = shownRows ?? rowsInView;
-  const viewed = useMemo(() => board && laneless ? viewedPools(board, inView) : [], [board, laneless, inView]);
+  const viewed = useMemo(() => board && usesPools ? viewedPools(board, inView) : [], [board, usesPools, inView]);
   const poolKey = viewed.join(",");
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
@@ -150,8 +153,8 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
 
   return {
     read, data, board, live, laneless, stats, cues, announcement, figuresOf, streamWord,
-    /** Watches a row (by `data-stat`) so its pool streams while in view; only on a relay without lanes. */
-    observe: laneless ? observeRow : undefined,
+    /** Watches a row (by `data-stat`) so its pool streams while visible on a relay with limited lane data. */
+    observe: usesPools ? observeRow : undefined,
     trades: trades.state,
     refetch: () => void read.refetch(),
   };

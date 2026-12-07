@@ -20,13 +20,15 @@ export type HomeLive = Readonly<{
   health: StreamHealth;
   /** True while the relay serves no lanes (an older relay, or the lane feed off): Home streams the rows in view on the pool path instead. */
   laneless: boolean;
+  /** The relay sends lane order but lacks dated holder counts and covered volume. */
+  legacyMetrics: boolean;
 }>;
 
 /** Lane frames are applied in one batch per flush, so a burst renders the Home once. */
 const FLUSH_MS = 250;
 
-type Flush = Readonly<{ views: LaneViews; trails: ReadonlyMap<string, Trail>; arrivals: Readonly<{ items: readonly Arrival[]; seq: number }> }>;
-const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: [], seq: 0 } };
+type Flush = Pick<HomeLive, "views" | "trails" | "arrivals" | "legacyMetrics">;
+const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: [], seq: 0 }, legacyMetrics: false };
 
 /**
  * The app Home's live layer: the shared lane feed for `lanes` (one topic per lane on the tab's market
@@ -59,6 +61,7 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
     let pending: Arrival[] = [];
     const trails = trailsRef.current;
     let trailed = false;
+    let legacyMetrics = false;
     let timer: number | null = null;
     const schedule = () => {
       if (timer !== null) return;
@@ -69,7 +72,7 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
         pending = [];
         trailed = false;
         setFlush((current) => ({
-          views: Object.fromEntries(views),
+          views: Object.fromEntries(views), legacyMetrics,
           trails: nextTrails ?? current.trails,
           arrivals: items.length ? { items, seq: current.arrivals.seq + 1 } : current.arrivals,
         }));
@@ -81,7 +84,8 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
       expected: null,
       listener: {
         state: setLaneState,
-        homeLane: (lane, view) => {
+        homeLane: (lane, view, datedMetrics) => {
+          legacyMetrics = !datedMetrics;
           const before = views.get(lane);
           views.set(lane, view);
           if (before) pending.push(...laneArrivals(lane, before, view, newest, Date.now()));
@@ -106,7 +110,7 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [enabled, laneKey]);
-  return { views: flush.views, trails: flush.trails, arrivals: flush.arrivals, health: laneHealth(laneState), laneless };
+  return { ...flush, health: laneHealth(laneState), laneless };
 }
 
 const tick = (() => {

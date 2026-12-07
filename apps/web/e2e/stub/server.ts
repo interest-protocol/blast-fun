@@ -11,6 +11,7 @@
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { encodeHomeRankSnapshot, homeRankSnapshotKey } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HintSink } from "../../../../packages/server/src/lib/hint-subscription.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
@@ -156,12 +157,31 @@ setInterval(() => {
 }, 1_000);
 
 let admissionOffsetMs = 0;
+let legacyLaneMetrics = false;
 const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
   args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
 }, "stub", 100, "24h");
 const socket = createLiveSocket({
   host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
-  ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }), relay, homeLanes: true, homeRank, redis: { execute: async () => 1 },
+  ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }),
+  relay: {
+    admits: relay.admits.bind(relay),
+    fits: relay.fits.bind(relay),
+    subscribe(request: Request, sink: HintSink, options: object) {
+      if (!legacyLaneMetrics) return relay.subscribe(request, sink, options);
+      const decoder = new TextDecoder();
+      const encoder = new TextEncoder();
+      return relay.subscribe(request, {
+        ...sink,
+        send(chunk: Uint8Array) {
+          const wire = decoder.decode(chunk);
+          if (!wire.startsWith("event: hint\n") || !wire.includes('"type":"hello"')) return sink.send(chunk);
+          return sink.send(encoder.encode(wire.replace(',"home_lane_metrics":true', "")));
+        },
+      }, options);
+    },
+  },
+  homeLanes: true, homeRank, redis: { execute: async () => 1 },
   now: () => Date.now() + admissionOffsetMs,
 });
 // Each socket gets the ticker's buy once it has subscribed (the hint is fresh for a minute).
@@ -170,7 +190,7 @@ const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.op
 const sessions = new Set<string>([VIEWER.sessionToken]);
 const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes()];
 
-type ControlBody = { mode?: string; autoTicker?: boolean; empty?: boolean } & Record<string, unknown>;
+type ControlBody = { mode?: string; autoTicker?: boolean; legacyLaneMetrics?: boolean; empty?: boolean } & Record<string, unknown>;
 
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
@@ -183,6 +203,7 @@ async function control(request: Request, path: string): Promise<Response> {
       board.reset();
       board.freeze = body.mode !== "walk";
       autoTicker = body.autoTicker ?? true;
+      legacyLaneMetrics = body.legacyLaneMetrics === true;
       rankWire = "";
       lanesRevision++;
       lanesListener?.(lanesSnapshot());

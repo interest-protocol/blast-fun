@@ -1976,11 +1976,13 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   const views: [string, number, number][] = [];
   const states: MarketStreamState[] = [];
   const holderSamples: (number | undefined)[] = [];
+  const datedMetricsSamples: boolean[] = [];
   const sub = s.hub.subscribe({
     pools: [], homeLanes: ["new", "graduated"], expected: null,
-    listener: { state: (state) => states.push(state), homeLane: (lane, view) => {
+    listener: { state: (state) => states.push(state), homeLane: (lane, view, datedMetrics) => {
       views.push([lane, view.seq, view.coins.size]);
       holderSamples.push(view.coins.get(1)?.s.ht);
+      datedMetricsSamples.push(datedMetrics);
     } },
   });
   await settle();
@@ -2004,6 +2006,7 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   source.emit("home_lane", { lane: "graduating", seq: 1, part: [0, 1], add: [], order: order([]) });
   assert.deepEqual(views, [["new", 4, 2], ["graduated", 1, 0], ["new", 5, 2]], "a lane the socket does not hold is ignored");
   assert.equal(holderSamples.at(-1), 2);
+  assert.deepEqual(datedMetricsSamples, [true, true, true]);
   // Lanes whose membership stopped are stale (Home shows its recovery read), and live again once it is back.
   source.emit("status", { state: "stale", home_lanes: true });
   assert.equal(states.at(-1), "stale");
@@ -2039,8 +2042,16 @@ test("Home lanes on a relay without them: unavailable once the hello says so, th
   assert.notEqual(states.at(-1), "unavailable", "lanes are back: Home leaves the fallback");
   assert.ok(!("home_lane_metrics" in sent), "an older socket does not receive unknown set fields");
   source.emit("set", { seq: sent.seq, ok: true, held: { pools: [VENUE], price_coins: [], presale: null, home_lanes: ["new"] } });
+  const observed: boolean[] = [];
+  const lanes = s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: {
+    state: () => undefined, homeLane: (_lane, _view, datedMetrics) => observed.push(datedMetrics),
+  } });
+  await settle();
+  source.emit("home_lane", { lane: "new", seq: 1, part: [0, 1], add: [] });
+  assert.deepEqual(observed, [false]);
   // Leaving the fallback stops its pool subscription: the next set names no pools.
   fallback.stop();
   await settle();
   assert.deepEqual(source.sets().at(-1)?.pools, []);
+  lanes.stop();
 });

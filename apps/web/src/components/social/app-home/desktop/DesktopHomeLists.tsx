@@ -164,12 +164,12 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
   const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const failed = board === null && read.isError;
+  const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const viewedKey = (view === "grid" ? [home.lane] : APP_HOME_COLUMNS)
-    .flatMap((column) => (lanes[column] ?? []).slice(0, view === "grid" ? APP_HOME_LIVE_POOLS : LANE_POOLS).map((row) => statKey(row.coin_type)))
+    .flatMap((column) => visible(column).slice(0, view === "grid" ? APP_HOME_LIVE_POOLS : LANE_POOLS).map((row) => statKey(row.coin_type)))
     .join(",");
   useEffect(() => { onViewed(viewedKey ? viewedKey.split(",") : []); }, [viewedKey, onViewed]);
 
-  const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], filter, limit]),
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,

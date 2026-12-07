@@ -209,6 +209,27 @@ export function laneStats(views: LaneViews): LiveStats {
   return stats;
 }
 
+/** Keep the legacy lane's market fields and use dated observations from its visible pools. */
+export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats): LiveStats {
+  const stats = new Map(lanes);
+  for (const [key, pool] of pools) {
+    if (pool.holdersAtMs === null && !pool.dayVolume) continue;
+    const lane = lanes.get(key) ?? {
+      checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
+      holders: null, holdersAtMs: null, progressBps: null, windows: {},
+    };
+    stats.set(key, {
+      ...lane,
+      ...(pool.holdersAtMs !== null && {
+        holders: pool.holders, holdersAtMs: pool.holdersAtMs,
+        holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
+      }),
+      ...(pool.dayVolume && { dayVolume: pool.dayVolume }),
+    });
+  }
+  return stats;
+}
+
 /**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.

@@ -9,8 +9,9 @@ import type { HomeLaneCoin, HomeLaneStat, HomeLaneView } from "@blast/core/modul
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat,
-  statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, type LiveStat,
+  statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
+import { liveFigures } from "./app-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 const ID = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -67,6 +68,40 @@ test("a coin shared between lanes keeps its own latest holder and volume observa
   const value = stats.get(statKey(`${ID(1)}::c::C`));
   assert.equal(value?.marketCapUsd, "2.00");
   assert.deepEqual([value?.holders, value?.holdersAtMs, value?.holdersSinceCheckpoint, value?.dayVolume], [12, NOW, 4, { usd: "3", complete: true, checkpoint: 5, atMs: NOW }]);
+});
+
+test("legacy lanes use committed pool observations for holders and volume while keeping newer lane prices", () => {
+  const row = {
+    ...coin(1, {
+      price_usd: null, market_cap_usd: "90.00", change_24h_bps: null, price_as_of_ms: NOW - 2_000,
+      holder_baseline_5m: { holders: 6, holders_at_start: 6, as_of_ms: NOW - 2_000, market_checkpoint: 98, valid_until_ms: NOW + 60_000 },
+      dex_volume: { usd: "10.00", usd_complete: true },
+    }),
+    activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW - 2_000 },
+  };
+  const key = statKey(row.coin_type);
+  const lanes = laneStats({ new: view([laneCoin(1, 0, { s: stat({ k: 101, m: "110.00", h: 12 }) })]) });
+  const onlyLane = liveFigures(row, { window: "24h", stat: lanes.get(key) });
+  assert.equal(onlyLane.holders, 6, "an undated lane total cannot overwrite a committed count");
+  const pool = mergeStat(undefined, frame(1, {
+    timestamp_ms: NOW - 1_000, holders: 7, volume_24h: { usd: "12.34", usd_complete: true },
+  }));
+  const merged = withLegacyPoolMetrics(lanes, new Map([[key, pool]]));
+  const result = liveFigures(row, { window: "24h", stat: merged.get(key) });
+  assert.equal(result.marketCapUsd, "110.00");
+  assert.equal(result.holders, 7);
+  assert.equal(result.holderChange?.count, 1);
+  assert.equal(result.volume.usd, "12.34");
+  const reset = mergeStat(pool, frame(1, { holders: undefined, holders_unavailable: true }));
+  const unavailable = withLegacyPoolMetrics(lanes, new Map([[key, reset]]));
+  assert.equal(liveFigures(row, { window: "24h", stat: unavailable.get(key) }).holders, null);
+
+  const seeded = withLegacyPoolMetrics(new Map(), new Map([[key, { ...pool, lifecycle: "migrated", progressBps: 10_000 }]]));
+  assert.deepEqual(liveBoard({ new: [row], graduating: [], graduated: [] }, [], seeded).new, [row]);
+  const seededFigures = liveFigures(row, { window: "24h", stat: seeded.get(key) });
+  assert.equal(seededFigures.marketCapUsd, row.market_cap_usd);
+  assert.equal(seededFigures.asOfMs, row.price_as_of_ms);
+  assert.equal(seededFigures.holders, 7);
 });
 
 test("arrivals: a 40 % crossing and a migration; churn under the cut is none", () => {
