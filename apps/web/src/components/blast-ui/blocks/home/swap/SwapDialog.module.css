@@ -14,8 +14,10 @@
   padding: 0 0.5rem 0 0.75rem;
 }
 
-/* The bought coin's live price and change, under the title. */
+/* Reserve one line for the buy price through direction changes and late price data. */
 .price {
+  min-block-size: 18px;
+  white-space: nowrap;
   margin: 2px 0 0;
   display: flex;
   align-items: center;
@@ -54,7 +56,9 @@
   padding: 14px 8px 0;
 }
 
+/* The quote can clear briefly while the reversed pair reprices. */
 .line {
+  min-block-size: 18px;
   margin: 0 0 12px;
   font-size: 13px;
   line-height: 18px;
@@ -180,6 +184,10 @@
 }
 
 @media (max-width: 760px) {
+  .line {
+    min-block-size: 36px;
+  }
+
   [data-blast-ui] .dialog {
     position: fixed;
     z-index: 60;
@@ -275,10 +283,6 @@
 
   [data-blast-ui] .dialog :global(.sw-flip) {
     background: var(--c-fill-hi, #24242b);
-  }
-
-  [data-blast-ui] .dialog :global(.sw-flip svg) {
-    transform: rotate(var(--r, 0deg));
   }
 
   [data-blast-ui] .dialog :global(.sw-flip[aria-disabled="true"]) {

@@ -99,7 +99,7 @@ export const EMPTY_VIEW: SwapDialogView = {
   picker: null,
   pay: PAY,
   get: { coin: null, amount: "0", usd: "$0.00", quickPicks: [SWAP_COINS.USDC, SWAP_COINS.PRISM, SWAP_COINS.DRIFT, SWAP_COINS.MOON] },
-  flip: { off: true, turns: 0 },
+  flip: { off: true },
   presets: PRESETS,
   preset: null,
   slippage: { value: "0.5", error: null, readOnly: false },
@@ -114,7 +114,7 @@ export const BUY_VIEW: SwapDialogView = {
   title: "Buy STONE",
   price: { text: "$0.0000482", change: { text: "+2.9%", dir: "up" } },
   get: { coin: SWAP_COINS.STONE, amount: "661,909", usd: "$31.90", quickPicks: [] },
-  flip: { off: false, turns: 0 },
+  flip: { off: false },
   line: { text: "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
   action: { label: "Buy STONE", off: false, status: "idle", counting: false },
 };
@@ -136,11 +136,11 @@ export const SWAP_VIEWS = {
   counting: {
     ...BUY_VIEW,
     line: null,
-    flip: { off: true, turns: 0 },
+    flip: { off: true },
     action: { label: "Buying in 3", off: false, status: "idle", counting: true },
     announce: "Buying in 3 seconds. Undo to cancel.",
   },
-  busy: { ...BUY_VIEW, line: null, flip: { off: true, turns: 0 }, action: { label: "Buying", off: false, status: "busy", counting: false } },
+  busy: { ...BUY_VIEW, line: null, flip: { off: true }, action: { label: "Buying", off: false, status: "busy", counting: false } },
   done: { ...BUY_VIEW, line: null, action: { label: "Bought", off: false, status: "done", counting: false }, announce: "Bought." },
 } satisfies Record<string, SwapDialogView>;
 

@@ -117,7 +117,6 @@ type ViewState = SessionProps & Readonly<{
   setField: (field: TradeAmount) => void;
   picking: Picking | null;
   setPicking: Dispatch<SetStateAction<Picking | null>>;
-  turns: number;
   counting: number | null;
   setCounting: Dispatch<SetStateAction<number | null>>;
   slippage: string;
@@ -136,7 +135,6 @@ function SwapSession(props: SessionProps) {
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
-  const [turns, setTurns] = useState(0);
   const [counting, setCounting] = useState<number | null>(null);
   if (!active && counting !== null) setCounting(null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
@@ -155,9 +153,8 @@ function SwapSession(props: SessionProps) {
   const flipTo = (next: TradeAmount) => {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
-    setTurns((count) => count + 1);
   };
-  const state: ViewState = { ...props, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, turns, counting, setCounting, slippage, slippageBps, setSlippage };
+  const state: ViewState = { ...props, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, counting, setCounting, slippage, slippageBps, setSlippage };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -296,7 +293,7 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
 }
 
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
-  const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking, turns } = state;
+  const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
   const { counting, setCounting } = state;
   const startCountdown = useCountdown(active, controls, onClose, counting, setCounting);
@@ -343,7 +340,7 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
     picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, trendingFeedback: state.trendingFeedback, results: searchResults, hidden: amountsHidden }),
     pay: payView(pair, controls, field.typed, amountsHidden),
     get: getSide(pair, controls.panels, market, typed, picks),
-    flip: { off: pair.get === null || choosingLocked, turns },
+    flip: { off: pair.get === null || choosingLocked },
     presets: PRESETS.map(([label]) => label),
     preset: PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
     ...slippageView(state, controls, choosingLocked, action, line),

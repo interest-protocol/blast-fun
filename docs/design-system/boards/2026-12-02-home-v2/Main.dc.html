@@ -2382,7 +2382,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <!-- Buy on a coin: the swap form opens over Home with the quick-buy coin in and this coin out. -->
 <button type="button" class="k-scrim fixed" tabindex="-1" aria-label="Close buy" aria-hidden="{{bdHidden}}" onClick="{{closeBuy}}"></button>
 <div class="k-glass-thick is-solid k-dialog sw-dlg" role="dialog" aria-modal="true" aria-labelledby="bd-t" aria-hidden="{{bdHidden}}" style="width: 460px; padding: 20px 12px 12px; gap: 12px">
-<div class="k-head" style="padding: 0 8px 0 12px"><div class="sw-hd"><sc-if value="{{swPicking}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-x sw-back" aria-label="Back" onClick="{{swBackFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button></sc-if><div><h2 class="k-title" id="bd-t">{{bdTitle}}</h2><sc-if value="{{bdShowPx}}" hint-placeholder-val="{{ true }}"><p class="num" style="margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--c-ink-3,#B4B4BB)"><span>{{bdCoin.price}}</span><span class="k-delta" data-dir="{{bdCoin.dir}}">{{bdCoin.chg}}</span></p></sc-if></div></div>
+<div class="k-head" style="padding: 0 8px 0 12px"><div class="sw-hd"><sc-if value="{{swPicking}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-x sw-back" aria-label="Back" onClick="{{swBackFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button></sc-if><div><h2 class="k-title" id="bd-t">{{bdTitle}}</h2><sc-if value="{{swForm}}" hint-placeholder-val="{{ true }}"><p class="num" style="min-height: 18px; margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--c-ink-3,#B4B4BB)"><sc-if value="{{bdShowPx}}" hint-placeholder-val="{{ true }}"><span>{{bdCoin.price}}</span><span class="k-delta" data-dir="{{bdCoin.dir}}">{{bdCoin.chg}}</span></sc-if></p></sc-if></div></div>
 <button type="button" class="k-x" aria-label="Close" onClick="{{closeBuy}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 </div>
 <sc-if value="{{swForm}}" hint-placeholder-val="{{ true }}">
@@ -2395,7 +2395,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 <div class="k-amt-sub"><span>{{bdPayUsd}}</span></div>
 </div>
-<div class="sw-flipw"><button type="button" class="sw-flip" aria-label="Flip pay and get" aria-disabled="{{swFlipOff}}" onClick="{{swFlip}}" style="--r: {{swFlipDeg}}deg"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div>
+<div class="sw-flipw"><button type="button" class="sw-flip" aria-label="Flip pay and get" aria-disabled="{{swFlipOff}}" onClick="{{swFlip}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div>
 <div class="k-amt sw-get" aria-live="polite">
 <div class="k-amt-top"><span>You get</span><sc-if value="{{bdNoCoin}}" hint-placeholder-val="{{ false }}"><span class="sw-hp" role="group" aria-label="Quick picks"><sc-for list="{{swHover}}" as="c" hint-placeholder-count="5"><button type="button" class="sw-hpi" aria-label="{{c.aria}}" title="{{c.t}}" onClick="{{c.pick}}"><sc-if value="{{c.hasImg}}" hint-placeholder-val="{{ false }}"><img class="sw-ci" src="{{c.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{c.noImg}}" hint-placeholder-val="{{ true }}"><span class="k-tile" aria-hidden="true" style="background: {{c.bg}}; color: {{c.fg}}">{{c.letter}}</span></sc-if></button></sc-for></span></sc-if></div>
 <div class="k-amt-row">
@@ -3434,7 +3434,7 @@ class Component extends DCLogic {
     if (!s.buy || s.buy.none || s.count > 0) { return; }
     var pay = s.swPay && U[s.swPay] ? s.swPay : s.payCoin;
     if (!U[pay]) { return; }
-    this.setState({ swPay: s.buy.t, buy: U[pay], bdPreset: null, done: false, swFlips: (s.swFlips || 0) + 1 });
+    this.setState({ swPay: s.buy.t, buy: U[pay], bdPreset: null, done: false });
   }
   closeBuy() {
     clearInterval(this._tick); this._tick = null;
@@ -4931,7 +4931,7 @@ class Component extends DCLogic {
       swForm: !side, swPicking: !!side, swGroups: swGroups, swEmpty: swEmpty, swQ: s.swQ || '',
       swQuick: side ? qpT.map(function (t) { return qv(t, side); }) : [],
       swHover: noCoin ? hpT.filter(function (t) { return t !== pc; }).slice(0, 5).map(function (t) { return qv(t, 'get'); }) : [],
-      swFlipOff: noCoin || counting ? 'true' : 'false', swFlipDeg: (s.swFlips || 0) * 180,
+      swFlipOff: noCoin || counting ? 'true' : 'false',
       pickPay: function () { self.swOpen('pay'); }, pickGet: function () { self.swOpen('get'); },
       swBackFn: function () { self.swBack(); }, swFlip: function () { self.swFlipNow(); },
       swOnQ: function (e) { self.setState({ swQ: String((e && e.target && e.target.value) || '') }); },
