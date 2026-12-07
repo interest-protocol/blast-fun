@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { previewBuy } from "@interest-protocol/blast-sdk/launchpad";
+import { minimumOut } from "@blast/core/lib/bps.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 
+import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
+import { readCurve } from "#web/components/launchpad/trade/curve-read.ts";
 import { fixtureCoinType, fixtureTradeQuote, fixtureWallet } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import type { TradeKit } from "../trade/trade-kit";
 import type { SellJob } from "./portfolio/SellRunner";
-import { quickSellSwap } from "./quick-swap.ts";
+import { heldBuy } from "./portfolio/portfolio-model.ts";
+import { quickCurvePayment, quickSellSwap } from "./quick-swap.ts";
 
 const COIN = fixtureCoinType("KSTL");
 const ADDRESS = fixtureWallet().address!;
@@ -19,6 +26,7 @@ const sale: SellJob = {
   isCurrentViewer: () => true,
   coin: { coin_type: COIN, symbol: "KSTL", decimals: 9, icon_url: null },
   atoms: 150_000_000_000n,
+  payout: "usdc",
   amount: "150",
   from: "300000000000",
   slippageBps: SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS,
@@ -40,7 +48,7 @@ test("a routed portfolio sale pins the payout coin, wallet and exact sell amount
     assert.equal(input.trackPending, true);
     return { status: "traded", title: "Sold KSTL", digest: "fixture" };
   });
-  assert.deepEqual(await quickSellSwap(kit, sale, "usdc"), { kind: "ok", sent: false, digest: "fixture" });
+  assert.deepEqual(await quickSellSwap(kit, sale), { kind: "ok", sent: false, digest: "fixture" });
 });
 
 test("a valid but mismatched quote and a switched wallet are stopped before send", async () => {
@@ -57,8 +65,35 @@ test("a valid but mismatched quote and a switched wallet are stopped before send
       sent = true;
       return { status: "traded", title: "", digest: null };
     });
-    const outcome = await quickSellSwap(kit, { ...sale, isCurrentViewer: () => current }, "usdc");
+    const outcome = await quickSellSwap(kit, { ...sale, isCurrentViewer: () => current });
     assert.equal(outcome.kind, change === "viewer" ? "fallback" : "failed");
     assert.equal(sent, false);
   }
+});
+
+
+test("a cross-currency quick buy preserves the amount and one end-to-end slippage floor", async () => {
+  const nowMs = Date.now();
+  const holding = {
+    ...sale.coin, balance: "1", value_usd: null, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null,
+  };
+  const buy = heldBuy(holding, { route: "curve", launchId: TRADE_LAUNCH_ID }, { amount: "4", pay: "usdc", slippageBps: 500 }, null)!;
+  const fixture = createTradeFixtureChain();
+  const read = await readCurve(fixture.client, defineBlastDeployment(NON_PRODUCTION_MANIFEST), TRADE_LAUNCH_ID, nowMs);
+  assert.equal(read.status, "ok");
+  const { launch } = read.curve;
+  const kit = kitWith(async (request) => {
+    assert.equal(request.in_coin, USDC_COIN_TYPE);
+    assert.equal(request.out_coin, SUI_COIN_TYPE);
+    assert.equal(request.amount_in, "4000000");
+    assert.equal(request.slippage_bps, 250);
+    const quote = fixtureTradeQuote(request, { signedIn: true, nowMs, wallet: fixtureWallet() });
+    return { status: "ok", quote: { ...quote, amount_out: "1000000000", min_out: "975000000", slippage_bps: 250 } };
+  }, async () => assert.fail("only the combined curve transaction can be submitted"));
+
+  const routed = await quickCurvePayment(kit, buy, launch);
+  assert.equal(routed.payment?.quoteAmount, "975000000");
+  assert.equal(routed.payment?.coinType, USDC_COIN_TYPE);
+  assert.equal(routed.minimumOut, minimumOut(previewBuy(launch, 1_000_000_000n).memeOutNet, 500n));
+  assert.ok(routed.minimumOut! > minimumOut(previewBuy(launch, 975_000_000n).memeOutNet, 500n));
 });

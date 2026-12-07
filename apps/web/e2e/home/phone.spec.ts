@@ -7,12 +7,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub } from "../lib/home.ts";
-
-const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
 const lane = (page: Page, name: "New" | "Graduating" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
@@ -271,7 +270,7 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
 });
 
-test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", async (t) => {
+test("phone: the Quick Buy sheet applies its currency and amount to curve and graduated coins", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const quotes: Request[] = [];
   await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
@@ -284,6 +283,7 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.waitFor();
+  await sheet.getByRole("radio", { name: /^Pay with USDC/ }).tap();
   const field = sheet.getByRole("textbox", { name: "Amount" });
   await field.fill("");
   assert.match(await sheet.getByRole("status").innerText(), /Enter an amount/);
@@ -291,16 +291,17 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
 
+  await home.row("MOON").getByRole("button", { name: "Quick buy 7 USDC of Paper Moon" }).waitFor();
   await lane(home.page, "Graduated").click();
   const buy = home.buyButton("AUG");
   await buy.waitFor();
-  assert.match((await buy.getAttribute("aria-label")) ?? "", /7 SUI/);
+  assert.match((await buy.getAttribute("aria-label")) ?? "", /7 USDC/);
   await buy.click();
   await assertEventually(() => quotes.length > 0, "the buy's quote request");
   const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
   assert.equal(body.side, "buy");
-  assert.equal(body.amount_in, "7000000000", "7 SUI in atoms");
-  assert.equal(body.in_coin.replace(/^0x0+/, "0x"), SUI_TYPE.replace(/^0x0+/, "0x"));
+  assert.equal(body.amount_in, "7000000", "7 USDC in atoms");
+  assert.equal(body.in_coin, USDC_COIN_TYPE);
   assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
 });
 

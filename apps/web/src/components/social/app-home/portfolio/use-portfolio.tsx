@@ -22,7 +22,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useAccountWallets, useWalletSuiName } from "../../account-wallets";
-import { curveLaunchQuery, curvePoolQuery } from "../../blast-mode/workspace/panels/curve-launch";
+import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
@@ -47,10 +47,8 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
-  payOfQuote,
   portfolioGrouping,
   portfolioPriceCoins,
-  quickTradePay,
   sellAtoms,
   spend,
   unsold,
@@ -146,19 +144,17 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
   } as const;
 }
 
-/** How a held coin trades now: the board row when it lists the coin, else its curve read, else the swap. */
+/** How a held coin trades now: the board row when it lists the coin, else its current pool. */
 async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], nowMs: number, coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
   const row = boardCoin(board?.board, coin.coin_type, coinKey);
-  if (row) return boardPlan(row, nowMs, coinKey);
+  if (row) return boardPlan(row, nowMs);
   if (coin.presale_id) return { route: "sheet" };
   if (indexedPoolCoin(coin.coin_type)) return { route: "swap" };
   // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
   const stale = fresh ? { staleTime: 0 } : {};
   const launchId = await client.fetchQuery({ ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coin.coin_type, presale_id: null }), ...stale });
   if (!launchId) return { route: "swap" };
-  const pool = await client.fetchQuery({ ...curvePoolQuery(launchId), ...stale });
-  const out = payOfQuote(pool.quoteType, coinKey);
-  return out ? { route: "curve", launchId, out } : { route: "sheet" };
+  return { route: "curve", launchId };
 }
 
 /**
@@ -247,7 +243,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   /** The plan a sale uses now: the live board row when it lists the coin (it may have graduated since), else the cached read. */
   const planNow = (coin: PortfolioCoin): SellPlan | undefined => {
     const row = boardCoin(board?.board, coin.coin_type, coinKey);
-    if (row) return boardPlan(row, nowMs, coinKey);
+    if (row) return boardPlan(row, nowMs);
     return plans.get(coin.coin_type) ?? (!coin.presale_id && indexedPoolCoin(coin.coin_type) ? { route: "swap" } : undefined);
   };
 
@@ -304,16 +300,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     }
   };
 
-  const resolveSellPlan = async (coin: PortfolioCoin, isCurrentViewer: () => boolean): Promise<SellPlan | null> => {
-    const plan = await resolve(coin);
-    if (!isCurrentViewer()) return null;
-    if (plan.route === "curve" && plan.out !== home.quick.pay) {
-      kitToast({ text: `Quick Sell pays ${plan.out.toUpperCase()}. Tap Sell again.` }, { id: `sell:${coin.coin_type}` });
-      return null;
-    }
-    return plan;
-  };
-
   const onSell = async (key: string, pct: PortfolioSellPct) => {
     const coin = held(key);
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
@@ -325,7 +311,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setBusy((current) => new Set(current).add(scopedKey));
     const pending = pendingSales.current.get(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const plan = planNow(coin) ?? await resolveSellPlan(coin, isCurrentViewer);
+    const plan = planNow(coin) ?? await resolve(coin);
     if (!plan || !isCurrentViewer()) {
       clearBusy(scopedKey);
       return;
@@ -359,12 +345,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
       ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
       atoms,
+      payout: home.quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: home.quick.slippageBps,
       from,
     };
     if (plan.route === "swap") {
-      void quickSellSwap(kit, job, home.quick.pay).then((outcome) => onSettled(job, outcome));
+      void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
       return;
     }
     setJobs((current) => [...current, job]);
@@ -383,11 +370,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     void resolve(coin).then((plan) => {
       if (!isCurrentViewer()) return;
       const buy = heldBuy(coin, plan, home.quick, balances);
-      // The pending button shows the footer's currency. A discovered curve may require a different one.
-      if (buy && buy.pay !== home.quick.pay) {
-        kitToast({ text: `Quick Buy uses ${buy.amount} ${buy.pill.coin}. Tap Buy again.` });
-        return;
-      }
       go(buy);
     });
   };
@@ -395,16 +377,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const coinView = (coin: PortfolioCoin): DesktopPortfolioCoin => {
     const base = portfolioCoinOf(coin, hidden);
     const mark = ticks.marks[`gain:${coin.coin_type}`];
-    // Before a coin off the board is resolved, its ⚡ reads as a swap would spend.
     const plan = planNow(coin);
     const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, home.quick, balances));
-    const out = plan && quickTradePay(plan, home.quick.pay);
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
       buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
-      sellOut: out ? (out === "sui" ? "SUI" : "USDC") : undefined,
+      sellOut: home.quick.pay === "sui" ? "SUI" : "USDC",
       sellDisabled: !trading || owner === null,
     };
   };

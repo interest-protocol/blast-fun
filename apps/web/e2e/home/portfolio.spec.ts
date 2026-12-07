@@ -224,7 +224,7 @@ test("desktop: the total, today's change and a holding move on a stub tick", asy
   assert.match((await total.getAttribute("aria-label")) ?? "", /% over 24 hours/);
 });
 
-const sellPreset = (page: Page, pct: number) => page.getByRole("menuitem", { name: `Sell ${pct}% of August` });
+const sellPreset = (page: Page, pct: number) => page.getByRole("menuitem", { name: new RegExp(`^Sell ${pct}% of August`) });
 
 test("desktop: all sell presets fit in a menu without moving the holding or the sheet", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
@@ -330,6 +330,44 @@ test("desktop: a 0.01 USDC quick buy and a Portfolio sell use the same currency"
   await expectTradeReceipt(page, /Sold AUG/, request);
 });
 
+test("desktop: USDC stays selected on a SUI curve and a missing route stops both actions", async (t) => {
+  const { page, wallet } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "4" })) },
+  });
+  const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
+  await page.route(/\/api\/social\/trades\/curve-buy$/, route => route.fulfill({
+    status: 503,
+    json: { error: { code: "service_unavailable", message: "Payout is unavailable." } },
+  }));
+  await openSheet(page);
+  const moon = holding(page, "MOON");
+  await moon.getByRole("button", { name: "Quick buy 4 USDC of Paper Moon" }).click();
+  await waitForToast(page, /Couldn.t buy/);
+  assert.equal(quotes[0]?.postDataJSON().in_coin, USDC_COIN_TYPE);
+  assert.equal(quotes[0]?.postDataJSON().out_coin, SUI_COIN_TYPE);
+  assert.equal(quotes[0]?.postDataJSON().amount_in, "4000000");
+
+  await moon.getByRole("button", { name: "Sell Paper Moon" }).click();
+  const sale = page.waitForRequest(/\/api\/social\/trades\/curve-buy$/, { timeout: 15_000 });
+  await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To USDC/ }).click();
+  const request = (await sale).postDataJSON();
+  assert.equal(request.direction, "sell");
+  assert.equal(request.payout, "usdc");
+  assert.equal(request.amount, "500000000000000");
+  await waitForToast(page, /could not.*|nothing was signed/i);
+  assert.equal(wallet.requests().length, 0);
+
+  await page.keyboard.press("Escape");
+  await sheet(page).waitFor({ state: "hidden" });
+  await page.getByRole("radio", { name: /^Pay with SUI/ }).click();
+  await openSheet(page);
+  await moon.getByRole("button", { name: /^Quick buy [0-9.]+ SUI of Paper Moon$/ }).waitFor();
+  await moon.getByRole("button", { name: "Sell Paper Moon" }).click();
+  await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To SUI/ }).waitFor();
+});
+
 const BLAST = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
 
 async function addBlastDust(page: Page) {
@@ -388,7 +426,7 @@ test("desktop: a curve sale shows the coin and opens the signed transaction", as
   await home.live();
   await openSheet(home.page);
   await holding(home.page, "MOON").getByRole("button", { name: "Sell Paper Moon" }).click();
-  await home.page.getByRole("menuitem", { name: "Sell 25% of Paper Moon" }).click();
+  await home.page.getByRole("menuitem", { name: /^Sell 25% of Paper Moon/ }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
   const toast = await expectTradeReceipt(home.page, /Sold MOON/, request);

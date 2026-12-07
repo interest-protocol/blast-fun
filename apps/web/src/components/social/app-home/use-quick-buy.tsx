@@ -19,6 +19,7 @@ import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
+import { useHomeWalletPortfolio } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 type Runner = typeof QuickBuyRunner;
@@ -46,6 +47,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
+  const { address } = useHomeWalletPortfolio();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -104,12 +106,17 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
       if (!run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href);
       return;
     }
+    const walletAddress = coin.walletAddress ?? address;
+    if (!walletAddress) {
+      quickBuyError("quick-buy-wallet", "Your Blast wallet is unavailable. Try again.", "blast_wallet_missing");
+      return;
+    }
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, isCurrentViewer: captureViewer() };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer() };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
-      void quickBuySwap(kit, buy, job.isCurrentViewer, coin.walletAddress).then((outcome) => onSettled(job, outcome));
+      void quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress).then((outcome) => onSettled(job, outcome));
       return;
     }
     setJobs((current) => [...current, job]);

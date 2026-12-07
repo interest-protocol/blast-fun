@@ -9,12 +9,16 @@ import {
 import {
   decodeLaunchObject,
   LaunchpadTransactions,
+  previewSell,
 } from "@interest-protocol/blast-sdk/launchpad";
 import { Transaction } from "@mysten/sui/transactions";
-import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import {
   CURVE_PAYMENT_PATH,
+  curvePayoutRequestSchema,
+  type CurvePayoutRequest,
+  type CurvePayoutBuild,
   curvePaymentRequestSchema,
   type CurvePaymentRequest,
   type CurvePaymentBuild,
@@ -22,6 +26,8 @@ import {
   type CurveSponsorRequest,
   type CurveSponsoredBuild,
 } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
+import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
+import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { configuredSigningChain } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import {
@@ -35,6 +41,7 @@ import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/sha
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import type { SponsorKindRequest } from "@blast/server/modules/sponsor/service.ts";
 import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
+import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import type { TradeRouter } from "./aggregator.ts";
 import type { TradeChain } from "./chain.ts";
@@ -128,7 +135,7 @@ export async function buildRoutedCurveBuy(
   };
 }
 
-async function liveCurve(dependencies: Dependencies, launchId: string) {
+async function liveCurve(dependencies: Pick<Dependencies, "chain" | "manifest" | "mode">, launchId: string) {
   const { chain } = dependencies;
   const deployment = defineBlastDeployment(dependencies.manifest);
   if (deployment.network !== "mainnet")
@@ -160,6 +167,65 @@ async function liveCurve(dependencies: Dependencies, launchId: string) {
   );
   if (launch.lifecycle !== "Live") throw new SocialRouteError("invalid_request");
   return { deployment, launch };
+}
+
+/** Convert the entire curve output before transferring the selected payout to the owner. */
+export async function buildRoutedCurveSale(
+  dependencies: Omit<Dependencies, "quoteKey" | "useGasCoin">,
+  input: CurvePayoutRequest,
+  sender: string,
+  signal?: AbortSignal,
+): Promise<CurvePayoutBuild> {
+  const { chain, router, now } = dependencies;
+  const { deployment, launch } = await liveCurve(dependencies, input.launch_id);
+  const memeType = normalizeStructTag(input.meme_type);
+  const payoutType = SOCIAL_TRADE_BASE_COINS[input.payout];
+  if (launch.memeType !== memeType || launch.quoteType === payoutType || memeType === payoutType)
+    throw new SocialRouteError("invalid_request");
+
+  const amount = BigInt(input.amount);
+  if (await chain.balance(sender, memeType) < amount) throw new SocialRouteError("insufficient_balance");
+  const expectedQuote = previewSell(launch, amount, launch.sellBurnBps).quoteOutNet;
+  if (expectedQuote <= 0n) throw new SocialRouteError("invalid_request");
+  const route = await router.findRoute({ from: launch.quoteType, target: payoutType, amount: expectedQuote, byAmountIn: true, signal });
+  if (route.status !== "route" || route.route.amountIn !== expectedQuote || route.route.amountOut <= 0n)
+    throw new SocialRouteError("service_unavailable");
+
+  const tx = new Transaction();
+  tx.setSender(sender);
+  const memeCoin = tx.coin({ type: memeType, balance: amount, useGasCoin: false });
+  const sdk = new LaunchpadTransactions(launchpadDeployment(deployment));
+  const quoteCoin = tx.add(sdk.call.sell({
+    launch: { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion },
+    memeType,
+    quoteType: launch.quoteType,
+    memeCoin,
+    minQuoteOut: minOut(expectedQuote, input.slippage_bps),
+  }));
+  const payout = await router.appendSwap(tx, route.route, quoteCoin, input.slippage_bps);
+  tx.transferObjects([payout], sender);
+  const kind = await tx.build({ client: chain.client, onlyTransactionKind: true });
+  return {
+    launch_id: input.launch_id,
+    sender,
+    meme_type: memeType,
+    payout_type: payoutType,
+    amount: input.amount,
+    slippage_bps: input.slippage_bps,
+    minimum_payout: minOut(route.route.amountOut, input.slippage_bps).toString(),
+    expires_at_ms: now + 20_000,
+    transaction_kind_bytes: toBase64(kind),
+  };
+}
+
+async function sponsorCurveTrade(sponsor: (request: SponsorKindRequest) => Promise<SponsorResponse>, request: SponsorKindRequest) {
+  try {
+    return await sponsor(request);
+  } catch (error) {
+    if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited"))
+      throw new SocialRouteError("sponsorship_unavailable");
+    throw error;
+  }
 }
 
 export async function buildSponsoredCurveTrade(
@@ -197,7 +263,7 @@ export async function buildSponsoredCurveTrade(
     kind = await tx.build({ client: dependencies.chain.client, onlyTransactionKind: true });
   }
   // The sponsor enforces the IP request rate and open-reservation limit.
-  const sponsored = await dependencies.sponsor({ caller, presaleId: null, sender, kindBytes: kind, intent: "trade", ip, signal });
+  const sponsored = await sponsorCurveTrade(dependencies.sponsor, { caller, presaleId: null, sender, kindBytes: kind, intent: "trade", ip, signal });
   return { ...sponsored, expires_at_ms: Math.min(expiresAtMs, sponsored.expires_at_ms), transaction_kind_bytes: toBase64(kind) };
 }
 
@@ -210,6 +276,7 @@ export function createCurveBuyRoute(
       accountId: string,
       sender: string,
     ): Promise<CurvePaymentBuild>;
+    payout?(input: CurvePayoutRequest, sender: string, caller: SocialCaller, ip: string, signal: AbortSignal): Promise<CurvePayoutBuild>;
     /** Blast's gas pool pays for a Privy embedded wallet and a wallet session alike (owner ruling 2026-11-20). */
     sponsor?(input: CurveSponsorRequest, accountId: string, sender: string, caller: SocialCaller, ip: string, signal: AbortSignal): Promise<CurveSponsoredBuild>;
   }>,
@@ -223,7 +290,14 @@ export function createCurveBuyRoute(
       cache: "private",
     },
     async (context) => {
-      const body = await readSocialJson(context.request, ["launch_id"], ["quote_id", "min_meme_out", "sponsor", "direction", "amount", "min_out", "wallet_pays_gas"]);
+      const body = await readSocialJson(context.request, ["launch_id"], ["quote_id", "min_meme_out", "sponsor", "direction", "amount", "min_out", "wallet_pays_gas", "payout", "meme_type", "slippage_bps"]);
+      if (body.payout !== undefined) {
+        const input = socialInput(curvePayoutRequestSchema, body);
+        if (!dependencies.payout) throw new SocialRouteError("service_unavailable");
+        const wallet = await dependencies.blastWallet(context.caller!);
+        if (!wallet) throw new SocialRouteError("blast_wallet_missing");
+        return context.json(await dependencies.payout(input, normalizeSuiAddress(wallet), context.caller!, context.client.rateKey, context.request.signal));
+      }
       const input = socialInput(body.sponsor === true ? curveSponsorRequestSchema : curvePaymentRequestSchema, body);
       const wallet = await dependencies.blastWallet(context.caller!);
       if (!wallet) throw new SocialRouteError("blast_wallet_missing");
@@ -261,6 +335,19 @@ export const routedCurveBuy = (request: Request, client: ClientAddress) =>
         accountId,
         sender,
       );
+    },
+    async payout(input, sender, caller, ip, signal) {
+      const config = configuredSigningChain();
+      if (!config) throw new SocialRouteError("service_unavailable");
+      const built = await buildRoutedCurveSale({
+        chain: socialTradeChain(), router: socialTradeRouter(),
+        manifest: config.manifest, mode: config.mode, now: Date.now(),
+      }, input, sender, signal);
+      if (!input.sponsor) return built;
+      const sponsored = await sponsorCurveTrade(request => sponsorService().sponsor(request), {
+        caller, presaleId: null, sender, kindBytes: fromBase64(built.transaction_kind_bytes), intent: "trade", ip, signal,
+      });
+      return { ...built, sponsored: { ...sponsored, transaction_kind_bytes: built.transaction_kind_bytes } };
     },
     async sponsor(input, accountId, sender, caller, ip, signal) {
       const config = configuredSigningChain();

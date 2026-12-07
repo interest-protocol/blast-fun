@@ -147,15 +147,13 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
- * A row's ⚡: none while trading is off or the coin has nothing to buy now, or when its quote coin is
- * neither SUI nor USDC. `enough` is false only when the wallet's balance is known and short.
+ * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when the wallet's balance is known and short.
  */
 export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, trading: boolean, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const home = coin as unknown as HomeCoin;
   const route = trading ? homeBuyRoute(home, nowMs) : null;
   if (route === null) return null;
-  const { action, spend } = quickBuyAction(coin, route, tradeCoinOf(home, route), quick);
-  if (!spend) return null;
+  const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
   const want = payAtoms(spend.amount, spend.pay);
   const held = balances?.[spend.pay];
   const enough = held === undefined || want === null || BigInt(held) >= want;

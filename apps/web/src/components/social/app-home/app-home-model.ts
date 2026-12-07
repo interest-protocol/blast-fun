@@ -515,34 +515,17 @@ export type QuickBuy = Readonly<{
   amount: string;
   pay: QuickPay;
   slippageBps: number;
-  /** Each pay coin's own amount; a buy paid in the other coin spends that coin's. Default amounts when absent. */
+  /** Saved amount to restore when the user switches currency. */
   amounts?: Readonly<Record<QuickPay, string>>;
 }>;
 
 /** What one ⚡ press spends: the amount and the wallet coin it is paid in. */
 export type QuickSpend = Readonly<{ amount: string; pay: QuickPay }>;
 
-const quickPayOf = (symbol: string): QuickPay | null => {
-  const key = symbol.toLowerCase();
-  return key === "sui" || key === "usdc" ? key : null;
-};
-
-/**
- * What ⚡ opens for a row's buy route, and what it spends. A swap spends the saved amount in the
- * saved coin. A curve or a sale is paid in its own quote coin: the saved amount when that is the
- * saved coin, else that coin's own saved amount (its default until set), so the pill always names
- * a real amount and coin.
- * `spend` null: a quote coin the wallet has no quick amount for; ⚡ then opens Buy empty.
- */
-export function quickBuyAction(coin: AppHomeCoin, route: HomeBuyRoute, tradeCoin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; spend: QuickSpend | null }> {
-  if (route === "swap") return { action: { side: "buy", coin: tradeCoin, pay: quick.pay, amount: quick.amount, slippageBps: quick.slippageBps }, spend: { amount: quick.amount, pay: quick.pay } };
-  const pay = quickPayOf(coin.quote.symbol);
-  if (pay === null) return { action: { side: "buy", coin: tradeCoin }, spend: null };
-  const amount = pay === quick.pay ? quick.amount : quick.amounts?.[pay] ?? DEFAULT_QUICK_AMOUNT[pay];
-  const action: TradeAction = route === "curve"
-    ? { side: "buy", coin: tradeCoin, amount, slippageBps: quick.slippageBps }
-    : { side: "buy", coin: tradeCoin, pay, amount };
-  return { action, spend: { amount, pay } };
+/** Every Home quick trade uses the selected amount and wallet currency. */
+export function quickBuyAction(route: HomeBuyRoute, coin: TradeAction["coin"], quick: QuickBuy): Readonly<{ action: TradeAction; spend: QuickSpend }> {
+  const { pay, amount, slippageBps } = quick;
+  return { action: { side: "buy", coin, pay, amount, ...(route === "join" ? {} : { slippageBps }) }, spend: { pay, amount } };
 }
 
 /** The ring's share of its path, 0–100, and its tier: gold from 90 % (the board's `data-t="4"`). None once graduated. */

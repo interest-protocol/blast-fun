@@ -1,10 +1,14 @@
+import { previewBuy } from "@interest-protocol/blast-sdk/launchpad";
+import { minimumOut } from "@blast/core/lib/bps.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
 import type { TradeKit, TradeSendInput, TradeSettlement } from "../trade/trade-kit";
 import { isOffered } from "../trades/trade-quote-view";
-import type { QuickPay } from "./app-home-model";
+import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
+import type { CurveTradeInput } from "#web/components/launchpad/trade/curve-adapter.ts";
+import { tradeSide } from "../trade/trade-ticket";
 import type { RowBuy } from "./phone-home-model";
 import type { SellJob } from "./portfolio/SellRunner";
 import { homeSlippage, NOT_SENT, shortMessage, swapQuoteRequest } from "./quick-buy-model";
@@ -31,8 +35,8 @@ export async function quickBuySwap(kit: TradeKit | null, buy: RowBuy, canSubmit:
   });
 }
 
-export function quickSellSwap(kit: TradeKit | null, job: SellJob, pay: QuickPay): Promise<QuickSwapOutcome> {
-  const { coin } = job;
+export function quickSellSwap(kit: TradeKit | null, job: SellJob): Promise<QuickSwapOutcome> {
+  const { coin, payout: pay } = job;
   return quickSwap(kit, {
     in_coin: coin.coin_type,
     out_coin: SOCIAL_TRADE_BASE_COINS[pay],
@@ -48,6 +52,31 @@ export function quickSellSwap(kit: TradeKit | null, job: SellJob, pay: QuickPay)
       out: pay === "sui" ? { symbol: "SUI", decimals: 9 } : { symbol: "USDC", decimals: 6 },
     },
   });
+}
+
+/** Price the conversion into a curve's funding coin with the same wallet currency as the pill. */
+export async function quickCurvePayment(kit: TradeKit | null, buy: RowBuy, launch: Curve["launch"]): Promise<Pick<CurveTradeInput, "payment" | "minimumOut">> {
+  const input = swapQuoteRequest(buy);
+  if (!kit?.signedIn || !input) throw new Error(NOT_SENT);
+  const out_coin = normalizeStructTag(launch.quoteType);
+  const tolerance = homeSlippage(buy.action.slippageBps);
+  // Reserve part of the end-to-end tolerance for curve price movement.
+  const request = { ...input, out_coin, side: tradeSide(input.in_coin, out_coin), slippage_bps: Math.max(1, Math.floor(tolerance / 2)) };
+  const answer = await kit.quote(request);
+  if (answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance") {
+    throw new Error(`Not enough ${buy.pill.coin}. Nothing was sent.`);
+  }
+  if (answer.status !== "ok" || !usableOffer(answer.quote, request)) throw new Error(NOT_SENT);
+  const { quote_id, min_out, amount_out, expires_at_ms } = answer.quote;
+  if (!quote_id || !min_out || !amount_out || !expires_at_ms) throw new Error(NOT_SENT);
+  const expected = previewBuy(launch, BigInt(amount_out)).memeOutNet;
+  const minimum = minimumOut(expected, BigInt(tolerance));
+  if (minimum <= 0n || previewBuy(launch, BigInt(min_out)).memeOutNet < minimum) throw new Error(NOT_SENT);
+  return {
+    minimumOut: minimum,
+    payment: { coinType: input.in_coin, symbol: buy.pill.coin, decimals: buy.pay === "sui" ? 9 : 6,
+      quoteId: quote_id, quoteAmount: min_out, expiresAtMs: expires_at_ms },
+  };
 }
 
 /** Quote and submit a routed quick trade. Curve trades have their own signing path. */

@@ -74,7 +74,7 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00" }, "1 SUI held, 2 wanted");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
-  assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null), null, "a quote we cannot pay has no ⚡");
+  assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null)?.pill.coin, "SUI");
 });
 
 test("trending: Gainers sorts by the move; other sorts keep the read's order; unknown sort falls back", () => {

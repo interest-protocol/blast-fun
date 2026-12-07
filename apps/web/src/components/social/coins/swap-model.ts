@@ -531,9 +531,9 @@ export function pickerFigures(coin: WalletCoinView, hidden: boolean): Readonly<{
 export type TradeAction = Readonly<{
   side: "buy" | "sell";
   coin: SocialTradeCoin;
-  /** Home's quick buy (⚡): the amount to start Buy with, in `pay` (the curve's quote coin on a curve). */
+  /** Home's Quick Buy amount in the selected wallet currency. */
   amount?: string;
-  /** Home's quick buy on a swap: the wallet coin Buy spends (`sui` or `usdc`); USDC when absent. */
+  /** Home's Quick Buy currency (`sui` or `usdc`), defaulting to USDC. */
   pay?: "sui" | "usdc";
   /** Home's quick buy: the saved max slippage, in basis points. */
   slippageBps?: number;

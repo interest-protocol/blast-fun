@@ -1,5 +1,7 @@
 import {
   CURVE_PAYMENT_PATH,
+  curvePayoutBuildSchema,
+  type CurvePayoutRequest,
   curvePaymentBuildSchema,
   curveSponsoredBuildSchema,
   type CurveSponsorRequest,
@@ -53,5 +55,17 @@ export async function requestCurveSponsorship(signer: LaunchpadSigner, input: Cu
     { method: "POST", body: input }, curveSponsoredBuildSchema);
   if (result.status === "refused" && result.code === "sponsorship_unavailable") throw new CurveSponsorshipUnavailable();
   if (result.status !== "ok") throw new Error("Blast gas sponsorship is unavailable. Nothing was signed. Try again shortly.");
+  return result.body;
+}
+
+export async function requestCurvePayout(signer: LaunchpadSigner, input: CurvePayoutRequest) {
+  const result = await callSocialApi(
+    { getAccessToken: signer.accessToken ?? (async () => null), signal: AbortSignal.timeout(30_000) },
+    CURVE_PAYMENT_PATH,
+    { method: "POST", body: input },
+    curvePayoutBuildSchema,
+  );
+  if (result.status === "refused" && result.code === "sponsorship_unavailable") throw new CurveSponsorshipUnavailable();
+  if (result.status !== "ok") throw new Error("The selected payout is unavailable. Nothing was signed.");
   return result.body;
 }

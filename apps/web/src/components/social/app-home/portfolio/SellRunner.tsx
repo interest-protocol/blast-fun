@@ -1,13 +1,13 @@
 "use client";
 
 import type { ClientWithCoreApi } from "@mysten/sui/client";
-import { normalizeStructTag } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
+import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
@@ -17,6 +17,7 @@ import type { TradeSettlement } from "../../trade/trade-kit";
 import { readTradeSettlement } from "../../trade/trade-settlement";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
 import { NOT_SOLD } from "../quick-swap";
+import type { QuickPay } from "../app-home-model";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
 export type SellJob = Readonly<{
@@ -29,6 +30,7 @@ export type SellJob = Readonly<{
   launchId?: string;
   /** The coin sold, in atoms, and as the curve form takes it ("250.5"). */
   atoms: bigint;
+  payout: QuickPay;
   amount: string;
   slippageBps: number;
   /** The balance read the sale was cut from (`Spent`). */
@@ -81,7 +83,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
           <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -95,6 +97,7 @@ function keepLive() {}
 function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ client: ClientWithCoreApi }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
+  const walletPending = useCoinTradeWallet()?.pending ?? false;
   const { sell } = session.controllers;
   const state = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const started = useRef(false);
@@ -103,20 +106,21 @@ function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ clie
 
   // Once the curve is read (and is this coin's), Sell starts at the preset's amount, signed in the wallet.
   useEffect(() => {
-    if (started.current || settled.current) return;
+    if (started.current || settled.current || walletPending) return;
     const fail = (message: string) => {
       settled.current = true;
       onSettled(job, { kind: "failed", message });
       onDone(job);
     };
-    if (!job.isCurrentViewer()) return fail(NOT_SOLD);
+    const address = signers.current()?.address;
+    if (!address || normalizeSuiAddress(address) !== normalizeSuiAddress(job.walletAddress) || !job.isCurrentViewer()) return fail(NOT_SOLD);
     if (session.curve.status === "reading") return;
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
     started.current = true;
-    sell.edit({ ...sell.getState().input, direction: "sell", amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
+    sell.edit({ ...sell.getState().input, direction: "sell", payout: job.payout, amount: job.amount, slippageBps: BigInt(homeSlippage(job.slippageBps)) });
     sell.submit({ confirmInWallet: true });
-  }, [session.curve, sell, job, onSettled, onDone]);
+  }, [session.curve, sell, signers, walletPending, job, onSettled, onDone]);
 
   // The outcome is reported once, from the trade's own transitions: its store's subscription calls this the moment
   // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render

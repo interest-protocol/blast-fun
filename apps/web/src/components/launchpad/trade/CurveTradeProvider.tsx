@@ -2,6 +2,7 @@
 
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 
@@ -71,6 +72,7 @@ export function useCurveTrade(): CurveTradeSession {
  */
 export function CurveTradeProvider({
   canSubmit,
+  expectedWalletAddress,
   chain,
   launchId,
   coinIconUrl,
@@ -85,6 +87,7 @@ export function CurveTradeProvider({
   children,
 }: Readonly<{
   canSubmit?: () => boolean;
+  expectedWalletAddress?: string;
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
@@ -112,7 +115,10 @@ export function CurveTradeProvider({
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
   const [controllers] = useState(() => provided ?? createCurveTradeControllers({
-    canSubmit,
+    canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
+      const address = signers.current()?.address;
+      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
+    },
     chain,
     signers,
     launchId,

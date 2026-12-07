@@ -22,7 +22,7 @@ import { dollarCoin } from "../../coins/swap-model.ts";
 import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
-import { DEFAULT_QUICK_AMOUNT, type QuickBuy, type QuickPay } from "../app-home-model.ts";
+import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
 import { coinGain, coinUnits } from "../desktop/desktop-home-model.ts";
 import { payAtoms, type RowBuy } from "../phone-home-model.ts";
 
@@ -161,22 +161,13 @@ export function spend(spent: Spent | undefined, from: string, atoms: bigint): Sp
 }
 
 /**
- * How a sale from the sheet runs: on the coin's live curve (its quote coin comes back), through the
- * swap (into the selected quick-trade currency), or in the trade sheet when one press cannot do it (a sale to join, another quote coin).
+ * A quick sale uses the coin's live curve or a swap and pays out in the selected currency.
+ * A presale can still require the trade sheet.
  */
 export type SellPlan =
-  | Readonly<{ route: "curve"; launchId: string; out: QuickPay }>
+  | Readonly<{ route: "curve"; launchId: string }>
   | Readonly<{ route: "swap" }>
   | Readonly<{ route: "sheet" }>;
-
-/** The pay coin of a quote coin type; null for any other quote. */
-export function payOfQuote(type: string, key: (type: string) => string | null): QuickPay | null {
-  const normal = key(type);
-  if (normal === null) return null;
-  if (normal === key(SUI_COIN_TYPE)) return "sui";
-  if (normal === key(USDC_COIN_TYPE)) return "usdc";
-  return null;
-}
 
 /** The Home board's row for a coin, when the board lists it. */
 export function boardCoin(board: Board | null | undefined, coinType: string, key: (type: string) => string | null): AppHomeCoin | null {
@@ -191,11 +182,10 @@ export function boardCoin(board: Board | null | undefined, coinType: string, key
 }
 
 /** A board row's sell plan: its live curve, its swap, else the trade sheet. */
-export function boardPlan(row: AppHomeCoin, nowMs: number, key: (type: string) => string | null): SellPlan {
+export function boardPlan(row: AppHomeCoin, nowMs: number): SellPlan {
   const route = homeBuyRoute(row as unknown as HomeCoin, nowMs);
   if (route === "swap") return { route: "swap" };
-  const out = payOfQuote(row.quote.type, key);
-  if (route === "curve" && row.launch_id !== null && out !== null) return { route: "curve", launchId: row.launch_id, out };
+  if (route === "curve" && row.launch_id !== null) return { route: "curve", launchId: row.launch_id };
   return { route: "sheet" };
 }
 
@@ -208,24 +198,11 @@ export function heldTradeCoin(coin: PortfolioCoin, plan?: SellPlan): SocialTrade
 
 const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
 
-/** A curve buys and sells in its quote coin. A routed trade uses the quick-trade setting. */
-export function quickTradePay(plan: SellPlan, selected: QuickPay): QuickPay | null {
-  if (plan.route === "sheet") return null;
-  return plan.route === "curve" ? plan.out : selected;
-}
-
-/**
- * A holding's ⚡, as a board row's: a swap spends the saved amount in the saved coin; a curve is
- * paid in its quote coin (that coin's own saved amount). Null when one tap cannot buy it.
- */
+/** The holding uses the same amount, currency and balance as every other Home quick buy. */
 export function heldBuy(coin: PortfolioCoin, plan: SellPlan, quick: QuickBuy, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const tradeCoin = heldTradeCoin(coin, plan);
-  const pay = quickTradePay(plan, quick.pay);
-  if (!tradeCoin || !pay || plan.route === "sheet") return null;
-  const amount = pay === quick.pay ? quick.amount : quick.amounts?.[pay] ?? DEFAULT_QUICK_AMOUNT[pay];
-  const action = plan.route === "swap"
-    ? { side: "buy" as const, coin: tradeCoin, pay, amount, slippageBps: quick.slippageBps }
-    : { side: "buy" as const, coin: tradeCoin, amount, slippageBps: quick.slippageBps };
+  if (!tradeCoin || plan.route === "sheet") return null;
+  const { action, spend: { pay, amount } } = quickBuyAction(plan.route, tradeCoin, quick);
   const want = payAtoms(amount, pay);
   const held = balances?.[pay];
   const enough = held === undefined || want === null || BigInt(held) >= want;
