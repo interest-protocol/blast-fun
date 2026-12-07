@@ -181,7 +181,6 @@ test("desktop: the signing request carries the right coins and amount; success a
 test("desktop: signed out, Swap opens sign-in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("AUG").waitFor();
-  await home.live();
   await dock(home.page).getByRole("button", { name: /^Swap/ }).click();
   // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
   await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
