@@ -487,12 +487,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   }]} />;
 }
 
-/** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap }: TabProps) {
-  const viewer = useSocialViewer();
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const router = useRouter();
+function usePhoneFollowing(viewer: ReturnType<typeof useSocialViewer>) {
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
   const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
@@ -506,6 +501,18 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, available && !read.isFetching);
   const { fetchNextPage } = read;
   useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
+  const failed = read.isError && all.length === 0;
+  const waiting = available && (data === undefined || (all.length === 0 && (more || read.isFetchingNextPage)));
+  return { all, enabled, failed, waiting, refetch: read.refetch, fetching: read.fetchStatus !== "idle" };
+}
+
+/** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
+function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap }: TabProps) {
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const run = useShellActions();
+  const router = useRouter();
+  const { all, enabled, failed, waiting, refetch, fetching } = usePhoneFollowing(viewer);
   // The same Verified switch as the desktop's Following Filters, kept with the Home prefs.
   const filter = home.tabFilters.following;
   const verified = filter.verified;
@@ -514,8 +521,6 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
   const { figuresOf, pops } = useRowFigures(rows, HOME_DEFAULT_WINDOW);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
-  const failed = read.isError && all.length === 0;
-  const waiting = available && (data === undefined || (all.length === 0 && (more || read.isFetchingNextPage)));
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
   return <PhoneScreen
@@ -537,7 +542,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
         />}
 
     {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={fetching} name="Following" onRetry={refetch} />
   </PhoneScreen>;
 }
 

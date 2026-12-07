@@ -347,7 +347,7 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
   assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
-    () => `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+    `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
 
   // A column head sorts the rows in place: no read.
   const reads = asked.length;
