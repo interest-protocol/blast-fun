@@ -1,3 +1,4 @@
+import type { LaunchFundingError } from "./launch-funding.ts";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 
@@ -94,6 +95,7 @@ export type LaunchState = Readonly<{
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
+  deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
 }>;
 
@@ -154,6 +156,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     sheetOpen: false,
     publishStep: null,
     publishError: null,
+    deposit: null,
     publishedLaunchId: null,
   };
 }

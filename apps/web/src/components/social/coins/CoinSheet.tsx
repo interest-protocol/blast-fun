@@ -13,7 +13,7 @@ import { coinPriority, coreCoin, PREFERRED_COINS } from "@blast/core/modules/soc
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "../queries";
@@ -51,7 +51,7 @@ import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
-import { qrMatrix } from "./qr";
+import { AddressQrCode } from "./AddressQrCode";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
@@ -653,28 +653,11 @@ function CoinHead({
   );
 }
 
-/** The deposit address's QR code, as an SVG of dark modules. */
-function QrCode({ address }: Readonly<{ address: string }>) {
-  const path = useMemo(() => {
-    const matrix = qrMatrix(address);
-    let d = "";
-    matrix.forEach((row, y) => row.forEach((dark, x) => {
-      if (dark) d += `M${x} ${y}h1v1h-1z`;
-    }));
-    return { d, size: matrix.length };
-  }, [address]);
-  return (
-    <svg shapeRendering="crispEdges" viewBox={`0 0 ${path.size} ${path.size}`}>
-      <path d={path.d} />
-    </svg>
-  );
-}
-
 function DepositAddress({ address, onCopy }: Readonly<{ address: string | null; onCopy: CoinSheetProps["onCopy"] }>) {
   const phone = usePhoneLayout();
   const qr = (
     <div aria-hidden="true" className={styles.qr}>
-      {address === null ? <span className={styles.qrSkeleton} /> : <QrCode address={address} />}
+      {address === null ? <span className={styles.qrSkeleton} /> : <AddressQrCode address={address} />}
     </div>
   );
   return (
