@@ -21,6 +21,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
+  INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   launchCreationStampSchema,
@@ -256,6 +257,13 @@ function fundingRefusal(balance: bigint | null, gas: bigint | null, launch: bigi
   return new SocialRouteError("insufficient_gas", { extra: { funding } });
 }
 
+/** When the creation fee itself blocks a build, keep the full reserve until the node can price the step. */
+function creationFundingRefusal(balance: bigint | null, fee: "wallet" | "sponsored", draft: LaunchDraft, rules: LaunchRules): SocialRouteError {
+  const launch = launchOwnSui(draft, rules);
+  return fee === "wallet" ? fundingRefusal(balance, INITIAL_LAUNCH_GAS_RESERVE_MIST, launch)
+    : fundingRefusal(balance, null, launch, "creation_fee");
+}
+
 /**
  * Refuses a wallet-funded step whose own network fee would leave the steps
  * after it short. Without this a wallet holding just the launch's amounts
@@ -343,7 +351,7 @@ function walletBuildRefusal(error: unknown, gasRefusal: (budget: bigint | null) 
  * ([errors](../../../../../../docs/errors.md#backend-convention)). No cause
  * reaches the body.
  */
-function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, error: unknown, gasRefusal: (budget: bigint | null) => SocialRouteError): never {
+function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored", error: unknown, gasRefusal: (budget: bigint | null) => SocialRouteError): never {
   const short = shortOfOwnCoin(error);
   if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) walletBuildRefusal(error, gasRefusal, creator);
   const coinType = normalizeStructTag(short.coinType);
@@ -362,7 +370,7 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   const code = need?.code ?? (coinType === normalizeStructTag(SUI_COIN_TYPE) ? "insufficient_gas" : null);
   if (!code) walletBuildRefusal(error, gasRefusal, creator);
   recordMetric("social.launch", { operation: "publish", outcome: code });
-  if (need?.code === "insufficient_gas") throw fundingRefusal(available, null, need.amount, "creation_fee");
+  if (need?.code === "insufficient_gas") throw creationFundingRefusal(available, fee, draft, rules);
   if (code === "insufficient_gas") throw gasRefusal(null);
   throw new SocialRouteError(code);
 }
@@ -589,7 +597,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       const balance = held.get(coinType) ?? null;
       if (balance === null || balance >= amount) continue;
       recordMetric("social.launch", { operation: "publish", outcome: code });
-      if (code === "insufficient_gas") throw fundingRefusal(balance, null, amount, "creation_fee");
+      if (code === "insufficient_gas") throw creationFundingRefusal(balance, fee, draft, rules);
       throw new SocialRouteError(code);
     }
     if (startingGas > 0n && balance !== null && balance < launch + startingGas) throw fundingRefusal(balance, startingGas, launch);
@@ -728,7 +736,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   }
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
-    const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, error, (budget) =>
+    const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, fee, error, (budget) =>
       fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), launchOwnSui(draft, rules)));
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction).catch(refusal);

@@ -17,9 +17,9 @@ export class LaunchFundingError extends PublicError {
     const short = needed !== null && balance !== null && needed > balance ? needed - balance : null;
     const have = balance === null ? "Wallet balance unavailable." : `You have ${sui(balance)}.`;
     let need = "The gas budget is unavailable. Check again before depositing.";
-    if (feeOnly) need = `You need ${sui(launch)} for the creation fee alone.`;
+    if (feeOnly) need = `You need ${sui(launch)} for launch costs. Blast covers gas.`;
     else if (gas !== null) need = launch === 0n ? `You need ${sui(gas)} for the launch gas reserve.`
-      : `You need ${sui(gas + launch)} in total. That includes a ${sui(gas)} gas budget and ${sui(launch)} in launch costs.`;
+      : `You need ${sui(gas + launch)} in total. That includes a ${sui(gas)} gas reserve and ${sui(launch)} in launch costs.`;
     super(`${have} ${need}`, { code: "insufficient_gas", requestId });
     this.name = "LaunchFundingError";
     const title = short === null ? "Check your launch funds" : `Deposit ${sui(short)}`;

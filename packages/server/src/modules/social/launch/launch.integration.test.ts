@@ -1629,6 +1629,8 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
         version: bareDraft.version, step, creator: KAI.wallet,
         coin: step === "register_currency" ? { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } } : CREATION_COIN,
       } }), testClient());
+    const creationShort = await refusal(await later(wallet(1n), "register_currency"), 409, "insufficient_gas");
+    assert.deepEqual(creationShort.funding, { kind: "gas", balance_mist: "1", launch_mist: charged.creation_fee, gas_mist: "2000000000" });
     await refusal(await later(bare(budget), "register_currency"), 409, "insufficient_gas");
     await ok<LaunchPublishPlan>(await later(bare(budget * 2n), "register_currency"));
     await ok<LaunchPublishPlan>(await later(bare(budget), "create_launch"));

@@ -54,7 +54,7 @@ test("the launch refusal gives the signer an exact deposit before any signature"
     sign: () => assert.fail("unexpected signing"),
   }), {
     deposit: { address, title: "Deposit 2.980000001 SUI", quoted: true },
-    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas budget and 1 SUI in launch costs. Code: insufficient_gas.",
+    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas reserve and 1 SUI in launch costs. Code: insufficient_gas.",
   });
 });
 
