@@ -1,5 +1,6 @@
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
 
+import { trackRequestWork } from "@blast/server/lib/request-work.ts";
 import { refusal } from "./responses.ts";
 
 /** Route-specific byte and time caps apply even to undeclared/chunked bodies. */
@@ -65,6 +66,9 @@ export async function readBody(
       const pending = cancel();
       if (kind === "private") {
         await pending;
+      } else {
+        // Return the operator refusal immediately while its request still owns cleanup.
+        void trackRequestWork(pending);
       }
     }
     reader.releaseLock();

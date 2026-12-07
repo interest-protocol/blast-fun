@@ -7,6 +7,7 @@ import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.t
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
+import { TRANSPORT_LIMITS } from "../src/transport/contracts.ts";
 import { createBackendHttp, type BackendHttpOptions } from "../src/app/server.ts";
 import { deferred } from "../../../packages/core/test/kit.ts";
 
@@ -61,6 +62,41 @@ test("gateway refusals hold ordinary capacity until their response body settles"
     assert.equal(await consumed(first), 403);
     assert.equal(await consumed(await denied()), 403);
   } finally {
+    await backend.drain();
+  }
+});
+
+test("operator body refusals retain admission until upload cancellation finishes", async () => {
+  const cleanup = deferred();
+  const token = "test-operator-token-for-resource-admission";
+  const { backend } = fixture({
+    maxInflight: 1,
+    adminToken: token,
+    handle: async () => new Response("ok"),
+  });
+  const request = (body?: ReadableStream<Uint8Array>) =>
+    backend.fetch(
+      new Request("https://backend.test/api/admin/partner-keys", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}` },
+        body,
+      }),
+      "127.0.0.1",
+    );
+  try {
+    const upload = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(TRANSPORT_LIMITS.adminBodyBytes + 1));
+      },
+      cancel: () => cleanup.promise,
+    });
+    assert.equal(await consumed(await request(upload)), 413);
+    assert.equal(await consumed(await request()), 503);
+    cleanup.resolve();
+    await pause(0);
+    assert.equal(await consumed(await request()), 200);
+  } finally {
+    cleanup.resolve();
     await backend.drain();
   }
 });

@@ -97,7 +97,7 @@ export async function executeOrdinaryRequest(
   const operatorSignal = operator?.operationDeadlineMs
     ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(operator.operationDeadlineMs)])
     : lifetime.signal;
-  return lifetime.run(invokeOwner());
+  return lifetime.run(operator ? runWork(invokeOwner, operatorSignal) : invokeOwner());
 
   function runWork(handle: () => Promise<Response>, signal: AbortSignal) {
     work = createRequestWork(background);
@@ -159,13 +159,11 @@ export async function executeOrdinaryRequest(
     if (operator?.workBudgetMs) {
       transportContext.authenticatedWork?.({ workBudgetMs: operator.workBudgetMs });
     }
-    const handle = () =>
-      options.handle(
-        transport.request,
-        transport.client,
-        transport.gatewayAuthenticated,
-        transport.gateway,
-      );
-    return operator ? runWork(handle, operatorSignal) : handle();
+    return options.handle(
+      transport.request,
+      transport.client,
+      transport.gatewayAuthenticated,
+      transport.gateway,
+    );
   }
 }
