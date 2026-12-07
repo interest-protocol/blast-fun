@@ -10,10 +10,6 @@ export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
-export function homeRankStreamWindow(): "1h" | "24h" {
-  return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW === "24h" ? "24h" : "1h";
-}
-
 export const SITE_NAME = "BLAST.FUN";
 export const SITE_X_URL = "https://x.com/blastdotfun";
 export const SITE_TELEGRAM_URL = "https://t.me/blastdofun";

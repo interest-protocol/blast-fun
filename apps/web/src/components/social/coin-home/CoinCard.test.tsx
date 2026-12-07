@@ -469,16 +469,15 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
   assert.deepEqual(Object.keys(tradeCoinOf(coin, "swap")).sort(), ["coin_type", "decimals", "icon_url", "name", "presale_id", "symbol", "usd_price"]);
 });
 
-test("only the first ten unfiltered public Trending rows for the configured window subscribe", () => {
+test("only the first ten unfiltered public Trending rows for supported windows subscribe", () => {
   const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
-  assert.ok(isHomeRankQuery(pilot, "1h"));
-  assert.ok(isHomeRankQuery({ ...pilot, window: "24h" }, "24h"));
-  assert.equal(isHomeRankQuery(pilot, "24h"), false);
+  assert.ok(isHomeRankQuery(pilot));
+  assert.ok(isHomeRankQuery({ ...pilot, window: "24h" }));
   for (const change of [
-    { window: "24h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
+    { window: "5m" }, { window: "6h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
     { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
-  ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }, "1h"), false);
+  ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
 });
 
 test("Home desktop Trending adopts socket order and rejects an out-of-date trade route", async (t) => {
@@ -487,9 +486,7 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
   const { createRoot } = await import("react-dom/client");
   const { env } = process;
   const flag = env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
-  const window = env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
   env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
-  env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = "24h";
   const client = new QueryClient();
   const host = document.createElement("div");
   document.body.append(host);
@@ -502,8 +499,6 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     live.restore();
     if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
     else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
-    if (window === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
-    else env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = window;
   });
   const coins = ["1", "2", "3"].map((id) => ({ ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
   const [first, second, third] = coins;
@@ -531,6 +526,11 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     icon_url: null, score: 1, volume_usd: "12", volume_complete: true, volume_below_cent: false, volume_source: "dex_volume",
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
+  const frame = {
+    kind: "home_discover_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
+    clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
+  };
+  const wrongWindow = { ...frame, kind: "home_discover_1h", revision: 50, rows: [rank(third)], total: 1 };
   await act(() => {
     socket.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
       network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 20, observed_ms: 20, lag_ms: 0,
@@ -538,13 +538,19 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     const subscription = socket.sets().at(-1);
     assert.ok(subscription && "home_rank" in subscription && subscription.home_rank === true, "the twelve-row desktop requests the shared top-ten ranking");
     socket.emit("set", { seq: subscription.seq, ok: true, held: subscription });
-    socket.emit("home_rank", { kind: "home_discover_24h", revision: 1,
-      rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
-      clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+    socket.emit("home_rank", wrongWindow);
+  });
+  assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "24-hour Trending keeps HTTP when the gateway sends another window");
+  await act(() => {
+    socket.emit("home_rank", frame);
   });
   assert.deepEqual(shown(), ["TEST2", "TEST3"], "socket moves the confirmed row first and hides the conflicting HTTP row");
   assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
   assert.equal(host.querySelector("li")?.getAttribute("data-swaps"), "1");
+  await act(() => socket.emit("home_rank", { ...wrongWindow, revision: 51 }));
+  assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"], "a gateway window change restores the HTTP list");
+  await act(() => socket.emit("home_rank", frame));
+  assert.deepEqual(shown(), ["TEST2", "TEST3"], "the matching revision can restore the ranking");
 });
 
 test("Home applies full rank snapshots on its existing socket, holding order through interaction and quietly catching up", async t => {
@@ -552,10 +558,8 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { env } = process;
-  const window = env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
   const flag = env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
   env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
-  env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = "1h";
   const client = new QueryClient();
   const host = dom.document.createElement("div");
   dom.document.body.append(host);
@@ -575,8 +579,6 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     live.restore();
     if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
     else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
-    if (window === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
-    else env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = window;
   });
   const type = (id: string) => `0x${id.repeat(64)}::coin::COIN`;
   const first = { ...coin, coin_type: type("1"), symbol: "FIRST", price_usd: "1", price_as_of_ms: 10,

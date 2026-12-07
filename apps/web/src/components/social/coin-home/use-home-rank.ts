@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { homeRankStreamWindow, isHomeRankStreamEnabled } from "#web/lib/site.ts";
+import { isHomeRankStreamEnabled } from "#web/lib/site.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import type { HomeCoin, HomeCoinsPage, HomeQuery } from "@blast/core/web/contracts/home.ts";
-import { homeRankKind, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
+import { homeRankKind, type HomeRankSnapshot, type HomeRankWindow } from "@blast/core/web/contracts/home-rank.ts";
 import { homeCoinKey } from "./home-model";
 
 export type HomeRankRow = HomeRankSnapshot["rows"][number];
@@ -12,8 +12,8 @@ export type RankIdentity = Pick<HomeCoin, "coin_type" | "presale_id" | "name" | 
 export type CompactCoin = RankIdentity & Readonly<{ rankOnly: true; metrics: HomeRankRow }>;
 export type HomeListCoin = (HomeCoin & Readonly<{ metrics?: HomeRankRow }>) | CompactCoin;
 
-export function isHomeRankQuery(query: HomeQuery, window = homeRankStreamWindow()): boolean {
-  return query.window === window && query.sort === "relevant" && query.stage === "all"
+export function isHomeRankQuery(query: HomeQuery): query is HomeQuery & Readonly<{ window: HomeRankWindow }> {
+  return (query.window === "1h" || query.window === "24h") && query.sort === "relevant" && query.stage === "all"
     && query.page === 1 && query.limit === 10 && query.presales === true && !query.ranked && query.cursor === null
     && query.age === "all" && query.minParticipants === 0 && !query.knownDeployer && !query.tradable;
 }
@@ -39,22 +39,23 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
 }
 
 export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsPage | undefined) {
-  const window = homeRankStreamWindow();
-  const enabled = isHomeRankStreamEnabled() && trading && isHomeRankQuery(query, window);
-  const kind = homeRankKind(window);
+  const kind = isHomeRankQuery(query) ? homeRankKind(query.window) : null;
+  const enabled = isHomeRankStreamEnabled() && trading && kind !== null;
   const [latest, setLatest] = useState<{ snapshot: HomeRankSnapshot; confirmed: boolean; motionVersion: number } | null>(null);
   if (!enabled && latest) setLatest(null);
   useEffect(() => {
     if (!enabled) return;
+    const loseConfirmation = () => setLatest(previous => previous?.confirmed
+      ? { ...previous, confirmed: false, motionVersion: previous.motionVersion + 1 } : previous);
     const stream = tabMarketStream()?.subscribe({
       pools: [], homeRank: true, expected: null,
       listener: {
-        state: state => {
-          if (state !== "live") setLatest(previous => previous?.confirmed
-            ? { ...previous, confirmed: false, motionVersion: previous.motionVersion + 1 } : previous);
-        },
+        state: state => { if (state !== "live") loseConfirmation(); },
         homeRank: (snapshot, catchUp) => {
-          if (snapshot.kind !== kind) return;
+          if (snapshot.kind !== kind) {
+            loseConfirmation();
+            return;
+          }
           setLatest(previous => {
             const sameWindow = previous?.snapshot.kind === kind;
             if (sameWindow && (previous.snapshot.revision > snapshot.revision || (previous.confirmed && previous.snapshot.revision === snapshot.revision))) return previous;

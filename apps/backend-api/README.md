@@ -142,8 +142,8 @@ Set `BLAST_HOME_RANK_WINDOW=24h` on both the API and hints processes to
 stream the default Trending order. The shared feed publishes one window per
 deployment and defaults to `1h`. Enable `BLAST_HOME_RANK_STREAM_ENABLED` on
 both processes, authorize the web origin with `BLAST_HOME_RANK_SITE_ORIGIN`,
-and build the web deployment with `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED=true`
-and `NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW=24h`.
+and build the web deployment with `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED=true`.
+The browser uses the selected Trending window and keeps the HTTP list until a matching ranking arrives.
 The other window continues to use the HTTP ranking.
 
 For an isolated standalone Dev preview with its own disposable quota store,
