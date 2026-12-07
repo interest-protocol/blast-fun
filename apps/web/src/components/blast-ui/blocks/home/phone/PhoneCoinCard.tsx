@@ -22,7 +22,7 @@ export type PhoneCoinCardProps = Readonly<{
   coin: PhoneCoin;
   /** The screen's one quick-buy amount; null hides the bolt (the pay coin's own card). */
   quickBuy: PhoneQuickBuy | null;
-  /** Tapping the bolt. When `quickBuy.enough` is false the screen opens the amount instead of buying. */
+  /** Tapping the bolt. When `quickBuy.enough` is false the screen explains the shortfall. */
   onQuickBuy: (coin: PhoneCoin) => void;
   busy?: boolean;
   /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
@@ -42,6 +42,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin);
   useShake(wrap, bought);
+  const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
   return (
     <div className="lg-cw" ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
@@ -66,9 +67,10 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
       </Link>
       {quickBuy ? (
-        <Button aria-busy={busy} aria-label={quickBuyLabel(quickBuy, coin.name)} className="lg-qb" onClick={() => {
-          if (!busy) onQuickBuy(coin);
-        }}>
+        <Button aria-busy={busy} aria-label={buyLabel} className={`lg-qb ${styles.buy}`} data-unavailable={!quickBuy.enough || undefined}
+          onClick={() => {
+            if (!busy) onQuickBuy(coin);
+          }} title={buyLabel}>
           <span>
             <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
               <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />

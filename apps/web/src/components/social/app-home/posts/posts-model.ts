@@ -1,4 +1,3 @@
-import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 /*
  * The Posts tab's view model: a feed item as the board's post card shows it (`PostView`), the
  * desktop rail's rows, and the sort. Pure, so every variant is tested without a DOM. The words and
@@ -25,7 +24,7 @@ export type LiveCoin = Readonly<{
   curve: number | null;
   tick?: number;
   /** Null: nothing to buy now (trading off, sale closed, or a pay coin other than SUI or USDC). */
-  buy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin }> | null;
+  buy: PostView["quickBuy"];
 }>;
 
 /** What a post shows beyond its feed item: the viewer, the clock, the presses and Home's live coins. */
@@ -226,9 +225,4 @@ export function railCalls(posts: readonly HomePost[]): readonly RailCall[] {
         label: callFrom ? `${view.author.name} called ${symbol} at ${callFrom}, now ${shown}` : `${view.author.name} called ${symbol}, now ${shown}`,
       };
     });
-}
-
-/** The quick-buy pill's spoken name: "Quick buy 2 SUI of Stone Cut". */
-export function quickBuyLabel(amount: string, coin: string, name: string): string {
-  return `Quick buy ${amount} ${coin} of ${name}`;
 }
