@@ -373,6 +373,7 @@ test("raw HTTP framing, parsed header and chunked-body bounds refuse work before
     namespace,
     gatewaySecret: secret,
     adminToken,
+    maxInflight: 1,
     ready: async () => true,
     async handle() {
       calls++;
@@ -397,6 +398,14 @@ test("raw HTTP framing, parsed header and chunked-body bounds refuse work before
   );
   assert.match(chunked, /^HTTP\/1\.1 413/);
   assert.equal(calls, 0);
+  const next = await fetch(`http://127.0.0.1:${port}/api/admin/partner-keys`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${adminToken}` },
+    body: "{}",
+  });
+  assert.equal(next.status, 200);
+  assert.deepEqual(await next.json(), { accepted: true });
+  assert.equal(calls, 1);
 });
 
 test("readiness is bounded and deduplicated while liveness stays independent", async (t) => {
