@@ -160,7 +160,7 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   const face = tileFace(coin.key);
   return (
-    <span className={`gc-img ${styles.art} ${face.className}`} data-face={face["data-face"]}>
+    <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
@@ -173,7 +173,7 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       {coin.hot ? <HotTag form="card" /> : null}
       {quickBuy ? (
         // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
-        <span className={clsx("gc-qb", quickSell && tradeStyles.card)}>
+        <span className={clsx("gc-qb", quickSell && tradeStyles.card)} data-long-preset={(quickBuy.amount?.length ?? 0) > 8 || undefined}>
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
             onClick={(event) => onQuickBuy(coin, event.shiftKey)} />

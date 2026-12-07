@@ -17,6 +17,8 @@
   transform: none;
 }
 
+.cardImage { container: quick-trade-card / inline-size; }
+
 .card {
   display: inline-flex;
   align-items: center;
@@ -30,4 +32,12 @@
 
 @container quick-trade-row (width < 16rem) {
   .row [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container quick-trade-card (width < 9rem) {
+  .card [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container quick-trade-card (width < 16rem) {
+  .card[data-long-preset] [data-form="desktop"] > :is(span, img) { display: none; }
 }
