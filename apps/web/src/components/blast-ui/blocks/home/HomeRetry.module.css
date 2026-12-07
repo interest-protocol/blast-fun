@@ -8,6 +8,20 @@
   inset-inline-start: var(--px, 1rem);
 }
 
+.filterNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+}
+
+.filterNotice p { margin: 0; }
+
+@media (pointer: coarse) {
+  .filterNotice button { min-height: 44px; }
+}
+
 /* The button is busy immediately. Only the decorative ring waits for a slow read. */
 :global([data-blast-ui]) .delayedSpinner:is(:global(.k-btn), :global(.k-more))[aria-busy="true"] > :global(.k-spin) {
   animation: rotateRetrySpinner .7s linear infinite, showRetrySpinner var(--loading-delay) step-end;

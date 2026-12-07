@@ -47,7 +47,7 @@ import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
-import { canRetryLaunches, HomeRetry, LaunchesStaleNotice } from "./HomeRetry";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
@@ -330,11 +330,11 @@ function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoi
 function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["view"], rows: readonly AppHomeCoin[] | null,
   status: { active: boolean; current: boolean; failed: boolean }) {
   const emptyLane = !rows?.length;
-  const failed = emptyLane && status.failed;
+  const failed = emptyLane && !status.current && status.failed;
   const loading = emptyLane && !status.current && !failed;
   const empty = failed ? (status.active ? "Filters did not load" : "Home did not load")
     : view === "list" && status.current && rows?.length === 0 ? (status.active ? "No match" : EMPTY_WORD[column]) : null;
-  return { empty, failed, loading };
+  return { empty, loading };
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
@@ -402,7 +402,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   };
   const rows = shown[lane];
   const status = filtered.status(lane);
-  const { empty, failed, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
+  const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   return <PhoneScreen
@@ -426,6 +426,8 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   >
     <span className="vh" ref={announcement} role="status" />
     <LaunchesStaleNotice visible={staleLaneBoard} />
+    <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
+      hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
         empty={empty} heading="Launches" loading={loading}
@@ -433,7 +435,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    <HomeRetry className={styles.retry} failed={status.active ? failed : canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
+    <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen>;
 }

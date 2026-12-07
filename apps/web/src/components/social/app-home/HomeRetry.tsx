@@ -13,6 +13,22 @@ export function canRetryLaunches(failed: boolean, current: boolean, retained: bo
   return failed && (!current || retained);
 }
 
+export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry, stale }: Readonly<{
+  failed: boolean;
+  fetching: boolean;
+  hasRows: boolean;
+  lane: string;
+  stale: boolean;
+  onRetry: () => Promise<unknown>;
+}>) {
+  if (!failed) return null;
+  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : null;
+  return <div className={retryStyles.filterNotice}>
+    {message ? <p className="k-row-sub" role="status">{message}</p> : null}
+    <HomeRetry failed fetching={fetching} name={`${lane} filters`} onRetry={onRetry} />
+  </div>;
+}
+
 /** Keep the same focusable action while refetch puts an empty query back into loading. */
 export function HomeRetry({ className, failed, fetching, name, onRetry, waiting = false }: Readonly<{
   className?: string;

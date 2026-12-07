@@ -655,6 +655,77 @@ test("desktop: Launches shows loading, renders the API result and resets with al
   await page.keyboard.press("Escape");
 });
 
+for (const frame of FRAMES) {
+  test(`${frame}: New keeps its coins when the filter API rejects a request`, async (t) => {
+    const home = await openHome(t, { frame });
+    const page = home.page;
+    if (frame === "phone") await page.setViewportSize({ width: 320, height: 640 });
+    await page.clock.install();
+    await home.row("PICO").waitFor();
+    let rejectFilter = true;
+    const retryGate = Promise.withResolvers<void>();
+    t.after(() => retryGate.resolve());
+    const isFiltered = (url: URL) => url.pathname === "/api/app/home" && url.searchParams.get("new_age_minutes") === "5";
+    await page.route(isFiltered, async (route) => {
+      if (rejectFilter) {
+        await route.fulfill({ status: 400, json: { error: { code: "invalid_parameter", message: "Invalid query parameter" } } });
+        return;
+      }
+      await retryGate.promise;
+      await route.fallback();
+    });
+
+    const rejected = page.waitForResponse((response) => response.status() === 400 && isFiltered(new URL(response.url())));
+    if (frame === "phone") {
+      await page.getByRole("button", { name: "New filters" }).click();
+      const sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+      await sheet.getByRole("radiogroup", { name: "Launched within" }).getByRole("radio", { name: "5m", exact: true }).click();
+      await sheet.getByRole("button", { name: "Apply" }).click();
+      await sheet.waitFor({ state: "hidden" });
+    } else {
+      await page.getByRole("button", { name: "Filters for New" }).click();
+      const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Filters" }) }).filter({ visible: true });
+      await pop.getByRole("group", { name: "Launched within" }).getByRole("button", { name: "5m", exact: true }).click();
+      await page.keyboard.press("Escape");
+    }
+    await rejected;
+    const notice = page.getByText("Filters failed. Showing all.", { exact: true });
+    await notice.waitFor({ timeout: 5000 });
+    assert.ok(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth), "the status fits its width");
+    await home.row("PICO").waitFor();
+    if (frame === "desktop") {
+      await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
+      await notice.waitFor();
+      await home.row("PICO").waitFor();
+    }
+
+    rejectFilter = false;
+    const retried = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
+    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Retry New filters (loading)", exact: true }).waitFor();
+    await home.row("PICO").waitFor();
+    retryGate.resolve();
+    await retried;
+    await notice.waitFor({ state: "hidden" });
+    await home.row("MOON").waitFor();
+    assert.equal(await home.row("PICO").count(), 0, "a successful retry shows only server-filtered coins");
+
+    rejectFilter = true;
+    const rejectedRefresh = page.waitForResponse((response) => response.status() === 400 && isFiltered(new URL(response.url())));
+    await page.clock.fastForward(30_001);
+    await rejectedRefresh;
+    const stale = page.getByText("Showing older filter results.", { exact: true });
+    await stale.waitFor();
+    await home.row("MOON").waitFor();
+    assert.equal(await home.row("PICO").count(), 0, "a refresh failure keeps the last filtered result");
+    rejectFilter = false;
+    const fresh = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
+    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
+    await fresh;
+    await stale.waitFor({ state: "hidden" });
+  });
+}
+
 test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();

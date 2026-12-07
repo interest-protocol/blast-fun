@@ -30,7 +30,7 @@ import { homeCoinKey } from "../../coin-home/home-model";
 import { useSocialViewer } from "../../SignInGate";
 import { followingColumn, followingHasMore, followingNeedsMore, followingRows } from "../app-home-following";
 import { APP_HOME_LIVE_POOLS, heldLane, statKey, type Trail } from "../app-home-live";
-import { canRetryLaunches, HomeRetry, LaunchesStaleNotice } from "../HomeRetry.tsx";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf } from "../home-coin-view";
@@ -132,9 +132,9 @@ const mouse = (event: PointerEvent) => event.pointerType === "mouse";
 
 type Board = ReturnType<typeof useHomeBoard>;
 
-function launchesEmpty(column: AppHomeColumn, status: Readonly<{ failed: boolean; active: boolean }>, board: Board["board"]): string {
+function launchesEmpty(column: AppHomeColumn, status: Readonly<{ failed: boolean; active: boolean; current: boolean }>, board: Board["board"]): string {
   if (!status.active) return emptyWord(status.failed, board, column);
-  return status.failed ? "Filters did not load" : "No match";
+  return status.failed && !status.current ? "Filters did not load" : "No match";
 }
 
 function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows" | "empty" | "failed" | "loading" {
@@ -205,6 +205,8 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
       {staleNotice}
+      <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
+        hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
       {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: {
         onPointerMove: (event) => { if (mouse(event)) hold(lane, IDLE_RELEASE_MS); },
         onPointerLeave: (event) => { if (mouse(event)) release(); },
@@ -213,7 +215,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
       <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
-      <Retry key={`retry:${lane}`} failed={status.active ? state === "failed" : canRetryLaunches(read.isError, state !== "failed", staleLaneBoard)}
+      <Retry key={`retry:${lane}`} failed={!status.active && canRetryLaunches(read.isError, state !== "failed", staleLaneBoard)}
         fetching={status.fetching} name="Launches" onRetry={status.retry} />
     </div>;
   }
@@ -237,6 +239,8 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
               hidden={UNBACKED_FIELDS[column]}
               lane={column}
               loading={!rows.length && !status.current && !status.failed}
+              notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
+                hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
               showEmptyDance={status.current && column === "graduating" && !status.active && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
               onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
@@ -250,8 +254,6 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
                 })}
               </RankMotion> : null}
             </DesktopLane>
-            <Retry failed={status.active && status.failed} fetching={status.active && status.fetching}
-              name={`${LANE_WORD[column]} filters`} onRetry={status.retry} />
           </div>
         );
       })}

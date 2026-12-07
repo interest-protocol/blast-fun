@@ -53,14 +53,15 @@ export function useFilteredLaunches({ board, live, read: boardRead }: BoardRead,
   const settled = useDebouncedValue(path, 250);
   const read = useQuery({ ...filteredLaunchesQuery(path), enabled: !!path && path === settled }, client);
   const data = read.data;
+  // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
+  const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
   // The three response lanes share eligibility and de-duplication, so install them together.
-  // Until then only lanes with an active filter show a loading state.
+  // On the first read, only lanes with an active filter show a loading state.
   const lanes = data?.columns ?? Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
-    column, isFiltered(column) ? null : board?.[column] ?? null,
+    column, isFiltered(column) && !failed ? null : board?.[column] ?? null,
   ])) as Record<AppHomeColumn, Board[AppHomeColumn] | null>;
 
-  const failed = !!path && path === settled && read.isError && !data;
   const status = (column: AppHomeColumn) => {
     const active = isFiltered(column);
     const current = !!data || (!active && board !== null && hasCurrentHomeLane(boardRead, live, column));
@@ -68,6 +69,7 @@ export function useFilteredLaunches({ board, live, read: boardRead }: BoardRead,
       active,
       current,
       failed: active ? failed : !current && boardRead.isError,
+      stale: active && failed && !!data,
       fetching: active ? read.isFetching : boardRead.fetchStatus !== "idle",
       retry: active ? read.refetch : boardRead.refetch,
     };

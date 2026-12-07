@@ -100,6 +100,7 @@ export type DesktopLaneProps = Readonly<{
    */
   empty: string;
   showEmptyDance?: boolean;
+  notice?: ReactNode;
   /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
   children?: ReactNode;
 }>;
@@ -108,7 +109,7 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, notice, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   const dancing = empty && !loading && !failed && showEmptyDance && !on;
@@ -135,6 +136,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
           </KitPopover>
         </div>
       </div>
+      {notice}
       {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on && !failed} line={emptyLine} /> : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
