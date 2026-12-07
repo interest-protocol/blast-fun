@@ -111,8 +111,11 @@ test("the gas sheet copies the full launching address and resumes the same draft
   assert.equal(copied, address);
   const resume = [...container.querySelectorAll("button")].find((button) => button.textContent === "Resume launching");
   assert.ok(resume);
+  resume.focus();
   await act(async () => resume.click());
   assert.equal(retries, 1);
+  await act(async () => root.render(<LaunchSheet state={{ ...state, deposit: null, publishError: null }} onLaunch={() => retries++} />));
+  assert.equal(dom.document.activeElement, container.querySelector('[role="dialog"]'));
 });
 
 test("an unconfirmed pre-launch save does not claim progress was saved", () => {
