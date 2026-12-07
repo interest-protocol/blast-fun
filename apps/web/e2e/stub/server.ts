@@ -97,10 +97,10 @@ const relay = new MarketStreamRelay(() => {
 }, { network: "mainnet", deployment: FINGERPRINT }, displayPrices, undefined, feed as never);
 
 const live: StubLive = {
-  trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR }) {
+  trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR, activityId }) {
     const coin = board.bySymbol(symbol);
     checkpoint++;
-    const id = `${checkpoint}:0:${coin.n}:0`;
+    const id = activityId ?? `${checkpoint}:0:${coin.n}:0`;
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
     return id;
   },

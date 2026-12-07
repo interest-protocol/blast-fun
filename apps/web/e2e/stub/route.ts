@@ -4,7 +4,7 @@ import type { Board, Stats } from "./home-read.ts";
 
 export type StubLive = {
   /** An activity hint (ticker line, row pop): someone's buy or sell of a board coin. Answers the activity id. */
-  trade(input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }): string;
+  trade(input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string; activityId?: string }): string;
   /** A coin_stats frame: price, market cap, change, holders or progress move. */
   tick(input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; holderSnapshot?: "unavailable" | "reinstalled"; progress?: number; volume?: number }): Stats;
   /** A new coin at the top of a lane; the lanes' membership frame follows. */

@@ -190,6 +190,40 @@ test("phone: a tab picked from the keyboard keeps focus on the tabs row", async 
   assert.equal(await trending.evaluate((el) => el === document.activeElement), true, "focus is on the tab just picked");
 });
 
+test("phone: returning from Trending keeps the last buy still and rolls only on a new buy", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+
+  const buy = page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
+  const first = await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  await buy.locator(".tk-a").waitFor();
+  await home.row("MOON").locator(".hm-pop").waitFor();
+
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Timeframe" }).waitFor();
+  await page.getByRole("tab", { name: "Launches", exact: true }).click();
+  await home.row("MOON").waitFor();
+
+  assert.equal(await buy.count(), 1, "the last buy is there immediately");
+  assert.equal(await buy.locator(".tk-a, .tk-b").count(), 0, "the last buy does not roll again");
+  assert.equal(await home.row("MOON").locator(".hm-pop").count(), 0, "its row does not pop again");
+
+  await home.live();
+  const next = page.getByRole("link", { name: /bought 7 SUI of Pico/ });
+  await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
+  await next.locator(".tk-a, .tk-b").first().waitFor();
+  await home.row("PICO").locator(".hm-pop").waitFor();
+
+  // Replay the first buy and send a previously undelivered buy with an older chain position.
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, activityId: first.activity_id });
+  await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 3, activityId: "1000:0:1:0" });
+  await home.row("HALO").locator(".hm-pop").waitFor();
+  assert.equal(await home.row("MOON").locator(".hm-pop").count(), 0, "redelivery does not pop again");
+  assert.equal(await next.count(), 1, "older activity does not replace the most recent buy");
+});
+
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
