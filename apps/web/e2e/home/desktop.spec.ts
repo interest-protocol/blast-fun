@@ -565,6 +565,19 @@ test("desktop: legacy Launches lanes still show a migrated coin's live holders a
   await august.getByTitle("24h volume: $8.9K", { exact: true }).waitFor();
 });
 
+test("desktop: Trending displays five-minute DEX volume and discloses partial coverage", async (t) => {
+  const { page, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const august = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) });
+  await august.waitFor();
+  await live({ scope: `pool:${poolOf(COINS.AUG!)}` });
+  await stub.tick({ symbol: "AUG", recentVolume: { usd: "14.25", usd_complete: false } });
+  await august.getByTitle(/^\$14\.25 priced volume, partial coverage/).filter({ visible: true }).waitFor();
+  await stub.tick({ symbol: "AUG", recentVolume: { usd: "39", usd_complete: true } });
+  await august.getByTitle(/^\$39 volume from the first full minute/).filter({ visible: true }).waitFor();
+});
+
 test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {
   const { page, context, row: launchRow } = await openHome(t, {
     frame: "desktop",

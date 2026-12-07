@@ -87,7 +87,8 @@
   gap: .1875rem;
 }
 
-.inlineHolders { display: none; }
+.inlineHolders,
+.inlineRecentVolume { display: none; }
 
 @container (max-width: 840px) {
   .coinSub {
@@ -101,6 +102,10 @@
     text-overflow: ellipsis;
   }
   .inlineHolders:not(:empty) { display: inline-flex; }
+}
+
+@container (max-width: 640px) {
+  .inlineRecentVolume { display: block; min-inline-size: 0; }
 }
 
 /* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */

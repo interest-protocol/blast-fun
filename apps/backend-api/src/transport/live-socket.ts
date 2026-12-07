@@ -180,6 +180,7 @@ export type LiveSocketData = {
   homeLanes?: readonly AppHomeColumn[];
   homeLaneMetrics?: boolean;
   homeLaneHolderBaseline?: boolean;
+  homeLaneRecentVolume?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -302,7 +303,24 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
   (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
   (!("home_lane_metrics" in frame) || typeof frame.home_lane_metrics === "boolean") &&
   (!("home_lane_holder_baseline" in frame) || typeof frame.home_lane_holder_baseline === "boolean") &&
+  (!("home_lane_recent_volume" in frame) || typeof frame.home_lane_recent_volume === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
+
+function laneFeatures(lanes: MarketSet["homeLanes"], features: Readonly<{
+  homeLaneMetrics?: unknown;
+  homeLaneHolderBaseline?: unknown;
+  homeLaneRecentVolume?: unknown;
+}>): Pick<MarketSet, "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume"> {
+  if (!lanes?.length) {
+    return {};
+  }
+  return {
+    homeLanes: lanes,
+    ...(features.homeLaneMetrics === true && { homeLaneMetrics: true }),
+    ...(features.homeLaneHolderBaseline === true && { homeLaneHolderBaseline: true }),
+    ...(features.homeLaneRecentVolume === true && { homeLaneRecentVolume: true }),
+  };
+}
 
 /**
  * A client `set`: the whole wanted set, checked by the same parsers as the URL so the rules
@@ -315,6 +333,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     home_lanes: homeLanes,
     home_lane_metrics: homeLaneMetrics,
     home_lane_holder_baseline: homeLaneHolderBaseline,
+    home_lane_recent_volume: homeLaneRecentVolume,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -356,10 +375,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
-    ...(homeLaneList(homeLanes) && homeLanes.length ? {
-      homeLanes, ...(homeLaneMetrics === true && { homeLaneMetrics: true }),
-      ...(homeLaneHolderBaseline === true && { homeLaneHolderBaseline: true }),
-    } : {}),
+    ...laneFeatures(homeLaneList(homeLanes) ? homeLanes : undefined, { homeLaneMetrics, homeLaneHolderBaseline, homeLaneRecentVolume }),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
@@ -686,6 +702,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeLanes = next.homeLanes;
     data.homeLaneMetrics = next.homeLaneMetrics;
     data.homeLaneHolderBaseline = next.homeLaneHolderBaseline;
+    data.homeLaneRecentVolume = next.homeLaneRecentVolume;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
@@ -703,9 +720,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       presale: next.presale === data.presale ? data.presale : null,
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
-      ...lanes,
-      ...(lanes.homeLanes && data.homeLaneMetrics ? { homeLaneMetrics: true } : {}),
-      ...(lanes.homeLanes && data.homeLaneHolderBaseline ? { homeLaneHolderBaseline: true } : {}),
+      ...laneFeatures(lanes.homeLanes, data),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
@@ -864,7 +879,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
         next = { ...next, homeRank: undefined };
       }
       if (next.homeLanes && !options.homeLanes) {
-        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined, homeLaneHolderBaseline: undefined };
+        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined, homeLaneHolderBaseline: undefined, homeLaneRecentVolume: undefined };
       }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
