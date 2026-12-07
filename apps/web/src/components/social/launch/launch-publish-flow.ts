@@ -114,8 +114,15 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
   input.api.signal?.throwIfAborted();
   input.progress(step);
   const saved = checkpoint.transactions[step];
-  const existing = saved ? await findTransaction(input.client, saved.digest) : null;
-  const result = existing ?? (await signAndSubmit(input, checkpoint, step, coin));
+  let existing = saved ? await findTransaction(input.client, saved.digest) : null;
+  const result = existing ?? await signAndSubmit(input, checkpoint, step, coin).catch(async (error: unknown) => {
+    // The submitted step can land while its replacement is being priced.
+    if (saved && error instanceof LaunchFundingError) {
+      existing = await findTransaction(input.client, saved.digest);
+      if (existing) return existing;
+    }
+    throw error;
+  });
   return match(result)
     .with({ $kind: "Transaction" }, ({ Transaction: transaction }) => {
       input.onConfirmed?.(step, transaction.digest);
@@ -137,16 +144,16 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
 async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
   const prepared = await prepare(input, step, coin);
   input.api.signal?.throwIfAborted();
-  checkpoint.transactions[step] = prepared;
-  saveProgress(input, checkpoint);
   const confirmed = await findTransaction(input.client, prepared.digest);
-  if (confirmed) return confirmed;
   // Only now: a step that already landed has been paid for, so its budget says
   // nothing about the wallet that has to cover the next one.
-  if (prepared.reservationId === undefined) {
+  if (!confirmed && prepared.reservationId === undefined) {
     await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)), step, input.launchSuiMist);
   }
 
+  checkpoint.transactions[step] = prepared;
+  saveProgress(input, checkpoint);
+  if (confirmed) return confirmed;
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
     unconfirmed: "Blast could not confirm this step.",

@@ -116,6 +116,24 @@ test("saved bytes carried past a first-buy change are looked up, and a failed on
   const built = await transaction.build();
   const saved = { bytes: toBase64(built), digest: TransactionDataBuilder.getDigestFromBytes(built), reservationId: id, package: address, corePackage: address };
   const progress = (carried: boolean) => JSON.stringify({ version: 1, transactions: { publish_coin: { ...saved, ...(carried ? { carried: true } : {}) } } });
+  // If the original lands during the funding check, resume its receipt without
+  // asking for a deposit or replacing the only saved copy of its digest.
+  let lookups = 0;
+  const lateReceipt = { core: { getTransaction: async ({ digest }: { digest: string }) => {
+    assert.equal(digest, saved.digest);
+    if (++lookups === 1) throw new TransactionError("notFound", digest);
+    return { $kind: "Transaction", Transaction: { digest } };
+  } } } as unknown as ClientWithCoreApi;
+  const confirmed = new Error("observed the original receipt");
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({
+      error: { code: "insufficient_gas", funding: { kind: "gas", balance_mist: "0", gas_mist: "2000000000", launch_mist: "0" } },
+    }, { status: 409 }) },
+    client: lateReceipt, draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    storage: { getItem: () => progress(false), setItem: () => assert.fail("unexpected overwrite"), removeItem: () => {} },
+    sign: () => assert.fail("unexpected signing"),
+    onConfirmed: (_step, digest) => { assert.equal(digest, saved.digest); throw confirmed; },
+  }), (error) => error === confirmed);
   // The lookup says those bytes failed on chain.
   const client = { core: { getTransaction: async () => ({ $kind: "FailedTransaction" }) } } as unknown as ClientWithCoreApi;
 
