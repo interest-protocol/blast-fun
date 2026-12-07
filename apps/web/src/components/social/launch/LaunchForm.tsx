@@ -6,6 +6,7 @@ import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react
 
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -340,6 +341,8 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
   const { rules } = form;
   const figures = launchFigures(draft, rules);
+  const figureList = useRef<HTMLDListElement>(null);
+  useFeedbackReveal(draft.quote_type, figureList);
   const unit = quoteLabel(draft.quote_type);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
@@ -364,7 +367,7 @@ export function CurveStep({ form }: Readonly<{ form: Form }>) {
           </CrField>
         </div>
         {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. */}
-        <dl className={lcx("lc-figures")}>
+        <dl ref={figureList} className={lcx("lc-figures")}>
           <div><dt>Starts at</dt><dd>{figures ? `${compact(figures.opening)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
           <div><dt>Graduates at</dt><dd>{figures ? `${compact(figures.terminal)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
         </dl>

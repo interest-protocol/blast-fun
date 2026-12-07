@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
 
+import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -359,6 +361,26 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
   return [celebration, land] as const;
 }
 
+/** Recovery replaces the focused retry button. Keep keyboard navigation in the dialog. */
+function useLaunchSheetTransition(funding: boolean, open: boolean) {
+  const body = useRef<HTMLDivElement>(null);
+  const previous = useRef<boolean | null>(null);
+  useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
+  useLayoutEffect(() => {
+    if (open && previous.current !== null && previous.current !== funding && document.activeElement === document.body) {
+      body.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    }
+    previous.current = open ? funding : null;
+  }, [funding, open]);
+  return body;
+}
+
+/** Keep the same footprint during progress and wallet funding, including a retry. */
+function launchSheetClass(state: LaunchState) {
+  const active = state.publishedLaunchId === null && (state.publishError === null || state.deposit !== null);
+  return `${cx("cr-sheet")} ${lcx("lc-launch-sheet", active && "lc-active-sheet")}`;
+}
+
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
 export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; onLaunch: () => void }>) {
   const done = state.publishedLaunchId !== null;
@@ -374,7 +396,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
-    <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
@@ -402,18 +424,20 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   state: LaunchState;
   titleRef: (node: HTMLHeadingElement | null) => void;
 }>) {
-  if (state.deposit && state.publishError && !done) {
-    return <div className={cx("cr-launch")} data-paused="true">
-      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{state.deposit.title}</h2>
+  const deposit = !done && state.publishError ? state.deposit : null;
+  const body = useLaunchSheetTransition(deposit !== null, state.sheetOpen);
+  if (deposit && state.publishError) {
+    return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-deposit-body")}`} data-paused="true">
+      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
       <p className={lcx("lc-deposit-summary")} role="alert">{splitDiagnostic(state.publishError).text}</p>
-      <AddressQrCode address={state.deposit.address} />
-      {state.deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
-      <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={state.deposit.address} />
+      <AddressQrCode address={deposit.address} />
+      {deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
+      <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={deposit.address} />
     </div>;
   }
   // The presale's scene, one pose per step: publish coin (0), register currency (1), create the curve with its quote (2), then the seal.
   const stage = done ? 3 : Math.max(current, 0);
-  return <div className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
+  return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
     <CreateLaunchScene logo={state.logoUrl} name={state.draft.name} published={done} quoteSymbol={quoteLabel(state.draft.quote_type)} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
