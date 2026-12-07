@@ -65,7 +65,7 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
 /** The ticker shows the latest real trade and uses the reported wallet and venue when present. */
 export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | null {
   if (!trade) return null;
-  const { actor, amount, atMs, big, coin, id, pay, side, venue } = trade;
+  const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   return {
     id,
     expiresAt,
