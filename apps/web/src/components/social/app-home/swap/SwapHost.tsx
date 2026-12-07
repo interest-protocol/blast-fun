@@ -48,7 +48,7 @@ import {
 } from "./swap-dialog-model.ts";
 import { CurveSwap } from "./SwapCurve.tsx";
 import { trendingSwapMarkets } from "./swap-market-model.ts";
-import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
+import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import { useSwapTrading, type SwapTradeEnd } from "./use-swap-trading.ts";
 
 type SwapRequest = SwapOpen & Readonly<{ id: number }>;
@@ -142,7 +142,7 @@ function SwapSession(props: SessionProps) {
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
-  const { route, retryRoute } = useCurveRoute(pair, request, active, migrated);
+  const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
@@ -173,7 +173,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <CurveSwap coin={route.coin} countdownActive={counting !== null} direction={route.direction} field={field} key={route.launchId} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+      <CurveSwap coin={route.coin} countdownActive={counting !== null} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </CurveSwap>
     );
@@ -206,16 +206,16 @@ function useSwapTrending(limit: number, enabled: boolean) {
 /** Resolve the selected coin from a known launch or the shared curve lookup before allowing a trade. */
 function useCurveRoute(
   pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
-): Readonly<{ route: CurveRoute; retryRoute: (() => void) | null }> {
+): Readonly<{ route: CurveRoute; retryRoute: (() => void) | null; attempt: number }> {
   const setup = use(CurveTradeSetupContext);
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, retry } = useCurveSelection(coinType, request, active, migrated);
+  const { selection, retry, attempt } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
   const canRetry = coinType !== null && !migrated.has(coinType) && selection !== null;
   const retryRoute = canRetry ? retry : null;
-  return { route, retryRoute };
+  return { route, retryRoute, attempt };
 }
 
 /** Hold a resolved route for the selected coin until the trader rechecks an unavailable quote. */
@@ -224,32 +224,35 @@ function useCurveSelection(
 ) {
   const client = useAppQueryClient();
   const [selection, setSelection] = useState<ReturnType<typeof keepCurveSelection>>(null);
-  const [retryCoin, setRetryCoin] = useState<string | null>(null);
-  if (retryCoin !== null && retryCoin !== coinType) setRetryCoin(null);
+  const [retryAttempt, setRetryAttempt] = useState<Readonly<{ coinType: string; count: number }> | null>(null);
+  const retrying = retryAttempt?.coinType === coinType;
+  if (retryAttempt !== null && !retrying) setRetryAttempt(null);
   const alreadySelected = selection?.coinType === coinType;
-  const retrying = retryCoin !== null && retryCoin === coinType;
-  const given = coinType !== null && !alreadySelected && !retrying ? givenLaunchId(request, coinType) : null;
+  const knownLaunch = coinType === null ? null : givenLaunchId(request, coinType);
+  const given = alreadySelected || retrying ? null : knownLaunch;
   const lookup = useQuery({
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coinType ?? "", presale_id: null }),
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
-  const read = curveLookupResult(lookup, retrying);
+  const read = curveLookupResult(lookup, retrying, knownLaunch);
   const next = keepCurveSelection(selection, coinType, given, read);
   if (next !== selection) setSelection(next);
+  const attempt = retryAttempt?.count ?? 0;
   const retry = () => {
+    if (coinType === null) return;
     void lookup.refetch({ cancelRefetch: false });
-    setRetryCoin(coinType);
+    // Read the Sui object again even if the lookup resolves the same launch before the next paint.
+    setRetryAttempt({ coinType, count: attempt + 1 });
     setSelection(null);
   };
-  return { selection: next, retry };
+  return { selection: next, retry, attempt };
 }
 
 /** Prefer a usable aggregator quote after a failed summary. Retry may take a cached launch to the chain. */
-function curveLookupResult(lookup: UseQueryResult<string | null>, retried: boolean) {
-  const useCachedLaunch = lookup.isRefetchError && retried;
+function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: boolean, knownLaunch: string | null) {
   return {
     pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
-    launchId: lookup.isSuccess || useCachedLaunch ? lookup.data ?? null : null,
+    launchId: resolvedCurveLaunch(lookup, retrying, knownLaunch),
   };
 }
 

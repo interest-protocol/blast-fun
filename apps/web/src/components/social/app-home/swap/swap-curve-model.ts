@@ -38,6 +38,16 @@ export type CurveRoute =
 
 type CurveSelection = Readonly<{ coinType: string; launchId: string | null }>;
 
+/** A fresh summary wins. After explicit Retry, a failed summary can send a known launch to the chain. */
+export function resolvedCurveLaunch(
+  result: Readonly<{ status: "pending" | "error" | "success"; data: string | null | undefined }>,
+  retrying: boolean, knownLaunch: string | null,
+): string | null {
+  if (result.status === "success") return result.data ?? null;
+  if (result.status === "error" && retrying) return result.data ?? knownLaunch;
+  return null;
+}
+
 /** Keep the resolved route as long as this coin stays selected, even if it leaves a live lane. */
 export function keepCurveSelection(
   previous: CurveSelection | null,
@@ -114,7 +124,7 @@ export type CurveControlsInput = Readonly<{
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
-  curve: Readonly<{ status: "reading" }> | Readonly<{ status: "unavailable" }> | Readonly<{ status: "ok"; live: boolean }>;
+  curve: Readonly<{ status: "reading" | "unavailable" | "mismatch" }> | Readonly<{ status: "ok"; live: boolean }>;
   estimate: CurveEstimate | null;
   state: ActionState<unknown>;
   /** A press the curve stopped before signing because its price moved. */
@@ -159,6 +169,7 @@ function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveContro
 
 /** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */
 function curveError({ curve, state, moved }: CurveControlsInput): string | null {
+  if (curve.status === "mismatch") return diagnosticMessage("This launch belongs to another coin.", { code: "trade_coin_mismatch" });
   if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
@@ -167,6 +178,11 @@ function curveError({ curve, state, moved }: CurveControlsInput): string | null 
     case "editing": return state.notice ? shortMessage(state.notice.message) : moved ? CURVE_MOVED : null;
     default: return null;
   }
+}
+
+/** The launch asset must match before it can determine a route or change the pair. */
+export function curveAssetMatches(coinType: string, launchCoinType: string): boolean {
+  return sameType(coinType, launchCoinType);
 }
 
 function sameType(a: string, b: string): boolean {

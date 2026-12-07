@@ -28,7 +28,7 @@ import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
-import { curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
+import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import type { SwapControls, SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -74,13 +74,14 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, onCurve, onFlip, onEnd, retryRoute, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, coin, onCurve, onFlip, onEnd, retryRoute, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const session = useCurveTrade();
   const controller = session.controllers[direction];
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
-  const curve = session.curve.status === "ok" ? session.curve.curve : null;
+  const read = selectedCurveRead(session.curve, coin.coinType);
+  const curve = read.status === "ok" ? read.curve : null;
   const bps = slippageBps === null ? null : BigInt(slippageBps);
   const quote = curve === null ? null : quoteCoinOf(curve.launch.quoteType, []);
   const matches = curve !== null && quote !== null && curvePairMatchesQuote(pair, direction, quote.coinType, curve.launch.memeType);
@@ -90,11 +91,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
   const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
     // A chain refresh cannot replace the pair or controller during an unresolved trade.
-    if (!countdownActive && session.curve.status === "ok" && EDITABLE_PHASES.has(controller.getState().phase)) {
+    if (!countdownActive && curve !== null && EDITABLE_PHASES.has(controller.getState().phase)) {
       // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent -- The controller owns when changing the pair or leaving the curve is safe.
-      syncCurve(session.curve.curve);
+      syncCurve(curve);
     }
-  }, [countdownActive, session.curve, payType, getType, controller, state.phase]);
+  }, [countdownActive, curve, payType, getType, controller, state.phase]);
 
   // The controller follows the typed amount while nothing is in flight or done.
   useEffect(() => {
@@ -110,13 +111,13 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
   const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
   const amountAtoms = parsed.ok ? parsed.atomic : null;
   const estimate = curve === null || !matches || amountAtoms === null || bps === null ? null : curveEstimate(curve, direction, amountAtoms, bps);
-  const balance = payBalance(session.balances, direction, pair);
+  const balance = payBalance(session.balances, read, direction, pair);
   const rate = useQuoteUsd(curve?.quote.coinType ?? null);
 
   const base = curveControls({
     pair, direction, signedIn: viewer.signedIn, typed: field.typed,
     refusal: parsed.ok ? null : AMOUNT_REFUSALS[parsed.reason], amountAtoms, balance,
-    curve: curveStatus(session.curve),
+    curve: curveStatus(read),
     estimate, state, moved,
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
@@ -152,15 +153,15 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(withCurveRetry(controls, { read: session.curve, countdownActive, retryRoute }));
+  return children(withCurveRetry(controls, { read, countdownActive, retryRoute }));
 }
 
 function withCurveRetry(controls: SwapControls, { read, countdownActive, retryRoute }: Readonly<{
-  read: Session["curve"];
+  read: SelectedCurveRead;
   countdownActive: boolean;
   retryRoute: (() => void) | null;
 }>): SwapControls {
-  if (read.status !== "unavailable" || countdownActive || controls.locked || retryRoute === null) return controls;
+  if (read.status === "ok" || read.status === "reading" || countdownActive || controls.locked || retryRoute === null) return controls;
   return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
 
@@ -208,14 +209,21 @@ function payDecimals(curve: Curve | null, direction: CurveDirection, pair: SwapP
 }
 
 /** The paid coin's balance from the curve session, else the wallet's list, else unknown. */
-function payBalance(balances: Session["balances"], direction: CurveDirection, pair: SwapPair): bigint | null {
-  const held = balances === null ? null : direction === "buy" ? balances.quote : balances.meme;
+function payBalance(balances: Session["balances"], read: SelectedCurveRead, direction: CurveDirection, pair: SwapPair): bigint | null {
+  const held = balances === null || read.status !== "ok" ? null : direction === "buy" ? balances.quote : balances.meme;
   return held ?? (pair.pay.atoms > 0n ? pair.pay.atoms : null);
 }
 
-function curveStatus(read: Session["curve"]): CurveControlsInput["curve"] {
+type SelectedCurveRead = Session["curve"] | Readonly<{ status: "mismatch" }>;
+
+function selectedCurveRead(read: Session["curve"], coinType: string): SelectedCurveRead {
+  if (read.status === "ok" && !curveAssetMatches(coinType, read.curve.launch.memeType)) return { status: "mismatch" };
+  return read;
+}
+
+function curveStatus(read: SelectedCurveRead): CurveControlsInput["curve"] {
   if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
-  return read.status === "unavailable" ? { status: "unavailable" } : { status: "reading" };
+  return { status: read.status };
 }
 
 /** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */

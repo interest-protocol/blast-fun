@@ -6,7 +6,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import {
-  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, switchedAmount, withQuoteCoin,
+  CURVE_CLOSED, CURVE_MOVED, curveCandidate, curveControls, curvePairMatchesQuote, curveRoute, curveUsd, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin,
   type CurveControlsInput,
 } from "./swap-curve-model.ts";
 import { actionView, SUI_COIN, USDC_COIN } from "./swap-dialog-model.ts";
@@ -31,6 +31,16 @@ test("the opener's launch id counts only for the same coin, and never for a sale
   assert.equal(givenLaunchId({ to: tradeCoin }, MOON_TYPE), null);
   assert.equal(givenLaunchId({ to: { ...tradeCoin, presale_id: LAUNCH, launch_id: LAUNCH } }, MOON_TYPE), null);
   assert.equal(givenLaunchId({ to: { ...tradeCoin, launch_id: LAUNCH } }, SUI_COIN_TYPE), null);
+});
+
+test("a failed refresh can reuse the opener or cached launch only on Retry", () => {
+  const replacement = `0x${"d".repeat(64)}`;
+  assert.equal(resolvedCurveLaunch({ status: "error", data: undefined }, false, LAUNCH), null);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: undefined }, true, LAUNCH), LAUNCH);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: replacement }, true, LAUNCH), replacement);
+  assert.equal(resolvedCurveLaunch({ status: "error", data: replacement }, false, LAUNCH), null);
+  assert.equal(resolvedCurveLaunch({ status: "success", data: replacement }, true, LAUNCH), replacement);
+  assert.equal(resolvedCurveLaunch({ status: "success", data: null }, true, LAUNCH), null);
 });
 
 test("route: curve with a launch, pending while it is looked up, swap otherwise", () => {
