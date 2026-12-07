@@ -1613,7 +1613,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
    of all today's change, because it is the only figure here, and a trader can still read it in the
    sheet. */
 .k-dock[data-fit~="links"] .bb-tools>a{display:none}
-.k-dock[data-fit~="keys"] .bb-tools>div:nth-of-type(2){display:none}
 .k-dock[data-fit~="sound"] .bb-tools{display:none}
 .k-dock[data-fit~="move"] .pf-io{display:none}
 .k-dock[data-fit~="today"] .pf-d{display:none}
@@ -2565,7 +2564,7 @@ class Component extends DCLogic {
   dockFit() {
     var dock = document.querySelector('.k-dock');
     if (!dock) { return; }
-    var steps = ['links', 'keys', 'sound', 'move', 'today'];
+    var steps = ['links', 'sound', 'move', 'today'];
     var was = dock.getAttribute('data-fit') || '', dropped = was === '' ? 0 : was.split(' ').length;
     for (var n = 0; n <= steps.length; n++) {
       dock.setAttribute('data-fit', steps.slice(0, n).join(' '));
