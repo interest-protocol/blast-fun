@@ -55,6 +55,18 @@ export type TileProps = Readonly<{
   decorative?: boolean;
 }>;
 
+function tileArtwork({ toneKey, src, canonical }: Pick<TileProps, "toneKey" | "src" | "canonical">, failed: (url: string) => boolean) {
+  const brand = coinBrand(toneKey);
+  if (!brand) return { url: coinLogoUrl(src, canonical, failed), brandShape: undefined };
+  const url = coinLogoUrl(brand.src, undefined, failed);
+  return { url, brandShape: url ? brand.shape : undefined };
+}
+
+function syncBrandReadiness(image: HTMLImageElement | null) {
+  if (!image?.hasAttribute("data-coin-brand")) return;
+  image.parentElement?.toggleAttribute("data-brand-ready", image.hasAttribute("data-ready"));
+}
+
 /**
  * The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the
  * square, or else the ticker's first letter on one of four tints. The logo goes through the
@@ -63,12 +75,7 @@ export type TileProps = Readonly<{
  */
 export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
-  const brand = coinBrand(toneKey);
-  const url = coinLogoUrl(brand?.src ?? src, brand ? undefined : canonical, images.failed);
-  const brandShape = url === brand?.src ? brand?.shape : undefined;
-  const syncBrandReadiness = (image: HTMLImageElement | null) => {
-    if (brandShape && image) image.parentElement?.toggleAttribute("data-brand-ready", image.hasAttribute("data-ready"));
-  };
+  const { url, brandShape } = tileArtwork({ toneKey, src, canonical }, images.failed);
   const art = face ? tileFace(toneKey ?? symbol) : null;
   const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (
