@@ -28,6 +28,7 @@
 }
 
 .payLabel {
+  color: var(--muted);
   display: inline-flex;
   align-items: baseline;
   gap: 0.3125rem;
@@ -36,7 +37,13 @@
 
 .payLabel > span {
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
+}
+
+.paySegment > button[aria-checked="true"] .payLabel > span {
+  color: var(--ink);
+  font-weight: 650;
 }
 
 @media (max-width: 900px) {

@@ -661,7 +661,7 @@ The floating five-icon navigation bar.
 
 [blocks/home/phone/PhoneTabs.tsx](blocks/home/phone/PhoneTabs.tsx) · examples [blocks/home/phone/PhoneTabs.example.tsx](blocks/home/phone/PhoneTabs.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabs`
 
-Home's tab row on the phone: the four lists with a pink underline that slides to the chosen one, the list/grid toggle and the filter button.
+Home's tab row on the phone: the four lists with an underline that slides to the chosen one, the list/grid toggle and the filter button.
 
 | Example | Title | Frame |
 | --- | --- | --- |

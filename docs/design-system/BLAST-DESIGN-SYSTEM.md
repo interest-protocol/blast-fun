@@ -217,6 +217,23 @@ input, a new payment interaction, financial copy or an animation library.
   A reference blue hex does not guarantee readable white button text; darken
   the action fill or choose an appropriate foreground where needed.
 
+### Home hierarchy
+
+Use contrast and weight to show what matters first. Coin names, market caps,
+wallet balances and holder counts use primary ink. Use muted ink for supporting
+tickers, units, timestamps and utility icons. Use tabular numerals for comparable
+financial values and align the columns so a trader can scan them in place.
+
+Separate the frame, cards and search fields with nearby neutral tones and thin
+dividers at group boundaries. Show selection with a neutral surface or underline,
+hover with a tonal change, and keyboard focus with a visible neutral outline.
+Use Blast pink for primary actions and text links to content. Let green and red
+show signed market changes, and use the existing event colors for live activity.
+Measure both themes. Hover, focus and data updates keep inline controls and
+market rows the same height.
+
+[Reference reviewed in Chrome on 2026-12-07](https://x.com/blast__jose).
+
 ## Product hierarchy
 
 Coin summaries present identity, economics, state, then action. Transaction

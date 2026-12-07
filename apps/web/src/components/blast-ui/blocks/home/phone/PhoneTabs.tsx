@@ -69,7 +69,7 @@ function keepInView(strip: HTMLElement, chosen: HTMLElement): void {
 }
 
 /**
- * Home's tab row on the phone: the four lists with a pink underline that slides to the chosen one,
+ * Home's tab row on the phone: the four lists with an underline that slides to the chosen one,
  * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
  */
 export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
