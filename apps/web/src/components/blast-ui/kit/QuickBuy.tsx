@@ -20,7 +20,7 @@ export type QuickBuyProps = Readonly<{
   label: string;
   /** A buy in flight: the content hides and the spinner turns. Further taps should be ignored. */
   busy?: boolean;
-  /** Desktop styling for an unavailable trade. When present, the handler explains why. */
+  /** Muted styling for an unavailable trade. When present, the handler explains why. */
   disabled?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -32,15 +32,10 @@ export type QuickBuyProps = Readonly<{
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
-  const unavailable = form === "desktop" && disabled;
   return (
-    <button aria-busy={busy ? "true" : "false"} aria-disabled={unavailable && !onClick ? true : undefined}
-      data-unavailable={unavailable ? true : undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick}
-      // The bolt shows an amount and a coin icon, so what it will buy, and why it will not, were
-      // only ever spoken. A reader using a screen reader was told "Not enough USDC to quick buy 5
-      // USDC of Stone Cut" while a reader using their eyes saw a dimmed button and no reason.
-      title={label} type="button">
+    <button aria-busy={busy ? "true" : "false"} aria-disabled={disabled && !onClick ? true : undefined}
+      data-unavailable={disabled || undefined}
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={label} type="button">
       <span className={styles.in} data-form={surface}>
         {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
       </span>

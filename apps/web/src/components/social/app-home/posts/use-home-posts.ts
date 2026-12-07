@@ -16,6 +16,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PostHandlers } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import type { PostsSort } from "#web/components/blast-ui/blocks/home/posts/PostsPanel.tsx";
@@ -40,7 +41,7 @@ import { rowBuy, type RowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
 import { useRowFigures } from "../use-home-rows";
-import { homePost, newestAt, quickBuyLabel, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
+import { homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
   home: HomeController;
@@ -191,7 +192,8 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
       curve: view.progress,
       ...(view.tick === undefined ? {} : { tick: view.tick }),
       buy: buy ? {
-        label: quickBuyLabel(buy.pill.amount, buy.pill.coin, coin.row.name),
+        label: quickBuyLabel(buy.pill, coin.row.name),
+        disabled: !buy.pill.enough,
         busy: home.buys.busy.has(homeCoinKey(coin.row)),
         ...(buy.pay === home.quick.pay ? {} : { amount: buy.pill.amount, coin: buy.pill.coin }),
       } : null,

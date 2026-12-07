@@ -60,8 +60,8 @@
     cursor: var(--blast-cursor-grabbing, grabbing) !important;
   }
 
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"]),
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"]) * {
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]),
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]) * {
     cursor: var(--blast-cursor-blocked, not-allowed) !important;
   }
 

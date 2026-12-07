@@ -26,7 +26,7 @@ export type PhoneCoinRowProps = Readonly<{
   lane: PhoneLane;
   /** The screen's one quick-buy amount; null hides the bolt (the pay coin's own row). */
   quickBuy: PhoneQuickBuy | null;
-  /** Tapping the bolt. When `quickBuy.enough` is false the screen opens the amount instead of buying. */
+  /** Tapping the bolt. When `quickBuy.enough` is false the screen explains the shortfall. */
   onQuickBuy: (coin: PhoneCoin) => void;
   /** This row's buy is on its way: the bolt spins and further taps are ignored. */
   busy?: boolean;
@@ -65,7 +65,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     <div className={`m-qbw ${styles.wrap}`} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
       {quickBuy ? (
-        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
+        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
           }} />

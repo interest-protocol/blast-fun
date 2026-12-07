@@ -11,8 +11,8 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
-import { openHome, VIEWER } from "../lib/home.ts";
-import { STUB_URL, stub } from "../lib/stub.ts";
+import { openHome } from "../lib/home.ts";
+import { stub } from "../lib/stub.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
@@ -304,35 +304,45 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   assert.equal(body.slippage_bps, 300);
 });
 
-test("desktop: a Quick Buy over the balance shows a toast without opening settings", async (t) => {
-  const home = await openHome(t, {
+test("desktop: Quick Buy is visibly unavailable when either pay balance is short", async (t) => {
+  const { page, row } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
-    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "50", pay: "usdc" })) },
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amounts: { sui: "200", usdc: "50" }, pay: "usdc" })) },
   });
-  const row = home.row("AUG");
-  await row.waitFor();
-  await row.hover();
-  const buy = row.locator("button.k-qbuy");
-  await buy.waitFor();
+
   const tradeRequests: Request[] = [];
-  await home.page.route(/\/api\/social\/trades$/, (route) => {
+  await page.route(/\/api\/social\/trades(?:\/[^?]*)?$/, (route) => {
     tradeRequests.push(route.request());
     return route.abort();
   });
-  // When the indexed balance has not arrived, the quote is still authoritative.
-  await home.page.route(/\/api\/social\/trades\/quote$/, async (route) => {
-    const quote = await fetch(`${STUB_URL}/api/social/trades/quote`, {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
-      body: route.request().postData() ?? "",
+
+  for (const [symbol, currency, amount, balance] of [
+    ["MOON", "SUI", "200", "140.10"],
+    ["AUG", "USDC", "50", "25.00"],
+  ] as const) {
+    const coin = row(symbol);
+    await coin.hover();
+    const buy = coin.locator('button.k-qbuy[data-unavailable="true"]');
+    await buy.waitFor({ timeout: 30_000 });
+    assert.equal(await buy.getAttribute("title"), `You have ${balance} ${currency}, this buy needs ${amount}`);
+    const mark = buy.getByRole("img", { name: currency });
+    assert.equal(await mark.getAttribute("src"), `/blast-ui/coins/${currency.toLowerCase()}.svg`);
+    assert.equal(await mark.evaluate((node) => getComputedStyle(node).filter), "grayscale(1)");
+    await buy.hover();
+    const hover = await buy.evaluate((node) => {
+      const { color, filter } = getComputedStyle(node);
+      const bolt = node.querySelector("svg");
+      const boltStyle = bolt && getComputedStyle(bolt);
+      return { cursor: boltStyle?.cursor, filter, mutedBolt: boltStyle?.color === color };
     });
-    const body = await quote.json() as Record<string, unknown>;
-    return route.fulfill({ json: { ...body, quote_id: null, expires_at_ms: null, offer_refused: "insufficient_balance" } });
-  });
-  await buy.click();
-  await home.page.getByText(/^Not enough USDC\./).waitFor();
-  assert.equal(await home.page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
+    assert.match(hover.cursor ?? "", /not-allowed$/);
+    assert.equal(hover.filter, "none");
+    assert.equal(hover.mutedBolt, true);
+    await buy.click();
+    await page.locator(".k-toast-text").filter({ hasText: `Not enough ${currency}.` }).waitFor();
+  }
+  assert.equal(await page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
   assert.deepEqual(tradeRequests, []);
 });
 
