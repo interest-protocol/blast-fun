@@ -348,6 +348,12 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 /* A tab's key is a reminder, not a label (Jose, 2026-12-04: shortcut keys may only show on
    hover). It keeps its room while hidden, so no word moves when a hand arrives; it fades in for
    the whole strip at once, since a reader looking for one key is looking for all four. */
+.hm-tabs.k-seg{background:transparent;box-shadow:none}
+.hm-tabs.k-seg>.k-thumb{background:var(--track,var(--c-track,#1D1D23));box-shadow:none}
+.hm-tabs.k-seg>button:focus-visible{outline-color:var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)))}
+@media (hover:hover) and (pointer:fine){.hm-tabs.k-seg>button[aria-selected="false"]:hover{background:var(--card,var(--c-card,#121217));color:var(--ink,var(--c-ink,#F5F5F7))} }
+@media (prefers-contrast:more){.hm-tabs.k-seg>.k-thumb{box-shadow:inset 0 0 0 1px var(--muted,var(--c-muted,#98989F))} }
+@media (forced-colors:active){.hm-tabs.k-seg>button[aria-selected="true"]{text-decoration:underline} }
 .hm-tabs>button>.k-key{opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1)}
 .hm-tabs:has(>button:focus-visible)>button>.k-key{opacity:1}
 @media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.k-key{opacity:1} }
@@ -401,8 +407,8 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-h{display:flex;justify-content:flex-end}
 .tr-h.tr-sp{justify-content:flex-end}
 .tr-r{position:relative;min-height:56px;border-radius:var(--rd-s);transition:background-color .15s cubic-bezier(.23,1,.32,1)}
-.tr-r:focus-within{background-color:var(--c-fill,#1D1D23)}
-.tr-r:has(.tr-a:focus-visible){outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+.tr-r:focus-within{background-color:var(--raised,var(--c-raised,#18181E))}
+.tr-r:has(.tr-a:focus-visible){outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:-2px}
 .tr-a{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit;text-decoration:none;outline:0}
 .tr-a::after{content:"";position:absolute;inset:0;z-index:1;border-radius:var(--rd-s)}
 .tr-c0{display:flex;align-items:center;gap:4px;font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
@@ -413,13 +419,13 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .k-tag.tr-bolt{width:18px;height:18px;padding:0;justify-content:center}
 .k-tag.tr-bolt>svg{width:11px;height:11px}
 .tr-n{min-width:0;text-align:right;font-size:15px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-ink-2,#D1D1D6)}
-.tr-px{font-weight:600;color:var(--c-ink,#F5F5F7)}
+.tr-cap{font-weight:650;color:var(--ink,var(--c-ink,#F5F5F7))}
 .tr-sp{display:flex;justify-content:flex-end}
 .tr-sp>svg{width:80px;height:24px}
 .tr-n.tr-tx{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
 .tr-bs{position:relative;width:48px;height:2px;border-radius:999px;overflow:hidden;background:var(--c-down,#FF6B7E)}
 .tr-bs>i{position:absolute;left:0;top:0;bottom:0;border-right:1px solid var(--c-card,#121217);background:var(--c-up,#3FD38B)}
-@media (hover:hover) and (pointer:fine){.tr-r:hover{background-color:var(--c-fill,#1D1D23)} }
+@media (hover:hover) and (pointer:fine){.tr-r:hover{background-color:var(--raised,var(--c-raised,#18181E))} }
 /* Trending rows get the same hover and focus quick buy as Launches rows; it takes the 7d chart's place. The quote coin has none. */
 .tr-sp{position:relative}
 .k-qbo.tr-qbo{inset:0}
@@ -1047,7 +1053,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    24h change, which flashes on a real trade. The row is a div with a stretched link, so the small buttons are real buttons. */
 .lr2{min-height:64px}
 .lr2-lnk{position:absolute;inset:0;z-index:0;border-radius:inherit}
-.lr2-lnk:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.lr2-lnk:focus-visible{outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:2px}
 .lr2>:not(.lr2-lnk){position:relative;z-index:1;pointer-events:none}
 .lr2 button,.lr2 a.lr2-so{pointer-events:auto}
 .lr2-ic{flex:0 0 40px;width:40px;height:40px;margin:0 4px 0 2px;display:inline-flex}
@@ -1102,7 +1108,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    instead of X, and a second link could not be added at all. The body lies above the stretched link
    and lets presses fall through to it, except on the controls that want them. */
 .gc-a{position:absolute;inset:0;z-index:0;border-radius:inherit}
-.gc-a:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
+.gc-a:focus-visible{outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:3px}
 .gc-b{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 8px 12px}
 .gc-b{pointer-events:none}
 .gc-b .gc-so,.gc-b .lr2-cp{pointer-events:auto}
@@ -1348,7 +1354,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .sr-m{min-width:0;display:flex;flex-direction:column;gap:2px}
 .sr-n{font-size:14px;font-weight:600;line-height:18px;color:var(--c-ink,#F5F5F7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr-s{font-size:13px;line-height:16px;color:var(--c-muted,#98989F);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr-v{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;line-height:16px;color:var(--c-ink-2,#D1D1D6)}
+.sr-v{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:13px;font-weight:600;line-height:16px;color:var(--ink,var(--c-ink,#F5F5F7))}
 .sr-ago{font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
 .sr-none{margin:0;padding:24px 8px;text-align:center;font-size:14px;line-height:20px;color:var(--c-ink-2,#D1D1D6)}
 .sr-ft{display:flex;align-items:center;gap:14px;padding:2px 4px 0;font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
@@ -1455,7 +1461,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 @media (hover:hover) and (pointer:fine){.hp:hover{background:var(--c-raised,#1A1A20)} }
 .hp:has(.hp-open:active){transform:scale(.99)}
 .hp.hp-x{scroll-margin:120px 0 88px}
-.hpp:has(.hp-open:focus-visible){outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.hpp:has(.hp-open:focus-visible){outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:2px}
 .hp-art{display:block;flex:0 0 auto;width:40px;height:40px;border-radius:var(--rd-m);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
 .hp-art.sm{width:36px;height:36px;border-radius:var(--rd-s)}
 .hp-main{min-width:0;display:flex;flex-direction:column}
@@ -1508,8 +1514,9 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .hp-r small{font-size:13px;color:var(--c-muted,#98989F)}
 .hp-rf{display:flex;gap:8px;align-items:center}
 .hp-rf>.k-field{--h:40px;flex:1 1 0}
-.hp-all{font-size:13px;line-height:18px;color:var(--c-ink-3,#B4B4BB);text-decoration:none;align-self:flex-start}
-.hp-all:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px;border-radius:var(--rd-xs)}
+.hp-all{font-size:13px;line-height:18px;color:var(--pink-text,var(--c-pink-text,#FF80B8));text-decoration:none;align-self:flex-start}
+@media (hover:hover) and (pointer:fine){.hp-all:hover{text-decoration:underline} }
+.hp-all:focus-visible{outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:2px;border-radius:var(--rd-xs)}
 @media (hover:hover) and (pointer:fine){.hp-all:hover{color:var(--c-ink,#F5F5F7)} }
 .hp-rail{position:sticky;top:76px;display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .hp-rc{padding:8px;border-radius:var(--rd-l);background:var(--c-card,#141419)}
@@ -2066,12 +2073,12 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <span class="k-row-sub">{{r.sub}}</span>
 </span>
 </span>
-<span role="cell" class="tr-n tr-px"><span aria-hidden="true"><sc-for list="{{r.priceD}}" as="d" hint-placeholder-count="8"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.price}}</span></span>
+<span role="cell" class="tr-n"><span aria-hidden="true"><sc-for list="{{r.priceD}}" as="d" hint-placeholder-count="8"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.price}}</span></span>
 <span role="cell" class="tr-n"><span class="k-delta" data-dir="{{r.d1}}"><span aria-hidden="true">{{r.c1}}</span><span class="vh">{{r.c1Say}}</span></span></span>
 <span role="cell" class="tr-n tr-c2"><span class="k-delta" data-dir="{{r.d2}}"><span aria-hidden="true">{{r.c2}}</span><span class="vh">{{r.c2Say}}</span></span></span>
 <span role="cell" class="tr-sp"><svg data-trend="{{r.trend}}" class="k-spark" width="80" height="24" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg><span class="vh">{{r.c7Say}}</span><sc-if value="{{r.canBuy}}" hint-placeholder-val="{{ true }}"><span class="k-qbo tr-qbo"><button type="button" class="k-qbuy ct-bolt" aria-label="{{r.boltLabel}}" aria-busy="{{r.busy}}" aria-disabled="{{r.off}}" onClick="{{r.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{r.boltText}}<sc-if value="{{r.buyCoin}}" hint-placeholder-val="{{ false }}"><img src="{{r.buyIcon}}" alt="{{r.buyCoin}}" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></sc-if></span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></span></sc-if></span>
 <span role="cell" class="tr-n tr-vol"><span aria-hidden="true"><sc-for list="{{r.volD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.vol}}</span></span>
-<span role="cell" class="tr-n"><span aria-hidden="true"><sc-for list="{{r.mcD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.mc}}</span></span>
+<span role="cell" class="tr-n tr-cap"><span aria-hidden="true"><sc-for list="{{r.mcD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.mc}}</span></span>
 <span role="cell" class="tr-n tr-liq">{{r.liq}}</span>
 <span role="cell" class="tr-n tr-hold">{{r.hold}}</span>
 <span role="cell" class="tr-n tr-tx"><span><span aria-hidden="true"><sc-for list="{{r.txD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.tx}}{{r.txLabel}}</span></span><span class="tr-bs" aria-hidden="true"><i style="width: {{r.buyW}}"></i></span></span>

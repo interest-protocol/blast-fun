@@ -85,7 +85,11 @@
   display: inline-flex;
   align-items: center;
   gap: .1875rem;
+  color: var(--ink);
+  font-weight: 600;
 }
+
+.holderTotal > svg { color: var(--muted); }
 
 .inlineHolders { display: none; }
 

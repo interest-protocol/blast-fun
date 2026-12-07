@@ -13,6 +13,11 @@
   white-space: nowrap;
 }
 
+.count > span[aria-hidden="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .count:has(.change) {
   inline-size: max-content;
 }

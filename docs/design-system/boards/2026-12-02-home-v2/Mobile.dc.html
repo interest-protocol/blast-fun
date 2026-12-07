@@ -107,8 +107,8 @@ sc-for,sc-if{display:contents}
 .hp-grid{display:flex;flex-direction:column;margin:0 -16px}
 .hp{position:relative;min-width:0;display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:12px;padding:14px 16px 2px;color:var(--c-ink,#F5F5F7);box-shadow:inset 0 -1px 0 rgba(var(--c-fg-rgb,255,255,255),.08);transition:background-color .16s cubic-bezier(.23,1,.32,1);-webkit-tap-highlight-color:transparent}
 .hp:has(.hp-open:active){background:rgba(var(--c-fg-rgb,255,255,255),.04)}
-.hp:has(.hp-open:focus-visible){outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
-@media (hover:hover) and (pointer:fine){.hp:hover{background:rgba(var(--c-fg-rgb,255,255,255),.02)} }
+.hp:has(.hp-open:focus-visible){outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){.hp:hover{background:var(--raised,var(--c-raised,#18181E))} }
 .hp-main{min-width:0;display:flex;flex-direction:column;gap:10px}
 .hp-top{display:flex;align-items:center;gap:4px;min-width:0;font-size:15px;line-height:20px}
 .hp-top>.k-name{flex:0 1 auto;font-weight:700}
@@ -146,8 +146,9 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .hp-r small{font-size:13px;color:var(--c-muted,#98989F)}
 .hp-rf{display:flex;gap:8px;align-items:center}
 .hp-rf>.k-field{--h:44px;flex:1 1 0}
-.hp-all{min-height:44px;display:inline-flex;align-items:center;font-size:13px;line-height:18px;color:var(--c-ink-3,#B4B4BB);text-decoration:none;align-self:flex-start}
-.hp-all:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px;border-radius:var(--rd-xs)}
+.hp-all{min-height:44px;display:inline-flex;align-items:center;font-size:13px;line-height:18px;color:var(--pink-text,var(--c-pink-text,#FF80B8));text-decoration:none;align-self:flex-start}
+@media (hover:hover) and (pointer:fine){.hp-all:hover{text-decoration:underline} }
+.hp-all:focus-visible{outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:2px;border-radius:var(--rd-xs)}
 /* New posts wait behind one pill instead of pushing the list down while you read. */
 .np-dock{position:sticky;top:68px;z-index:5;height:0;display:flex;justify-content:center}
 .np{height:44px;margin-top:-8px;transition:transform .16s cubic-bezier(.23,1,.32,1);padding:0 14px 0 12px;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:var(--rd-m);font:inherit;font-size:13px;font-weight:600;line-height:18px;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-glass-rgb,36,36,43),.86);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.1),0 8px 24px -8px rgba(0,0,0,calc(.8*var(--c-sh,1)));cursor:pointer;animation:np-in .24s cubic-bezier(.23,1,.32,1) backwards}
@@ -882,11 +883,12 @@ i.hm-pop{font-style:normal}
 .mn-tabs>button{position:relative;flex:0 0 auto;min-width:0;height:44px;margin:0;padding:0;border:0;background:transparent;font:inherit;font-size:15px;font-weight:600;line-height:1;letter-spacing:-.1px;white-space:nowrap;color:var(--c-muted,#98989F);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .mn-tabs>button[aria-selected="true"]{color:var(--c-ink,#F5F5F7)}
 .mn-tabs>button:active{transform:scale(.97)}
-.mn-tabs>button:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px;border-radius:var(--rd-s)}
-@media (hover:hover) and (pointer:fine){.mn-tabs>button[aria-selected="false"]:hover{color:var(--c-ink-2,#D1D1D6)} }
+.mn-tabs>button:focus-visible{outline:2px solid var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)));outline-offset:-2px;border-radius:var(--rd-s)}
+@media (hover:hover) and (pointer:fine){.mn-tabs>button[aria-selected="false"]:hover{color:var(--ink,var(--c-ink,#F5F5F7))} }
+@media (forced-colors:active){.mn-tabs>button[aria-selected="true"]{text-decoration:underline} }
 .mn-tabs .tdot{position:absolute;top:9px;right:0;margin:0}
 /* The underline is measured from the chosen word (--x, --w in px), so the words keep their own widths and the row fits a 390 px phone. */
-.mn-ul{position:absolute;left:0;bottom:0;width:100px;height:2px;border-radius:2px;pointer-events:none;background:var(--c-pink-ink,#FF4C98);transform-origin:0 0;transform:translateX(calc(var(--x) * 1px)) scaleX(calc(var(--w) / 100));transition:transform .24s cubic-bezier(.32,.72,0,1)}
+.mn-ul{position:absolute;left:0;bottom:0;width:100px;height:2px;border-radius:2px;pointer-events:none;background:var(--ink,var(--c-ink,#F5F5F7));transform-origin:0 0;transform:translateX(calc(var(--x) * 1px)) scaleX(calc(var(--w) / 100));transition:transform .24s cubic-bezier(.32,.72,0,1)}
 .mn-lanes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0 12px}
 .mn-lthumb{position:absolute;top:4px;left:0;width:calc((100% - 16px) / 3);height:36px;border-radius:var(--rd-s);pointer-events:none;background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);transform:translateX(calc(var(--p) * (100% + 8px)))}
 .mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"],.mn-lanes>.k-chip:not([aria-checked="true"]):hover{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:7px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}

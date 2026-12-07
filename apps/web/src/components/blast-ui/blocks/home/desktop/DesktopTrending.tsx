@@ -124,7 +124,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
-      <Figure className="tr-px" note="No price for this coin yet" say={row.price?.say} text={row.price?.text} />
+      <Figure note="No price for this coin yet" say={row.price?.say} text={row.price?.text} />
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
@@ -132,7 +132,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
         <span className="vh">{row.chartSay}</span>
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume} />
-      <Figure note="No market cap until this coin has a price" text={coin.marketCap} />
+      <Figure className="tr-cap" note="No market cap until this coin has a price" text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
       </span> : null}
