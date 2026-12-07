@@ -45,6 +45,8 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const noTrades = coin.changeMissing === "no-trades";
   const period = coin.changePeriod ?? "24 hours";
+  const movePeriod = period === "24 hours" ? "24h" : period.replace(" minutes", "m").replace(/ hours?$/, "h");
+  const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
   return (
     <li className={clsx("gc", arrived)}>
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
@@ -75,14 +77,19 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
               : <NoFigure explain {...missingMarketCap(coin)} />}
           </span>
           <span className={styles.metric}>
-            <span aria-hidden="true">{period === "1 hour" ? "1h" : "24h"}</span>
+            <span aria-hidden="true">{movePeriod}</span>
             {coin.change
               ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
-              : <NoFigure explain {...(noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin))} />}
+              : <NoFigure explain {...noMove} />}
           </span>
         </span>
         <span aria-hidden="true" className={styles.chart}>
-          {hasSpark(coin.spark) ? <Sparkline form="card-body" values={coin.spark} /> : null}
+          {hasSpark(coin.spark) ? (
+            <>
+              <Sparkline form="card-body" values={coin.spark} />
+              <span className={styles.chartPeriod}>{coin.sparkPeriod ?? "24h"}</span>
+            </>
+          ) : null}
         </span>
         {coin.progress === null ? null : <BondingTrack progress={coin.progress} />}
       </span>

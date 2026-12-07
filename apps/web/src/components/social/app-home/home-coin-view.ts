@@ -40,6 +40,7 @@ export type HomeCoinView = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
+  sparkPeriod?: "24h" | "Live";
   tick?: number;
 }>;
 
@@ -72,7 +73,8 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.buyers > 0 || activity.sellers > 0 || Number(row.dex_volume?.usd ?? 0) > 0) return true;
   if (activity.backers === 0 && activity.claimers === 0 && Number(row.volume_usd) > 0) return true;
-  return activity.window === window && activity.scope === "pool" ? false : null;
+  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= duration;
+  return fullPoolWindow ? false : null;
 }
 
 /**
@@ -105,7 +107,8 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   // ramp as every other, so a line nobody can read anything from is better not drawn at all.
   const read = row.spark.map(([, price]) => Number(price));
   const live = trail?.map(([, value]) => value);
-  const spark = [read, live].find(hasSpark);
+  const history = hasSpark(read);
+  const spark = history ? read : hasSpark(live) ? live : undefined;
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;
@@ -133,7 +136,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     },
     hot,
     verified: row.verified_team === true,
-    ...(spark ? { spark } : {}),
+    ...(spark ? { spark, sparkPeriod: history ? "24h" : "Live" } : {}),
     ...(tick === undefined ? {} : { tick }),
   };
 }

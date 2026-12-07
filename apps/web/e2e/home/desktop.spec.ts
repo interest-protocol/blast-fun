@@ -440,6 +440,14 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
     return Math.abs(dialog.x + dialog.width / 2 - backdrop.x - backdrop.width / 2) <= 1
       && Math.abs(dialog.y + dialog.height / 2 - backdrop.y - backdrop.height / 2) <= 1;
   }, "Search centered on the backdrop");
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Trending" }).click();
+  const trending = page.getByRole("list", { name: "Trending", exact: true });
+  const trendingPico = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
+  await trendingPico.getByRole("link", { name: "Pico website" }).waitFor();
+  const trendingAugust = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
+  await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
 });
 
 test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
