@@ -1,5 +1,7 @@
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
+import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
+import type { RecentHolderChange } from "./holder-count-text.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
@@ -7,23 +9,25 @@ export type CoinActivityView = Readonly<{
   dexSwaps?: Readonly<{ text: string; label: string }>;
 }>;
 
-export function CoinActivity({ activity }: Readonly<{ activity?: CoinActivityView }>) {
-  if (!activity) return null;
-  const { volume, dexSwaps, liquidity } = activity;
+export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange }>) {
+  if (!activity && !holderChange) return null;
   return <span className={styles.activity}>
-    <span aria-hidden="true" className="num" title={volume.label}>
-      Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
-    </span>
-    <span className="vh">{volume.label}</span>
-    {dexSwaps ? <>
-      <span aria-hidden="true" className="num" title={dexSwaps.label}>
-        <LiveRollText key={`dex-${volume.window}`} text={dexSwaps.text} /> DEX
+    <HolderChange change={holderChange} />
+    {activity ? <>
+      <span aria-hidden="true" className="num" title={activity.volume.label}>
+        Vol {activity.volume.window} <LiveRollText key={activity.volume.window} text={activity.volume.text} />
       </span>
-      <span className="vh">{dexSwaps.label}</span>
-    </> : null}
-    {liquidity ? <>
-      <span aria-hidden="true" className="num" title={liquidity.label}>Liq {liquidity.text}</span>
-      <span className="vh">{liquidity.label}</span>
+      <span className="vh">{activity.volume.label}</span>
+      {activity.dexSwaps ? <>
+        <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
+          <LiveRollText key={`dex-${activity.volume.window}`} text={activity.dexSwaps.text} /> DEX
+        </span>
+        <span className="vh">{activity.dexSwaps.label}</span>
+      </> : null}
+      {activity.liquidity ? <>
+        <span aria-hidden="true" className="num" title={activity.liquidity.label}>Liq {activity.liquidity.text}</span>
+        <span className="vh">{activity.liquidity.label}</span>
+      </> : null}
     </> : null}
   </span>;
 }

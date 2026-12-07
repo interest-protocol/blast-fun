@@ -88,7 +88,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
         <span className="lr-l1">
           <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount className={styles.holderCount} change={coin.holderChange} count={coin.holders} />
+          <HolderCount className={styles.holderCount} count={coin.holders} />
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
@@ -96,7 +96,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
           <Links links={coin.links} />
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
-        <CoinActivity activity={coin.activity} />
+        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
@@ -120,7 +120,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount className={styles.holderCount} change={coin.holderChange} count={coin.holders} />
+          <HolderCount className={styles.holderCount} count={coin.holders} />
         </span>
         <span className="k-row-sub">
           <span className="lr-tk">{coin.symbol}</span>
@@ -130,7 +130,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
           {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
           {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
         </span>
-        <CoinActivity activity={coin.activity} />
+        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />

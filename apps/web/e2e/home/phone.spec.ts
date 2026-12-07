@@ -58,18 +58,17 @@ async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
   await cdp.detach();
 }
 
-test("phone: the first visit lands on New, even with a lane remembered from before", async (t) => {
-  // An older cookie that still carries the lane the phone showed last time.
+test("phone: Home ignores old lane cookies and remembers a newly chosen lane", async (t) => {
   const remembered = encodeURIComponent(JSON.stringify({ lane: "graduated", laneChosen: true, view: "list" }));
-  const home = await openHome(t, { frame: "phone", cookies: { "blast.appHome.v2": remembered } });
+  const home = await openHome(t, { frame: "phone", cookies: { "blast.appHome.v1": remembered } });
   await home.row("MOON").waitFor();
   assert.equal(await checkedLane(home.page), "New");
 
   await lane(home.page, "Graduated").click();
   await laneBecomes(home.page, "Graduated");
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await home.row("MOON").waitFor();
-  assert.equal(await checkedLane(home.page), "New", "a new visit opens on New again");
+  await home.row("AUG").waitFor();
+  assert.equal(await checkedLane(home.page), "Graduated");
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
@@ -80,7 +79,16 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   await count.locator("svg").waitFor();
   assert.ok(await count.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
   for (const ticker of ["PICO", "MOON"]) {
-    assert.ok(await row(ticker).locator(".lr-l1 .lr-tk").evaluate((node) => node.scrollWidth <= node.clientWidth), ticker);
+    const size = await row(ticker).locator(".lr-l1 .lr-tk").evaluate((node) => {
+      const tickerText = document.createRange();
+      tickerText.selectNode(node.firstChild!);
+      const row = node.closest(".k-row")!;
+      return {
+        available: node.getBoundingClientRect().width, text: tickerText.getBoundingClientRect().width,
+        layout: Array.from(row.children).map((child) => `${child.className}: ${child.getBoundingClientRect().width}px`),
+      };
+    });
+    assert.ok(size.text <= size.available, `${ticker} needs ${size.text}px and has ${size.available}px (${size.layout.join(", ")})`);
   }
   await live();
   await page.getByRole("tab", { name: /^Trending/ }).click();

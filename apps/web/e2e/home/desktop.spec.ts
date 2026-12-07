@@ -118,12 +118,13 @@ test("desktop: dragging both market cap handles filters the Launches board", asy
   await row("AUG").waitFor();
 });
 
-test("desktop: Show more grows the lanes by four rows a press", async (t) => {
+test("desktop: reaching the end of Launches loads more coins", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
-  const before = await laneRows(home.page, "New").count();
-  await home.page.getByRole("button", { name: "Show more" }).click();
-  await assertEventually(async () => (await laneRows(home.page, "New").count()) === before + 4, `New at ${before + 4} rows`);
+  const rows = laneRows(home.page, "New");
+  const before = await rows.count();
+  await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
+  await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
 });
 
 test("desktop: a lane's own filter narrows only that lane", async (t) => {

@@ -59,9 +59,8 @@ function waitForRowSlide(page: Page, row: ElementHandle<HTMLElement | SVGElement
 }
 
 for (const frame of FRAMES) {
-  test(`${frame}: a first visit lands on Launches, New first, and a remembered Graduated does not take over`, async (t) => {
-    const remembered = encodeURIComponent(JSON.stringify({ lane: "graduated", laneChosen: true, view: "list" }));
-    const home = await openHome(t, { frame, cookies: { "blast.appHome.v2": remembered } });
+  test(`${frame}: a first visit lands on Launches with New first`, async (t) => {
+    const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     assert.equal(await selectedTab(home.page), "Launches");
     if (frame === "phone") assert.equal(await checkedLane(home.page), "New");

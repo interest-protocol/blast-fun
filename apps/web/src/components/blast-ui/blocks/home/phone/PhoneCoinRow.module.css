@@ -112,7 +112,7 @@
     min-inline-size: 3.125rem;
   }
 
-  [data-blast-ui] .row .holderCount:not(:has([data-holder-change])) {
+  [data-blast-ui] .row .holderCount {
     inline-size: 2.375rem;
     gap: .125rem;
   }
