@@ -1,3 +1,4 @@
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import {
   endPartnerVerifierPool,
@@ -56,7 +57,7 @@ export function startBackend() {
   const runtime = createBackendServer({
     ...config,
     adminToken: config.runtime.adminToken,
-    loginAdmissionToken: config.runtime.loginAdmissionToken,
+    authorizeLoginAdmission: loginAdmissionGuard(config.runtime.loginAdmissionToken),
     cronSecret: config.runtime.cronSecret,
     redis,
     privateReplayRedis,

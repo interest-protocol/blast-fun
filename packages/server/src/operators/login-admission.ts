@@ -11,14 +11,15 @@ type Dependencies = Readonly<{ secret: string; limiter: RateLimitPort }>;
 const failed = (status: number) => Response.json({ error: status === 503 ? "Login admission unavailable" : "Login admission refused" }, { status, headers: HEADERS });
 
 /** Shared by the HTTP preflight and the independently callable login owner. */
-export function loginAdmissionRefusal(request: Request, secret: string): Response | null {
-  return bearerMatches(request, secret) ? null : failed(401);
+export function loginAdmissionGuard(secret: string) {
+  return (request: Request): Response | null => bearerMatches(request, secret) ? null : failed(401);
 }
 
 /** Acknowledges one attempt only. It never receives passwords or issues operator grants. */
 export function createAdminLoginAdmissionRoute(dependencies: Dependencies) {
+  const authorize = loginAdmissionGuard(dependencies.secret);
   return async (request: Request): Promise<Response> => {
-    const denied = loginAdmissionRefusal(request, dependencies.secret);
+    const denied = authorize(request);
     if (denied) return denied;
     if (request.method !== "POST") return failed(405);
     const url = new URL(request.url);

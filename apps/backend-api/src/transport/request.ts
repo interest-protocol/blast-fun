@@ -13,7 +13,6 @@ import {
   operatorRoute,
 } from "@blast/core/modules/backend-api/operator-routes.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
-import { loginAdmissionRefusal } from "@blast/server/operators/login-admission.ts";
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
 import { readBody } from "./body.ts";
 import { privateWorkBudget } from "./budgets.ts";
@@ -118,8 +117,8 @@ function operatorTarget(request: Request, path: string, options: BackendHttpOpti
     return refusal(403, "gateway_forbidden");
   }
   if (operator.auth === "login-admission") {
-    return options.loginAdmissionToken
-      ? (loginAdmissionRefusal(request, options.loginAdmissionToken) ?? operator)
+    return options.authorizeLoginAdmission
+      ? (options.authorizeLoginAdmission(request) ?? operator)
       : refusal(403, "private_gateway_forbidden");
   }
   return operator;

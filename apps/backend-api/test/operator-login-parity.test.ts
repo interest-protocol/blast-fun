@@ -1,3 +1,4 @@
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
@@ -182,7 +183,7 @@ async function record(): Promise<Recorded[]> {
     redis,
     namespace: NAMESPACE,
     gatewaySecret: GATEWAY_SECRET,
-    loginAdmissionToken: ADMISSION_TOKEN,
+    authorizeLoginAdmission: loginAdmissionGuard(ADMISSION_TOKEN),
     ready: async () => true,
   });
   try {

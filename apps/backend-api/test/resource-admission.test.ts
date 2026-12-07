@@ -1,3 +1,4 @@
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { PRIVATE_ROUTES, privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import assert from "node:assert/strict";
@@ -72,7 +73,7 @@ test("login admission checks its own bearer before reading or reserving an uploa
   const { backend } = fixture({
     maxInflight: 1,
     adminToken,
-    loginAdmissionToken,
+    authorizeLoginAdmission: loginAdmissionGuard(loginAdmissionToken),
     handle: async () => new Response("admitted"),
   });
   const request = (token: string, body: string) =>
