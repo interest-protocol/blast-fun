@@ -381,6 +381,17 @@ export function isActivityTrade(row: Pick<ActivityRow, "kind">): boolean {
 const tradeLabelsSchema = z.array(z.enum(["whale", "sniper"])).max(2);
 export type IndexedTradeLabel = z.infer<typeof tradeLabelsSchema>[number];
 
+export type TradeFees = Readonly<{ quote: bigint; meme: bigint }>;
+
+function parseTradeFees(value: unknown, field: string): TradeFees {
+  const fees = record(value, field);
+  exactKeys(fees, ["quote", "meme"], field);
+  return {
+    quote: parseAtomic(fees.quote, `${field}.quote`, 64),
+    meme: parseAtomic(fees.meme, `${field}.meme`, 64),
+  };
+}
+
 export type ActivityRow = Readonly<{
   /** `"<checkpoint>:<tx_slot>:<event_slot>:<sub>"`; sub 0 for an event, 1 and up for its lifecycle changes. */
   position: string;
@@ -398,6 +409,7 @@ export type ActivityRow = Readonly<{
    */
   actor: string | null;
   labels?: readonly IndexedTradeLabel[];
+  fees?: TradeFees;
   volumeUsd?: string;
   lifecycle: "opening_round" | "live" | "migration_ready" | "migrated" | null;
   amounts: Readonly<Record<string, bigint>>;
@@ -406,6 +418,20 @@ export type ActivityRow = Readonly<{
 export type ClassifiedActivityPage = Readonly<{ activity: readonly ActivityRow[]; nextCursor: string | null }>;
 
 const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as const;
+
+function parseActivityTradeFacts(row: Record<string, unknown>, kind: ActivityKind, field: string): Pick<ActivityRow, "labels" | "fees"> {
+  const labels = row.labels === undefined ? [] : contractValue(tradeLabelsSchema, row.labels, `${field}.labels`, "must list known trade labels");
+  if (labels.length && (!isActivityTrade({ kind }) || new Set(labels).size !== labels.length)) {
+    throw new ContractViolation(`${field}.labels`, "must list each label once on a trade");
+  }
+  if (row.fees !== undefined && !isActivityTrade({ kind })) {
+    throw new ContractViolation(`${field}.fees`, "are recorded on trades only");
+  }
+  return {
+    ...(labels.length ? { labels } : {}),
+    ...(row.fees === undefined ? {} : { fees: parseTradeFees(row.fees, `${field}.fees`) }),
+  };
+}
 
 function parseActivityRow(value: unknown, field: string): ActivityRow {
   const row = record(value, field);
@@ -419,7 +445,7 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
     // Keep its place in the page so a new kind cannot break trade reads or pagination.
     return { position, ...stamp, kind: "unrecognized", source: null, actor: null, lifecycle: null, amounts: {} };
   }
-  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels"]);
+  contractObject(row, field, ["position", "checkpoint", "timestamp_ms", "digest", "kind", "source", "actor", "lifecycle", "amounts"], ["labels", "fees"]);
   const rules = KIND_RULES[kind];
   const source = sourceOf(kind, row.source, `${field}.source`);
   const actor = nullable(row.actor, (value) => matching(value, SUI_OBJECT_ID_PATTERN, `${field}.actor`, "an address"));
@@ -438,11 +464,7 @@ function parseActivityRow(value: unknown, field: string): ActivityRow {
   }
   const amounts: Record<string, bigint> = {};
   for (const name of names) amounts[name] = parseAtomic(amountsValue[name], `${field}.amounts.${name}`, 64);
-  const labels = row.labels === undefined ? [] : contractValue(tradeLabelsSchema, row.labels, `${field}.labels`, "must list known trade labels");
-  if (labels.length && (!isActivityTrade({ kind }) || new Set(labels).size !== labels.length)) {
-    throw new ContractViolation(`${field}.labels`, "must list each label once on a trade");
-  }
-  return { position, ...stamp, kind, source, actor, lifecycle, amounts, ...(labels.length ? { labels } : {}) };
+  return { position, ...stamp, kind, source, actor, lifecycle, amounts, ...parseActivityTradeFacts(row, kind, field) };
 }
 
 /**
@@ -473,6 +495,7 @@ export function countsAsUserTrade(row: ActivityRow): boolean {
 // --- Requests --------------------------------------------------------------------------------------
 
 export type LaunchPageRequest = Readonly<{ limit?: string | null; cursor?: string | null }>;
+type ClassifiedActivityRequest = LaunchPageRequest & Readonly<{ walletLabels?: boolean; tradeFees?: boolean }>;
 
 function launchPath(launchId: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(launchId)) throw new CursorError("launch_id must be a canonical object id");
@@ -497,12 +520,13 @@ export function pageParams(request: LaunchPageRequest, shape: CursorShape, bound
 /** The classified activity page's path; a bad limit or another list's cursor is a CursorError. */
 export function classifiedActivityPath(
   launchId: string,
-  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean }>,
+  request: ClassifiedActivityRequest,
   bounds: Readonly<{ default: number; max: number }> = LAUNCH_PAGE,
 ): string {
   launchPath(launchId);
   const params = pageParams(request, activityCursor(launchId), bounds);
   if (request.walletLabels) params.set("wallet_labels", "true");
+  if (request.tradeFees) params.set("trade_fees", "true");
   return `${launchPath(launchId)}/activity?view=classified&${params.toString()}`;
 }
 
@@ -525,7 +549,7 @@ export function biddersPath(
 /** Reads one classified activity page from blast-infra, validated, with its provenance. */
 export function readClassifiedActivity(
   launchId: string,
-  request: LaunchPageRequest & Readonly<{ walletLabels?: boolean }>,
+  request: ClassifiedActivityRequest,
   dependencies: MarketDataDependencies,
   bounds?: Readonly<{ default: number; max: number }>,
 ): Promise<RoutedRead<V1Answer<ClassifiedActivityPage>>> {

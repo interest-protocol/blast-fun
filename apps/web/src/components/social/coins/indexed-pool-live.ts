@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { followLiveTrades, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
+import { followLiveTrades, sameTrade, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import type { MarketStreamHub, MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
 export const POOL_TRADES_LOOKBACK = 20;
@@ -23,6 +23,17 @@ export function withLiveRows(rows: readonly ActivityRow[], fresh: readonly Activ
   return [...fresh.filter((row) => !known.has(row.position)), ...rows]
     .sort((a, b) => compareEventCursors(b.position, a.position))
     .slice(0, POOL_TRADES_LOOKBACK);
+}
+
+/** Keep a pool's fee when the coin-wide tape takes over the same physical swap. */
+export function withConfirmedPoolFees(rows: readonly ActivityRow[], poolRows: readonly ActivityRow[]): readonly ActivityRow[] {
+  const feeRows = new Map(poolRows.filter((row) => row.fees).map((row) => [row.position, row]));
+  if (!feeRows.size) return rows;
+  return rows.map((row) => {
+    const match = feeRows.get(row.position);
+    if (!match?.fees || row.fees || !sameTrade(row, match)) return row;
+    return { ...row, fees: match.fees };
+  });
 }
 
 export type PoolTradesFollow = Readonly<{

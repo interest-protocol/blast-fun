@@ -241,8 +241,9 @@ function tradeTimeButtonLabel(age?: string) {
 const ZERO_ATOMS = 0n;
 const DECIMAL_BASE = 10n;
 
-export function ActivityAmount({ amount, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark, onInspect }: Readonly<{
+export function ActivityAmount({ amount, fee, decimals, symbol, coinType, iconUrl, compact, iconOnly, signed, mark, onInspect }: Readonly<{
   amount?: bigint; decimals: number | null; symbol: string; coinType?: string | null; iconUrl?: string | null;
+  fee?: bigint;
   compact?: boolean; iconOnly?: boolean; signed?: boolean; mark?: ReactNode;
   onInspect?: (open: boolean) => void;
 }>) {
@@ -252,7 +253,13 @@ export function ActivityAmount({ amount, decimals, symbol, coinType, iconUrl, co
   const millions = compact && magnitude >= DECIMAL_BASE ** BigInt(decimals + 6);
   const display = millions ? `${formatAmountShort(magnitude, decimals + 6)}M` : formatAmountShort(magnitude, decimals);
   return (
-    <InspectValue value={`${sign}${atomsGrouped(magnitude, decimals)} ${symbol}`} label={`${symbol} amount`} onOpenChange={onInspect}>
+    <InspectValue
+      value={`${sign}${atomsGrouped(magnitude, decimals)} ${symbol}`}
+      label={`${symbol} amount`}
+      description={fee === undefined ? undefined : `Trade fee · ${atomsGrouped(fee, decimals)} ${symbol}`}
+      openOnHover={fee !== undefined}
+      onOpenChange={onInspect}
+    >
       {iconOnly ? (
         <CoinAmount amount={sign + display} symbol={symbol} coinType={coinType} iconUrl={iconUrl} />
       ) : (

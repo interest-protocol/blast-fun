@@ -446,11 +446,17 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
     return {
       route: "activity",
       path: () => {
-        const q = query(params, ["view", "limit", "cursor", "wallet_labels"]);
+        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "trade_fees"]);
         if (q.has("wallet_labels") && q.get("wallet_labels") !== "true") throw new InvalidParameter("wallet_labels must be true");
+        if (q.has("trade_fees") && q.get("trade_fees") !== "true") throw new InvalidParameter("trade_fees must be true");
         if (q.get("view") !== "classified") throw new InvalidParameter("view must be classified");
         if (!z.string().regex(SUI_OBJECT_ID_PATTERN).safeParse(second).success) throw new InvalidParameter("launch_id must be a canonical object id");
-        return classifiedActivityPath(second, { walletLabels: q.has("wallet_labels"), limit: q.get("limit") ?? null, cursor: q.get("cursor") ?? null });
+        return classifiedActivityPath(second, {
+          walletLabels: q.has("wallet_labels"),
+          tradeFees: q.has("trade_fees"),
+          limit: q.get("limit") ?? null,
+          cursor: q.get("cursor") ?? null,
+        });
       },
       cache: shortCache,
     };

@@ -11,6 +11,7 @@ import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-con
 import { readV1, type V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY, type Venue } from "./venues.ts";
+import type { TradeFees } from "./activity.ts";
 
 /**
  * A migrated launch's durable market history from blast-infra's `/v1` (its
@@ -32,7 +33,7 @@ import { MIGRATOR_POOL_KEY, POOL_KEY, type Venue } from "./venues.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   Only the trade's immutable whale flag is retained.
+ *   A trade carries its recorded fees in the asset charged and its immutable whale flag.
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about
@@ -117,6 +118,7 @@ export type PoolTrade = Readonly<{
   kind: string;
   quoteAmount: bigint;
   memeAmount: bigint;
+  fees?: TradeFees;
   price: string | null;
   volumeUsd: string | null;
   /** The swap's post-trade USD cap, when its quote units and USD stamp are available. */
@@ -395,6 +397,12 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
     kind: trade.kind,
     quoteAmount: parseAtomic(trade.quote_amount, `${field}.quote_amount`, 64),
     memeAmount: parseAtomic(trade.meme_amount, `${field}.meme_amount`, 64),
+    ...(trade.quote_fee === undefined && trade.meme_fee === undefined ? {} : {
+      fees: {
+        quote: parseAtomic(trade.quote_fee, `${field}.quote_fee`, 64),
+        meme: parseAtomic(trade.meme_fee, `${field}.meme_fee`, 64),
+      },
+    }),
     price,
     volumeUsd: trade.volume_usd === null ? null : parseUsdString(trade.volume_usd, `${field}.volume_usd`),
     ...(venueSwap && {

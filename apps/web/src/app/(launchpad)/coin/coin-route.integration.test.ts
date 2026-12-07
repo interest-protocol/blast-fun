@@ -294,7 +294,7 @@ test("the known launch answers HTTP 200 at every lifecycle and through an outage
     await setState({ indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });
     const { status, html } = await get(`/coin/${COIN_FIXTURE.launchId}`);
     assert.equal(status, 200, lifecycle);
-    assert.equal(JSDOM.fragment(html).querySelector("h1")?.textContent, "$FROGGY", lifecycle);
+    assert.equal(JSDOM.fragment(html).querySelector("h1 .ticker")?.textContent, "$FROGGY", lifecycle);
   }
   await setState({ infra: "down" });
   assert.equal((await get(`/coin/${COIN_FIXTURE.launchId}`)).status, 200);
@@ -308,7 +308,7 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", 
   const launchPath = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
   const launch = await get(launchPath + "?interval=1h&range=7d");
   assert.equal(launch.status, 200);
-  assert.equal(JSDOM.fragment(launch.html).querySelector("h1")?.textContent, "$FROGGY");
+  assert.equal(JSDOM.fragment(launch.html).querySelector("h1 .ticker")?.textContent, "$FROGGY");
   const legacy = await get(`/coin/${COIN_FIXTURE.launchId}`);
   assert.equal(legacy.status, 200);
   assert.ok(JSDOM.fragment(legacy.html).querySelector('link[rel="canonical"]')?.getAttribute("href")?.endsWith(launchPath));
@@ -398,4 +398,19 @@ test("WP2: the browser's market reads go through the app; the page and its CSP n
     { headers },
   );
   assert.equal(refused.status, 400);
+
+  await setState({ indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  const activityPath = `/api/launchpad/market/launches/${COIN_FIXTURE.launchId}/activity?view=classified&limit=1`;
+  const withFees = await fetch(new URL(`${activityPath}&trade_fees=true`, origin), { headers });
+  assert.equal(withFees.status, 200);
+  const { activity: [swap] } = await withFees.json();
+  assert.equal(swap.kind, "venue_buy");
+  assert.deepEqual(swap.fees, { quote: "3000000", meme: "0" });
+  const withoutFees = await fetch(new URL(activityPath, origin), { headers });
+  assert.equal(withoutFees.status, 200);
+  assert.equal((await withoutFees.json()).activity[0].fees, undefined);
+  const linkedTrade = await get(`/coin/${COIN_FIXTURE.launchId}?activity=${swap.position}`);
+  assert.equal(linkedTrade.status, 200);
+  const row = JSDOM.fragment(linkedTrade.html).getElementById(`activity-${swap.position}`);
+  assert.match(row?.querySelector('[aria-label^="Inspect full SUI amount"]')?.getAttribute("aria-label") ?? "", /Trade fee · 0\.003 SUI/);
 });

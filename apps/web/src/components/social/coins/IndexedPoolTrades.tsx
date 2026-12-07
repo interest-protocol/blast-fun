@@ -22,7 +22,7 @@ import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { retryDelay, shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_TRADES_LOOKBACK, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, POOL_TRADES_LOOKBACK, withConfirmedPoolFees, withLiveRows, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 import { coinSwapRow, coinSwapUnits, coveredCheckpoint, type SharedCoinTape } from "./use-shared-coin-tape.ts";
 
@@ -198,9 +198,10 @@ export function useIndexedPoolTradeView(poolKeys: readonly VenuePoolKey[], chart
     const poolRows = withLiveRows(query.chartRows, chart.streamed.get(chartPoolKey) ?? NO_TRADES);
     return withLiveRows(poolRows, sharedChartRows);
   }, [query.chartRows, chart.streamed, chartPoolKey, sharedChartRows]);
-  const fallback = withLiveRows(query.rows, [...chart.streamed.values(), ...other.streamed.values()].flat());
+  const streamed = [...chart.streamed.values(), ...other.streamed.values()].flat();
+  const fallback = withLiveRows(withConfirmedPoolFees(query.rows, streamed), streamed);
   const pinned = withLiveRows(outsideSharedTape(fallback, data, sharedLive), outsideSharedTape(history.rows, data, sharedLive));
-  const recent = shared ? { rows: withLiveRows(shared.rows, pinned), quotes: shared.quotes } : { rows: pinned };
+  const recent = shared ? { rows: withLiveRows(withConfirmedPoolFees(shared.rows, fallback), pinned), quotes: shared.quotes } : { rows: pinned };
   const unavailable = sharedLive ? history.unavailable : query.unavailable;
   return {
     recent,

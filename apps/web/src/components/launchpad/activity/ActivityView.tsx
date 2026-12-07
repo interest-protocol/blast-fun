@@ -141,10 +141,11 @@ function Amounts({ row, units }: Readonly<{ row: ActivityRow; units: ActivityUni
         const asset = unitOf(units, unit);
         const { coinType, iconUrl, decimals } = asset;
         const mark = !received && coinType ? <CoinMark coin={{ key: coinType, coinType, iconUrl: iconUrl ?? null }} size={16} /> : null;
+        const fee = received && (unit === "quote" || unit === "meme") ? row.fees?.[unit] : undefined;
         return (
           <div key={key}>
             <dt data-direction={direction} className={hideLabel && decimals !== null ? "sr-only" : undefined}>{label}</dt>
-            <dd><ActivityAmount amount={amounts[key]} {...asset} iconOnly={!!received} mark={mark} /></dd>
+            <dd><ActivityAmount amount={amounts[key]} fee={fee} {...asset} iconOnly={!!received} mark={mark} /></dd>
           </div>
         );
       })}
@@ -505,8 +506,8 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
     profile={profile}
     wallet={row.actor}
     timestampMs={row.timestampMs}
-    tokens={<ActivityAmount amount={row.amounts.meme} {...unitOf(units, "meme")} compact iconOnly onInspect={onInspect} />}
-    quote={<ActivityAmount amount={row.amounts.quote} {...unitOf(units, "quote")} compact iconOnly onInspect={onInspect} />}
+    tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly onInspect={onInspect} />}
+    quote={<ActivityAmount amount={row.amounts.quote} fee={row.fees?.quote} {...unitOf(units, "quote")} compact iconOnly onInspect={onInspect} />}
     digest={row.digest}
     explorer={explorer}
   />;

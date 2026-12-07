@@ -49,10 +49,34 @@ test("after migration the classified page holds the venue pool's swaps with the 
     ["326234000:0:1:0", "venue_buy"],
   ]);
   assert.deepEqual(page.rows[0]?.labels, ["whale"]);
+  assert.deepEqual(page.rows[0]?.fees, { quote: 3_000_000n, meme: 0n });
+  assert.deepEqual(page.rows[1]?.fees, { quote: 0n, meme: 3_300_000n });
+  assert.equal(page.rows.find((row) => row.kind === "migration")?.fees, undefined);
   // The curve's claims sit between the swaps, in position order.
   const kinds = page.rows.map((row) => row.kind);
   assert.ok(kinds.indexOf("protocol_fees_claimed") > kinds.indexOf("venue_buy"));
   assert.ok(kinds.indexOf("migration") > kinds.indexOf("creator_fees_claimed"));
+});
+
+test("classified activity survives a relay that has yet to allow the fee flag", async () => {
+  Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
+  const downstream = dependencies();
+  const requests: string[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/activity")) {
+      requests.push(url.search);
+      if (url.searchParams.has("trade_fees")) {
+        return Response.json({ error: { code: "invalid_parameter", message: "Invalid parameters." } }, { status: 400 });
+      }
+    }
+    return downstream.fetch(input, init);
+  };
+  const page = await readActivityPage(COIN_FIXTURE.launchId, null, { ...downstream, fetch: fetcher });
+  assert.deepEqual(requests, ["?view=classified&limit=25&wallet_labels=true&trade_fees=true", "?view=classified&limit=25&wallet_labels=true"]);
+  assert.equal(page.kind, "rows");
+  assert.deepEqual(page.rows[0]?.labels, ["whale"]);
+  assert.equal(page.rows[0]?.fees, undefined);
 });
 
 test("a starting, unreachable or refusing blast-infra is a failed read with its reason", async () => {

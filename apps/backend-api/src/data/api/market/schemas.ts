@@ -55,6 +55,7 @@ export const ActivityQuery = Schema.Struct({
   ...page,
   view: Schema.Literal("classified"),
   wallet_labels: Schema.optionalKey(Schema.Literal("true")),
+  trade_fees: Schema.optionalKey(Schema.Literal("true")),
 });
 
 export const TradesQuery = Schema.Struct({

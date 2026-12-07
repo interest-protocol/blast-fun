@@ -179,8 +179,12 @@ test("venue activity is the pool's own completed swaps, newest first, with its r
     const page = parsePoolTradesPage(key, body);
     assert.equal(page.trades.length, (body.trades as unknown[]).length);
     assert.ok(page.trades.every((trade) => trade.kind === "swap" && trade.venueSwap !== null));
-    const raw = body.trades as { labels: string[] }[];
+    const raw = body.trades as { labels: string[]; quote_fee: string; meme_fee: string }[];
     assert.deepEqual(page.trades.map((trade) => trade.whale === true), raw.map((trade) => trade.labels.includes("whale")));
+    assert.deepEqual(page.trades.map((trade) => trade.fees), raw.map((trade) => ({
+      quote: BigInt(trade.quote_fee),
+      meme: BigInt(trade.meme_fee),
+    })));
     assert.ok(page.trades.some((trade) => trade.side === "buy") && page.trades.some((trade) => trade.side === "sell"));
     const trades = body.trades as Record<string, unknown>[];
     const refuses = (changed: unknown, field: RegExp) =>

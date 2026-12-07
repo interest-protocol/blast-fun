@@ -4,6 +4,7 @@
 import { activityAnchor, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 
+import { sameTrade } from "./activity-live.ts";
 import {
   activityKey,
   afterFlow,
@@ -71,23 +72,29 @@ export type ActivityFeed = Readonly<{
 /** The most provisional rows a list holds: one page. Older ones give way, and the list asks for a read that brings them (`activity-live.ts`). */
 export const LIVE_ROWS_MAX = 25;
 
-/** The classified read can omit a USD value already received for the same immutable trade. */
+/** The classified read can omit facts already received for the same immutable trade. */
 function preserveTradeValues(outcome: PageOutcome<ActivityRow>, state: ActivityFeedState): PageOutcome<ActivityRow> {
   if (outcome.kind !== "rows") return outcome;
-  const values = new Map<string, string>();
+  const known = new Map<string, ActivityRow>();
   for (const rows of [state.live, state.activity.view?.rows, state.activity.newer?.rows]) {
     for (const row of rows ?? []) {
-      if (row.volumeUsd !== undefined) values.set(row.position, row.volumeUsd);
+      if (row.volumeUsd === undefined && row.fees === undefined) continue;
+      known.set(row.position, preserveKnownTradeValues(row, known.get(row.position)));
     }
   }
-  if (values.size === 0) return outcome;
+  if (known.size === 0) return outcome;
   return {
     ...outcome,
-    rows: outcome.rows.map((row) => {
-      const value = values.get(row.position);
-      return row.volumeUsd === undefined && value !== undefined ? { ...row, volumeUsd: value } : row;
-    }),
+    rows: outcome.rows.map((row) => preserveKnownTradeValues(row, known.get(row.position))),
   };
+}
+
+function preserveKnownTradeValues(row: ActivityRow, known: ActivityRow | undefined): ActivityRow {
+  if (!known || !sameTrade(row, known)) return row;
+  const volumeUsd = row.volumeUsd ?? known.volumeUsd;
+  const fees = row.fees ?? known.fees;
+  if (volumeUsd === row.volumeUsd && fees === row.fees) return row;
+  return { ...row, ...(volumeUsd === undefined ? {} : { volumeUsd }), ...(fees === undefined ? {} : { fees }) };
 }
 
 /** Whether a first-page answer at `checkpoint` whose newest row is `newest` covers a provisional row. */

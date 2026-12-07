@@ -249,8 +249,8 @@ const MARKET_READS = [
     MARKET_CACHE_CONTROL,
   ],
   [
-    `launches/${CURVE.id}/activity?view=classified&wallet_labels=true&limit=00001`,
-    `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true`,
+    `launches/${CURVE.id}/activity?view=classified&trade_fees=true&wallet_labels=true&limit=00001`,
+    `launches/${CURVE.id}/activity?view=classified&limit=1&wallet_labels=true&trade_fees=true`,
     "launchpad_market_activity",
     MARKET_CACHE_CONTROL,
   ],

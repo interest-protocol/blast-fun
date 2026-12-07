@@ -474,6 +474,20 @@ test("recent buys and sells show both amounts in their own units", () => {
   assert.match(html, /Inspect full FROGGY amount: 9,510,000 FROGGY/);
 });
 
+test("the trade tape and full history expose the exact fees in their own asset", () => {
+  const state = activity("migrated");
+  const trade = state.view!.rows.find((row) => row.kind === "venue_buy")!;
+  const annotated = { ...trade, fees: { quote: 3_000_000n, meme: 0n } };
+  const makeActivity = (row: ActivityRow) => ({ ...state, view: { ...state.view!, rows: [row] } });
+
+  for (const compact of [false, true]) {
+    const html = render({ compact, activity: makeActivity(annotated) });
+    assert.match(html, /Inspect full SUI amount: [\d,.]+ SUI\. Trade fee · 0\.003 SUI/);
+    assert.match(html, /Inspect full FROGGY amount: [\d,.]+ FROGGY\. Trade fee · 0 FROGGY/);
+    assert.doesNotMatch(render({ compact, activity: makeActivity(trade) }), /Trade fee/);
+  }
+});
+
 test("trade rows lead with a short age that ticks and keeps the exact time", async (t) => {
   const state = activity("migrated");
   const trades = state.view!.rows.filter(isActivityTrade);

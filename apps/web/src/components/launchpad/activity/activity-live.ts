@@ -43,6 +43,12 @@ export function provisionalActivityRow(launchId: string, frame: MarketTrade): Ac
 
 export type VenuePoolKey = `${MigratorVenue}:0x${string}`;
 
+/** An indexed trade's identity and orientation must agree before facts can move between views. */
+export function sameTrade(left: ActivityRow, right: ActivityRow): boolean {
+  return left.position === right.position && left.digest === right.digest && left.source === right.source &&
+    left.kind === right.kind && left.actor === right.actor && left.timestampMs === right.timestampMs;
+}
+
 export function venueTradeRow(trade: PoolTrade, pool: VenuePoolKey): ActivityRow {
   return tradeActivityRow(trade, trade.side === "buy" ? "venue_buy" : "venue_sell", pool);
 }
@@ -57,6 +63,7 @@ function tradeActivityRow(trade: PoolTrade, kind: ActivityKind, source: Activity
     source,
     actor: trade.trader,
     ...(trade.whale ? { labels: ["whale"] as const } : {}),
+    ...(trade.fees ? { fees: trade.fees } : {}),
     ...(trade.volumeUsd === null ? {} : { volumeUsd: trade.volumeUsd }),
     lifecycle: null,
     amounts: { quote: trade.quoteAmount, meme: trade.memeAmount },

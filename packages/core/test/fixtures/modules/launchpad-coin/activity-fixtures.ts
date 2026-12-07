@@ -225,7 +225,7 @@ const pad = (part: string) => part.padStart(20, "0");
 /** One classified activity page after `cursor`, `limit` rows. Throws on a cursor of another list. */
 export function classifiedActivityBody(
   lifecycle: LaunchLifecycle,
-  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean }>,
+  request: Readonly<{ cursor?: string | null; limit?: number; walletLabels?: boolean; tradeFees?: boolean }>,
   now: number,
   lagMs?: number,
 ): Record<string, unknown> {
@@ -240,8 +240,10 @@ export function classifiedActivityBody(
     activity: page.map((item) => {
       const checkpoint = Number(item.position.split(":")[0]);
       const tx = Number(item.position.split(":")[1]);
-      const labels = request.walletLabels ? { labels: VENUE_TRADES.find((trade) => trade.cursor === item.position)?.labels ?? [] } : {};
-      return { ...item, ...labels, checkpoint, timestamp_ms: timestampOf(checkpoint), digest: fixtureDigest(checkpoint, tx) };
+      const swap = VENUE_TRADES.find((trade) => trade.cursor === item.position);
+      const labels = request.walletLabels ? { labels: swap?.labels ?? [] } : {};
+      const fees = request.tradeFees && swap ? { fees: { quote: swap.quote_fee, meme: swap.meme_fee } } : {};
+      return { ...item, ...labels, ...fees, checkpoint, timestamp_ms: timestampOf(checkpoint), digest: fixtureDigest(checkpoint, tx) };
     }),
     next_cursor: next,
   };

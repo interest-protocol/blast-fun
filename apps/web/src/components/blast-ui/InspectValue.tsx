@@ -6,12 +6,13 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { CopyButton } from "./CopyButton";
 import styles from "./InspectValue.module.css";
 
-/** Press to open a selectable value with a copy action. */
+/** Open a selectable value with a copy action. */
 export function InspectValue({
   value,
   label,
   triggerLabel,
   description,
+  openOnHover,
   children,
   onOpenChange,
   copyValue,
@@ -20,6 +21,7 @@ export function InspectValue({
   label: string;
   triggerLabel?: string;
   description?: string;
+  openOnHover?: boolean;
   children: ReactNode;
   onOpenChange?: (open: boolean) => void;
   copyValue?: string;
@@ -34,6 +36,7 @@ export function InspectValue({
       <Popover.Trigger
         className={styles.trigger}
         data-inspect-value=""
+        openOnHover={openOnHover}
         aria-label={triggerLabel ?? `Inspect full ${label}: ${value}${description ? `. ${description}` : ""}`}
       >
         {children}

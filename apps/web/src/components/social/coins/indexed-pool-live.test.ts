@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -15,6 +15,20 @@ const provenance = (checkpoint: number) => ({ network: "mainnet", deployment_fin
 const swap = (pool: string, checkpoint: number) => ({
   type: "trade", cursor: `${checkpoint}:1:0:2`, checkpoint, timestamp_ms: NOW + checkpoint, provenance: provenance(checkpoint), summary: null,
   trade: { cursor: `${checkpoint}:1:0:2`, timestamp_ms: NOW + checkpoint, digest: "FvFRVLsgYqA3DyDLNaiqFP77Z5UuVrFfYyRzpLEHEwZh", pool_key: pool, venue: "cetus", trader: `0x${"9".repeat(64)}`, side: "buy", kind: "swap", quote_amount: "5", meme_amount: "3", price: "2", volume_usd: null, venue_swap: { amount_in: "5", amount_out: "3", ref_amount: "0", before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: true } },
+});
+
+test("the coin tape keeps known fees only for the same pool, direction and physical trade", () => {
+  const { trade } = swap(FIRST, 12);
+  const shared: ActivityRow = {
+    position: trade.cursor, checkpoint: 12, timestampMs: trade.timestamp_ms, digest: trade.digest,
+    actor: trade.trader, kind: "venue_buy", source: FIRST, lifecycle: null, amounts: { quote: 5n, meme: 3n },
+  };
+  const fees = { quote: 1n, meme: 0n };
+  const pool = { ...shared, fees };
+  assert.deepEqual(withConfirmedPoolFees([shared], [pool]), [pool]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, source: SECOND }]), [shared]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, kind: "venue_sell" }]), [shared]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, digest: "different" }]), [shared]);
 });
 
 class Source implements MarketEventSource {

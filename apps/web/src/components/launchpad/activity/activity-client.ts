@@ -39,9 +39,15 @@ export async function readActivityPage(
   cursor: string | null,
   dependencies: MarketDataDependencies,
 ): Promise<PageOutcome<ActivityRow>> {
-  return guarded(async () =>
-    outcome(await readClassifiedActivity(launchId, { cursor, walletLabels: true }, dependencies), (page) => ({ rows: page.activity, next: page.nextCursor })),
-  );
+  return guarded(async () => {
+    const request = { cursor, walletLabels: true };
+    let read = await readClassifiedActivity(launchId, { ...request, tradeFees: true }, dependencies);
+    if (read.status !== "unavailable" && read.data.kind === "refused" && read.data.error.code === "invalid_parameter") {
+      // Older relays refuse the optional flag during a staggered deployment.
+      read = await readClassifiedActivity(launchId, request, dependencies);
+    }
+    return outcome(read, (page) => ({ rows: page.activity, next: page.nextCursor }));
+  });
 }
 
 /** The curve summary's windowed flow. */
