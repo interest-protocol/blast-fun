@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Interface quality
 
-Follow the [interaction polish guidance](../../TodoAgent.md) when shipping a change of state.
+Follow the [customer-facing interaction guidance](../../AGENTS.md#customer-facing-interaction-quality) when shipping a change of state.
 
 For UI or CSS changes and reviews, use the
 [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,

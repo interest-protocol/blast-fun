@@ -397,7 +397,7 @@ function useLaunchSheetTransition(funding: boolean, open: boolean) {
 
   useLayoutEffect(() => {
     const sheet = body.current?.closest<HTMLElement>('[role="dialog"]');
-    if (!sheet || !open || reduced || typeof ResizeObserver === "undefined") {
+    if (!sheet || !open) {
       previous.current = null;
       return;
     }
@@ -405,10 +405,13 @@ function useLaunchSheetTransition(funding: boolean, open: boolean) {
     const height = sheet.offsetHeight;
     const current = { funding, height };
     previous.current = current;
+    const changed = before !== null && before.funding !== funding;
+    if (changed && document.activeElement === document.body) sheet.focus({ preventScroll: true });
+    if (reduced || typeof ResizeObserver === "undefined") return;
     // Track the laid-out height across viewport changes and interrupted retries.
     const observer = new ResizeObserver(() => { current.height = sheet.offsetHeight; });
     observer.observe(sheet);
-    const resize = before && before.funding !== funding && before.height !== height && !instantFeedback()
+    const resize = changed && before.height !== height && !instantFeedback()
       ? sheet.animate?.([{ height: `${before.height}px` }, { height: `${height}px` }], { duration: T2, easing: EASE_OUT })
       : undefined;
     return () => { observer.disconnect(); resize?.cancel(); };

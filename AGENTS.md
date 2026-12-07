@@ -16,6 +16,12 @@
   for contracts, handlers and Layer wiring. Import Effect modules directly.
   Give runtime errors a stable name, tag or code ([errors](docs/errors.md#backend-convention)).
 
+## Customer-facing interaction quality
+
+Every change a customer sees represents Blast. Design the moments between states alongside the screens themselves. Use the shared typography, spacing and motion tokens so the next action feels like part of the same product. Give immediate feedback, keep a stable point of reference, and use brief movement to explain what changed. A retry or dismissal must respond even midway through an animation. Follow [Apple’s motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion).
+
+Before shipping a changed interaction, try it at normal speed on desktop and a phone-sized viewport. Watch loading, success and recovery with real components. Check for jumps, clipped content and moving tap targets. Repeat with a keyboard and Reduce Motion, and verify that focus, meaning and the next action are preserved. Record what you actually exercised.
+
 ## Before changing behavior
 
 - **Simplicity.** Start with the framework, an existing project helper, or an
