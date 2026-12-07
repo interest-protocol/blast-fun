@@ -8,6 +8,7 @@ import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { atomsValue, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
@@ -79,7 +80,7 @@ function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
-  return !ready || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -265,6 +266,7 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
         ))}
         {state.rules ? <FirstBuyFold issues={issues} rules={state.rules} state={state} /> : null}
         <SignaturesFold id="lc-rv-signatures" labels={LAUNCH_PUBLISH_STEPS.map((step) => launchSignLabel(step, state.draft.symbol))}>
+          {state.selfAddress && <CopyAddress copyLabel="Copy publishing wallet address" label="Publishing wallet" value={state.selfAddress} />}
           {state.networkFees ? <div className={cx("cr-fee-row")}><span>Network fees</span><b>{state.networkFees === "blast" ? "Paid by Blast" : "Paid from your wallet"}</b></div> : null}
         </SignaturesFold>
       </FoldList>
@@ -378,7 +380,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={state.saveConflict ? close : onLaunch} returnToDraft={state.saveConflict} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined} returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
 }
@@ -402,11 +404,11 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, launchId, note, onLaunch, returnToDraft }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void; returnToDraft: boolean }>) {
+function LaunchSheetFooter({ done, error, launchId, note, onLaunch, returnToDraft }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch?: () => void; returnToDraft: boolean }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : "Resume launching"}</Button> : null}
+      : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : "Resume launching"}</Button> : null}
   </SheetCta>;
 }
 

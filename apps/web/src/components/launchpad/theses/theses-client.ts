@@ -78,6 +78,7 @@ function unavailable(message: string): PublishOutcome {
   return { status: "unavailable", message };
 }
 
+const UNCONFIRMED = unavailable("Your post could not be confirmed. Reload the thesis to see whether it was posted.");
 const OFFLINE = unavailable(`Posting did not complete: the connection failed. ${NOTHING} Try again shortly.`);
 
 /** A refusal's outcome from its status and code; the server's own words are never shown. */
@@ -146,6 +147,7 @@ export async function publishThesis({
   fetcher?: typeof fetch;
   csrf?: () => string | null;
 }>): Promise<PublishOutcome> {
+  let dispatched = false;
   try {
     let token = csrf();
     if (!token) {
@@ -154,8 +156,12 @@ export async function publishThesis({
     }
     if (!token) return unavailable(`Posting is unavailable: this browser did not keep Blast's request cookie. ${NOTHING}`);
     const headers: Record<string, string> = { "Content-Type": "application/json", [CSRF_HEADER_NAME]: token };
-    const send = (url: string, payload: unknown, extra: Record<string, string> = {}) =>
-      fetcher(url, { method: "POST", signal: accountSwitchSignal, credentials: "same-origin", headers: { ...headers, ...extra }, body: JSON.stringify(payload) });
+    const send = (url: string, payload: unknown, extra: Record<string, string> = {}) => {
+      if (accountSwitchSignal.aborted) throw new Error("Active account changed");
+      const finalPost = url === LIST;
+      if (finalPost) dispatched = true;
+      return fetcher(url, { method: "POST", signal: finalPost ? undefined : accountSwitchSignal, credentials: "same-origin", headers: { ...headers, ...extra }, body: JSON.stringify(payload) });
+    };
 
     const retry: Record<string, string> = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {};
     let response: Response;
@@ -172,9 +178,11 @@ export async function publishThesis({
       const { post } = (await response.json()) as { post?: unknown };
       return { status: "published", post: parsePublicPost(post, input.launchId) };
     } catch {
-      return unavailable("Your post could not be confirmed. Reload the thesis to see whether it was posted.");
+      return UNCONFIRMED;
     }
   } catch {
+    if (dispatched) return UNCONFIRMED;
+    if (accountSwitchSignal.aborted) return { status: "cancelled", message: `Your active wallet changed. ${NOTHING}` };
     return OFFLINE;
   }
 }

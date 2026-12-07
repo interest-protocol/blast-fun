@@ -19,6 +19,7 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { useActiveWallet } from "../use-active-wallet";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
@@ -307,7 +308,8 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     };
   }, [launch]);
 
-  const selfAddress = useActiveWallet(status === "ready" && context.publish.available).wallet?.address ?? null;
+  const identity = useActiveWallet(status === "ready" && context.publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
   useLayoutEffect(() => {
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
   }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
@@ -320,6 +322,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
+          {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}
           <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
           {note ? <p role="status">{note}</p> : null}
           <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />

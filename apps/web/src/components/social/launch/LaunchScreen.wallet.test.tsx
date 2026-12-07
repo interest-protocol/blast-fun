@@ -25,13 +25,14 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     verified: false, onboarding: { shown: true, completed: true }, privacy: "private", sharing_since_ms: null,
     wallets: [{ address: embedded, kind: "embedded", linked_at_ms: 1 }, { address: slush, kind: "slush", linked_at_ms: 2 }],
   };
-  let walletExpired = false;
+  let walletFailure: 401 | 503 | null = null;
   const plans: { creator: string; step: string; fee: string }[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "https://blast.test").pathname;
     if (path === "/api/social/me/wallet") {
       const oauth = new Headers(init?.headers).get("authorization") === "Bearer selected-privy";
-      if (!oauth && walletExpired) return Response.json({ error: { code: "unauthorized" } }, { status: 401 });
+      if (!oauth && walletFailure === 401) return new Response("Session expired", { status: 401 });
+      if (!oauth && walletFailure === 503) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
       return Response.json({ address: oauth ? embedded : slush, signer: oauth ? "privy" : "wallet", fee: "sponsored", coins: null, as_of_ms: 0 });
     }
     if (path.endsWith("/publish")) {
@@ -94,8 +95,15 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
   await waitFor(() => launchStore.get().publishError, "the fixture refusal after the first publish request", 5_000);
   assert.deepEqual(plans.map(({ creator, step, fee }) => ({ creator, step, fee })), [{ creator: slush, step: "publish_coin", fee: "wallet" }]);
   await assert.rejects(loadPublishSigner({ getAccessToken: async () => "selected-privy" }, expected, null, "wallet"), /couldn’t be verified/);
-  walletExpired = true;
+  walletFailure = 503;
   const scope = walletIdentityScope({ sessionIdentity: "wallet", callsign: "creator" });
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: walletIdentityQuery(scope, async () => null).queryKey, exact: true });
+    await settleQueries(client);
+  });
+  assert.equal(launchStore.get().selfAddress, slush, "a temporary outage preserves the reviewed address");
+  assert.equal(source.current()?.address, slush);
+  walletFailure = 401;
   await act(async () => {
     await client.invalidateQueries({ queryKey: walletIdentityQuery(scope, async () => null).queryKey, exact: true });
     await settleQueries(client);

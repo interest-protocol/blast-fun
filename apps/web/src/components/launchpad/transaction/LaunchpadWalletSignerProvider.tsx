@@ -3,6 +3,7 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { SignInLink } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
@@ -13,14 +14,14 @@ import { LaunchpadSignerProvider } from "./LaunchpadSignerProvider";
 // Loaded on the first signer request, never for public readers.
 const LaunchpadWalletBridge = lazy(() => import("./LaunchpadWalletBridge"));
 
-type Props = Readonly<{ privyAppId: string | null; network: string; nonce: string; children: ReactNode; withSignIn?: boolean }>;
+type Props = Readonly<{ privyAppId: string | null; network: string; nonce: string; children: ReactNode; withSignIn?: boolean; createWalletOnConnect?: boolean }>;
 
 /** Every action inside a selected Blast session uses its signer, including during recovery. */
 export function LaunchpadWalletSignerProvider(props: Props) {
   const session = useWalletSession();
   if (session.available) {
     return (
-      <ActiveSessionSignerProvider network={props.network}>
+      <ActiveSessionSignerProvider network={props.network} createWalletOnConnect={props.createWalletOnConnect}>
         {props.withSignIn ? <SessionAction>{props.children}</SessionAction> : props.children}
       </ActiveSessionSignerProvider>
     );
@@ -35,7 +36,7 @@ function SessionAction({ children }: Readonly<{ children: ReactNode }>) {
     <>
       {wallet?.pending && <LoadingIndicator label="Loading wallet" />}
       {!wallet?.pending && !wallet?.signedIn && <SignInLink variant="primary" />}
-      {wallet?.problem && <p role="status">{wallet.problem} <Button onClick={wallet.retry}>Retry</Button></p>}
+      {wallet?.problem && <p role="status"><DiagnosticText message={wallet.problem} /> <Button onClick={wallet.retry}>Retry</Button></p>}
       <div hidden={!wallet?.signedIn}>{children}</div>
     </>
   );

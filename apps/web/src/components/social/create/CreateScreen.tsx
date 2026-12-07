@@ -20,6 +20,7 @@ import { AllowlistReview } from "./AllowlistReview";
 import { fetchDraft, fetchLatestDraftId, removeCover, saveDraft, uploadCover, uploadLogo, type CreateApiOptions } from "./create-client";
 import { createStore, guestDispositionForOwner, persistGuestDraft, restoreGuestDraft, useCreateState, type CreateState, type GuestChoice, type GuestDisposition } from "./create-store";
 import { CreateView, DRAFT_NOT_LOADED } from "./CreateView";
+import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { useActiveWallet } from "../use-active-wallet";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -79,7 +80,8 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   const state = useCreateState();
   useRaiseQuotePrice(state);
   const accountReady = hasVerifiedAccount(status, accountId, viewer.sessionPending);
-  const selfAddress = useActiveWallet(accountReady && publish.available).wallet?.address ?? null;
+  const identity = useActiveWallet(accountReady && publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
   const unknownAccount = isAccountIdentityUnknown(viewer, status, accountId);
   const recoveryOwnerId = unknownAccount ? createStore.guestRecovery().choice.ownerId : accountId;
   const viewState = accountViewState(state, status, unknownAccount);
@@ -252,7 +254,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
 
   const { onList, acceptList, closeList, listReview, actions: allowlistActions } = useAllowlistUpload({ state: viewState, api, session });
 
-  const onPublish = useCreatePublish({ state, api, save, saving, session, privy: privySigner });
+  const { onPublish, differentWallet } = useCreatePublish({ state, api, save, saving, session, privy: privySigner });
 
   const checkGuestStorage = () => {
     adoptedIdentity.current = null;
@@ -315,6 +317,8 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   return (
     <>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
+      {accountReady && publish.available && state.step === "review" && <PublishingWalletStatus identity={identity} />}
+      {selfAddress && differentWallet && <p role="status">Switch to the wallet that started publishing to resume this draft.</p>}
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
       {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}

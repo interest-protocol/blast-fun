@@ -146,12 +146,14 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
     if (selected !== null && (params.getAll("wallet").length !== 1 || (selected !== ACTIVE_PORTFOLIO_WALLET && !/^0x[0-9a-f]{64}$/.test(selected)))) {
       throw new SocialRouteError("invalid_parameter", { extra: { parameter: "wallet" } });
     }
+    // A cold embedded-wallet lookup can register the address with this account.
+    const address = selected === ACTIVE_PORTFOLIO_WALLET ? await dependencies.activeWallet(caller) : selected;
     const addresses = (await wallets.wallets(accountId)).map((wallet) => wallet.address);
     if (selected === null) return { addresses, includeAccountHistory: true };
-    const address = selected === ACTIVE_PORTFOLIO_WALLET ? await dependencies.activeWallet(caller) : selected;
     if (!address) return { addresses: [], includeAccountHistory: false };
     if (!addresses.includes(address)) throw new SocialRouteError("not_found");
-    return { addresses: [address], includeAccountHistory: addresses.length === 1 };
+    // Historical snapshots record the account total without the contributing addresses.
+    return { addresses: [address], includeAccountHistory: false };
   };
 
   return Object.freeze({

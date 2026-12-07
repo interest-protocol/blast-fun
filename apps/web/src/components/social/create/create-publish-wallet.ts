@@ -21,8 +21,9 @@ export async function loadPublishSigner(
   fee: PublishSigner["fee"] = "sponsored",
 ): Promise<PublishSigner> {
   const wallet = await fetchWalletIdentity(api);
-  if (wallet.status !== "ok" || !wallet.body.address || wallet.body.address !== expectedAddress) {
-    throw new PublicError("Your publishing wallet couldn’t be verified. Reload and try again.");
+  if (wallet.status !== "ok") throw new PublicError("Your publishing wallet couldn’t be verified. Try again.", wallet);
+  if (!wallet.body.address || wallet.body.address !== expectedAddress) {
+    throw new PublicError("Your publishing wallet couldn’t be verified. Check the selected wallet and try again.", { code: "wallet_missing" });
   }
 
   const address = wallet.body.address;

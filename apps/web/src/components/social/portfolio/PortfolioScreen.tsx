@@ -173,7 +173,9 @@ function usePortfolioHoldings(tab: PortfolioTab, active: boolean, getAccessToken
   const visibleCoins = [...new Map([...first.coins, ...second.coins].map(coin => [coin.key, coin])).values()];
   const { prices, salePrices } = usePortfolioPrices(visibleCoins, readingCoins);
   const { account } = useSocialAccount();
-  const canReadHistory = active && !combined && !wallets.resolving && (account?.wallets.length ?? 0) <= 1;
+  // Account snapshots can include formerly linked wallets. Only the explicit account aggregate can use them.
+  const canReadHistory = active && showingBoth && account?.wallets.length === 2
+    && account.wallets.every(({ address }) => address === wallets.activeAddress || address === wallets.otherAddress);
   const history = usePortfolioHistory(getAccessToken, canReadHistory);
   const totals = portfolioTotals(shown, showingBoth, salePrices, prices.get("sui"));
   return {

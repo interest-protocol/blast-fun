@@ -256,6 +256,7 @@ test("T-019-AC-1 (AC-110): A and B each get only their own wallets' data; no par
     assert.equal(active.balances?.sui.atoms, BALANCES[`${W.kai}|${SUI}`]);
     const selected = await ok(await get({ authorization: KAI }, `?wallet=${KAI_SECOND_WALLET}`));
     assert.equal(selected.balances?.sui.atoms, "2000000000");
+    assert.equal((await ok(await get({ authorization: NOVA }, "?wallet=active"))).trend, null, "even a sole linked wallet cannot claim past account-wide snapshots");
     const slush = { origin: ORIGIN, cookie: `__Host-blast_wallet=${SLUSH_SESSION}` };
     assert.deepEqual((await ok(await get(slush, "?wallet=active"))).balances, selected.balances);
     const slushCoins = await getCoins(slush, "?wallet=active");

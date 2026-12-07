@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "./queries.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
@@ -24,8 +25,10 @@ export function useActiveWallet(enabled = true, options: { refetchOnReconnect?: 
     ...options,
     enabled: active,
   }, useAppQueryClient());
+  const error = query.error;
+  const outage = error instanceof PublicError && (error.httpStatus === null ? error.code === "network_unavailable" : error.httpStatus >= 500 || error.httpStatus === 429);
   return {
-    wallet: active && query.isSuccess ? query.data : null,
+    wallet: active && (query.isSuccess || outage) ? query.data ?? null : null,
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,
