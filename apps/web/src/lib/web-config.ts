@@ -85,8 +85,9 @@ export type LiveSocketConfig = Readonly<{ url: string; origin: string }>;
 type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: string; user: string; token: string }>;
 
 export function parseWebConfig(environment: Environment): WebConfig {
-  const relay = parseRelayConfig(environment);
   const { production, target } = deploymentIdentity(environment);
+  const liveEnvironment = target === "dev" && !production ? devLiveEnvironment(environment) : environment;
+  const relay = parseRelayConfig(liveEnvironment);
   const presale = readPresaleConfig(environment);
   const bridge = readBridgeEnabled(environment) && !production;
 
@@ -107,11 +108,27 @@ export function parseWebConfig(environment: Environment): WebConfig {
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,
     development: environment.NODE_ENV === "development",
-    liveSocket: liveSocketConfig(environment, relay),
+    liveSocket: liveSocketConfig(liveEnvironment, relay),
     timingDrain: timingDrainConfig(environment),
     pageCache: parsePageCacheFamilies(environment.BLAST_PAGE_CACHE),
     // Next's PHASE_PRODUCTION_BUILD, set by `next build` before it prerenders.
     building: environment.NEXT_PHASE === "phase-production-build",
+  };
+}
+
+function devLiveEnvironment(environment: Environment): Environment {
+  const url = environment.BLAST_DEV_LIVE_SOCKET_URL?.trim();
+  const origin = environment.BLAST_DEV_HINTS_ORIGIN?.trim();
+  const secret = environment.BLAST_DEV_HINTS_GATEWAY_SECRET?.trim();
+  if (!url && !origin && !secret) return environment;
+  if (!url || !origin || !secret) {
+    throw new Error("Dev live activity needs BLAST_DEV_LIVE_SOCKET_URL, BLAST_DEV_HINTS_ORIGIN and BLAST_DEV_HINTS_GATEWAY_SECRET.");
+  }
+  return {
+    ...environment,
+    BLAST_LIVE_SOCKET_URL: url,
+    BLAST_BACKEND_HINTS_ORIGIN: origin,
+    BLAST_BACKEND_HINTS_GATEWAY_SECRET: secret,
   };
 }
 
