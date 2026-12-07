@@ -1,6 +1,5 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
-import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_DEFAULT_WINDOW,
@@ -12,7 +11,7 @@ import {
   type AppHomeLinks,
   httpsUrlSchema,
 } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
@@ -23,6 +22,7 @@ import {
   assembleCoins,
   curveOf,
   isKnownDeployer,
+  livePoolKey,
   selectHomeDiscoverPage,
   type Candidate,
   type HomeDiscoverBase,
@@ -34,12 +34,18 @@ import { visibleKinds, type HomeBounds } from "./sql.ts";
 
 /**
  * `window`: absent is `APP_HOME_DEFAULT_WINDOW`; once, one of `HOME_WINDOWS`.
- * Any other parameter is refused too, so each window has one cached URL.
+ * Readers can opt into DEX counts and holder history. Refuse unknown or duplicate options.
  */
 export function parseAppHomeWindow(params: URLSearchParams): HomeWindow {
   const names = [...params.keys()];
-  const unknown = names.find((name) => name !== "window");
+  const unknown = names.find((name) => name !== "window" && name !== HOME_DEX_SWAPS_PARAM && name !== HOME_LIVE_METRICS_PARAM);
   if (unknown !== undefined) throw new SocialRouteError("invalid_parameter", { extra: { parameter: unknown } });
+  for (const parameter of [HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM]) {
+    const values = params.getAll(parameter);
+    if (values.length > 1 || (values.length === 1 && values[0] !== "1")) {
+      throw new SocialRouteError("invalid_parameter", { extra: { parameter } });
+    }
+  }
   const windows = params.getAll("window");
   if (windows.length === 0) return APP_HOME_DEFAULT_WINDOW;
   if (windows.length > 1 || !isHomeWindow(windows[0])) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
@@ -226,14 +232,6 @@ export function appHomeCoinOf(coin: HomeCoin, candidate: Candidate, details: App
     links: details?.links ?? NO_LINKS,
     pool_key: livePoolKey(candidate.facts),
   };
-}
-
-/** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
-export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; launch_id: string | null; venue: string; pool_id: string | null }>): string | null {
-  const key = facts.launch_id !== null && facts.curve_lifecycle != null && facts.curve_lifecycle !== "migrated"
-    ? `blast_curve:${facts.launch_id}`
-    : facts.pool_id === null ? null : `${facts.venue}:${facts.pool_id}`;
-  return key !== null && POOL_KEY.test(key) ? key : null;
 }
 
 /**

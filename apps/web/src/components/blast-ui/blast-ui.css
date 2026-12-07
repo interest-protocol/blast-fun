@@ -851,3 +851,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] [data-progress-bar][data-stage="funded"] i { background: var(--info); }
 [data-blast-ui] [data-progress-bar][data-stage="trading"] i { background: var(--ink-2); }
 [data-blast-ui] [data-progress-bar][data-stage="cancelled"] i { background: var(--muted); }
+
+/* Preserve the slot of a ranked row removed during a trade interaction. */
+[data-blast-ui] [data-list-row][inert] { visibility: hidden; }

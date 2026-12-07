@@ -1,3 +1,5 @@
+.pop.pop { --pop-r: 0.25rem; }
+
 .coinTitle {
   container: trending-coin-title / inline-size;
 }
@@ -75,7 +77,12 @@
 
 .holdersCell {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.holderTotal {
+  display: inline-flex;
   align-items: center;
   gap: .1875rem;
 }

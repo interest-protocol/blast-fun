@@ -864,7 +864,7 @@ test("Home lists opt in to circulating market cap and rolling change from a know
   }, { cached: true, now: Math.floor(Date.now() / (5 * MINUTE)) * (5 * MINUTE) - 1 }));
 
 test("Home volume and Trending share a committed, full-window Cetus and Bluefin sum", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, following, now, replicaPool }) => {
+  withFixture(async ({ admin, discover, coins, following, appHome, now, replicaPool }) => {
     const shadow = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), { nowMs: now, hiddenKinds: [], terms }, 1), { isolationLevel: "REPEATABLE READ" });
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
@@ -916,6 +916,16 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
         cetus: { usd: "0", usd_complete: true }, bluefin: { usd: "0.773101637", usd_complete: true },
       },
     }, joeyVolume]);
+    assert.ok(daily.coins.every((coin) => coin.dex_swaps === undefined), "old tabs keep their strict response shape");
+    const dayWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page");
+    const expectedCount = (count: number | null, toMs = now) => ({ scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs });
+    assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
+      "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
+    const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");
+    assert.ok(Object.values(legacyLanes.columns).flat().every((coin) => coin.dex_swaps === undefined));
+    const lanes = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1"), "app-home");
+    const migratedOrbit = lanes.columns.graduated.find((coin) => coin.symbol === "ORBIT");
+    assert.deepEqual(migratedOrbit?.dex_swaps, expectedCount(2), "migrated rows carry the same covered count from app Home");
     assert.ok(daily.next_cursor);
     const next = await ok<HomeCoinsPage>(await discover(`${dailyTrending}&cursor=${encodeURIComponent(daily.next_cursor)}`), "home-coins-page");
     assert.equal(next.coins[0]?.symbol, "ORBIT");
@@ -954,8 +964,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_tracked_coverage VALUES ($1, $2)", [marketCheckpoint, now - 2 * HOUR]);
     await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES
       ($1,'cetus',$2,$3,'2.75'), ($1,'bluefin',$2,$3,'0.25'), ($1,'bluefin',$2,$3,NULL)`, [one.coinType, now, marketCheckpoint]);
-    const partial = await ok<HomeCoinsPage>(await discover(dailyTrending), "home-coins-page");
+    const partial = await ok<HomeCoinsPage>(await discover(`${dailyTrending}&dex_swaps=1`), "home-coins-page");
     assert.equal(partial.coins[0]?.coin_type, one.coinType);
+    assert.deepEqual(partial.coins[0]?.dex_swaps, expectedCount(null));
     assert.deepEqual(partial.coins[0]?.dex_volume, { usd: "3", usd_complete: false, venues: {
       cetus: { usd: "2.75", usd_complete: false }, bluefin: { usd: "0.25", usd_complete: false },
     } });
@@ -997,8 +1008,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     // or admit rows after the committed market clock. Activity keeps its own cut.
     await admin.query("UPDATE watermarks SET timestamp_ms_hi_inclusive = $1 WHERE pipeline = 'market'", [now - MINUTE]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET checkpoint = $1, started_at_ms = $2", [marketCheckpoint, now - DAY - MINUTE]);
-    const marketLag = await ok<HomeCoinsPage>(await discover(dailyTrending), "home-coins-page");
+    const marketLag = await ok<HomeCoinsPage>(await discover(`${dailyTrending}&dex_swaps=1`), "home-coins-page");
     assert.deepEqual(symbols(marketLag.coins), ["JOEY", "BCAT"]);
+    assert.deepEqual(marketLag.coins[0]?.dex_swaps, expectedCount(1, now - MINUTE));
     assert.deepEqual([marketLag.coins[0]?.dex_volume?.usd, marketLag.coins[0]?.activity.to_ms], ["99999", now]);
 
     // A catalog coin with a native pool keeps its proven native volume through the rollout.
@@ -2107,7 +2119,7 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
   }));
 
 test("App Home: Graduating is the fullest curves by fill with no floor; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
-  withFixture(async ({ admin, appHome, now }) => {
+  withFixture(async ({ admin, appHome, discover, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
     const curve = async (id: string, symbol: string, percent: number, agoMs: number, { lifecycle = "live", description = null }: { lifecycle?: string; description?: string | null } = {}) => {
@@ -2141,8 +2153,33 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
       ],
     });
-    const response = await appHome("?window=1h");
-    const page = appHomeSchema.parse(await ok<AppHome>(response, "app-home"));
+    const orbit = coinOf(P.orbit, "ORBIT");
+    await seedChainRead(admin, {
+      coin_holder_history: [
+        { coin_type: traded, checkpoint: 49_500, timestamp_ms: now - 5 * MINUTE, holders: 0 },
+        { coin_type: traded, checkpoint: 49_501, timestamp_ms: now - 4 * MINUTE, holders: 6 },
+        { coin_type: traded, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 5 },
+        { coin_type: traded, checkpoint: 99_999, timestamp_ms: now, holders: 42 },
+        { coin_type: orbit, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 41 },
+        { coin_type: low[0]!, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 1 },
+      ],
+    });
+    const [page, withHistory, trending] = await Promise.all([
+      appHome("?window=1h").then((response) => ok<AppHome>(response, "app-home")),
+      appHome("?window=1h&live_metrics=1").then((response) => ok<AppHome>(response, "app-home")),
+      discover("?sort=relevant&limit=50&live_metrics=1").then((response) => ok<HomeCoinsPage>(response, "home-coins-page")),
+    ]);
+    const launchRows = Object.values(withHistory.columns).flat();
+    const counts = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_baseline_5m;
+    const orbitBaseline = { holders: 41, holders_at_start: 42, market_checkpoint: withHistory.as_of!.checkpoint, as_of_ms: now, valid_until_ms: now + 4 * MINUTE };
+    assert.deepEqual(counts("T45"), { ...orbitBaseline, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
+    assert.deepEqual(counts("ORBIT"), orbitBaseline);
+    const orbitTrending = trending.coins.find((coin) => coin.symbol === "ORBIT");
+    assert.deepEqual(orbitTrending?.holder_baseline_5m, orbitBaseline);
+    assert.equal(orbitTrending?.pool_key, launchRows.find((coin) => coin.symbol === "ORBIT")?.pool_key);
+    assert.ok(orbitTrending?.pool_key?.startsWith("cetus:"));
+    assert.equal(counts("LOW0"), undefined, "a recent initial count alone cannot establish the opening count");
+    assert.ok(Object.values(page.columns).flat().every((coin) => coin.holder_baseline_5m === undefined));
     assert.equal(page.window, "1h");
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
     const full = ["READY", ...dormant.map((percent) => `D${percent}`), "T45"];

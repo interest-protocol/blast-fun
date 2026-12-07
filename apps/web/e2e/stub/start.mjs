@@ -95,6 +95,7 @@ if (args.next) {
   launch(`next-${args["next-port"]}`, "npx", ["--no-install", "next", "dev", "-H", "127.0.0.1", "-p", args["next-port"]], {
     BLAST_BACKEND_API_ORIGIN: stubOrigin,
     BLAST_BACKEND_HINTS_ORIGIN: stubOrigin,
+    BLAST_LIVE_SOCKET_URL: `ws://127.0.0.1:${args.port}/v1/socket`,
     BLAST_BACKEND_GATEWAY_SECRET: gateway,
     BLAST_BACKEND_HINTS_GATEWAY_SECRET: hints,
     NEXT_PUBLIC_SITE_URL: siteOrigin,

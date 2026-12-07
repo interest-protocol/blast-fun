@@ -9,7 +9,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { HOME_DEFAULT_QUERY, type HomeCoinsPage, type HomeQuery, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
-import { homeBuyRoute, tradeCoinOf } from "./home-model";
+import { homeBuyRoute, homeCoinKey, tradeCoinOf } from "./home-model";
 import { CoinList, DiscoverList, type ListProps } from "./sources";
 import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { discoverQuery } from "./home-client";
@@ -17,6 +17,8 @@ import { isHomeRankQuery, type HomeRankRow } from "./use-home-rank";
 import { INDEXED_POOL_COINS, SUI_POOL_QUOTE } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { installLiveSocket, liveTicket, LIVE_TICKET_PATH } from "../../../../test/fixtures/lib/live-socket.testing.ts";
+import { trendingPageOptions, useTrendingPage } from "../app-home/use-trending-page.ts";
+import { liveFigures } from "../app-home/app-home-model.ts";
 
 const coin: HomeCoin = {
   presale_id: null, coin_type: "0x1::fixture::TEST", symbol: "TEST", name: "A long fixture token name",
@@ -475,6 +477,67 @@ test("only the first ten unfiltered public Trending 1h rows subscribe", () => {
     { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
   ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
+});
+
+test("Home desktop Trending adopts socket order and rejects an out-of-date trade route", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const flag = process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+  process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const live = installLiveSocket();
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    client.clear();
+    live.restore();
+    if (flag === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+    else process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+  });
+  const coins = ["1", "2", "3"].map((id) => ({ ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
+  const [first, second, third] = coins;
+  assert.ok(first && second && third);
+  const page: HomeCoinsPage = { coins, total: 3, page: 1, pages: 1, next_cursor: null, window: "1h",
+    clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+    String(input).endsWith(LIVE_TICKET_PATH) ? liveTicket() : Response.json(page));
+  const desktopLimit = 12;
+  client.setQueryData(trendingPageOptions("1h", "trending", desktopLimit).queryKey, page);
+  function Trending() {
+    const { rows, rankMetrics } = useTrendingPage("1h", "trending", desktopLimit, true, true);
+    return <ol>{rows.map((entry) => {
+      const { volume, dexTrades } = liveFigures(entry, { window: "1h", rank: rankMetrics.get(homeCoinKey(entry)) });
+      return <li key={entry.coin_type} data-volume={volume.text} data-swaps={dexTrades}>{entry.symbol}</li>;
+    })}</ol>;
+  }
+  const shown = () => [...host.querySelectorAll("li")].map((item) => item.textContent);
+  await act(() => root.render(<QueryProvider client={client}><Trending /></QueryProvider>));
+  assert.deepEqual(shown(), ["TEST1", "TEST2", "TEST3"]);
+  assert.equal(host.querySelector("li")?.getAttribute("data-volume"), null);
+  const socket = await waitFor(() => live.sockets[0], "the desktop market socket");
+  const rank = (base: HomeCoin): HomeRankRow => ({
+    key: base.coin_type, coin_type: base.coin_type, symbol: base.symbol, name: base.name, lifecycle: base.lifecycle, venue: base.venue,
+    icon_url: null, score: 1, volume_usd: "12", volume_complete: true, volume_below_cent: false, volume_source: "dex_volume",
+    activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
+  });
+  await act(() => {
+    socket.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
+      network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 20, observed_ms: 20, lag_ms: 0,
+    } });
+    const subscription = socket.sets().at(-1);
+    assert.ok(subscription && "home_rank" in subscription && subscription.home_rank === true, "the twelve-row desktop requests the shared top-ten ranking");
+    socket.emit("set", { seq: subscription.seq, ok: true, held: subscription });
+    socket.emit("home_rank", { kind: "home_discover_1h", revision: 1,
+      rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
+      clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+  });
+  assert.deepEqual(shown(), ["TEST2", "TEST3"], "socket moves the confirmed row first and hides the conflicting HTTP row");
+  assert.equal(host.querySelector("li")?.getAttribute("data-volume"), "$12");
+  assert.equal(host.querySelector("li")?.getAttribute("data-swaps"), "1");
 });
 
 test("Home applies full rank snapshots on its existing socket, holding order through interaction and quietly catching up", async t => {

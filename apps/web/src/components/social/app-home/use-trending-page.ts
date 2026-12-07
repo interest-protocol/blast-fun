@@ -1,11 +1,13 @@
 import type { QueryClient, QueryObserverResult } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useEffectEvent, useMemo } from "react";
 
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { discoverQuery } from "../coin-home/home-client.ts";
+import { homeCoinKey } from "../coin-home/home-model.ts";
 import { useHomeLive } from "../coin-home/use-home-live.ts";
+import { useHomeRank } from "../coin-home/use-home-rank.ts";
 import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
 import { trendingReadOptions } from "./home-seeds.ts";
@@ -44,7 +46,13 @@ export function shownTrendingPage(
   };
 }
 
-export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean) {
+export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], keys: readonly string[]): readonly T[] {
+  if (!keys.length) return rows;
+  const rank = new Map(keys.map((key, index) => [key, index]));
+  return rows.toSorted((a, b) => (rank.get(homeCoinKey(a)) ?? keys.length) - (rank.get(homeCoinKey(b)) ?? keys.length));
+}
+
+export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
   const client = useAppQueryClient();
   const policy = useTrendingRead(trendingPageOptions(window, sort, limit, live));
   const { read } = policy;
@@ -52,6 +60,28 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   useHomeLive(query, live && read.data !== undefined);
   const page = shownTrendingPage(client, window, sort, limit, read, policy);
   const { data } = page;
-  const rows = useMemo(() => data ? discoverRows(data.coins) : [], [data]);
-  return { ...page, more: live && page.more, rows, refetch: policy.retry };
+  // The socket ranks ten coins. Desktop starts at twelve and the HTTP read can grow beneath those ten.
+  const rankQuery = useMemo(() => trendingQuery(window, sort, HOME_PAGE_DEFAULT), [window, sort]);
+  const { projection, motionVersion } = useHomeRank(rankQuery, live && trading, data);
+  const ranked = useMemo(() => projection?.coins.map(homeCoinKey) ?? [], [projection]);
+  const rankMetrics = useMemo(() => {
+    if (!projection) return new Map();
+    const { coins, clockMs, dexClockMs, marketCheckpoint } = projection;
+    return new Map(coins.flatMap((coin) => coin.metrics
+      ? [[homeCoinKey(coin), { clockMs, dexClockMs, marketCheckpoint, metrics: coin.metrics }] as const] : []));
+  }, [projection]);
+  // The socket knows rank and identity. The guarded HTTP read owns the extra data needed for a new row and its buy action.
+  const missing = JSON.stringify(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []).toSorted() ?? []);
+  const refresh = useEffectEvent(policy.retry);
+  useEffect(() => {
+    if (missing === "[]") return;
+    const timer = globalThis.window.setTimeout(() => { void refresh(); }, 1_000);
+    return () => globalThis.window.clearTimeout(timer);
+  }, [missing]);
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const pending = new Set(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
+    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked));
+  }, [data, projection, ranked]);
+  return { ...page, more: live && page.more, rows, rankMetrics, motionVersion, refetch: policy.retry };
 }

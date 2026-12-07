@@ -1,0 +1,15 @@
+[data-blast-ui] .activity {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  column-gap: 0.5rem;
+  color: var(--c-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .activity > [aria-hidden] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

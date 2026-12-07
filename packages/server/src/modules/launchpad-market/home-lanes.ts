@@ -6,9 +6,9 @@ import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/mar
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
-  HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
+  HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
   homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
-  type HomeLaneCoin, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
+  type HomeLaneCoin, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -116,8 +116,8 @@ type Lane = {
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
-  listeners: Set<Send>;
-  snapshot?: { seq: number; frames: readonly Uint8Array[] };
+  listeners: Map<Send, "current" | "legacy">;
+  snapshot?: { seq: number; frames: HomeLaneFrames };
 };
 
 const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
@@ -133,7 +133,7 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
-const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.p, stat.w, stat.a]);
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.p, stat.w, stat.a, stat.dv]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
@@ -152,7 +152,7 @@ function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): H
       const volume = read.w[window]?.[0];
       if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
     }
-    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
+    return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: current.ht === undefined ? read.h ?? current.h : current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
   return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
 }
@@ -183,7 +183,7 @@ export class HomeLanes {
     this.#flushMs = flushMs;
     const lane = (): Lane => ({
       coins: new Map(), ids: new Map(), next: 0, order: NO_ORDER, seq: 0, loaded: false, whole: false,
-      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Set(),
+      added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Map(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
@@ -209,11 +209,12 @@ export class HomeLanes {
     return [...pools];
   }
 
-  join(name: AppHomeColumn, send: Send): void {
+  join(name: AppHomeColumn, send: Send, metrics = false): void {
     const lane = this.#lanes[name];
     if (!lane.listeners.size) this.#clean(lane);
-    lane.listeners.add(send);
-    if (lane.loaded) for (const frame of this.#snapshot(name, lane)) send(frame);
+    const format = metrics ? "current" : "legacy";
+    lane.listeners.set(send, format);
+    if (lane.loaded) for (const frame of this.#snapshot(name, lane)[format]) send(frame);
     // A refused send can stop the tab (and leave) while the snapshot goes out.
     if (!this.listening) return;
     this.#timer ??= setInterval(() => this.flush(), this.#flushMs);
@@ -336,26 +337,26 @@ export class HomeLanes {
       // A delta that cannot be encoded resends the lane whole on the next tick.
       if (!frames) continue;
       this.#clean(lane);
-      for (const send of [...lane.listeners]) for (const frame of frames) send(frame);
+      for (const [send, format] of [...lane.listeners]) for (const frame of frames[format]) send(frame);
     }
   }
 
-  #whole(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
+  #whole(name: AppHomeColumn, lane: Lane): HomeLaneFrames {
     lane.seq++;
     return this.#snapshot(name, lane);
   }
 
-  #delta(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] | null {
+  #delta(name: AppHomeColumn, lane: Lane): HomeLaneFrames | null {
     const add = [...lane.added].flatMap((id) => lane.coins.get(id) ?? []);
     const stat = [...lane.changed].filter((id) => !lane.added.has(id)).flatMap((id) => {
       const coin = lane.coins.get(id);
       return coin ? [{ ...coin.s, i: id }] : [];
     });
     try {
-      const frames = encodeHomeLaneFrames(name, lane.seq + 1, {
+      const frames = encodeHomeLaneVariants(name, lane.seq + 1, {
         add, stat, drop: [...lane.dropped], ...(lane.orderChanged ? { order: lane.order } : {}),
       });
-      lane.seq += frames.length;
+      lane.seq += frames.current.length;
       return frames;
     } catch {
       lane.whole = true;
@@ -423,10 +424,10 @@ export class HomeLanes {
     return kept.sort((a, b) => (lane.coins.get(b)?.born ?? 0) - (lane.coins.get(a)?.born ?? 0));
   }
 
-  #snapshot(name: AppHomeColumn, lane: Lane): readonly Uint8Array[] {
+  #snapshot(name: AppHomeColumn, lane: Lane): HomeLaneFrames {
     // One snapshot per seq: a tab that joins later in the tick takes it, and the next delta carries every change since.
     if (lane.snapshot?.seq === lane.seq) return lane.snapshot.frames;
-    const frames = encodeHomeLaneFrames(name, lane.seq, { whole: true, add: [...lane.coins.values()], order: lane.order });
+    const frames = encodeHomeLaneVariants(name, lane.seq, { whole: true, add: [...lane.coins.values()], order: lane.order });
     lane.snapshot = { seq: lane.seq, frames };
     return frames;
   }

@@ -2,7 +2,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { bpsOrNull, homeLaneLaunchId, homeLaneRows, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -13,6 +13,9 @@ export const TRAIL_STEP_MS = 10_000;
 const TRAIL_POINTS = 60;
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
+type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null }>;
+type LiveDayVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
+
 export type LiveStat = Readonly<{
   checkpoint: number;
   /** The frame's checkpoint time: newer than a read or price observed before it. */
@@ -23,9 +26,11 @@ export type LiveStat = Readonly<{
   changeBps: number | null;
   holders: number | null;
   holdersAtMs: number | null;
+  holdersCheckpoint?: number;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
-  windows: Readonly<Partial<Record<HomeWindow, Readonly<{ volumeUsd: string | null; changeBps: number | null }>>>>;
+  windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
+  dayVolume?: LiveDayVolume;
 }>;
 
 export type LiveStats = ReadonlyMap<string, LiveStat>;
@@ -49,18 +54,26 @@ const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : 
  */
 export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame): LiveStat {
   if (current && current.checkpoint > frame.checkpoint) return current;
-  const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
+  const windows: Partial<Record<HomeWindow, LiveWindow>> = {};
   for (const window of HOME_WINDOWS) {
     const flow = frame.windows?.[window];
     if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps) };
   }
+  const day = frame.volume_24h;
+  const dayVolume = day?.usd === undefined ? current?.dayVolume : {
+    usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
+  };
+  const holders = frame.health?.holders ?? frame.holders;
+  const holdersCheckpoint = holders == null ? current?.holdersCheckpoint : frame.checkpoint;
   return {
     checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
-    holders: frame.holders ?? current?.holders ?? null,
-    holdersAtMs: frame.holders == null ? current?.holdersAtMs ?? null : frame.timestamp_ms,
+    holders: holders ?? current?.holders ?? null,
+    holdersAtMs: holders == null ? current?.holdersAtMs ?? null : frame.timestamp_ms,
+    ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
+    ...(dayVolume === undefined ? {} : { dayVolume }),
   };
 }
 
@@ -163,16 +176,30 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     const flow = stat.w[window];
     if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
   }
-  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, holdersAtMs: null, progressBps: stat.p, windows };
+  const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
+  return {
+    checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c,
+    holders: stat.h, holdersAtMs: stat.ht ?? null, progressBps: stat.p, windows,
+    ...(stat.hk === undefined ? {} : { holdersCheckpoint: stat.hk }),
+    ...(dayVolume === undefined ? {} : { dayVolume }),
+  };
 }
 
-/** Every lane coin's streamed numbers, by stat key; the newest checkpoint wins where lanes share a coin. */
+/** When a coin crosses lanes, keep observations from both until membership catches up. */
 export function laneStats(views: LaneViews): LiveStats {
-  const stats = new Map<string, LiveStat>();
+  const merged = new Map<string, HomeLaneStat>();
   for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
-    const stat = laneStat(coin.s);
+    const stat = coin.s;
+    if (stat.k === 0) continue;
     const key = statKey(coin.coin);
-    if (stat && stat.checkpoint >= (stats.get(key)?.checkpoint ?? 0)) stats.set(key, stat);
+    const previous = merged.get(key);
+    const older = previous && (stat.k < previous.k || (stat.k === previous.k && stat.t < previous.t));
+    merged.set(key, older ? mergeHomeLaneStat(stat, previous) : mergeHomeLaneStat(previous, stat));
+  }
+  const stats = new Map<string, LiveStat>();
+  for (const [key, stat] of merged) {
+    const live = laneStat(stat);
+    if (live) stats.set(key, live);
   }
   return stats;
 }
@@ -196,7 +223,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: coin.born, launch_id: homeLaneLaunchId(coin),
     curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
     graduated_ms: coin.g ?? null, quote,
-    price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: null, fdv_usd: null,
+    price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: s.t, to_ms: s.t, ...NO_ACTIVITY },
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
     market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
@@ -247,17 +274,16 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
  * New takes `launches` first (newest first); a curve that crosses 40 % joins Graduating, which stays in
  * order of live progress; a curve that migrates joins the top of Graduated. At most 20 each.
  *
- * A launch row shadows the read's row for the same coin, and only the read carries `hot`: the launch
- * list is built from the launch stream, which cannot decide it. So a launch keeps the read's verdict,
- * or the newest coins — the ones most likely to be hot — would never wear the flame on this path.
+ * A launch can appear before HTTP refreshes. Once the read includes it, use the indexed row
+ * and its holder history and keep the live launch ordering within its committed stage.
  */
 export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats): Board {
   const seen = new Set<string>();
   const out: Record<AppHomeColumn, AppHomeCoin[]> = { new: [], graduating: [], graduated: [] };
   const movedIn: AppHomeCoin[] = [];
-  const readHot = new Map<string, boolean>();
+  const readRows = new Map<string, { coin: AppHomeCoin; column: AppHomeColumn }>();
   for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) {
-    if (coin.hot !== undefined) readHot.set(statKey(coin.coin_type), coin.hot);
+    readRows.set(statKey(coin.coin_type), { coin, column });
   }
   const place = (coin: AppHomeCoin, from: AppHomeColumn) => {
     const key = statKey(coin.coin_type);
@@ -269,8 +295,8 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     out[crossed ? "graduating" : from].push(coin);
   };
   for (const coin of launches) {
-    const hot = readHot.get(statKey(coin.coin_type));
-    place(hot === undefined ? coin : { ...coin, hot }, "new");
+    const committed = readRows.get(statKey(coin.coin_type));
+    place(committed?.coin ?? coin, committed?.column ?? "new");
   }
   for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) place(coin, column);
   const progress = (coin: AppHomeCoin) => stats.get(statKey(coin.coin_type))?.progressBps ?? coin.progress_bps ?? 0;

@@ -17,6 +17,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { CoinActivity } from "../CoinActivity.tsx";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -87,7 +88,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           <b><span>{coin.symbol}</span></b>
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           {coin.verified ? <VerifiedMark size="s" /> : null}
-          <HolderCount count={coin.holders} hidden />
+          <HolderCount change={coin.holderChange} count={coin.holders} hidden />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <span className="lr2-l2">
@@ -95,6 +96,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
           <CoinLinks className="lr2-so" coin={coin} />
         </span>
+        <CoinActivity activity={coin.activity} />
       </span>
       <span aria-hidden="true" className="num lr-end">
         {coin.marketCap
@@ -116,7 +118,7 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
         <span className="k-row-title k-name">
           <span><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount count={coin.holders} hidden />
+          <HolderCount change={coin.holderChange} count={coin.holders} hidden />
         </span>
         <span className="k-row-sub ps-sub">
           <span className="ps-tk"><span>{coin.symbol}</span></span>
@@ -126,6 +128,7 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
           {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
           {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
         </span>
+        <CoinActivity activity={coin.activity} />
       </span>
       {hasSpark(coin.spark) ? <Sparkline form="row" values={coin.spark} /> : null}
       <span className="num lr-end">

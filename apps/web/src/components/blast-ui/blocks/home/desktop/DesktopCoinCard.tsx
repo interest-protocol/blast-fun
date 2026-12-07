@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -17,8 +17,10 @@ import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { missingChange, missingMarketCap, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
+import { useRankMotion } from "../../../use-rank-motion.ts";
+import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
+import { CoinActivity } from "../CoinActivity.tsx";
 
 export type DesktopCoinCardProps = Readonly<{
   coin: DesktopCoin;
@@ -29,6 +31,8 @@ export type DesktopCoinCardProps = Readonly<{
   onQuickBuy: QuickBuyPress;
   /** Bumped when the card has just landed on the board, which plays the arrival once. */
   arrival?: number;
+  pop?: TradePop | null;
+  inactive?: boolean;
 }>;
 
 /** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
@@ -42,16 +46,18 @@ export function creatorTone(name: string): CreatorTone {
 }
 
 /** The stretched coin link sits beneath its separate social, copy and buy controls. */
-export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arrival }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arrival, pop, inactive = false }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const noTrades = coin.changeMissing === "no-trades";
   const period = coin.changePeriod ?? "24 hours";
   const movePeriod = period === "24 hours" ? "24h" : period.replace(" minutes", "m").replace(/ hours?$/, "h");
   const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
+  const bubble = pop ? popView(pop) : null;
   return (
-    <li className={clsx("gc", arrived)}>
+    <li className={clsx("gc", arrived)} data-list-row={coin.key} inert={inactive}>
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
+      {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
       <span className="gc-b">
         <CardImage busy={busy} coin={coin} quickBuy={quickBuy} onQuickBuy={onQuickBuy} />
         <span className="gc-n">
@@ -80,7 +86,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
               ? <strong aria-hidden="true">{coin.marketCap}</strong>
               : <NoFigure explain {...missingMarketCap(coin)} />}
           </span>
-          <span className={styles.holders}><HolderCount count={coin.holders} hidden /></span>
+          <span className={styles.holders}><HolderCount change={coin.holderChange} count={coin.holders} hidden /></span>
           <span className={styles.metric}>
             <span aria-hidden="true">{movePeriod}</span>
             {coin.change
@@ -88,6 +94,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
               : <NoFigure explain {...noMove} />}
           </span>
         </span>
+        <CoinActivity activity={coin.activity} />
         <span aria-hidden="true" className={styles.chart}>
           {hasSpark(coin.spark) ? (
             <>
@@ -103,8 +110,12 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
 }
 
 /** The grid of cards (`gc-grid`): as many columns as fit at the card's own width (kit.css). */
-export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} role="list">{children}</ul>;
+export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
+  label: string; children: ReactNode;
+  ranking?: Readonly<{ group: string; order: string; paused: boolean; controls: HTMLAttributes<HTMLUListElement> }>;
+}>) {
+  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order, paused: ranking?.paused });
+  return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} ref={ranking ? list : undefined} role="list" {...ranking?.controls}>{children}</ul>;
 }
 
 /** The card's spoken name, in the board's order. */
@@ -117,6 +128,10 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.creator) parts.push(`by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
+  if (coin.activity) {
+    parts.push(coin.activity.volume.label);
+    if (coin.activity.dexSwaps) parts.push(coin.activity.dexSwaps.label);
+  }
   return parts.join(", ");
 }
 

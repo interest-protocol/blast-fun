@@ -1007,6 +1007,85 @@
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           ]
+        },
+        "dex_swaps": {
+          "description": "Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "cetus_bluefin"
+            },
+            "count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "scope",
+            "count",
+            "market_checkpoint",
+            "to_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
+          ],
+          "additionalProperties": false
+        },
+        "pool_key": {
+          "description": "The current market's subscription key. Discover returns it with live_metrics=1.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(blast_curve|cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

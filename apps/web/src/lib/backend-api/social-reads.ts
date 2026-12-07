@@ -2,7 +2,7 @@ import "server-only";
 import type { SocialItemResponse } from "@blast/core/modules/social/contracts/item-routes.ts";
 import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { socialProfilePath, withProfileBio, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
-import { appHomePath, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
@@ -32,7 +32,13 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
 
 /** The app Home's columns, checked against the contract; null when the backend has none or answers otherwise. */
 export async function readAppHomeFromBackend(window: HomeWindow, signal?: AbortSignal): Promise<AppHome | null> {
-  const parsed = appHomeSchema.safeParse(await socialRead<unknown>(appHomePath(window), signal));
+  const [current, previous, legacy] = appHomeReadPaths(window);
+  let response = await readPrivateBackendPage(current, undefined, signal);
+  if (response.status === 400) response = await readPrivateBackendPage(previous, undefined, signal);
+  if (response.status === 400) response = await readPrivateBackendPage(legacy, undefined, signal);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Social backend read unavailable.");
+  const parsed = appHomeSchema.safeParse(await response.json());
   return parsed.success ? parsed.data as AppHome : null;
 }
 

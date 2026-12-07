@@ -44,8 +44,8 @@ const OTHER_ACTOR = `0x${"7".repeat(63)}1`;
 const board = new Board();
 board.freeze = process.env.STUB_FREEZE === "1" || process.env.STUB_MODE === "freeze";
 
-function checkedRead(window: string) {
-  const body = board.read(window);
+function checkedRead(window: string, holderBaseline = false) {
+  const body = board.read(window, holderBaseline);
   const parsed = appHomeSchema.safeParse(body);
   if (!parsed.success) throw new Error(`stub Home read does not match appHomeSchema: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
   return body;
@@ -144,9 +144,11 @@ setInterval(() => {
   if (checkpoint % 3 === 0) live.trade({ symbol: board.coins.get(traded)!.symbol, side: Math.random() < 0.75 ? "buy" : "sell", sui: 1 + Math.round(Math.random() * 40), usd: 20 + Math.round(Math.random() * 400) });
 }, 1_000);
 
+let admissionOffsetMs = 0;
 const socket = createLiveSocket({
   host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
   ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }), relay, homeLanes: true, redis: { execute: async () => 1 },
+  now: () => Date.now() + admissionOffsetMs,
 });
 // Each socket gets the ticker's buy once it has subscribed (the hint is fresh for a minute).
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
@@ -161,7 +163,20 @@ async function control(request: Request, path: string): Promise<Response> {
   const body = request.method === "POST" ? (await request.json().catch(() => ({}))) as ControlBody : {} as ControlBody;
   switch (path) {
     case "state": return json({ mode: board.freeze ? "freeze" : "walk", autoTicker, checkpoint, coins: [...board.coins.values()].map((c) => ({ symbol: c.symbol, lane: c.lane, kind: c.kind, coinType: c.coinType, ...board.stats.get(c.n) })) });
-    case "reset": board.reset(); board.freeze = body.mode !== "walk"; autoTicker = body.autoTicker ?? true; lanesRevision++; lanesListener?.(lanesSnapshot()); ctx.log.length = 0; resetReads(); resetTrades(); resetFullnode(); setPortfolioEmpty(false); return json({ ok: true });
+    case "reset":
+      // All browsers in the suite share loopback. Age the previous spec's one-minute socket budget.
+      admissionOffsetMs += 60_000;
+      board.reset();
+      board.freeze = body.mode !== "walk";
+      autoTicker = body.autoTicker ?? true;
+      lanesRevision++;
+      lanesListener?.(lanesSnapshot());
+      ctx.log.length = 0;
+      resetReads();
+      resetTrades();
+      resetFullnode();
+      setPortfolioEmpty(false);
+      return json({ ok: true });
     case "mode": board.freeze = body.mode === "freeze"; if (body.autoTicker !== undefined) autoTicker = Boolean(body.autoTicker); return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
@@ -186,7 +201,7 @@ Bun.serve({
     const url = new URL(request.url);
     if (url.pathname === "/v1/socket") return socket.upgrade(request, server, server.requestIP(request)?.address ?? null);
     if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
-    if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h"));
+    if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();
     if (url.pathname.startsWith("/sui.rpc.v2.")) return (await fullnode(request, url.pathname, live)) ?? json({ error: { code: "not_found" } }, 404);

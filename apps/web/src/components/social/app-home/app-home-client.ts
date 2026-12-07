@@ -1,7 +1,8 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
-import { appHomePath, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { PublicError } from "#web/lib/errors.ts";
 import { PUBLIC_STALE_MS, QueryTransientError } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
@@ -20,10 +21,21 @@ const contract = appHomeSchema as unknown as SocialResponseBody<AppHome>;
 export function appHomeQuery(window: HomeWindow) {
   return queryOptions({
     queryKey: queryKeys.appHome(window),
-    queryFn: ({ signal }) => publicJson(appHomePath(window), "Home", contract, {
-      signal: publicReadSignal(signal),
-      networkError: () => new QueryTransientError("Home did not answer. Check your connection and try again."),
-    }),
+    queryFn: async ({ signal }) => {
+      const options = {
+        signal: publicReadSignal(signal),
+        networkError: () => new QueryTransientError("Home did not answer. Check your connection and try again."),
+      };
+      const [current, previous, legacy] = appHomeReadPaths(window);
+      for (const path of [current, previous]) {
+        try {
+          return await publicJson(path, "Home", contract, options);
+        } catch (error) {
+          if (!(error instanceof PublicError) || error.httpStatus !== 400) throw error;
+        }
+      }
+      return publicJson(legacy, "Home", contract, options);
+    },
     staleTime: PUBLIC_STALE_MS,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,

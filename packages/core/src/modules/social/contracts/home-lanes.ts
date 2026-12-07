@@ -57,6 +57,7 @@ const encoder = new TextEncoder();
 const ms = z.number().int().nonnegative();
 /** Dollars to the cent, as the rows show them. */
 const usd = z.string().max(40).regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
+const coveredUsd = z.string().max(80).regex(/^\d+(?:\.\d+)?$/);
 const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const flow = z.tuple([usd.nullable(), bps.nullable()]);
 const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
@@ -77,6 +78,12 @@ export const homeLaneStatSchema = z.strictObject({
   p: z.number().int().min(0).max(10_000).nullable(),
   w: z.strictObject({ "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
   a: ms.optional(),
+  /** Checkpoint time at which this holder count was observed. */
+  ht: ms.optional(),
+  /** Checkpoint of the holder observation, carried with its time. */
+  hk: ms.optional(),
+  /** Covered 24h market volume: [USD, complete, checkpoint, checkpoint time]. */
+  dv: z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]).optional(),
 });
 export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
@@ -247,9 +254,14 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
     const each = frame.windows?.[window];
     if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
   }
+  const holders = frame.health?.holders ?? frame.holders ?? null;
+  const volume = frame.volume_24h;
+  const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
-    c: bpsOrNull(frame.market?.change_24h_bps), h: frame.holders ?? null, p: frame.progress_bps ?? null, w,
+    c: bpsOrNull(frame.market?.change_24h_bps), h: holders, p: frame.progress_bps ?? null, w,
+    ...(holders === null ? {} : { ht: frame.timestamp_ms, hk: frame.checkpoint }),
+    ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
   };
 }
 
@@ -270,6 +282,18 @@ export function bpsOrNull(value: string | null | undefined): number | null {
   return Number.isSafeInteger(parsed) && bps.safeParse(parsed).success ? parsed : null;
 }
 
+function mergeHolderSample(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "h" | "ht" | "hk"> {
+  const datedHolders = current.ht !== undefined && (next.ht === undefined || next.ht < current.ht ||
+    (next.ht === current.ht && (current.hk ?? 0) > (next.hk ?? 0)));
+  const holder = datedHolders || next.h === null ? current : next;
+  if (holder === next) return { h: next.h };
+  return {
+    h: holder.h,
+    ...(holder.ht === undefined && next.ht === undefined ? {} : { ht: holder.ht }),
+    ...(holder.hk === undefined && next.hk === undefined ? {} : { hk: holder.hk }),
+  };
+}
+
 /**
  * The newer of two numbers for one coin: the newest checkpoint wins; a frame without holders or
  * progress keeps the last known, a curve never goes back a stage, and a window it lacks stays.
@@ -284,10 +308,13 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     const known = current.w[window];
     if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
   }
+  const volume = current.dv && (!next.dv || current.dv[2] > next.dv[2] || (current.dv[2] === next.dv[2] && current.dv[3] > next.dv[3]))
+    ? current.dv : next.dv;
   return {
     ...next,
     l,
-    h: next.h ?? current.h,
+    ...mergeHolderSample(current, next),
+    ...(volume === undefined ? {} : { dv: volume }),
     p: fullRing(l) ? 10_000 : next.p ?? current.p,
     c: next.c ?? current.c,
     m: next.m ?? current.m,
@@ -334,6 +361,36 @@ export type HomeLaneBody = Readonly<{
  * the schema bounds every field).
  */
 export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: HomeLaneBody, maxBytes = HOME_LANE_MAX_FRAME_BYTES): readonly Uint8Array[] {
+  return frameHomeLane(lane, seq, body, maxBytes).map((frame) => encodeLaneFrame(frame));
+}
+
+export type HomeLaneFrames = Readonly<{ current: readonly Uint8Array[]; legacy: readonly Uint8Array[] }>;
+
+/** Both socket formats share sequence numbers and snapshot part boundaries. */
+export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
+  const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
+  return {
+    current: frames.map((frame) => encodeLaneFrame(frame)),
+    legacy: frames.map((frame) => encodeLaneFrame({
+      ...frame,
+      ...(frame.add ? { add: frame.add.map((coin) => ({ ...coin, s: withoutLaneMetrics(coin.s) })) } : {}),
+      ...(frame.stat ? { stat: frame.stat.map(withoutLaneMetrics) } : {}),
+    })),
+  };
+}
+
+function withoutLaneMetrics<T extends HomeLaneStat>(stat: T) {
+  const { ht, hk, dv, ...legacy } = stat;
+  return ht === undefined && hk === undefined && dv === undefined ? stat : legacy;
+}
+
+type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;
+
+function encodeLaneFrame(frame: WireLaneFrame): Uint8Array {
+  return encoder.encode(homeLaneEvent(JSON.stringify(frame)));
+}
+
+function frameHomeLane(lane: AppHomeColumn, seq: number, body: HomeLaneBody, maxBytes: number): readonly WireLaneFrame[] {
   type Item = { kind: "drop"; value: number } | { kind: "add"; value: HomeLaneCoin } | { kind: "stat"; value: HomeLaneStatUpdate };
   // Drops first, so a tab frees its coins before it takes new ones.
   const items: Item[] = [
@@ -344,7 +401,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   type Draft = { drop: number[]; add: HomeLaneCoin[]; stat: HomeLaneStatUpdate[]; head: boolean };
   const draftOf = (head: boolean): Draft => ({ drop: [], add: [], stat: [], head });
   const drafts: Draft[] = [draftOf(true)];
-  const json = (draft: Draft, index: number, count: number) => JSON.stringify({
+  const frameOf = (draft: Draft, index: number, count: number): WireLaneFrame => ({
     lane, seq: body.whole ? seq : seq + index,
     ...(body.whole ? { part: [index, count] } : {}),
     ...(draft.add.length ? { add: draft.add } : {}),
@@ -353,7 +410,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
     ...(draft.head && body.order ? { order: body.order } : {}),
   });
   // Room for the part numbers a later count may widen.
-  const size = (draft: Draft) => encoder.encode(homeLaneEvent(json(draft, 999, 999))).byteLength;
+  const size = (draft: Draft) => encodeLaneFrame(frameOf(draft, 999, 999)).byteLength;
   // Each list in a frame holds at most `HOME_LANE_MAX_COINS` (the schema's bound) and the frame at most `maxBytes`.
   const fits = (draft: Draft, kind: Item["kind"]) => draft[kind].length <= HOME_LANE_MAX_COINS && size(draft) <= maxBytes;
   for (const item of items) {
@@ -368,7 +425,7 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   }
   if (!body.whole && drafts.length === 1 && !items.length && !body.order) return [];
   if (size(drafts[0]!) > maxBytes) throw new RangeError("A Home lane frame exceeds 16 KiB.");
-  return drafts.map((draft, index) => encoder.encode(homeLaneEvent(json(draft, index, drafts.length))));
+  return drafts.map((draft, index) => frameOf(draft, index, drafts.length));
 }
 
 /** A lane as a tab holds it. */

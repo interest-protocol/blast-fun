@@ -12,6 +12,7 @@ import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
+import { CoinActivity } from "../CoinActivity.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -61,9 +62,10 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
             {coin.symbol}
             {coin.creator ? ` · @${coin.creator.name}` : null}
           </span>
-          <HolderCount count={coin.holders} />
+          <HolderCount change={coin.holderChange} count={coin.holders} />
         </span>
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
+        <CoinActivity activity={coin.activity} />
       </Link>
       {quickBuy ? (
         <Button aria-busy={busy} aria-label={quickBuyLabel(quickBuy, coin.name)} className="lg-qb" onClick={() => {

@@ -32,9 +32,9 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 60_000, last_trade_ms: NOW - 60_000,
     price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 100,
     live_inputs: { circulating_supply: "1000000000000000000" },
-    ...over,
     // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
-    activity: { events: 7, to_ms: NOW },
+    activity: { window: "1h", scope: "pool", bought: [], sold: [], committed: [], events: 7, to_ms: NOW },
+    ...over,
   } as unknown as AppHomeCoin;
 }
 
@@ -254,17 +254,34 @@ test("live figures use the newest holder observation independently of price", ()
   assert.equal(liveFigures({ ...freshHolders, holders: null, holders_as_of_ms: null }, { stat: laneStat }).holders, 18);
 });
 
+test("recent holder change uses committed counts and stops at the next baseline boundary", () => {
+  const snapshot = { holders: 20, holders_at_start: 17, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
+  const row = coin("a", { holder_baseline_5m: snapshot });
+  const holders = (live?: LiveStat) => {
+    const value = liveFigures(row, { stat: live });
+    return [value.holders, value.holderChange?.count];
+  };
+  assert.deepEqual(holders(), [20, 3]);
+  assert.deepEqual(holders(stat({ holders: 99, holdersAtMs: null })), [20, 3]);
+  assert.deepEqual(holders(stat({ holders: 21, holdersAtMs: NOW - 1 })), [20, 3]);
+  assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW + 1 })), [16, -1]);
+  assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW, holdersCheckpoint: 51 })), [16, -1]);
+  assert.deepEqual(holders(stat({ holders: 16, holdersAtMs: NOW, holdersCheckpoint: 50 })), [20, 3]);
+  assert.deepEqual(holders(stat({ holders: 17, holdersAtMs: NOW + 1 })), [17, undefined]);
+  assert.deepEqual(holders(stat({ holders: 22, holdersAtMs: NOW + 1000 })), [22, undefined]);
+});
+
 test("change follows the picked window and names it; volume too", () => {
-  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 1 }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const row = coin("a", { dex_volume: { usd: "12.00", usd_complete: true }, live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 1 }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
   const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
   const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
-  assert.deepEqual([five.changeBps, five.changeWindow, five.volumeUsd], [1_200, "5m", "300.00"]);
+  assert.deepEqual([five.changeBps, five.changeWindow, five.volume.usd], [1_200, "5m", "300.00"]);
   const hour = liveFigures(row, { window: "1h" });
-  assert.deepEqual([hour.changeBps, hour.changeWindow, hour.volumeUsd], [10_000, "1h", "12.00"], "1 h from the read's baseline and price");
+  assert.deepEqual([hour.changeBps, hour.changeWindow, hour.volume.usd], [10_000, "1h", "12.00"], "1 h from the read's baseline and price");
   const stale = stat({ atMs: NOW - 120_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
   const hourWithStaleStats = liveFigures(row, { window: "1h", stat: stale });
   assert.equal(hourWithStaleStats.changeBps, 10_000, "an older flat frame cannot erase the newer read's hour move");
-  assert.equal(hourWithStaleStats.volumeUsd, "12.00");
+  assert.equal(hourWithStaleStats.volume.usd, "12.00");
   const metric = { market: { market_cap_usd: "30000.00", change_24h_bps: "250", interval_end_ms: NOW } } as unknown as DiscoveryMetrics;
   const between = stat({ atMs: NOW - 1_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
   assert.equal(liveFigures(row, { window: "1h", metric, stat: between }).changeBps, 20_000, "a newer display price also wins over a flat frame");
@@ -286,6 +303,82 @@ test("a migrated row cannot use an expired hourly baseline for a new price", () 
   const price = { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms: NOW };
   const figures = liveFigures(row, { window: "1h", price, stat: retained });
   assert.deepEqual([figures.changeBps, figures.changeWindow], [100, "24h"]);
+});
+
+test("a display price without a baseline keeps the independently reported daily move", () => {
+  const row = coin("a", { lifecycle: "migrated", live_inputs: {
+    circulating_supply: "1000000000000000000", open_24h_usd: null, baselines_until_ms: NOW + 60_000,
+  } });
+  const comparison = stat({ atMs: NOW, windows: { "24h": { changeBps: 3_330, volumeUsd: "20" } } });
+  const price = { coin_type: row.coin_type, usd_price: "0.000024", as_of_ms: NOW + 1_000 };
+  const figures = liveFigures(row, { window: "24h", price, stat: comparison });
+  assert.deepEqual([figures.changeBps, figures.changeWindow, figures.priceUsd], [3_330, "24h", "0.000024"]);
+});
+
+test("volume distinguishes a ranking placeholder, a covered zero and a partial sum", () => {
+  const row = coin("a");
+  assert.equal(liveFigures(row, { window: "1h" }).volume.text, null);
+  const zero = coin("b", { dex_volume: { usd: "0", usd_complete: true } });
+  assert.equal(liveFigures(zero, { window: "1h" }).volume.text, "$0");
+  const partial = coin("c", { dex_volume: { usd: "3.08", usd_complete: false } });
+  assert.equal(liveFigures(partial, { window: "1h" }).volume.text, "$3+");
+  const pool = stat({ windows: { "1h": { volumeUsd: "2.01", changeBps: null } } });
+  assert.equal(liveFigures(partial, { window: "1h", stat: pool }).volume.text, "$3+", "single-pool figures cannot replace the wider total");
+  assert.equal(liveFigures(row, { window: "1h", stat: pool }).volume.label, "1h volume: $2 (partial, tracked trades)");
+  assert.equal(liveFigures(partial, { window: "24h" }).volume.text, null, "an hourly sum cannot stand in for the day");
+});
+
+test("the 24h stream uses the volume sample's own checkpoint and preserves coverage", () => {
+  const row = coin("a", { activity: { ...coin("a").activity, window: "24h" }, dex_volume: { usd: "500", usd_complete: true },
+    dex_swaps: { scope: "cetus_bluefin", count: 16, to_ms: NOW - 100, market_checkpoint: 50 } });
+  const dayVolume = { usd: "723.45", complete: false, checkpoint: 51, atMs: NOW };
+  const flow = stat({ checkpoint: 100, atMs: NOW + 100, dayVolume });
+  const live = liveFigures(row, { window: "24h", stat: flow });
+  assert.equal(live.volume.text, "$723+");
+  assert.equal(live.liveTradeWindow, "24h");
+  assert.equal(live.dexTrades, 16, "volume does not invent a trade count");
+  for (const old of [{ ...dayVolume, checkpoint: 49 }, { ...dayVolume, atMs: NOW - 200 }]) {
+    const stale = liveFigures(row, { window: "24h", stat: { ...flow, dayVolume: old } });
+    assert.equal(stale.volume.text, "$500");
+    assert.equal(stale.liveTradeWindow, null);
+  }
+  assert.equal(liveFigures(row, { window: "1h", stat: flow }).volume.text, null);
+  const zero = liveFigures(row, { window: "24h", stat: { ...flow, dayVolume: { ...dayVolume, usd: "0", complete: true } } });
+  assert.equal(zero.volume.text, "$0");
+  assert.equal(zero.liveTradeWindow, null);
+  const belowCent = liveFigures(row, { window: "24h", stat: { ...flow, dayVolume: { ...dayVolume, usd: "0.004", complete: true } } });
+  assert.equal(belowCent.volume.text, "<$0.01");
+  assert.equal(belowCent.liveTradeWindow, "24h");
+  const curve = coin("a", { activity: { ...coin("a").activity, window: "24h", to_ms: NOW - 100 },
+    live_inputs: { price_checkpoint: 52 } });
+  assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723+", "a price-only checkpoint cannot fence a curve volume");
+});
+
+test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {
+  const row = coin("a", { dex_volume: { usd: "500", usd_complete: true }, live_inputs: { price_checkpoint: 50 } });
+  const rank = { clockMs: NOW - 100, dexClockMs: NOW - 200, marketCheckpoint: 50, metrics: {
+    key: row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: "Coin A", lifecycle: "migrated", venue: "cetus",
+    icon_url: null, score: 1, volume_usd: "600", volume_complete: true, volume_below_cent: false, volume_source: "dex_volume",
+    activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 12, traders: null,
+  } } as const;
+  const sameMarket = liveFigures(row, { window: "1h", rank });
+  assert.equal(sameMarket.volume.text, "$600");
+  assert.equal(sameMarket.dexTrades, 12);
+  const olderRank = liveFigures(row, { window: "1h", rank: { ...rank, marketCheckpoint: 49 } });
+  assert.equal(olderRank.volume.text, "$500");
+  assert.equal(olderRank.dexTrades, 12);
+  assert.equal(liveFigures(row, { window: "24h", rank }).dexTrades, null);
+  const covered = { ...row, dex_swaps: { scope: "cetus_bluefin" as const, count: 16, to_ms: NOW - 150, market_checkpoint: 50 } };
+  const newerRead = liveFigures(covered, { window: "1h", rank });
+  assert.deepEqual([newerRead.dexTrades, newerRead.volume.text], [16, "$500"]);
+  const earlierInterval = liveFigures(covered, { window: "1h", rank: { ...rank, marketCheckpoint: 51 } });
+  assert.deepEqual([earlierInterval.dexTrades, earlierInterval.volume.text], [16, "$500"], "a higher checkpoint does not move the window endpoint backward");
+  const newerRank = liveFigures(covered, { window: "1h", rank: { ...rank, marketCheckpoint: 51, dexClockMs: NOW } });
+  assert.deepEqual([newerRank.dexTrades, newerRank.volume.text], [12, "$600"]);
+  const daily = { ...covered, activity: { ...covered.activity, window: "24h" as const } };
+  assert.equal(liveFigures(daily, { window: "24h", rank }).dexTrades, 16);
+  assert.equal(liveFigures({ ...daily, dex_swaps: { ...daily.dex_swaps, count: 0 } }, { window: "24h" }).dexTrades, 0);
+  assert.equal(liveFigures({ ...daily, dex_swaps: { ...daily.dex_swaps, count: null } }, { window: "24h" }).dexTrades, null);
 });
 
 test("⚡: every route names what it spends, in the coin it is paid in", () => {

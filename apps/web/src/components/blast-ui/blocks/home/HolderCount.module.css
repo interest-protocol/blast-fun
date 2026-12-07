@@ -12,3 +12,17 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.count:has(.change) {
+  inline-size: max-content;
+}
+
+.change {
+  flex: none;
+  font-size: .6875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change[data-direction="up"] { color: var(--c-up); }
+.change[data-direction="down"] { color: var(--c-down); }

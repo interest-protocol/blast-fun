@@ -12,7 +12,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
-import { STUB_URL } from "../lib/stub.ts";
+import { STUB_URL, stub } from "../lib/stub.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
@@ -482,6 +482,37 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
   const firstInGrid = await posts.nth(0).boundingBox();
   const secondInGrid = await posts.nth(1).boundingBox();
   assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
+});
+
+test("desktop: Trending shows live buys and sells on their coin without a reload", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await row("MOON").waitFor();
+  await live();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const moon = table.getByRole("row").filter({ has: page.getByRole("link", { name: "Paper Moon", exact: true }) });
+  await moon.waitFor();
+  const cue = moon.locator(".hm-pop");
+  assert.equal(await cue.count(), 0);
+
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  await cue.and(page.locator('[data-side="buy"]')).waitFor();
+  await stub.emitTrade({ symbol: "MOON", side: "sell", sui: 7 });
+  await cue.and(page.locator('[data-side="sell"]')).waitFor();
+});
+
+test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await row("MOON").waitFor();
+  await live();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const holders = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) }).locator(".tr-hold");
+  await holders.locator("[data-holder-change]").waitFor();
+  await assertEventually(async () => {
+    await stub.tick({ symbol: "AUG", holders: 52 });
+    return await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').isVisible();
+  }, "August's pool observations reach Trending");
 });
 
 test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {

@@ -4,7 +4,7 @@ import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
-import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
@@ -71,8 +71,17 @@ export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
-export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW): string {
-  return window === APP_HOME_DEFAULT_WINDOW ? APP_HOME_PATH : `${APP_HOME_PATH}?window=${window}`;
+export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW, { dexSwaps = true, liveMetrics = false } = {}): string {
+  const params = new URLSearchParams();
+  if (window !== APP_HOME_DEFAULT_WINDOW) params.set("window", window);
+  if (dexSwaps) params.set(HOME_DEX_SWAPS_PARAM, "1");
+  if (liveMetrics) params.set(HOME_LIVE_METRICS_PARAM, "1");
+  return params.size === 0 ? APP_HOME_PATH : `${APP_HOME_PATH}?${params}`;
+}
+
+/** Newest shape first, with older API request shapes for a rolling deploy. */
+export function appHomeReadPaths(window: HomeWindow): readonly [string, string, string] {
+  return [appHomePath(window, { liveMetrics: true }), appHomePath(window), appHomePath(window, { dexSwaps: false })];
 }
 
 const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);

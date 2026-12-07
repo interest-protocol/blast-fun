@@ -1144,6 +1144,73 @@
         "hot": {
           "description": "The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot.",
           "type": "boolean"
+        },
+        "dex_swaps": {
+          "description": "Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "cetus_bluefin"
+            },
+            "count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "scope",
+            "count",
+            "market_checkpoint",
+            "to_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

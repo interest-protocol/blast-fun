@@ -7,7 +7,7 @@ const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useRankings } = await import("./use-rankings");
-const { useRankMotion } = await import("./use-rank-motion");
+const { useRankMotion } = await import("#web/components/blast-ui/use-rank-motion.ts");
 const { HeaderRankingControls, RankingControls, useRankingsSlot } = await import("./RankingControls");
 const { createRankingsStore, RankingsSlot } = await import("./rankings-store");
 const coin = (id: string, price = "1") => ({ presale_id: id, price_usd: price }) as HomeCoin;

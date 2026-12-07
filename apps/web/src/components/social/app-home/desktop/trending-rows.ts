@@ -4,11 +4,11 @@
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
-import type { DesktopCoin, QuickBuySetting } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NO_FIGURE } from "#web/components/blast-ui/kit/Figures.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
-import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
+import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
 import { changeView, isNewInWindow, marketCapOf, SPOKEN_WINDOW, windowHasTrades } from "../home-coin-view";
@@ -42,10 +42,23 @@ export function countText(value: number): string {
   return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
 }
 
-/** The wire count includes commits and claims; the Trades column must not label those as swaps. */
-function tradesCount(row: AppHomeCoin): number | null {
+/** Activity events give the scoped tape count when the physical swap count is unknown. */
+function trackedTrades(row: AppHomeCoin, window: TrendingWindow): number | null {
   const { events, backers, claimers } = row.activity;
-  return backers > 0 || claimers > 0 ? null : events;
+  return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
+}
+
+function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {
+  if (figures.dexTrades !== null) {
+    const count = countText(figures.dexTrades);
+    return { text: `${count} DEX`, buyPct: null, say: `${count} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[timeframe]}` };
+  }
+  const trades = trackedTrades(row, timeframe);
+  if (trades === null) return null;
+  const { buyers, sellers } = row.activity;
+  const text = countText(trades);
+  return { text, buyPct: buyers + sellers > 0 ? buyers / (buyers + sellers) * 100 : null,
+    say: `${text} tracked trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers` };
 }
 
 export type TrendingRowInput = Readonly<{
@@ -58,17 +71,15 @@ export type TrendingRowInput = Readonly<{
   other: LiveFigures;
   quickBuy: QuickBuySetting | null;
   busy: boolean;
+  pop?: TradePop;
   /** Now, to tell a coin too young for the window from one nobody traded. */
   nowMs: number;
 }>;
 
-export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy, nowMs }: TrendingRowInput): DesktopTrendingRow {
+export function trendingRow({ row, coin, rank, timeframe, figures, other, quickBuy, busy, pop, nowMs }: TrendingRowInput): DesktopTrendingRow {
   const day = timeframe === "24h" ? figures : other;
   const dayChange = changeView(windowMove(row, day, "24h"));
   const price = figures.priceUsd ? readableUsdPrice(figures.priceUsd) : null;
-  const { buyers, sellers } = row.activity;
-  const trades = tradesCount(row);
-  const people = buyers + sellers;
   return {
     coin,
     rank,
@@ -78,15 +89,13 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     c1: trendingChange(row, figures, timeframe, nowMs),
     c2: trendingChange(row, other, OTHER_WINDOW[timeframe], nowMs),
     chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",
-    volume: figures.volumeUsd === null ? null : readableUsd(figures.volumeUsd),
+    volume: figures.volume.text,
+    volumeLabel: figures.volume.label,
     holders: figures.holders === null ? null : countText(figures.holders),
-    trades: trades === null ? null : {
-      text: countText(trades),
-      buyPct: people > 0 ? (buyers / people) * 100 : null,
-      say: `${countText(trades)} trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers`,
-    },
+    trades: tradesView(row, figures, timeframe),
     quickBuy,
     busy,
+    pop,
   };
 }
 
@@ -97,10 +106,10 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "price": return number(figures.priceUsd);
     case "c1": return windowMove(row, figures, timeframe);
     case "c2": return windowMove(row, other, OTHER_WINDOW[timeframe]);
-    case "vol": return number(figures.volumeUsd);
+    case "vol": return number(figures.volume.usd);
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
-    case "tx": return tradesCount(row);
+    case "tx": return figures.dexTrades ?? trackedTrades(row, timeframe);
     default: return null;
   }
 }

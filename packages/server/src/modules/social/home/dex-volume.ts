@@ -1,6 +1,6 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { HOME_WINDOW_MS, type HomeDexVolume, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOW_MS, type HomeCoin, type HomeDexVolume, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import type { HomeBounds } from "./sql.ts";
@@ -37,12 +37,14 @@ function volumeSql(includeTracked: boolean): string {
   trim_scale(CASE WHEN d.usd IS NULL AND t.usd IS NULL THEN NULL ELSE coalesce(d.usd, 0) + coalesce(t.usd, 0) END)::text AS usd,
   trim_scale(d.cetus_usd)::text AS cetus_usd,
   trim_scale(d.bluefin_usd)::text AS bluefin_usd,
+  CASE WHEN c.window_complete THEN d.swaps::text END AS swaps,
   c.window_complete AND d.unpriced = 0 AND t.unpriced = 0 AS complete,
   c.window_complete AND d.cetus_unpriced = 0 AS cetus_complete,
   c.window_complete AND d.bluefin_unpriced = 0 AS bluefin_complete
 FROM ${eligibleCoinsSql(includeTracked)} c
 CROSS JOIN LATERAL (
   SELECT sum(s.usd_value) AS usd,
+    count(*) AS swaps,
     sum(s.usd_value) FILTER (WHERE s.venue = 'cetus') AS cetus_usd,
     sum(s.usd_value) FILTER (WHERE s.venue = 'bluefin') AS bluefin_usd,
     count(*) FILTER (WHERE s.usd_value IS NULL) AS unpriced,
@@ -71,6 +73,7 @@ type VolumeRow = Readonly<{
   cetus_usd: string | null;
   bluefin_usd: string | null;
   complete: boolean;
+  swaps: string | null;
   cetus_complete: boolean;
   bluefin_complete: boolean;
 }>;
@@ -101,21 +104,13 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: Home
     : [];
   if (native.length === 0 && tracked.length === 0) return null;
   const values = [native, Math.max(volumeWindowStartMs(toMs, window), minFromMs), toMs, bounds.marketCheckpoint];
-  return { tracked: tracked.length > 0, values: tracked.length > 0 ? [...values, tracked] : values };
+  return { toMs, tracked: tracked.length > 0, values: tracked.length > 0 ? [...values, tracked] : values };
 }
 
-/** Physical Cetus and Bluefin swaps per coin. Coverage is independent of whether each swap was priced. */
-export async function readCoveredDexSwaps(db: ReadableDatabase, coins: readonly DexCoin[], bounds: HomeBounds, kinds: readonly string[]) {
-  const args = dexReadArgs(coins, "1h", bounds, kinds, 0);
-  if (!args) return new Map<string, number>();
-  const sql = `SELECT c.coin_type, (SELECT count(*)::text FROM chain_read_v1.dex_swap_volume s
-    WHERE s.coin_type = c.coin_type AND s.timestamp_ms >= $2::bigint AND s.timestamp_ms <= $3::bigint
-      AND s.checkpoint <= $4::bigint AND s.venue IN ('cetus', 'bluefin')) AS swaps
-    FROM ${eligibleCoinsSql(args.tracked)} c WHERE c.window_complete`;
-  assertChainReadThroughViews(sql);
-  const { rows } = await db.read<{ coin_type: string; swaps: string }>(sql, args.values);
-  return new Map(rows.map(row => [row.coin_type, Number(row.swaps)]));
-}
+export type HomeDexRead = Readonly<{
+  volume: HomeDexVolume;
+  swaps: NonNullable<HomeCoin["dex_swaps"]>;
+}>;
 
 /** Tracked coins can show priced swaps while their coverage fills the requested window. */
 export async function readDexVolumes(
@@ -125,15 +120,23 @@ export async function readDexVolumes(
   bounds: HomeBounds,
   kinds: readonly string[],
   minFromMs = 0,
-): Promise<ReadonlyMap<string, HomeDexVolume>> {
+): Promise<ReadonlyMap<string, HomeDexRead>> {
   const args = dexReadArgs(coins, window, bounds, kinds, minFromMs);
   if (!args) return new Map();
   const { rows } = await db.read<VolumeRow>(args.tracked ? TRACKED_VOLUME_SQL : VOLUME_SQL, args.values);
   return new Map(rows.map((row) => [row.coin_type, {
-    ...pricedVolume(row.usd, row.complete),
-    venues: {
-      cetus: pricedVolume(row.cetus_usd, row.cetus_complete),
-      bluefin: pricedVolume(row.bluefin_usd, row.bluefin_complete),
+    volume: {
+      ...pricedVolume(row.usd, row.complete),
+      venues: {
+        cetus: pricedVolume(row.cetus_usd, row.cetus_complete),
+        bluefin: pricedVolume(row.bluefin_usd, row.bluefin_complete),
+      },
+    },
+    swaps: {
+      scope: "cetus_bluefin",
+      count: row.swaps === null ? null : Number(row.swaps),
+      market_checkpoint: bounds.marketCheckpoint,
+      to_ms: args.toMs,
     },
   }]));
 }

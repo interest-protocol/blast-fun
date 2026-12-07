@@ -1975,15 +1975,20 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   const s = setup();
   const views: [string, number, number][] = [];
   const states: MarketStreamState[] = [];
+  const holderSamples: (number | undefined)[] = [];
   const sub = s.hub.subscribe({
     pools: [], homeLanes: ["new", "graduated"], expected: null,
-    listener: { state: (state) => states.push(state), homeLane: (lane, view) => views.push([lane, view.seq, view.coins.size]) },
+    listener: { state: (state) => states.push(state), homeLane: (lane, view) => {
+      views.push([lane, view.seq, view.coins.size]);
+      holderSamples.push(view.coins.get(1)?.s.ht);
+    } },
   });
   await settle();
   const source = s.source();
-  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true });
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true, home_lane_metrics: true });
   const sent = source.sets().at(-1)!;
   assert.deepEqual((sent as unknown as { home_lanes: string[] }).home_lanes, ["new", "graduated"]);
+  assert.ok("home_lane_metrics" in sent && sent.home_lane_metrics === true);
   source.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new", "graduated"] } });
   const coin = (i: number) => ({
     i, coin: `0x${(i + 1).toString(16).padStart(64, "0")}::c::C`, sym: `C${i}`, name: `C${i}`, dec: 9, x: "live", venue: "blast_curve", tr: true, born: 1,
@@ -1995,9 +2000,10 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   source.emit("home_lane", { lane: "new", seq: 4, part: [1, 2], add: [coin(1)] });
   source.emit("home_lane", { lane: "graduated", seq: 1, part: [0, 1], add: [], order: order([]) });
   assert.equal(states.at(-1), "live");
-  source.emit("home_lane", { lane: "new", seq: 5, stat: [{ i: 1, k: 9, t: 2, l: "live", m: "2.00", c: null, h: 3, p: 5, w: {} }] });
+  source.emit("home_lane", { lane: "new", seq: 5, stat: [{ i: 1, k: 9, t: 2, l: "live", m: "2.00", c: null, h: 3, ht: 2, p: 5, w: {} }] });
   source.emit("home_lane", { lane: "graduating", seq: 1, part: [0, 1], add: [], order: order([]) });
   assert.deepEqual(views, [["new", 4, 2], ["graduated", 1, 0], ["new", 5, 2]], "a lane the socket does not hold is ignored");
+  assert.equal(holderSamples.at(-1), 2);
   // Lanes whose membership stopped are stale (Home shows its recovery read), and live again once it is back.
   source.emit("status", { state: "stale", home_lanes: true });
   assert.equal(states.at(-1), "stale");
@@ -2031,6 +2037,7 @@ test("Home lanes on a relay without them: unavailable once the hello says so, th
   const sent = source.sets().at(-1)!;
   assert.deepEqual((sent as unknown as { home_lanes: string[] }).home_lanes, ["new"]);
   assert.notEqual(states.at(-1), "unavailable", "lanes are back: Home leaves the fallback");
+  assert.ok(!("home_lane_metrics" in sent), "an older socket does not receive unknown set fields");
   source.emit("set", { seq: sent.seq, ok: true, held: { pools: [VENUE], price_coins: [], presale: null, home_lanes: ["new"] } });
   // Leaving the fallback stops its pool subscription: the next set names no pools.
   fallback.stop();

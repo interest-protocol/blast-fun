@@ -53,7 +53,7 @@ export function homeRow(coin: HomeCoin): AppHomeCoin {
     progress_bps: migrated ? 10_000 : coin.curve?.progress_bps ?? null,
     known_deployer: false,
     links: NO_LINKS,
-    pool_key: migrated || coin.launch_id === null ? null : `blast_curve:${coin.launch_id}`,
+    pool_key: coin.pool_key ?? (migrated || coin.launch_id === null ? null : `blast_curve:${coin.launch_id}`),
   };
 }
 

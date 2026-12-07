@@ -101,6 +101,55 @@ test("tabs on a lane share one upstream topic per coin and the same encoded fram
   b.sub.stop();
 });
 
+test("lane metric subscribers receive dated holders and covered volume with the same sequence as legacy tabs", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const legacy = join();
+  const current = join();
+  hello(sockets[0]!);
+  assert.equal(current.frames("hint")[0]?.home_lane_metrics, true);
+  publish(membership(1, [1]));
+  const wanted = { pools: [], priceCoins: [], presale: null, homeLanes: ["new"] as const };
+  legacy.sub.set(wanted);
+  current.sub.set({ ...wanted, homeLaneMetrics: true });
+  const first = { ...stats(1, 21, "11.00"), health: { holders: 42 }, volume_24h: { usd: "0.004", usd_complete: false } };
+  sockets[0]!.receive(first);
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const old = legacy.frames("home_lane").at(-1);
+  const updated = current.frames("home_lane").at(-1);
+  assert.equal(updated.seq, old.seq);
+  assert.equal(updated.stat[0].h, 42);
+  assert.equal(updated.stat[0].ht, 21_000);
+  assert.equal(updated.stat[0].hk, 21);
+  assert.deepEqual(updated.stat[0].dv, ["0.004", false, 21, 21_000]);
+  assert.ok(!("ht" in old.stat[0]) && !("hk" in old.stat[0]) && !("dv" in old.stat[0]));
+
+  sockets[0]!.receive({ ...stats(1, 22, "12.00"), holders: null });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const next = current.frames("home_lane").at(-1);
+  assert.equal(next.stat[0].ht, 21_000, "a price-only update cannot re-date the holder sample");
+  assert.equal(next.stat[0].hk, 21);
+  assert.deepEqual(next.stat[0].dv, ["0.004", false, 21, 21_000], "the volume keeps its own checkpoint");
+  sockets[0]!.receive({ ...first, ...envelope(23, "23:0:9:0"), market: { ...first.market, market_cap_usd: "12.00" } });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const refreshed = current.frames("home_lane").at(-1);
+  assert.equal(refreshed.seq, next.seq + 1, "an unchanged figure still advances its observation");
+  assert.equal(refreshed.stat[0].ht, 23_000);
+  assert.equal(refreshed.stat[0].hk, 23);
+  assert.deepEqual(refreshed.stat[0].dv, ["0.004", false, 23, 23_000]);
+
+  const reconnect = join();
+  reconnect.sub.set({ ...wanted, homeLaneMetrics: true });
+  const snapshot = reconnect.frames("home_lane").at(-1);
+  assert.equal(snapshot.seq, refreshed.seq);
+  assert.deepEqual(snapshot.part, [0, 1]);
+  assert.equal(snapshot.add[0].s.hk, 23);
+  assert.deepEqual(snapshot.add[0].s.dv, refreshed.stat[0].dv);
+  legacy.sub.stop();
+  current.sub.stop();
+  reconnect.sub.stop();
+});
+
 test("a lane that takes a topic a coin page already holds gets that topic's latest numbers", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, publish } = harness();

@@ -2,6 +2,7 @@
    with "load more" fade in 28 ms apart. */
 [data-blast-ui] .wrap {
   position: relative;
+  min-inline-size: 0;
 }
 
 [data-blast-ui] .enter[data-enter="1"] {
@@ -111,7 +112,7 @@
     min-inline-size: 3.125rem;
   }
 
-  [data-blast-ui] .row .holderCount {
+  [data-blast-ui] .row .holderCount:not(:has([data-holder-change])) {
     inline-size: 2.375rem;
     gap: .125rem;
   }

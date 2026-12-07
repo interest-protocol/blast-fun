@@ -94,7 +94,7 @@ export class Board {
     return coin;
   }
 
-  row(n: number, window: string) {
+  row(n: number, window: string, holderBaseline = false) {
     const now = Date.now();
     const coin = this.coins.get(n)!;
     const s = this.stats.get(n)!;
@@ -114,6 +114,9 @@ export class Board {
       price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },
       spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], holders: s.holders, holders_as_of_ms: now - 5_000, fdv_usd: `${s.cap}.00`,
+      ...(holderBaseline && { holder_baseline_5m: {
+        holders: s.holders, holders_at_start: 40, market_checkpoint: 100, as_of_ms: now - 1_000, valid_until_ms: now + 60_000,
+      } }),
       activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, buyers: 3, sellers: 1, backers: 0, claimers: 0, bought: [AMOUNT], sold: [], committed: [], latest_ms: now - 10_000, preview: [] },
       sale: null, top_holders: { holders: [], share_bps: null },
       discussion: { posts: 0 }, rank: { score: 100 - Math.max(0, index), why: "volume" },
@@ -123,10 +126,10 @@ export class Board {
     };
   }
 
-  read(window: string) {
+  read(window: string, holderBaseline = false) {
     return {
       window, clock_ms: Date.now(), as_of: { checkpoint: 100, timestamp_ms: Date.now() - 1_000, lag_ms: 1_000 },
-      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window))])),
+      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window, holderBaseline))])),
     };
   }
 
@@ -136,6 +139,7 @@ export class Board {
     return {
       type: "coin_stats", coin: this.coins.get(n)!.coinType, pool_key: poolOf(n), checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:${n}:0`, provenance,
       market: { market_cap_usd: `${s.cap}.00`, change_24h_bps: String(s.change) }, holders: s.holders, progress_bps: s.progress,
+      volume_24h: { usd: `${s.vol}.00`, usd_complete: true },
       windows: Object.fromEntries(WINDOWS.map((w) => [w, { volume_usd: `${s.vol}.00`, change_bps: String(s.change) }])),
     };
   }

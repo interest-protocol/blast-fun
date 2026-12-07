@@ -1,7 +1,8 @@
-import { readableUsdPrice } from "../../../../../lib/market-format.ts";
+import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
-import { holdersLabel } from "../holder-count-text.ts";
+import type { CoinActivityView } from "../CoinActivity.tsx";
+import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
@@ -21,6 +22,7 @@ export type DesktopCoin = Readonly<{
   priceUsd: string | null;
   marketCap: string | null;
   holders?: number | null;
+  holderChange?: RecentHolderChange;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("3m", "2h", "1d"). */
   age: string | null;
@@ -41,6 +43,7 @@ export type DesktopCoin = Readonly<{
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
+  activity?: CoinActivityView;
 }>;
 
 /**
@@ -64,10 +67,8 @@ export type QuickBuySetting = Readonly<{
 export type TradePop = Readonly<{
   id: number;
   side: "buy" | "sell";
-  usd: number;
-  /** The rare big buy: the gradient bubble. The screen decides how often one may show. */
-  huge?: boolean;
-}>;
+  expiresAt?: number;
+}> & (Readonly<{ usd: string | number; huge?: boolean }> | Readonly<{ usd: null; quote: string | null }>);
 
 /**
  * The bolt's spoken name, as the board words it for each state. A bolt that cannot buy says what the
@@ -84,9 +85,10 @@ export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
 
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
-  const tier = pop.side === "sell" ? "small" : pop.huge ? "huge" : pop.usd >= 100 ? "big" : "small";
-  const amount = pop.usd >= 1000 ? `${Math.round(pop.usd / 100) / 10}K` : String(pop.usd);
-  return { tier, text: `${pop.side === "sell" ? "−" : "+"}$${amount}` };
+  const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : Number(pop.usd) >= 100 ? "big" : "small";
+  const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
+  const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
+  return { tier, text };
 }
 
 /**
@@ -131,5 +133,6 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
+  if (coin.activity) parts.push(coin.activity.volume.label, ...(coin.activity.dexSwaps ? [coin.activity.dexSwaps.label] : []));
   return parts.join(", ");
 }

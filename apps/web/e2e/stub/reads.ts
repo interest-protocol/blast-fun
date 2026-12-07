@@ -89,14 +89,15 @@ function holdings(board: Board) {
 }
 
 /** A Board row as `/api/social/home` answers it: the app Home's own row, minus its app-only fields, plus the asked-for details. */
-const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "hot", "links", "pool_key"] as const;
+const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "hot", "links"] as const;
 function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
-  const row: Record<string, unknown> = { ...board.row(coin.n, window) };
+  const row: Record<string, unknown> = { ...board.row(coin.n, window, url.searchParams.get("live_metrics") === "1") };
   const s = board.stats.get(coin.n)!;
   for (const key of APP_ONLY) delete row[key];
   const on = (name: string) => url.searchParams.get(name) === "1";
   if (!on("curve")) { delete row.curve; delete row.graduated_ms; }
   if (!on("live_inputs")) delete row.live_inputs;
+  if (!on("live_metrics")) delete row.pool_key;
   if (on("mobile_market")) row.mobile_market = { market_cap_usd: usd(s.cap), change_1h_bps: s.change };
   if (on("dex_volume")) {
     const dex = coin.lane === "graduated" ? usd(s.vol) : "0";

@@ -3,12 +3,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { solidLarge } from "#web/components/launchpad/activity/solid-event.ts";
+import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -39,6 +40,9 @@ const BOARD_REFRESH_MS = 30_000;
 const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
+const MAX_RECENT_TRADES = 512;
+/** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
+const TRADE_POP_MS = 1_000;
 
 /** The latest real buy on a coin this Home lists, for the phone's ticker. */
 export type HomeBuy = Readonly<{ id: string; coin: AppHomeCoin; actor: string | null; amount: number; pay: string; big: boolean }>;
@@ -169,24 +173,57 @@ export function hasCurrentHomeLane(
  */
 export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean) {
   const [state, setState] = useState<HomeTrades>(NO_TRADES);
-  const push = (row: AppHomeCoin, side: "buy" | "sell", usd: number, buy: Omit<HomeBuy, "coin"> | null) => setState((previous) => {
-    const seq = previous.seq + 1;
-    const pops = new Map(previous.pops);
-    pops.set(homeCoinKey(row), { id: seq, side, usd: Math.max(1, Math.round(usd)), huge: solidLarge(String(usd)) });
-    return { pops, seq, buy: buy ? { ...buy, coin: row } : previous.buy };
-  });
+  const seen = useRef(new Set<string>());
+  const nextExpiry = Math.min(...Array.from(state.pops.values(), (pop) => pop.expiresAt ?? Infinity));
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setState((previous) => ({ ...previous, pops: new Map([...previous.pops].filter(([, pop]) => (pop.expiresAt ?? 0) > now)) }));
+    }, Math.max(0, nextExpiry - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry]);
+  const push = (row: AppHomeCoin, cursor: string, side: "buy" | "sell", usd: string | null | undefined,
+    quoteType: string | null | undefined, quoteAtoms: string | null | undefined, buy: Omit<HomeBuy, "coin"> | null) => {
+    const key = homeCoinKey(row);
+    const trade = `${key}:${side}:${cursor}`;
+    if (seen.current.has(trade)) {
+      // The market cue can arrive before its activity hint, which supplies the buyer for the ticker.
+      if (buy) setState((previous) => previous.buy?.id === buy.id ? previous : { ...previous, buy: { ...buy, coin: row } });
+      return;
+    }
+    seen.current.add(trade);
+    const oldest = seen.current.values().next().value;
+    if (seen.current.size > MAX_RECENT_TRADES && oldest !== undefined) seen.current.delete(oldest);
+
+    const quote = quoteType ? createQuoteOf(quoteType) : null;
+    const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
+    const value = exactDecimal(usd);
+    const expiresAt = Date.now() + TRADE_POP_MS;
+    setState((previous) => {
+      const seq = previous.seq + 1;
+      const pops = new Map(previous.pops);
+      if (!pops.has(key) && pops.size >= MAX_RECENT_TRADES) {
+        const first = pops.keys().next().value;
+        if (first !== undefined) pops.delete(first);
+      }
+      pops.set(key, usd && value && value.n > 0n
+        ? { id: seq, side, usd, expiresAt, huge: solidLarge(usd) }
+        : { id: seq, side, usd: null, expiresAt, quote: quoteText });
+      return { pops, seq, buy: buy ? { ...buy, coin: row } : previous.buy };
+    });
+  };
   const fromHint = useEffectEvent((hint: FreshnessHint) => {
     const trade = hint.trade;
     if (!trade?.kind || !trade.timestampMs || Date.now() - trade.timestampMs > FRESH_TRADE_MS) return;
     const row = all.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) || (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
     if (!row) return;
-    const usd = Number(trade.usd ?? 0);
     const quote = trade.quoteType ? createQuoteOf(trade.quoteType) : null;
     const amount = quote && trade.quoteAtoms ? Number(trade.quoteAtoms) / 10 ** quote.decimals : null;
     const buy = trade.kind === "trade_buy" && quote && amount && amount > 0
       ? { id: trade.cursor, actor: trade.actor ?? null, amount, pay: quote.symbol, big: solidLarge(trade.usd) }
       : null;
-    push(row, trade.kind === "trade_buy" ? "buy" : "sell", usd, buy);
+    push(row, trade.cursor, trade.kind === "trade_buy" ? "buy" : "sell", trade.usd, trade.quoteType, trade.quoteAtoms, buy);
   });
   useEffect(() => {
     if (!enabled) return;
@@ -195,7 +232,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean) {
   const onTrade = (trade: MarketTradeCue) => {
     if (Date.now() - trade.timestamp_ms > FRESH_TRADE_MS) return;
     const row = all.find((coin) => coinKey(coin.coin_type) === trade.coin_type);
-    if (row) push(row, trade.side, Number(trade.usd ?? 0), null);
+    if (row) push(row, trade.cursor, trade.side, trade.usd, trade.quote_type, trade.quote_atoms, null);
   };
   return { state, onTrade };
 }

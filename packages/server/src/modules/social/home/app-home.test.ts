@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { appHomeColumns, linksOf, livePoolKey, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
+import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
+import { appHomeColumns, linksOf, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -89,7 +90,8 @@ test("window: 5m and 6h are accepted, 1h is the default, anything else is refuse
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
   assert.equal(parseAppHomeWindow(new URLSearchParams("")), "1h");
-  for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest"]) {
+  assert.equal(parseAppHomeWindow(new URLSearchParams("window=24h&dex_swaps=1&live_metrics=1")), "24h");
+  for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest", "dex_swaps=0", "dex_swaps=1&dex_swaps=1", "live_metrics=0", "live_metrics=1&live_metrics=1"]) {
     assert.throws(() => parseAppHomeWindow(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
   }
 });

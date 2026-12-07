@@ -25,6 +25,8 @@ import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTab
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
+import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
+import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -418,9 +420,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
-  const page = useTrendingPage(window, sort, limit, live);
+  const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, window);
+  const { figuresOf, pops } = useRowFigures(rows, window, page.rankMetrics);
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -438,7 +440,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     <ListCard
       empty={page.failed ? "Trending did not load" : page.data && rows.length === 0 ? "Nothing trending yet" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rows={ordered} trading={trading} balances={balances}
+      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} trading={trading} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
@@ -454,7 +456,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
 }
 
 /** One list of Home rows (Trending, Following), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more }: Readonly<{
+function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup }: Readonly<{
   heading: string;
   rows: readonly AppHomeCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -467,18 +469,28 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   loading: boolean;
   empty: string | null;
   more?: ReactNode;
+  rankGroup?: string;
 }>) {
+  const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
+  const shown = rankGroup ? held : rows;
+  const nodes = shown.map((row) => {
+    const key = homeCoinKey(row);
+    return coinNode(row, {
+      column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, view: "list",
+      buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
+    });
+  });
   return <PhoneListCard empty={empty} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
-    rows: rows.map((row) => {
-      const key = homeCoinKey(row);
-      return coinNode(row, {
-        column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, view: "list",
-        buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-        pop: pops.get(key) ?? null, onBuy,
-      });
-    }),
+    rows: rankGroup ? <RankMotion group={rankGroup} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
+      {nodes.map((node, index) => {
+        const key = homeCoinKey(shown[index]!);
+        const missing = inactive.has(key);
+        return <div data-list-row={key} inert={missing} key={key}>{node}</div>;
+      })}
+    </RankMotion> : nodes,
   }]} />;
 }
 

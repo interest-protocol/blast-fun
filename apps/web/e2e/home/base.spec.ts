@@ -9,6 +9,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 
 import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -27,10 +28,10 @@ const checkedLane = (page: Page) => lanePill(page).locator('[role="radio"][aria-
 const selectedTab = async (page: Page) =>
   (await page.getByRole("tablist", { name: "Home lists" }).getByRole("tab", { selected: true }).innerText()).split("\n")[0]!.trim();
 
-/** What a row says about its coin: the coin link's label, or its text (the graduated line row has no label). */
+/** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 async function rowText(row: Locator): Promise<string> {
   const link = row.locator("a[href^='/coin/']").first();
-  return (await link.getAttribute("aria-label")) ?? (await link.innerText()).replace(/\s+/g, " ");
+  return (await link.ariaSnapshot()).split("\n")[0] ?? "";
 }
 
 /** Shows the row on the phone: a coin of another stage needs that lane picked first. */
@@ -83,23 +84,44 @@ for (const frame of FRAMES) {
     assert.equal(await home.row("MOON").getByRole("img", mark).count(), 0);
   });
 
-  test(`${frame}: price, market cap and change tick live for each kind of coin`, async (t) => {
+  test(`${frame}: price, market cap, holders and covered volume tick live for each kind of coin`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     await home.live();
+    const change = frame === "phone" ? 33.3 : 27.1;
+    const capPct = frame === "phone" ? 20 : 25;
     for (const [kind, symbol] of KINDS) {
       await showRow(home.page, frame, symbol);
       const row = home.row(symbol);
       await row.waitFor();
       const before = await rowText(row);
-      const state = await stub.tick({ symbol, capPct: 20, change: 33.3 });
+      const holders = 321;
+      const volume = 723;
+      const state = await stub.tick({ symbol, capPct, change, holders, volume });
       // The row rounds to its own precision ($17.8K, $178K): match the stub's cap within that rounding.
       await eventually(async () => {
         const now = await rowText(row);
         const shown = marketCap(now);
-        return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && /33\.3%/.test(now);
-      }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and 33.3% (row says "${await rowText(row)}"; before "${before}")`);
+        return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && now.includes(`${change}%`);
+      }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and ${change}% (row says "${await rowText(row)}"; before "${before}")`);
+      await row.locator(`[data-holder-count="${holders}"]`).waitFor();
+      await row.locator('[data-holder-change="281"][title="281 more holders over 5 minutes"]').waitFor();
+      await row.locator('[title="24h volume: $723"]').waitFor();
     }
+    await home.context.setOffline(true);
+    await home.page.waitForFunction(() => !navigator.onLine);
+    const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
+    await home.context.setOffline(false);
+    await reconnected;
+    await home.live();
+
+    await showRow(home.page, frame, "MOON");
+    const moon = home.row("MOON");
+    await moon.waitFor();
+    await stub.tick({ symbol: "MOON", holders: 39, volume: 724 });
+    await moon.locator('[data-holder-count="39"]').waitFor();
+    await moon.locator('[data-holder-change="-1"][title="1 fewer holder over 5 minutes"]').waitFor();
+    await moon.locator('[title="24h volume: $724"]').waitFor();
   });
 
   test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {

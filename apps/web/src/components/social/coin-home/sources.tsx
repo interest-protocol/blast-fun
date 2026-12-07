@@ -34,7 +34,7 @@ import { useSortPrefetch } from "./use-sort-prefetch";
 import { newerHomePrice, useHomePrices } from "./use-home-prices";
 import { useLiveCoins, type RankedCoin } from "./use-live-coins";
 import { useListedRefresh, useLiveSaleRows } from "./use-live-sale-rows";
-import { useRankMotion } from "./use-rank-motion";
+import { useRankMotion } from "#web/components/blast-ui/use-rank-motion.ts";
 import { useRankings, type Rankings } from "./use-rankings";
 import { RankingControls, useRankingsSlot } from "./RankingControls";
 import { NewLaunchEmpty } from "./HomeControls";
@@ -192,7 +192,7 @@ function CoinListResult({ empty, props, result }: Readonly<{ empty: boolean; pro
     className={styles.coinResult} data-list-none={empty || undefined}>{result}</div>;
 }
 
-function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; cues: ReadonlyMap<string, SolidCue>; seed?: ReadonlyMap<string, SolidCue>; list: ReturnType<typeof useRankMotion>; rankings?: Rankings; swapping: boolean }>) {
+function CoinRows({ coins, props, latest, checkpoint, cues, seed, list, rankings, swapping }: Readonly<{ coins: readonly RankedCoin<HomeListCoin>[]; props: ListProps; latest: ReturnType<typeof useHomePrices>; checkpoint: number; cues: ReadonlyMap<string, SolidCue>; seed?: ReadonlyMap<string, SolidCue>; list: ReturnType<typeof useRankMotion<HTMLOListElement>>; rankings?: Rankings; swapping: boolean }>) {
   const cueFor = (key: string) => {
     const live = cues.get(key);
     const quiet = seed?.get(key);

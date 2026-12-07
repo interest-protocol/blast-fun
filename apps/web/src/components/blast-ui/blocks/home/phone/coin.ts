@@ -1,7 +1,9 @@
+import type { RecentHolderChange } from "../holder-count-text.ts";
 import { useState } from "react";
 
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
+import type { CoinActivityView } from "../CoinActivity.tsx";
 
 /**
  * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
@@ -21,6 +23,7 @@ export type PhoneCoin = Readonly<{
   /** As shown: "$9.4K". */
   marketCap: string | null;
   holders?: number | null;
+  holderChange?: RecentHolderChange;
   /** The 24-hour change as shown ("+1.8%", "−6.0%"). */
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("2m", "1h", "3d"). */
@@ -43,6 +46,7 @@ export type PhoneCoin = Readonly<{
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the digits that changed. */
   tick?: number;
+  activity?: CoinActivityView;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;
 }>;

@@ -60,6 +60,15 @@ test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint w
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });
 
+test("a coin shared between lanes keeps its own latest holder and volume observations", () => {
+  const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, dv: ["3", true, 5, NOW] });
+  const next = stat({ k: 9, t: NOW + 100, m: "2.00", h: null });
+  const stats = laneStats({ new: view([laneCoin(1, 0, { s: next })]), graduating: view([laneCoin(1, 0, { s: old })]) });
+  const value = stats.get(statKey(`${ID(1)}::c::C`));
+  assert.equal(value?.marketCapUsd, "2.00");
+  assert.deepEqual([value?.holders, value?.holdersAtMs, value?.dayVolume], [12, NOW, { usd: "3", complete: true, checkpoint: 5, atMs: NOW }]);
+});
+
 test("arrivals: a 40 % crossing and a migration; churn under the cut is none", () => {
   const live = { lifecycle: "live", progressBps: 3_900 };
   assert.equal(statArrival(live, { lifecycle: "live", progressBps: 4_000 }), "graduating");
@@ -116,11 +125,12 @@ test("lane board: a read row takes the lane's newer unstreamed numbers, never ol
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
   const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");
   assert.equal(next.holdersAtMs, first.holdersAtMs);
+  assert.equal(next.holdersCheckpoint, first.holdersCheckpoint);
   assert.deepEqual(next.windows, {});
   const migrated = { ...first, lifecycle: "migrated" };
   assert.equal(mergeStat(migrated, frame(1, { checkpoint: 102, lifecycle: "live" })).lifecycle, "migrated");
@@ -199,13 +209,12 @@ test("live board: launches top New, a crossing joins Graduating by progress, a m
   assert.equal(liveBoard(read, [], new Map()).new.length, 2);
 });
 
-test("live board: a launch row keeps the read's `hot`, so the newest coins can still wear the flame", () => {
-  const read = { new: [coin(1, { hot: true }), coin(2, { hot: false })], graduating: [], graduated: [] };
-  // The laneless path: `useLaunches` builds these rows from the launch stream, which decides no `hot`,
-  // and a launch row shadows the read's row for the same coin.
+test("live board: the launch order keeps the committed metadata and holder baseline when HTTP catches up", () => {
+  const snapshot = { holders: 15, holders_at_start: 10, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
+  const read = { new: [coin(1, { hot: true, holder_baseline_5m: snapshot }), coin(2, { hot: false })], graduating: [], graduated: [] };
   const board = liveBoard(read, [coin(1), coin(2), coin(9)], new Map());
-  assert.deepEqual(board.new.map((row) => [row.symbol, row.hot]), [["C1", true], ["C2", false], ["C9", undefined]],
-    "a shadowing launch carries the read's verdict either way; a launch the read does not hold stays cold");
+  assert.deepEqual(board.new.map((row) => [row.symbol, row.hot]), [["C1", true], ["C2", false], ["C9", undefined]]);
+  assert.deepEqual(board.new[0]?.holder_baseline_5m, snapshot);
 });
 
 test("the glow: only a visible arrival, never a filtered-out coin or rank churn", () => {

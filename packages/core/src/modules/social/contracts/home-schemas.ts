@@ -13,6 +13,7 @@ import {
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
+import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { HOME_V1_WINDOWS } from "./home.ts";
 
@@ -217,11 +218,25 @@ export const homeCoinSchema = z.strictObject({
     ),
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
+  pool_key: z.string().regex(POOL_KEY).nullable().optional().describe("The current market's subscription key. Discover returns it with live_metrics=1."),
+  holder_baseline_5m: z.strictObject({
+    holders: homeIntegerSchema.min(0),
+    holders_at_start: homeIntegerSchema.min(0),
+    market_checkpoint: homeIntegerSchema.min(0),
+    as_of_ms: feedItemDefinitions.millis,
+    valid_until_ms: feedItemDefinitions.millis,
+  }).optional().describe("Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window."),
   fdv_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)]),
   activity: homeActivitySchema,
   dex_volume: homeDexVolumeSchema
     .describe("Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown.")
     .optional(),
+  dex_swaps: z.strictObject({
+    scope: z.literal("cetus_bluefin"),
+    count: homeIntegerSchema.min(0).nullable(),
+    market_checkpoint: homeIntegerSchema.min(0),
+    to_ms: feedItemDefinitions.millis,
+  }).optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -251,14 +266,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, holder_baseline_5m: true, pool_key: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, holder_baseline_5m: true, pool_key: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

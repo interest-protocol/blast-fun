@@ -6,7 +6,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 
 import { NO_CHOICE, liveFigures, type LaneChoice } from "./app-home-model.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, phoneFilter } from "./home-coin-view.ts";
+import { changeView, homeCoinView, phoneFilter, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -20,7 +20,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     live_inputs: { circulating_supply: "1000000000000000000" },
     // The window's own counts. A row that traded is the ordinary case; `events: 0` is the coin
     // whose dollar price only moved because SUI did.
-    activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 3, events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0, bought: [], sold: [] },
+    activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 3, events: 7, buyers: 2, sellers: 1, backers: 0, claimers: 0, bought: [], sold: [], committed: [] },
     ...over,
   } as unknown as AppHomeCoin;
 }
@@ -43,8 +43,19 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
 });
 
+test("view: elapsed holder history expires even when the stream is quiet", () => {
+  const row = coin("a", { holder_baseline_5m: {
+    holders: 22, holders_at_start: 17, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000,
+  } });
+  const figures = liveFigures(row);
+  const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs });
+  assert.equal(view(NOW).holderChange?.count, 5);
+  assert.equal(view(NOW + 1000).holderChange, undefined);
+  assert.equal(view(NOW + 1000).holders, 22);
+});
+
 test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
-  const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [] }, ...over });
+  const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] }, ...over });
   const quiet = still();
   assert.equal(homeCoinView(quiet, liveFigures(quiet), { column: "new", hot: false, nowMs: NOW }).change, null,
     "the server quotes the move in dollars, so an untraded curve reads as SUI's day, not its own");
@@ -58,6 +69,19 @@ test("view: a coin nobody traded shows no percentage, whatever the dollar price 
   assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
 });
 
+test("the price chart adds the latest price after its history and ignores an older tick", () => {
+  const row = coin("a", { price_as_of_ms: NOW - 2_000, spark: [
+    [NOW - 5_000, "0.000018"], [NOW - 4_000, "0.000019"], [NOW - 3_000, "0.000017"], [NOW - 2_000, "0.00002"],
+  ] });
+  const ctx = { column: "new", hot: false, nowMs: NOW } as const;
+  const read = homeCoinView(row, liveFigures(row), ctx);
+  const tick = { coin_type: row.coin_type, usd_price: "0.000022", as_of_ms: NOW };
+  const updated = homeCoinView(row, liveFigures(row, { price: tick }), ctx);
+  assert.deepEqual(updated.spark, [...read.spark!, 0.000022]);
+  assert.equal(updated.sparkPeriod, "24h");
+  assert.deepEqual(homeCoinView(row, liveFigures(row, { price: { ...tick, as_of_ms: NOW - 3_000 } }), ctx).spark, read.spark);
+});
+
 test("a lane placeholder cannot confirm nobody traded", () => {
   const quiet = coin("quiet", { last_trade_ms: null, change_24h_bps: null });
   const activity = {
@@ -68,6 +92,15 @@ test("a lane placeholder cannot confirm nobody traded", () => {
   const full = { ...quiet, activity: { ...activity, from_ms: NOW - 86_400_000 } };
   assert.equal(homeCoinView(laneOnly, liveFigures(laneOnly), ctx).changeMissing, "no-baseline");
   assert.equal(homeCoinView(full, liveFigures(full), ctx).changeMissing, "no-trades");
+  const migrated = { ...full, venue: "cetus", lifecycle: "migrated" };
+  assert.equal(homeCoinView(migrated, liveFigures(migrated), ctx).changeMissing, "no-baseline", "an empty tape cannot prove there were no DEX swaps");
+  const covered = { ...migrated, dex_swaps: { scope: "cetus_bluefin" as const, count: 0, to_ms: NOW, market_checkpoint: 50 } };
+  assert.equal(homeCoinView(covered, liveFigures(covered), ctx).changeMissing, "no-trades");
+  const lagging = { ...covered, dex_swaps: { ...covered.dex_swaps, to_ms: NOW - 60_000 } };
+  assert.equal(homeCoinView(lagging, liveFigures(lagging), ctx).changeMissing, "no-baseline", "an older window cannot certify the latest zeros");
+  const swaps = { ...covered, change_24h_bps: 180, activity: { ...covered.activity, window: "1h" as const, from_ms: NOW - 3_600_000 }, dex_swaps: { ...covered.dex_swaps, count: 3 } };
+  const daily = liveFigures(swaps, { window: "24h" });
+  assert.deepEqual([daily.dexTrades, homeCoinView(swaps, daily, ctx).change?.text], [null, "+1.8%"], "unpriced hourly trades establish activity for the daily comparison");
 });
 
 test("claim-only activity cannot turn quote repricing into a coin move", () => {
@@ -82,6 +115,29 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
   assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1"), null, "sort sees the same absence");
+});
+
+test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {
+  const base = coin("rollover");
+  const row: AppHomeCoin = {
+    ...base,
+    venue: "cetus",
+    lifecycle: "migrated",
+    last_trade_ms: null,
+    activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000, buyers: 0, sellers: 0 },
+    dex_swaps: { scope: "cetus_bluefin", count: 3, market_checkpoint: 50, to_ms: NOW },
+    dex_volume: {
+      usd: "20", usd_complete: true,
+      venues: { cetus: { usd: "20", usd_complete: true }, bluefin: { usd: "0", usd_complete: true } },
+    },
+    volume_usd: "20",
+  };
+  const earlier = liveFigures(row, { window: "1h" });
+  assert.equal(windowHasTrades(row, earlier, "1h"), true);
+  const rolled = { ...earlier, dexTrades: 0, dexAsOfMs: NOW + 60_000 };
+  assert.equal(windowHasTrades(row, rolled, "1h"), false);
+  const stale = { ...row, dex_swaps: { ...row.dex_swaps!, to_ms: NOW - 7_200_000 } };
+  assert.equal(windowHasTrades(stale, liveFigures(stale, { window: "1h" }), "1h"), null);
 });
 
 test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {

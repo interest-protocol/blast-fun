@@ -14,6 +14,8 @@ import {
   SOCIAL_HOME_ACTIVITY_STREAM_ROUTE,
   HOME_CURVE_PARAM,
   HOME_PRESALES_PARAM,
+  HOME_DEX_SWAPS_PARAM,
+  HOME_LIVE_METRICS_PARAM,
   HOME_DEX_VOLUME_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
@@ -27,7 +29,7 @@ import {
   SOCIAL_HOME_ROUTE,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
@@ -131,19 +133,19 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
    * answer per window and visibility for the fleet. The flags match the web
    * Discover's, so a 1h or 24h New base is shared with it.
    */
-  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"]): readonly [string, ReadLoad<AppHome>] => {
+  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], includeLiveMetrics = false): readonly [string, ReadLoad<AppHome>] => {
     const ctxRead: HomeReadContext = {
       nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
-      includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
-      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false,
+      includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeDexSwaps: true, includeCurve: true,
+      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeLiveMetrics,
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
       const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
       return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
     };
-    const key = JSON.stringify([window, hiddenKinds]);
-    return [key, sharedLoad(dependencies.shared, `app.home:v1:${key}`, load, now)];
+    const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : [])]);
+    return [key, sharedLoad(dependencies.shared, `app.home:v2:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
@@ -153,13 +155,19 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeRecentBuyUsd = recentBuys === HOME_RECENT_BUYS_WITH_USD;
       // Presales not trading yet, and live curves traded in the window, are Trending candidates only: the other orders rank traded markets.
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && query.sort === "relevant";
-      const ctxRead = { ...context(ctx), ...marketOptions(params), trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales };
+      const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
+      const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
+      const market = marketOptions(params);
+      const ctxRead = {
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps,
+        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeLiveMetrics,
+      };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...(includeDexSwaps ? [true] : []), ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
@@ -169,9 +177,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
      * Discover's, so a 1h or 24h New base is shared with it.
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
-      const window = parseAppHomeWindow(new URL(ctx.request.url).searchParams);
-      const [key, load] = appHome(window, ctx.hiddenKinds);
-      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, { now });
+      const params = new URL(ctx.request.url).searchParams;
+      const window = parseAppHomeWindow(params);
+      const [key, load] = appHome(window, ctx.hiddenKinds, params.has(HOME_LIVE_METRICS_PARAM));
+      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, {
+        now,
+        project: params.has(HOME_DEX_SWAPS_PARAM) ? undefined : withoutDexSwaps,
+      });
     }),
     /**
      * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
@@ -279,12 +291,23 @@ export type SocialHomeRoutes = ReturnType<typeof createSocialHomeRoutes>;
  * Spend the same ten-second freshness budget at origin and edge, never twice.
  * `fresh`: an answer its owner can withdraw is never served stale either.
  */
+function withoutDexSwaps(value: AppHome): AppHome {
+  const columns = { ...value.columns };
+  for (const column of APP_HOME_COLUMNS) {
+    columns[column] = columns[column].map((coin) => {
+      const { dex_swaps, ...legacy } = coin;
+      return dex_swaps === undefined ? coin : legacy;
+    });
+  }
+  return { ...value, columns };
+}
+
 async function cachedResponse<T>(
   ctx: SocialRequestContext,
   cache: ReadCache<T> | undefined,
   key: string,
   load: ReadLoad<T>,
-  options: Readonly<{ fresh?: boolean; now?: () => number }> = {},
+  options: Readonly<{ fresh?: boolean; now?: () => number; project?: (value: T) => T }> = {},
 ): Promise<Response> {
   let ageMs = 0;
   let readAtMs = options.now?.() ?? 0;
@@ -292,7 +315,7 @@ async function cachedResponse<T>(
     ? await cache.read(key, load, (age) => { ageMs = age; })
     : await load((ms) => { readAtMs = Math.min(readAtMs, ms); });
   if (!cache && options.now) ageMs = Math.max(0, options.now() - readAtMs);
-  const response = ctx.json(value);
+  const response = ctx.json(options.project ? options.project(value) : value);
   if ((cache || options.now) && response.headers.get("cache-control")?.startsWith("public,")) {
     const remaining = Math.max(0, Math.floor(10 - ageMs / 1000));
     const stale = options.fresh ? "" : ", stale-while-revalidate=20";

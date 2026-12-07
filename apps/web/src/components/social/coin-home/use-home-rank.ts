@@ -32,7 +32,10 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
       lifecycle: metrics.lifecycle, venue: metrics.venue,
     };
   });
-  return { coins, total: snapshot.total, pages: Math.max(1, Math.ceil(snapshot.total / 10)) };
+  return {
+    coins, clockMs: snapshot.clock_ms, dexClockMs: snapshot.dex_clock_ms, marketCheckpoint: snapshot.market_checkpoint,
+    total: snapshot.total, pages: Math.max(1, Math.ceil(snapshot.total / 10)),
+  };
 }
 
 export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsPage | undefined) {

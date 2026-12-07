@@ -1,15 +1,17 @@
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeV1Window, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
+import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
-import type { HomeBuyRoute } from "../coin-home/home-model.ts";
+import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
+import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 
@@ -273,11 +275,14 @@ export type LiveFigures = Readonly<{
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
   changeWindow: HomeWindow;
-  /** Priced volume in the picked window. */
-  volumeUsd: string | null;
+  volume: MarketVolume;
+  /** Count of physical Cetus and Bluefin swaps, when coverage exists for the selected window. */
+  dexTrades: number | null;
+  dexAsOfMs: number | null;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
   liveTradeWindow: HomeWindow | null;
   holders: number | null;
+  holderChange?: RecentHolderChange;
   progressBps: number | null;
   asOfMs: number | null;
 }>;
@@ -293,6 +298,7 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
+  rank?: Readonly<{ clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
 
 /** The coin's circulating supply in whole tokens; null when the read has none. */
@@ -308,7 +314,7 @@ function priceFromCap(row: AppHomeCoin, capUsd: string): string | null {
   return Number.isFinite(price) && price > 0 ? price.toPrecision(6).replace(/\.?0+$/, "") : null;
 }
 
-type Figures = Omit<LiveFigures, "changeWindow" | "volumeUsd" | "liveTradeWindow" | "holders">;
+type Figures = Omit<LiveFigures, "changeWindow" | "volume" | "dexTrades" | "dexAsOfMs" | "liveTradeWindow" | "holders">;
 
 function withPrice(row: AppHomeCoin, figures: Figures, price: DisplayPrice | undefined): Figures {
   if (!price || price.as_of_ms <= (row.price_as_of_ms ?? 0)) return figures;
@@ -358,8 +364,10 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
 /** The move over the picked window: the stream's, else the read's 1 h baseline, else the 24 h move labelled 24h. */
 function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeWindow }> {
   const window = live.window ?? "24h";
-  const streamed = live.stat && live.stat.atMs >= (figures.asOfMs ?? 0)
-    ? live.stat.windows[window]?.changeBps : null;
+  const withoutDayComparison = window === "24h" && figures.changeBps === null;
+  const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
+  // A standalone price can update while the rolling feed still owns the latest daily comparison.
+  const streamed = live.stat && live.stat.atMs >= latest ? live.stat.windows[window]?.changeBps : null;
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
@@ -383,6 +391,25 @@ function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | nul
   return hasMetric ? metric.holders : row.holders;
 }
 
+function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "holders" | "holderChange"> {
+  const snapshot = row.holder_baseline_5m;
+  if (!snapshot) return { holders: holdersOf(row, live) };
+  const stat = live.stat;
+  const newer = stat?.holders != null && stat.holdersAtMs !== null && (
+    stat.holdersAtMs > snapshot.as_of_ms ||
+    (stat.holdersAtMs === snapshot.as_of_ms && (stat.holdersCheckpoint ?? 0) > snapshot.market_checkpoint)
+  );
+  const holders = newer ? stat.holders : snapshot.holders;
+  const observedAt = newer ? stat.holdersAtMs : snapshot.as_of_ms;
+  const count = holders - snapshot.holders_at_start;
+  return {
+    holders,
+    ...(count !== 0 && observedAt < snapshot.valid_until_ms && {
+      holderChange: { count, expiresAtMs: snapshot.valid_until_ms },
+    }),
+  };
+}
+
 /** Newest wins: a live figure replaces the read's only when it was observed after the read's own. */
 export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigures {
   let figures: Figures = {
@@ -395,12 +422,72 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withMetric(row, withPrice(row, figures, live.price), live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
-  const window = live.window;
-  const streamedVolume = window && live.stat && live.stat.atMs >= row.activity.to_ms
-    ? live.stat.windows[window]?.volumeUsd : null;
-  const volumeUsd = streamedVolume ?? row.volume_usd;
-  const liveTradeWindow = window && Number(streamedVolume ?? 0) > 0 ? window : null;
-  return { ...figures, ...windowChange(row, figures, live), holders: holdersOf(row, live), volumeUsd, liveTradeWindow };
+  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live) };
+}
+
+function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {
+  if (!rank || rank.dexClockMs === null) return false;
+  if (!read) return true;
+  if (rank.marketCheckpoint < read.market_checkpoint || rank.dexClockMs < read.to_ms) return false;
+  return rank.marketCheckpoint > read.market_checkpoint || rank.dexClockMs > read.to_ms;
+}
+
+function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "liveTradeWindow"> {
+  const window = live.window ?? HOME_DEFAULT_WINDOW;
+  const rank = window === "1h" ? live.rank : undefined;
+  const sameWindow = row.activity.window === window;
+  const dexRead = sameWindow ? row.dex_swaps : undefined;
+  const hasDexRead = sameWindow && row.dex_volume !== undefined;
+  const dayVolume = currentDayVolume(row, live, window, dexRead);
+  const currentFlow = (live.stat?.atMs ?? -1) >= row.activity.to_ms ? live.stat?.windows[window] : undefined;
+  const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
+  const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
+  const volume = dexRank?.metrics.volume_source === "dex_volume"
+    ? rankVolume(dexRank.metrics)
+    : activityWindowVolume(row, window, {
+      rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
+      currentFlow, dayVolume, hasDexRead, sameWindow,
+    });
+  const dexTrades = (newerDexRank ? newerDexRank.metrics.trades : dexRead?.count) ?? null;
+  return {
+    volume,
+    dexTrades,
+    dexAsOfMs: (newerDexRank ? newerDexRank.dexClockMs : dexRead?.to_ms) ?? null,
+    liveTradeWindow: Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
+  };
+}
+
+function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeWindow, dexRead: AppHomeCoin["dex_swaps"]) {
+  const volume = live.stat?.dayVolume;
+  if (window !== "24h" || !volume) return undefined;
+  const checkpoint = dexRead?.market_checkpoint ?? (row.dex_volume !== undefined ? row.live_inputs?.price_checkpoint : undefined);
+  const observedAt = dexRead?.to_ms ?? row.activity.to_ms;
+  return volume.checkpoint >= (checkpoint ?? 0) && volume.atMs >= observedAt ? volume : undefined;
+}
+
+function rankForLegacyVolume(rank: LiveInputs["rank"], row: AppHomeCoin, hasDexVolume: boolean): LiveInputs["rank"] {
+  if (!rank || rank.dexClockMs === null) return undefined;
+  if (!hasDexVolume) return rank;
+  const checkpoint = row.live_inputs?.price_checkpoint;
+  const current = checkpoint === undefined ? rank.dexClockMs >= row.activity.to_ms : rank.marketCheckpoint >= checkpoint;
+  return current ? rank : undefined;
+}
+
+function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Readonly<{
+  rank: HomeRankRow | null;
+  currentFlow: LiveStat["windows"][HomeWindow];
+  dayVolume: LiveStat["dayVolume"];
+  hasDexRead: boolean;
+  sameWindow: boolean;
+}>): MarketVolume {
+  const { rank, currentFlow, dayVolume, hasDexRead, sameWindow } = sources;
+  if (dayVolume) {
+    return volumeFigure(window, { usd: dayVolume.usd, usd_complete: dayVolume.complete });
+  }
+  if (hasDexRead) return marketVolume(row);
+  if (rank) return rankVolume(rank);
+  if (currentFlow?.volumeUsd != null) return volumeFigure(window, { usd: currentFlow.volumeUsd, usd_complete: false }, "pool");
+  return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
 /** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */

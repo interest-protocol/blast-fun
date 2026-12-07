@@ -21,7 +21,7 @@ import { useWatchStar } from "../watchlist/Watchlist";
 import { PresaleMark } from "../post/PostMedia";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
-import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, usdVolumeText, volumeLabel, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
+import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, rankVolume, volumeLabel, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -112,12 +112,6 @@ function CompactCoinCells({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; 
     <VolumeCell coin={coin} rankMetrics={rankMetrics} />
     <span className={clsx("num", styles.holders)} role="cell"><Missing what="Holders" /></span>
   </>;
-}
-
-function rankVolume(row: HomeRankRow) {
-  const text = row.volume_usd === null ? null : row.volume_below_cent && row.volume_complete ? "<$0.01"
-    : usdVolumeText({ usd: row.volume_usd, usd_complete: row.volume_complete });
-  return { text, label: volumeLabel("1h", text, row.volume_source === "activity" ? "pool" : undefined) };
 }
 
 function VolumeCell({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {

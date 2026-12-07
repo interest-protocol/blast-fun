@@ -4,11 +4,14 @@
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
-import { ago } from "@blast/core/lib/format.ts";
+import { ago, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
+import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
+import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
 import type { Trail } from "./app-home-live.ts";
@@ -26,6 +29,7 @@ export type HomeCoinView = Readonly<{
   priceUsd: string | null;
   marketCap: string | null;
   holders: number | null;
+  holderChange?: RecentHolderChange;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
@@ -43,6 +47,7 @@ export type HomeCoinView = Readonly<{
   spark?: readonly number[];
   sparkPeriod?: "24h" | "Live";
   tick?: number;
+  activity?: CoinActivityView;
 }>;
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
@@ -66,16 +71,33 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
  * also establishes activity in a longer window. Only full-pool counts from the exact period can
  * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
-export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow">, window: HomeWindow): boolean | null {
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): boolean | null {
   const duration = WINDOW_MS[window];
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
-  if (row.last_trade_ms !== null && row.last_trade_ms >= activity.to_ms - duration) return true;
+  const selectedDex = WINDOW_MS[figures.volume.window] <= duration ? figures.dexAsOfMs : null;
+  const start = Math.max(activity.to_ms, selectedDex ?? 0) - duration;
+  if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
+  if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
-  if (activity.buyers > 0 || activity.sellers > 0 || Number(row.dex_volume?.usd ?? 0) > 0) return true;
-  if (activity.backers === 0 && activity.claimers === 0 && Number(row.volume_usd) > 0) return true;
+  if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
+  if (hasReadVolume(row, figures, selectedDex, start)) return true;
+  const dexMarket = isMigratorVenue(row.venue) || row.lifecycle === "migrated";
+  if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
   const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= duration;
   return fullPoolWindow ? false : null;
+}
+
+function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
+  const { activity, dex_swaps: swaps } = row;
+  if (selectedDex !== null && activity.window === figures.volume.window) return false;
+  if (swaps) {
+    return swaps.to_ms - WINDOW_MS[activity.window] >= start &&
+      ((swaps.count ?? 0) > 0 || Number(row.dex_volume?.usd ?? 0) > 0);
+  }
+  if (activity.to_ms - WINDOW_MS[activity.window] < start) return false;
+  if (Number(row.dex_volume?.usd ?? 0) > 0) return true;
+  return activity.backers === 0 && activity.claimers === 0 && Number(row.volume_usd) > 0;
 }
 
 /**
@@ -100,8 +122,11 @@ export type HomeCoinViewContext = Readonly<{
   trail?: Trail;
 }>;
 
-function coinSpark(row: AppHomeCoin, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
   const history = row.spark.map(([, price]) => Number(price));
+  const last = row.spark.at(-1);
+  const price = Number(figures.priceUsd);
+  if (last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0) history.push(price);
   if (hasSpark(history)) return { spark: history, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
@@ -126,6 +151,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     priceUsd: figures.priceUsd,
     marketCap: shownCap === "—" ? null : shownCap,
     holders: figures.holders,
+    ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
     change: traded === true ? changeView(figures.changeBps) : null,
     changeMissing: traded === false ? "no-trades" : "no-baseline",
     changePeriod: SPOKEN_WINDOW[window],
@@ -138,7 +164,14 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     },
     hot,
     verified: row.verified_team === true,
-    ...coinSpark(row, trail),
+    activity: {
+      volume: figures.volume,
+      dexSwaps: figures.dexTrades === null ? undefined : {
+        text: shortQty(figures.dexTrades),
+        label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
+      },
+    },
+    ...coinSpark(row, figures, trail),
     ...(tick === undefined ? {} : { tick }),
   };
 }

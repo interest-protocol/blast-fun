@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
-const { document } = installTestDom();
+const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
@@ -11,6 +11,8 @@ const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
+const { popView } = await import("./desktop/coin.ts");
+const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
 const { NEW_GRID } = await import("./desktop/example-coins.ts");
 
 /**
@@ -37,6 +39,85 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
 
 const priced = NEW_GRID[0]!;
 const bare = { ...priced, marketCap: null, change: null, priceUsd: null };
+
+test("Home buy and sell cues preserve cents and use native amounts when USD is unknown", () => {
+  assert.equal(popView({ id: 1, side: "buy", usd: "3.08" }).text, "+$3.08");
+  assert.equal(popView({ id: 2, side: "sell", usd: "0.01" }).text, "−$0.01");
+  assert.equal(popView({ id: 3, side: "sell", usd: null, quote: "2 SUI" }).text, "−2 SUI");
+  assert.equal(popView({ id: 4, side: "buy", usd: null, quote: null }).text, "Buy");
+});
+
+test("Trending keeps the focused coin in place while its trade prints, then slides the keyed rows", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const animations = recordAnimations();
+  t.mock.getter(window.HTMLElement.prototype, "offsetTop", function (this: HTMLElement) {
+    return this.parentElement ? [...this.parentElement.children].indexOf(this) * 56 : 0;
+  });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.reducedMotion = false;
+  });
+  const first = BOARD_TRENDING[0]!;
+  const second = BOARD_TRENDING[1]!;
+  const render = (rows: readonly (typeof BOARD_TRENDING)[number][]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" rows={rows}
+      liquidity={false} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  await render([first, second]);
+  const group = container.querySelector('[role="rowgroup"]')!;
+  const order = () => [...group.children].map((row) => row.getAttribute("data-list-row"));
+  const link = group.querySelector("a")!;
+  await act(() => link.focus());
+  await render([{ ...second, rank: 1 }, { ...first, rank: 2, pop: { id: 10, side: "buy", usd: "3.08" } }]);
+  assert.deepEqual(order(), [first.coin.key, second.coin.key]);
+  assert.equal(document.activeElement, link);
+  assert.equal(link.closest("[data-tr]")?.querySelector(".hm-pop")?.textContent, "+$3.08");
+  assert.equal(animations.all.length, 0);
+  await act(() => link.blur());
+  assert.deepEqual(order(), [second.coin.key, first.coin.key]);
+  assert.equal(group.lastElementChild?.querySelector("a"), link);
+  assert.equal(animations.all.length, 2);
+  assert.deepEqual(animations.all.map((animation) => animation.keyframes[0]), [{ translate: "0px 56px" }, { translate: "0px -56px" }]);
+  window.reducedMotion = true;
+  await render([first, second]);
+  assert.deepEqual(order(), [first.coin.key, second.coin.key]);
+  assert.equal(animations.all.length, 2, "reduced motion still adopts the new ranks");
+});
+
+test("a removed rank keeps its slot while another coin's Quick Buy is under the pointer", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const [removed, rest, target, next] = BOARD_TRENDING;
+  assert.ok(removed && rest && target && next);
+  const clicked: string[] = [];
+  const render = (rows: readonly (typeof BOARD_TRENDING)[number][]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" rows={rows}
+      liquidity={false} sort={null} onSort={() => {}} onQuickBuy={(coin) => clicked.push(coin.key)} />,
+  ));
+  await render([removed, rest, target, next]);
+  const group = container.querySelector('[role="rowgroup"]')!;
+  const [slot, , targetSlot] = group.children;
+  const button = targetSlot!.querySelector("button")!;
+  await act(() => button.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
+  await render([rest, target, next]);
+  assert.equal(group.children[2], targetSlot);
+  assert.equal(group.children[0], slot);
+  assert.ok(slot!.hasAttribute("inert"));
+  await act(() => slot!.querySelector("button")!.click());
+  await act(() => button.click());
+  assert.deepEqual(clicked, [target.coin.key]);
+  await act(() => button.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
+  assert.equal(group.children[1], targetSlot);
+  assert.equal(slot!.isConnected, false);
+});
 
 test("a coin with no figures still fills every money cell, and says why each is missing", async () => {
   const full = await row(priced);
@@ -99,7 +180,7 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
     c1: null, c2: null, chartSay: "", volume: null, holders: null, liquidity: null,
     trades: null, quickBuy: null,
   };
-  const confirmedZero = { ...sparse, coin: NEW_GRID[1]!, rank: 2, holders: "0", liquidity: "$0" };
+  const confirmedZero = { ...sparse, coin: { ...NEW_GRID[1]!, holders: 0 }, rank: 2, holders: "0", liquidity: "$0" };
   const render = (rows: TrendingRows, liquidity = true) => act(async () => root.render(
     <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={liquidity}
       rows={rows} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
@@ -111,9 +192,11 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   await render([sparse, confirmedZero]);
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));
   assert.ok(container.querySelector('[role="columnheader"].tr-liq'));
-  const holders = () => [...container.querySelectorAll('[role="cell"].tr-hold')].map((cell) => cell.textContent);
+  const holders = () => [...container.querySelectorAll('[role="cell"].tr-hold')].map((cell) => (
+    cell.getAttribute("aria-label") ?? cell.querySelector(".vh")?.textContent
+  ));
   const liquidity = () => [...container.querySelectorAll('[role="cell"].tr-liq')].map((cell) => cell.textContent);
-  assert.deepEqual(holders(), ["", "0"]);
+  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
   assert.deepEqual(liquidity(), ["", "$0"]);
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
@@ -121,7 +204,7 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   }
 
   await render([sparse, confirmedZero], false);
-  assert.deepEqual(holders(), ["", "0"]);
+  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 

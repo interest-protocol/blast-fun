@@ -1,0 +1,117 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+
+import { instantFeedback } from "./feedback-motion.ts";
+import { EASE_IN_OUT, EASE_OUT } from "./motion-tokens.ts";
+
+type RowPosition = Readonly<{ id: string; top: number; left: number }>;
+type RankAnimations = Map<HTMLElement, Animation>;
+
+function reordered(before: readonly RowPosition[], after: readonly RowPosition[]): boolean {
+  return before.length !== after.length || after.some((row, index) => row.id !== before[index]?.id);
+}
+
+function cancelAnimations(animations: RankAnimations) {
+  animations.forEach(animation => animation.cancel());
+  animations.clear();
+}
+
+function updatePlayback(animations: RankAnimations, reduce: boolean, paused: boolean) {
+  if (reduce) {
+    cancelAnimations(animations);
+    return;
+  }
+  for (const animation of animations.values()) {
+    if (paused && animation.playState === "running") animation.pause();
+    if (!paused && animation.playState === "paused") animation.play();
+  }
+}
+
+function moveFrames(row: HTMLElement, old: RowPosition, position: RowPosition, twoDimensional: boolean): Keyframe[] | null {
+  const style = getComputedStyle(row);
+  if (!twoDimensional) {
+    const offset = !style.transform || style.transform === "none" ? 0 : new DOMMatrixReadOnly(style.transform).m42;
+    const y = old.top - position.top + offset;
+    return y === 0 ? null : [{ transform: `translateY(${y}px)` }, { transform: "translateY(0)" }];
+  }
+  const [offsetX, offsetY] = (style.translate ?? "").split(" ").map(Number.parseFloat);
+  const x = old.left - position.left + (offsetX || 0);
+  const y = old.top - position.top + (offsetY || 0);
+  return x === 0 && y === 0 ? null : [{ translate: `${x}px ${y}px` }, { translate: "0 0" }];
+}
+
+function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], positions: readonly RowPosition[], before: readonly RowPosition[], {
+  duration, paused, twoDimensional,
+}: Readonly<{ duration: number; paused: boolean; twoDimensional: boolean }>) {
+  const oldPositions = new Map(before.map(row => [row.id, row]));
+  const moves = rows.map((row, index) => {
+    const position = positions[index]!;
+    const old = oldPositions.get(position.id);
+    return {
+      row,
+      frames: old ? moveFrames(row, old, position, twoDimensional) : [{ opacity: 0 }, { opacity: 1 }],
+      easing: old ? EASE_IN_OUT : EASE_OUT,
+    };
+  });
+  cancelAnimations(animations);
+  for (const { row, frames, easing } of moves) {
+    if (!frames || typeof row.animate !== "function") continue;
+    const animation = row.animate(frames, { duration, easing });
+    animations.set(row, animation);
+    if (paused) animation.pause();
+    animation.onfinish = () => animations.delete(row);
+  }
+}
+
+/**
+ * Animate rank changes, in layout coordinates so scrolling never looks like a rank change.
+ * Rows slide when the same list re-ranks (`view` changes within one `group`, such as a new sort);
+ * a new `group` (another source or page) starts without motion. While `holding` (the previous
+ * view's rows shown during a load), a Back/Forward restore stays motionless until the new rows land.
+ */
+export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: string, { group = view, holding = false, order, paused = false }: Readonly<{
+  group?: string; holding?: boolean; order?: string; paused?: boolean;
+}> = {}) {
+  const root = useRef<T>(null);
+  const previous = useRef<{ view: string; group: string; order?: string; rows: RowPosition[] } | null>(null);
+  const restoring = useRef(false);
+  const animations = useRef<RankAnimations>(new Map());
+
+  useLayoutEffect(() => {
+    const list = root.current;
+    if (!list) return;
+    const before = previous.current;
+    const reduce = instantFeedback();
+    if (order !== undefined && before?.order === order && before.group === group && !restoring.current) {
+      updatePlayback(animations.current, reduce, paused);
+      return;
+    }
+    const rows = Array.from(list.children).filter((row): row is HTMLElement => row instanceof HTMLElement);
+    // Read all layout before writing animations. offsetTop excludes the running transform.
+    const positions = rows.map(row => ({ id: row.dataset.listRow ?? "", top: row.offsetTop, left: row.offsetLeft }));
+    // Held rows still belong to the old view and group: the landing is judged against them.
+    previous.current = holding && before ? { ...before, rows: positions } : { view, group, order, rows: positions };
+    const restored = restoring.current;
+    if (!holding) restoring.current = false;
+    if (!before || before.group !== group || reduce || restored) {
+      cancelAnimations(animations.current);
+      return;
+    }
+    if (!reordered(before.rows, positions)) return;
+    animateMoves(animations.current, rows, positions, before.rows, {
+      duration: before.view === view ? 180 : 240, paused, twoDimensional: order !== undefined,
+    });
+  });
+
+  useLayoutEffect(() => {
+    const active = animations.current;
+    const onRestore = () => { restoring.current = true; };
+    window.addEventListener("popstate", onRestore);
+    return () => {
+      window.removeEventListener("popstate", onRestore);
+      cancelAnimations(active);
+    };
+  }, []);
+  return root;
+}

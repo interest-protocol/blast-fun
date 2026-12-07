@@ -7,7 +7,7 @@ const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { useLiveCoins } = await import("./use-live-coins");
-const { useRankMotion } = await import("./use-rank-motion");
+const { useRankMotion } = await import("#web/components/blast-ui/use-rank-motion.ts");
 const coin = (id: string, price = "1") => ({ presale_id: id, price_usd: price }) as HomeCoin;
 
 function List({ latest, view }: { latest?: readonly HomeCoin[]; view: string }) {

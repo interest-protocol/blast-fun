@@ -1,6 +1,7 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
+import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
@@ -31,7 +32,6 @@ import {
   type HomeCoinsByIds,
   type HomeCoinsPage,
   type HomeCurve,
-  type HomeDexVolume,
   type HomeParticipant,
   type HomeQuery,
   type HomeStage,
@@ -66,7 +66,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { readDexVolumes } from "@blast/server/modules/social/home/dex-volume.ts";
+import { readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -869,6 +869,8 @@ export type HomeReadContext = Readonly<{
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
   includeDexVolume?: boolean;
+  includeDexSwaps?: boolean;
+  includeLiveMetrics?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
@@ -876,6 +878,60 @@ export type HomeReadContext = Readonly<{
   /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, `sort=relevant` only). */
   includePresales?: boolean;
 }>;
+
+/** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
+export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; launch_id: string | null; venue: string; pool_id: string | null }>): string | null {
+  const key = facts.launch_id !== null && facts.curve_lifecycle != null && facts.curve_lifecycle !== "migrated"
+    ? `blast_curve:${facts.launch_id}`
+    : facts.pool_id === null ? null : `${facts.venue}:${facts.pool_id}`;
+  return key !== null && POOL_KEY.test(key) ? key : null;
+}
+
+// Run only for coins already selected for the page. A starting count is valid until
+// the following count change crosses the five-minute boundary. Changes past the
+// committed watermark cannot cross that boundary for another five minutes.
+const HOLDER_BASELINES_SQL = `
+SELECT requested.coin_type, latest.holders::text AS holders, baseline.holders::text AS holders_at_start,
+  w.checkpoint::text AS market_checkpoint, w.end_ms::text AS as_of_ms,
+  (least(next_change.timestamp_ms, w.end_ms) + ${HOME_WINDOW_MS["5m"]})::text AS valid_until_ms
+FROM unnest($1::text[]) AS requested(coin_type)
+CROSS JOIN (
+  SELECT market_checkpoint AS checkpoint, least(market_timestamp_ms, $2::bigint) AS end_ms
+  FROM chain_read_v1.watermark
+  WHERE market_timestamp_ms IS NOT NULL AND market_checkpoint IS NOT NULL
+) w
+CROSS JOIN LATERAL (
+  SELECT h.holders, h.checkpoint FROM chain_read_v1.coin_holder_history h
+  WHERE h.coin_type = requested.coin_type AND h.checkpoint <= w.checkpoint
+    AND h.timestamp_ms <= w.end_ms - ${HOME_WINDOW_MS["5m"]}
+  ORDER BY h.checkpoint DESC LIMIT 1
+) baseline
+CROSS JOIN LATERAL (
+  SELECT h.holders, h.checkpoint FROM chain_read_v1.coin_holder_history h
+  WHERE h.coin_type = requested.coin_type AND h.checkpoint <= w.checkpoint AND h.timestamp_ms <= w.end_ms
+  ORDER BY h.checkpoint DESC LIMIT 1
+) latest
+LEFT JOIN LATERAL (
+  SELECT h.timestamp_ms FROM chain_read_v1.coin_holder_history h
+  WHERE h.coin_type = requested.coin_type AND h.checkpoint > baseline.checkpoint AND h.checkpoint <= latest.checkpoint
+  ORDER BY h.checkpoint LIMIT 1
+) next_change ON TRUE`;
+assertChainReadThroughViews(HOLDER_BASELINES_SQL);
+
+type HolderBaseline = NonNullable<HomeCoin["holder_baseline_5m"]>;
+
+async function readHolderBaselines(db: ReadableDatabase, coins: readonly string[], nowMs: number): Promise<ReadonlyMap<string, HolderBaseline>> {
+  const { rows } = await db.read<Readonly<{ coin_type: string } & Record<keyof HolderBaseline, string>>>(
+    HOLDER_BASELINES_SQL, [[...new Set(coins)], nowMs],
+  );
+  return new Map(rows.map((row) => [row.coin_type, {
+    holders: Number(row.holders),
+    holders_at_start: Number(row.holders_at_start),
+    market_checkpoint: Number(row.market_checkpoint),
+    as_of_ms: Number(row.as_of_ms),
+    valid_until_ms: Number(row.valid_until_ms),
+  }]));
+}
 
 function withTrackedPoolMarket(
   coin: HomeCoin,
@@ -921,7 +977,7 @@ export async function assembleCoins(
     actors: ActorScope;
     scope: HomeActivity["scope"];
     context: HomeReadContext;
-    dexVolumes?: ReadonlyMap<string, HomeDexVolume>;
+    dexVolumes?: ReadonlyMap<string, HomeDexRead>;
     /** The tracked pool snapshot this request already read, if any. */
     trackedMarkets?: TrackedMarkets;
   }>,
@@ -942,13 +998,17 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes] = await Promise.all([
+  const [grouped, holders, dexVolumes, holderBaselines] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
       : null),
+    context.includeLiveMetrics && candidates.length > 0
+      ? optionalSource("home_holder_baseline", () => step("holder_baseline", () =>
+          readHolderBaselines(db, candidates.map(({ facts }) => facts.coin_type), context.nowMs)), null)
+      : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
   const [people, supplies, posts, sparks, mobileMarket, trackedMarkets] = await Promise.all([
@@ -993,8 +1053,18 @@ export async function assembleCoins(
     const coin = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
-    const dexVolume = dexVolumes?.get(candidate.coinType);
-    return dexVolume ? { ...coin, dex_volume: dexVolume } : coin;
+    const dex = dexVolumes?.get(candidate.coinType);
+    const baseline = holderBaselines?.get(candidate.facts.coin_type);
+    if (!dex && !context.includeLiveMetrics) return coin;
+    return {
+      ...coin,
+      ...(baseline && { holder_baseline_5m: baseline }),
+      ...(context.includeLiveMetrics && { pool_key: livePoolKey(candidate.facts) }),
+      ...(dex && {
+        dex_volume: dex.volume,
+        ...(context.includeDexSwaps && !candidate.sale ? { dex_swaps: dex.swaps } : {}),
+      }),
+    };
   });
 }
 
@@ -1077,7 +1147,7 @@ export type HomeDiscoverBase = Readonly<{
   kinds: readonly string[];
   sides: readonly SideRow[];
   candidates: readonly Candidate[];
-  dexVolumes?: ReadonlyMap<string, HomeDexVolume>;
+  dexVolumes?: ReadonlyMap<string, HomeDexRead>;
   trackedMarkets?: TrackedMarkets;
 }>;
 
@@ -1189,7 +1259,7 @@ export async function readHomeDiscoverBase(
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
-    const volume = dexVolumes?.get(candidate.coinType);
+    const volume = dexVolumes?.get(candidate.coinType)?.volume;
     // A sale not trading yet keeps its sale score, even if its coin type has DEX volume.
     if (!volume || candidate.sale) return candidate;
     const inputs = { ...candidate.inputs, volume: Number(volume.usd ?? 0) };

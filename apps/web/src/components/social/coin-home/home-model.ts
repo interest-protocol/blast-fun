@@ -3,6 +3,7 @@ import { tinyTargetFigures, ago, bxSigned, dollarsText, fillPercent, flooredDoll
 import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDecimal, exactNumber, exactText, groupedExact, numShortExact, shortFloorExact, shortQtyExact, unitsAt } from "@blast/core/web/exact-amount.ts";
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
@@ -309,15 +310,18 @@ function flooredCompact(value: number): string {
  * null without a dollar figure at all.
  */
 export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "committed">): string | null {
+  const amount = activityVolume(activity);
+  return amount ? usdVolumeText(amount) : activity.bought.length + activity.sold.length + activity.committed.length === 0 ? "$0" : null;
+}
+
+function activityVolume(activity: Pick<HomeActivity, "bought" | "sold" | "committed">) {
   const amounts = [...activity.bought, ...activity.sold, ...activity.committed];
-  if (amounts.length === 0) return "$0";
   const priced = amounts.filter((amount) => amount.usd !== null);
   if (priced.length === 0) return null;
   const sum = priced.reduce((added, amount) => added + servedUsd(amount.usd!, amount.atoms), 0);
   // The served amounts are cents: drop the float sum's noise, so rounding down never loses a step.
   const total = Number(sum.toFixed(8)) || sum;
-  const complete = amounts.every((amount) => amount.usd !== null && amount.usd_complete);
-  return complete ? dollars(total) : atLeast(total, flooredCompact(total));
+  return { usd: numberDecimal(total), usd_complete: amounts.every((amount) => amount.usd !== null && amount.usd_complete) };
 }
 
 /** A USD amount for a tight figure, as volumes read: `$1.2K`, `$821`, `$0.42`. */
@@ -340,19 +344,38 @@ export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: bool
   return atLeast(value, flooredCompact(value));
 }
 
+export type MarketVolume = Readonly<{
+  window: HomeWindow;
+  usd: string | null;
+  text: string | null;
+  label: string;
+}>;
+
+export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
+  const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope) };
+}
+
+export function rankVolume(row: HomeRankSnapshot["rows"][number]): MarketVolume {
+  const scope = row.volume_source === "activity" ? "pool" : undefined;
+  if (row.volume_below_cent && row.volume_complete && row.volume_usd !== null) {
+    const text = "<$0.01";
+    return { window: "1h", usd: row.volume_usd, text, label: volumeLabel("1h", text, scope) };
+  }
+  return volumeFigure("1h", { usd: row.volume_usd, usd_complete: row.volume_complete }, scope);
+}
+
 /**
  * Use the coin's one volume when present (curve trades plus DEX swaps); every page shows it this way.
  * Label the narrower fallback from tracked trades.
  */
-export function marketVolume(coin: Pick<HomeCoin, "activity"> & Readonly<{ dex_volume?: Readonly<{ usd: string | null; usd_complete: boolean }> | null }>) {
+export function marketVolume(coin: Readonly<{
+  activity: Omit<Pick<HomeActivity, "bought" | "sold" | "committed" | "scope" | "window">, "window"> & Readonly<{ window: HomeWindow }>;
+  dex_volume?: Readonly<{ usd: string | null; usd_complete: boolean }> | null;
+}>): MarketVolume {
   const { activity, dex_volume: volume } = coin;
-  if (volume) {
-    const text = volume.usd === null ? null : usdVolumeText({ usd: volume.usd, usd_complete: volume.usd_complete });
-    return { text, label: volumeLabel(activity.window, text) };
-  }
-  const hasAmounts = activity.bought.length + activity.sold.length + activity.committed.length > 0;
-  const text = hasAmounts ? volumeText(activity) : null;
-  return { text, label: volumeLabel(activity.window, text, activity.scope) };
+  if (volume) return volumeFigure(activity.window, volume);
+  return volumeFigure(activity.window, activityVolume(activity), activity.scope);
 }
 
 /**

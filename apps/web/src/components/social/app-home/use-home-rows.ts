@@ -10,16 +10,18 @@ import { useMemo } from "react";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 
+import { homeCoinKey } from "../coin-home/home-model.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { statKey } from "./app-home-live";
-import { liveFigures, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { useHomeTrades } from "./use-home-board";
 import { usePoolStats } from "./use-following-live";
 
 /** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
-export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWindow | typeof HOME_DEFAULT_WINDOW) {
+export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWindow | typeof HOME_DEFAULT_WINDOW,
+  rankMetrics?: ReadonlyMap<string, NonNullable<LiveInputs["rank"]>>) {
   const all = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
   const stats = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
   const trades = useHomeTrades(rows, rows.length > 0);
@@ -28,6 +30,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWind
   const figuresOf = (coin: AppHomeCoin, over: TrendingWindow | typeof HOME_DEFAULT_WINDOW = window) => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     stat: stats.get(statKey(coin.coin_type)),
+    rank: rankMetrics?.get(homeCoinKey(coin)),
     window: over,
   });
   return { figuresOf, pops: trades.state.pops };

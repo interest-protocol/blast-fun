@@ -178,6 +178,7 @@ export type LiveSocketData = {
   discovery?: boolean;
   homeRank?: boolean;
   homeLanes?: readonly AppHomeColumn[];
+  homeLaneMetrics?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -298,6 +299,7 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
   (!("discovery" in frame) || typeof frame.discovery === "boolean") &&
   (!("home_rank" in frame) || typeof frame.home_rank === "boolean") &&
   (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
+  (!("home_lane_metrics" in frame) || typeof frame.home_lane_metrics === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
 /**
@@ -309,6 +311,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     discovery,
     home_rank: homeRank,
     home_lanes: homeLanes,
+    home_lane_metrics: homeLaneMetrics,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -350,7 +353,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
-    ...(homeLaneList(homeLanes) && homeLanes.length ? { homeLanes } : {}),
+    ...(homeLaneList(homeLanes) && homeLanes.length ? { homeLanes, ...(homeLaneMetrics === true ? { homeLaneMetrics: true } : {}) } : {}),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
@@ -675,6 +678,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.discovery = next.discovery;
     data.homeRank = next.homeRank;
     data.homeLanes = next.homeLanes;
+    data.homeLaneMetrics = next.homeLaneMetrics;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
@@ -685,13 +689,15 @@ export function createLiveSocket(options: LiveSocketOptions) {
     relay: MarketSubscription,
     next: MarketSet,
   ): MarketSet {
+    const lanes = lanesKept(data.homeLanes, next.homeLanes);
     const kept: MarketSet = {
       pools: data.pools.filter((pool) => next.pools.includes(pool)),
       priceCoins: data.priceCoins.filter((coin) => next.priceCoins.includes(coin)),
       presale: next.presale === data.presale ? data.presale : null,
       ...(next.discovery && data.discovery ? { discovery: true } : {}),
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
-      ...lanesKept(data.homeLanes, next.homeLanes),
+      ...lanes,
+      ...(lanes.homeLanes && data.homeLaneMetrics ? { homeLaneMetrics: true } : {}),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
@@ -850,7 +856,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
         next = { ...next, homeRank: undefined };
       }
       if (next.homeLanes && !options.homeLanes) {
-        next = { ...next, homeLanes: undefined };
+        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined };
       }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
