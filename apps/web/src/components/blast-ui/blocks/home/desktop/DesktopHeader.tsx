@@ -31,6 +31,8 @@ export type DesktopBuy = Readonly<{
   amount: string;
   /** A presale commit reads "put … into"; a trade reads "bought … of". */
   presale?: boolean;
+  sell?: true;
+  details?: string;
   coin: Readonly<{
     symbol: string;
     name: string;
@@ -174,15 +176,21 @@ function useArrivals(id: string): number {
 function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
   const count = useArrivals(buy.id);
   const half = count % 2 ? "a" : "b";
-  const said = buy.presale
-    ? `put ${buy.amount} into`
-    : `bought ${buy.amount} of`;
+  const action = buy.sell
+    ? `sold ${buy.coin.name} for ${buy.amount}`
+    : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
+  const token = <>
+    <Tile className="tk-c" size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.symbol} />
+    <b className="tk-t">{buy.coin.symbol}</b>
+  </>;
   return (
     <Link
-      aria-label={`${buy.who.name} ${said} ${buy.coin.name}. Open ${buy.coin.symbol}`}
+      aria-description={buy.details}
+      aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`}
       className={clsx("tk press", styles.ticker)}
-      data-fx={count ? `${buy.big ? "gold" : "up"}-${half}` : ""}
+      data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
+      title={buy.details}
     >
       {/* A new key remounts the inner line, so its slide replays on every buy. */}
       <span
@@ -196,20 +204,18 @@ function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
           src={buy.who.avatar}
           tone={buy.who.tone}
         />
-        <span className="tk-tx">
-          <b className="tk-who">{buy.who.name}</b>{" "}
-          {buy.presale ? "put in" : "bought"}{" "}
-          <b className="num tk-amt">{buy.amount}</b>
-        </span>
-        <Tile
-          className="tk-c"
-          size="xs"
-          src={buy.coin.logo}
-          symbol={buy.coin.symbol}
-          tone={buy.coin.tone}
-          toneKey={buy.coin.symbol}
-        />
-        <b className="tk-t">{buy.coin.symbol}</b>
+        {buy.sell ? <>
+          <span className="tk-tx"><b className="tk-who">{buy.who.name}</b> sold</span>
+          {token}
+          <span className="tk-tx">for <b className={`num ${styles.sellAmount}`}>{buy.amount}</b></span>
+        </> : <>
+          <span className="tk-tx">
+            <b className="tk-who">{buy.who.name}</b>{" "}
+            {buy.presale ? "put in" : "bought"}{" "}
+            <b className="num tk-amt">{buy.amount}</b>
+          </span>
+          {token}
+        </>}
       </span>
     </Link>
   );

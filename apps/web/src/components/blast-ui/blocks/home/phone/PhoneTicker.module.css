@@ -16,8 +16,44 @@
   color: var(--c-bolt, #FFD233);
 }
 
+[data-blast-ui] .live .sellAmount {
+  color: var(--c-down, var(--down));
+}
+
+[data-blast-ui] .live {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+[data-blast-ui] .trade {
+  min-inline-size: 0;
+}
+
+[data-blast-ui] .info {
+  flex: none;
+}
+
+[data-blast-ui] .detail:global(.k-pop) {
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  inline-size: min(14rem, calc(100vw - 2rem));
+  border-radius: var(--rd-m);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 22.5rem) {
-  [data-blast-ui] .wrap :global(.tk-in) > :global(.k-av) {
+  [data-blast-ui] .wrap :global(.tk-in) {
+    gap: 4px;
+  }
+
+  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) {
     display: none;
   }
 }

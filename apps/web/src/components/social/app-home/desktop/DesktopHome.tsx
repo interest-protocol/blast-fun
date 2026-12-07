@@ -39,12 +39,12 @@ import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
 import { NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { tickerBuy } from "../phone-home-model";
+import { tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
-import { latestHomeBuy, useHomeBoard, type HomeBuy } from "../use-home-board";
+import { latestHomeTickerTrade, useHomeBoard, type HomeTickerTrade } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
@@ -115,8 +115,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
   }, []);
 
-  const [trendingBuy, setTrendingBuy] = useState<HomeBuy | null>(null);
-  const onTrendingBuy = useCallback((buy: HomeBuy) => setTrendingBuy((current) => latestHomeBuy(current, buy)), []);
+  const [trendingTrade, setTrendingTrade] = useState<HomeTickerTrade | null>(null);
+  const onTrendingTrade = useCallback((trade: HomeTickerTrade) => setTrendingTrade((current) => latestHomeTickerTrade(current, trade)), []);
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -194,7 +194,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
-          buy={desktopBuyOf(tickerBuy(tab === "trending" ? trendingBuy : trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(tab === "trending" ? trendingTrade : trades.latestTrade))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
@@ -231,7 +231,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
                 {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
-                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onLatestBuy={onTrendingBuy} onWindow={pickTimeframe} view={home.view} window={timeframe} />
+                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onLatestTrade={onTrendingTrade} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
               </div>}

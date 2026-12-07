@@ -3,8 +3,8 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort } from "./phone-home-model.ts";
-import { latestHomeBuy } from "./use-home-board.ts";
+import { filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
+import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
 const QUICK = { amount: "2", pay: "sui", slippageBps: 100 } as const;
@@ -51,24 +51,28 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
   assert.equal(phoneWallet(ready(-2_500_000), false).value, "−$2.5M", "a loss keeps the real minus sign");
 });
 
-test("ticker: the latest real buy with the buyer's short address; none without a buy", () => {
-  assert.equal(tickerBuy(null), null);
-  const pill = tickerBuy({ id: "t1", coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });
+test("ticker: a fill carries its side, wallet, and verified venue", () => {
+  assert.equal(tickerTrade(null), null);
+  const fill = { id: "t1", coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false };
+  const pill = tickerTrade({ ...fill, side: "buy" });
   assert.equal(pill?.verb, "bought");
   assert.equal(pill?.coin.symbol, "CAT");
   assert.ok(pill?.who.name.startsWith("0x12") && pill.who.name.endsWith("cdef"), pill?.who.name);
+  const sale = tickerTrade({ ...fill, side: "sell", venue: "cetus" });
+  assert.equal(sale?.verb, "sold");
+  assert.match(sale?.details ?? "", /^Cetus · Dec 7.*18:00 UTC$/);
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
-  const aggregate = { id: "43:1:4294967295:0", coin: coin(), actor: null, amount: 12, pay: "SUI", big: false };
+  const aggregate = { id: "43:1:4294967295:0", coin: coin(), side: "buy" as const, atMs: 42, actor: null, amount: 12, pay: "SUI", big: false };
   const actor = "0x" + "1".repeat(64);
-  const converted = latestHomeBuy(aggregate, { ...aggregate, actor, amount: 10, big: true, position: "43:1:3:0" });
+  const converted = latestHomeTickerTrade(aggregate, { ...aggregate, actor, amount: 10, big: true, position: "43:1:3:0" });
   assert.equal(converted?.id, aggregate.id);
   assert.equal(converted?.actor, actor);
   assert.equal(converted?.amount, 10);
   assert.equal(converted?.big, aggregate.big, "the current cue retains its animation");
-  const secondFill = { ...aggregate, id: "43:1:4:0", amount: 2, actor };
-  assert.equal(latestHomeBuy(converted, secondFill), secondFill);
+  const secondFill = { ...aggregate, id: "43:1:4:0", side: "sell" as const, amount: 2, actor };
+  assert.equal(latestHomeTickerTrade(converted, secondFill), secondFill);
 });
 
 test("pay atoms: decimals per pay coin; junk is null", () => {

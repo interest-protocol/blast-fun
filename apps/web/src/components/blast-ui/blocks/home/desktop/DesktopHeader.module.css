@@ -2,6 +2,7 @@
 .in { max-width: 1180px; height: 64px; margin: 0 auto; padding: 12px 40px 0; display: flex; align-items: flex-start; justify-content: space-between; }
 .logo { width: 34px; height: 23px; }
 .ball > svg { width: 16px; height: 16px; }
+[data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 
 [data-blast-ui] .walletAccount.walletAccount {
   width: auto;

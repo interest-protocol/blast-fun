@@ -352,6 +352,8 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     who: { name: buy.who.name, avatar: buy.who.avatar },
     amount: tickerAmount(buy.amount, buy.pay),
     presale: buy.verb === "backed",
+    ...(buy.verb === "sold" && { sell: true }),
+    ...(buy.details && { details: buy.details }),
     coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone },
     href: buy.coin.href,
     big: buy.big,

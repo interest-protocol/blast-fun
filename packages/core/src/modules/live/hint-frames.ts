@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EVENT_CURSOR } from "../launchpad-contract/cursor.ts";
-import { VENUES } from "../launchpad-contract/venues.ts";
+import { ACTIVITY_VENUES } from "../launchpad-contract/venues.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
@@ -29,7 +29,7 @@ const activityCueHint = z.object({
   coin_type: z.string().max(320).regex(COIN_TYPE).nullish().catch(undefined),
   /** The trader's wallet: lets a signed-in tab tell a buy by someone it follows without a read. */
   actor: z.string().regex(SUI_OBJECT_ID_PATTERN).nullish().catch(undefined),
-  venue: z.enum(VENUES).nullish().catch(undefined),
+  venue: z.enum(ACTIVITY_VENUES).nullish().catch(undefined),
   timestamp_ms: z.number().int().positive().nullish().catch(undefined),
   /** The event's quote amount in atoms (a u64), quote coin and USD value. */
   quote_atoms: z.string().regex(/^(?:0|[1-9][0-9]{0,19})$/).refine((value) => BigInt(value) <= U64_MAX).nullish().catch(undefined),

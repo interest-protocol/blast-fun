@@ -34,7 +34,7 @@ import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, phoneFilter } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
-import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeBuy, type useHomeBoard } from "../use-home-board";
+import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTickerTrade, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
 import { OTHER_WINDOW, trendingFigure, trendingRow } from "./trending-rows";
@@ -298,20 +298,20 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
  * board's table (each figure header sorts the rows shown); reaching the end reads a longer page, up to 50.
  */
-export function TrendingPanel({ board, view, window, onWindow, onLatestBuy, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+export function TrendingPanel({ board, view, window, onWindow, onLatestTrade, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
   board: Board["board"];
   live: boolean;
   view: DesktopView;
   window: TrendingWindow;
   onWindow: (window: TrendingWindow) => void;
-  onLatestBuy: (buy: HomeBuy) => void;
+  onLatestTrade: (trade: HomeTickerTrade) => void;
 }>) {
   const sort = trendingSort(ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows } = page;
-  const { figuresOf, pops, buy } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics });
-  useEffect(() => { if (buy) onLatestBuy(buy); }, [buy, onLatestBuy]);
+  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics });
+  useEffect(() => { if (latestTrade) onLatestTrade(latestTrade); }, [latestTrade, onLatestTrade]);
   // A header sort holds for the order it was picked in; a sort chip starts over.
   const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });
   const tableSort = picked.order === sort ? picked.sort : null;
