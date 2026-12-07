@@ -389,8 +389,11 @@ function useSignInFlow(
   };
 
   const startSui = useCallback(async (method: SuiSignInMethod, generation: number) => {
+    if (!suiWalletSignerModule) {
+      setState({ status: "failed", method });
+      return;
+    }
     try {
-      if (!suiWalletSignerModule) throw new Error("Wallet discovery is unavailable.");
       const accounts = await suiWalletSignerModule.connectSuiSignInAccounts(method.wallet);
       if (generation !== attemptGeneration.current) return;
       if (accounts.length === 1 && !method.slush && !wallet.active) {
