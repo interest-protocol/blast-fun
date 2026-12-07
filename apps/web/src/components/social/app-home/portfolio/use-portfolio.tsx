@@ -15,6 +15,7 @@ import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
@@ -153,11 +154,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned, dataUpdatedAt } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio });
+  const summaryUpdatedAt = client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt;
+  const { holdings, owned, dataUpdatedAt } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio, summaryUpdatedAt });
 
   const streamed = usePortfolioPrices(signedIn ? owned : null);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const summaryUpdatedAt = client.getQueryState(portfolioQuery(noToken).queryKey)?.dataUpdatedAt;
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
     [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
@@ -437,13 +438,26 @@ const noToken = async () => null;
  * gain) and the wallet sheet's lines need the full read: one request when either opens (shared and kept a minute).
  * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
  */
-function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; signedIn: boolean; open: boolean; walletOpen: boolean; summary: SocialPortfolio | null }>) {
-  const { token, signedIn, open, walletOpen, summary } = input;
+function useHoldings(input: Readonly<{
+  token: AccessTokenSource | undefined;
+  signedIn: boolean;
+  open: boolean;
+  walletOpen: boolean;
+  summary: SocialPortfolio | null;
+  summaryUpdatedAt: number | undefined;
+}>) {
+  const { token, signedIn, open, walletOpen, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = signedIn && (open || walletOpen) && token !== undefined;
+  const wanted = signedIn && (open || walletOpen) && token !== undefined && summary !== null;
   const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: wanted, retry: false }, client);
-  const holdings = full.data ?? (full.isError ? summary : null);
-  return { holdings, owned: holdings ?? summary, dataUpdatedAt: full.dataUpdatedAt };
+  const { data, dataUpdatedAt, isError, isFetching, refetch } = full;
+  // A refresh can finish the two reads in either order. While the sheet is open, catch the full read up once.
+  const behind = wanted && !isError && !isFetching && Boolean(data) && dataUpdatedAt < (summaryUpdatedAt ?? 0);
+  useEffect(() => {
+    if (behind) void refetch();
+  }, [behind, refetch]);
+  const holdings = data ?? (isError ? summary : null);
+  return { holdings, owned: holdings ?? summary, dataUpdatedAt };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
