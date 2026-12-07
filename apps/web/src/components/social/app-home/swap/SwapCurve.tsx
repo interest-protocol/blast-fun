@@ -179,13 +179,21 @@ const EDITABLE_PHASES: ReadonlySet<State["phase"]> = new Set(["editing", "blocke
 function useRefreshRefusedQuote({ curveGeneration, refresh }: Session, controller: Controller, state: State) {
   const [request, setRequest] = useState<Readonly<{ refusal: State; generation: number }> | null>(null);
   useEffect(() => {
+    let active = true;
     let lastRefusal: State | null = null;
-    return controller.subscribe(() => {
+    const reconcileRefusal = () => {
       const current = controller.getState();
-      if (current === lastRefusal || !needsQuoteRefresh(current)) return;
+      if (!active || current === lastRefusal || !needsQuoteRefresh(current)) return;
       lastRefusal = current;
       setRequest({ refusal: current, generation: refresh() });
-    });
+    };
+    const stop = controller.subscribe(reconcileRefusal);
+    // Switching directions can return to a refusal that was already present when we subscribed.
+    queueMicrotask(reconcileRefusal);
+    return () => {
+      active = false;
+      stop();
+    };
   }, [controller, refresh]);
   const requested = request?.refusal === state;
   const refreshing = (needsQuoteRefresh(state) && !requested) || (request !== null && curveGeneration < request.generation);
