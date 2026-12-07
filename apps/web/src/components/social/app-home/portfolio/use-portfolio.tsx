@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -13,19 +13,18 @@ import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/port
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
-import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
+import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
+import { useAccountWallets, useWalletSuiName } from "../../account-wallets";
 import { curveLaunchQuery, curvePoolQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { portfolioQuery } from "../../queries";
-import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
-import { SocialAccountContext } from "../../use-social-account";
+import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
@@ -33,6 +32,7 @@ import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-hom
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { homeSlippage } from "../quick-buy-model";
 import type { HomeController } from "../use-home-controller";
+import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
   atomsDecimal,
@@ -161,25 +161,18 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const { home, tap, board, balances, trading, nowMs, funds } = input;
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
-  const account = useContext(SocialAccountContext)?.account;
-  const owner = viewer.signedIn ? account?.account_id ?? null : null;
   const client = useAppQueryClient();
-  const { state: read, portfolio, refresh } = useShellPortfolioContext();
+  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh } = useHomeWalletPortfolio();
+  const { hasOther } = useAccountWallets();
+  const allWallets = hasOther || walletCount > 1;
+  const name = useWalletSuiName(address);
+  const activeWallet = homeWallet(address, name);
+  const owner = accountId && address ? saleKey(accountId, address) : null;
   const { amountsHidden: hidden } = useShellPrefs();
   const signedIn = viewer.signedIn;
-
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
-  // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
-  const walletOpen = useWalletView() === "wallet";
-  const summaryUpdatedAt = client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt;
-  const { holdings, owned, dataUpdatedAt } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio, summaryUpdatedAt });
-
-  const streamed = usePortfolioPrices(signedIn ? owned : null);
-  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
-    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
-  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  const { state, coins } = usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, board, token: viewer.getAccessToken });
   const ticks = useTicks(state, coins);
 
   const { onOpenChange } = input;
@@ -353,7 +346,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!trading) return;
     const known = planNow(coin);
     if (known) return go(heldBuy(coin, known, home.quick, balances));
+    const isCurrentViewer = captureViewer();
     void resolve(coin).then((plan) => {
+      if (!isCurrentViewer()) return;
       const buy = heldBuy(coin, plan, home.quick, balances);
       // The pending button shows the footer's currency. A discovered curve may require a different one.
       if (buy && buy.pay !== home.quick.pay) {
@@ -384,6 +379,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
+    activeWallet,
+    allWallets,
     compactTotal: figures.compactTotal,
     pricedSubtotal: state.status === "ready" && !hidden && state.summary.total_usd === null && state.summary.unpriced_assets,
     sellSlippagePct: homeSlippage(home.quick.slippageBps) / 100,
@@ -397,7 +394,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, allWallets) : null;
 
   return {
     state,
@@ -410,13 +407,39 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 }
 
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, board, token }: Readonly<{
+  portfolio: SocialPortfolio | null;
+  shellState: PortfolioSummaryState | null;
+  summaryUpdatedAt: number;
+  address: string | undefined;
+  open: boolean;
+  board: PortfolioInput["board"];
+  token: AccessTokenSource | undefined;
+}>) {
+  const read = useMemo<PortfolioSummaryState>(() => {
+    if (shellState) return shellState;
+    return portfolio ? { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) } : PORTFOLIO_LOADING;
+  }, [portfolio, shellState]);
+  // The phone's wallet sheet lists the same holdings as desktop Portfolio.
+  const walletOpen = useWalletView() === "wallet";
+  const { holdings, owned, dataUpdatedAt } = useHoldings({ token, open, walletOpen, address, summary: portfolio, summaryUpdatedAt });
+  const streamed = usePortfolioPrices(owned);
+  const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
+    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
+  const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
+  return { state, coins };
+}
+
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
     // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
     total: figures?.total ?? wallet.value,
+    activeWallet,
+    allWallets,
     pricedSubtotal: wallet.pricedSubtotal,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),
@@ -473,23 +496,23 @@ const noToken = async () => null;
  */
 function useHoldings(input: Readonly<{
   token: AccessTokenSource | undefined;
-  signedIn: boolean;
   open: boolean;
   walletOpen: boolean;
+  address: string | undefined;
   summary: SocialPortfolio | null;
   summaryUpdatedAt: number | undefined;
 }>) {
-  const { token, signedIn, open, walletOpen, summary, summaryUpdatedAt } = input;
+  const { token, open, walletOpen, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = signedIn && (open || walletOpen) && token !== undefined && summary !== null;
+  const wanted = Boolean(address) && (open || walletOpen) && token !== undefined && summary !== null;
   const { data, dataUpdatedAt, isError } = useQuery({
-    ...portfolioQuery(token ?? noToken, undefined, false),
+    ...portfolioQuery(token ?? noToken, undefined, false, address),
     // A summary refresh also enables the full read if the open sheet still has an older copy.
     enabled: (query) => wanted && (!query.state.data || query.state.dataUpdatedAt < (summaryUpdatedAt ?? 0)),
     staleTime: 0,
     retry: false,
   }, client);
-  const holdings = data ?? (isError ? summary : null);
+  const holdings = address && summary ? data ?? (isError ? summary : null) : null;
   return { holdings, owned: holdings ?? summary, dataUpdatedAt };
 }
 

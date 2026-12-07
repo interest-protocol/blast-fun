@@ -12,7 +12,8 @@ import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
 
-import { COINS, openHome, stub, waitForToast } from "../lib/home.ts";
+import { COINS, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 
 const totalButton = (page: Page) => page.locator("#pf-b");
 const sheet = (page: Page) => page.locator("#pf-sheet");
@@ -72,6 +73,62 @@ test("desktop: no coins yet shows the empty line", async (t) => {
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await openSheet(home.page);
   await home.page.locator("#pf-sheet .pf-list").getByText("No coins yet. Your first buy lands here.").waitFor({ timeout: 10_000 });
+});
+
+test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const scopedViews = new Set<string>();
+  const otherAddress = `0x${"ab".repeat(32)}`;
+  await page.route(/\/api\/social\/me(?:\/portfolio(?:\?|$)|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/social/me/portfolio" && url.searchParams.get("wallet") === VIEWER.address) {
+      scopedViews.add(url.searchParams.get("view") ?? "full");
+      return route.fallback();
+    }
+
+    const response = await fetch(new URL(url.pathname + url.search, STUB_URL), {
+      headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+    });
+    const data = await response.json();
+    if (url.pathname === "/api/social/me") {
+      data.account.wallets.push({ address: otherAddress, kind: "external", linked_at_ms: Date.now() });
+    } else {
+      data.balances.sui = { atoms: "999000000000", usd: "3196.80" };
+      data.balances.usdc = { atoms: "999000000", usd: "999.00" };
+      data.coins = [];
+    }
+    return route.fulfill({ status: response.status, json: data });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+
+  const profile = page.getByRole("button", { name: "Account", exact: true });
+  await profile.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
+  await profile.click();
+  await page.getByRole("menuitem", { name: "Wallets", exact: true }).click();
+  const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
+  await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
+  assert.equal(await wallets.getByRole("menuitem", { name: "Link wallet" }).getAttribute("href"), "/settings#settings-wallets");
+  assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const pay = page.getByRole("radiogroup", { name: "Pay with" });
+  await pay.getByRole("radio", { name: "Pay with SUI, balance 140.1" }).waitFor();
+  await pay.getByRole("radio", { name: "Pay with USDC, balance 25" }).waitFor();
+  await openSheet(page);
+  await holding(page, "MOON").waitFor();
+  assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
+  assert.deepEqual(scopedViews, new Set(["summary", "full"]));
+});
+
+test("desktop: a missing signing identity keeps Deposit accessible and hides unrelated balances", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
+    route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const dock = page.locator("footer[aria-label='Portfolio and quick buy']");
+  await dock.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  assert.equal(await dock.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
 test("desktop: signed out, the dock has no portfolio and P opens nothing", async (t) => {
@@ -222,7 +279,20 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
-  await home.page.locator("header .mp").click({ timeout: 20_000 });
+  await home.page.setViewportSize({ width: 320, height: 844 });
+  const copy = home.page.locator("header").getByRole("button", { name: /Copy active wallet address/ });
+  await copy.click({ timeout: 20_000 });
+  assert.equal(await home.readClipboard(), VIEWER.address);
+  const pill = home.page.locator("header .mp");
+  await pill.locator(".mp-d").waitFor();
+  assert.ok(await pill.evaluate((button) => {
+    const { left, right } = button.getBoundingClientRect();
+    return [...button.querySelectorAll(".mp-v, .mp-d")].every((part) => {
+      const bounds = part.getBoundingClientRect();
+      return bounds.left >= left && bounds.right <= right && part.scrollWidth <= Math.ceil(bounds.width);
+    });
+  }), "the balance and 24-hour change fit in the pill");
+  await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
   assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);

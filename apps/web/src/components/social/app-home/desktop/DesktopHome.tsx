@@ -21,6 +21,8 @@ import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blo
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
+import { AccountSwitchItems } from "../../AccountSwitchItems";
+import { useHomeWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -92,6 +94,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const run = useShellActions();
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
+  const activeWallet = useHomeWallet();
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
@@ -129,7 +132,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(portfolio.desktop, balances);
+  const dockAccount = useDockAccount(viewer.signedIn && !viewer.sessionPending, portfolio.desktop, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
@@ -190,7 +193,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
-          account={viewer.signedIn ? { avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
+          account={viewer.signedIn ? {
+            avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
+            onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
+            walletLabel: activeWallet?.label, walletItems: (closeMenu) => <AccountSwitchItems closeMenu={closeMenu} home />,
+          } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>
@@ -236,6 +243,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
+          onWallet={() => openWallet("deposit")}
           pay={PAY_COIN[quick.pay]}
           quickBuy={{
             amount: quick.amount || null, presets: QUICK_PRESETS.desktop[quick.pay], onAmount: (amount) => home.setQuick({ ...quick, amount }),
@@ -315,13 +323,14 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
   return said;
 }
 
-/** The dock's account side: the portfolio (`usePortfolio`) and each pay coin's balance; null signed out or before the read. */
+/** The signing wallet's pay balances, even when its portfolio total is unavailable. */
 function useDockAccount(
+  signedIn: boolean,
   portfolio: Portfolio["desktop"],
   balances: Readonly<Record<QuickPay, string>> | null,
 ): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
-  if (!portfolio) return null;
+  if (!signedIn) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
   return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }

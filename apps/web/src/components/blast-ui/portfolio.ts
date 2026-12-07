@@ -1,3 +1,5 @@
+export type HomeWallet = Readonly<{ address: string; label: string }>;
+
 /** Owner-only portfolio figures shared by the persistent account bar and trading UI. */
 export type TodayMove = Readonly<{ usd: number; pct: number }>;
 

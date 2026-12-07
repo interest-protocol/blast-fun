@@ -6,12 +6,15 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
@@ -84,6 +87,8 @@ export type DesktopPortfolioTabs = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
+  activeWallet?: HomeWallet;
+  allWallets?: boolean;
   /** The short version shown in the dock at narrower desktop widths. The sheet stays exact. */
   compactTotal?: string;
   pricedSubtotal?: boolean;
@@ -139,10 +144,12 @@ function todaySaid(today: DesktopMove | null): string {
  * Buy; it opens as a modal centred on the window, portalled to the Blast UI root, so `children` is
  * simply the rest of the dock.
  */
-export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: DesktopPortfolioProps | null; children: (left: ReactNode) => ReactNode }>) {
+export function DesktopPortfolio({ portfolio, onWallet, children }: Readonly<{ portfolio: DesktopPortfolioProps | null; onWallet?: () => void; children: (left: ReactNode) => ReactNode }>) {
   const [own, setOwn] = useState(false);
   const container = usePortalContainer();
-  if (!portfolio) return <div className={styles.host}>{children(null)}</div>;
+  if (!portfolio) {
+    return <div className={styles.host}>{children(onWallet ? <div className="pf-l"><WalletButton onPress={onWallet} /></div> : null)}</div>;
+  }
   const shown = portfolio.open ?? own;
   const setOpen = (open: boolean) => {
     setOwn(open);
@@ -196,11 +203,15 @@ function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps;
         * reader to work out from an arrow's direction whether money was coming in or going out, and
         * the bridge has no direction to read at all; one word says it instead.
         */}
-      <div className="pf-io">
-        <KitButton icon={<WalletIcon />} onClick={portfolio.onDeposit} size="xs" variant="line">
-          Wallet
-        </KitButton>
-      </div>
+      <WalletButton onPress={portfolio.onDeposit} />
+    </div>
+  );
+}
+
+function WalletButton({ onPress }: Readonly<{ onPress: () => void }>) {
+  return (
+    <div className="pf-io">
+      <KitButton icon={<WalletIcon />} onClick={onPress} size="xs" variant="line">Wallet</KitButton>
     </div>
   );
 }
@@ -243,6 +254,12 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
+      {portfolio.activeWallet || portfolio.allWallets ? (
+        <div className={styles.walletScope}>
+          {portfolio.activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={portfolio.activeWallet.label} value={portfolio.activeWallet.address} /> : null}
+          {portfolio.allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
+        </div>
+      ) : null}
       {tabs ? (
         <ChipGroup aria-label="Which coins to show" className={styles.tabs} num onValueChange={tabs.onValue} value={tabs.value}
           options={tabs.items.map((item) => ({

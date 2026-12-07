@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { useHeightSettle } from "../../../feedback-motion.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -26,6 +28,7 @@ export type WalletDialogProps = Readonly<{
   onOpenChange: (open: boolean) => void;
   tab: WalletTab;
   onTab: (tab: WalletTab) => void;
+  activeWallet?: HomeWallet;
   /** The picked tab's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
 }>;
@@ -34,7 +37,7 @@ export type WalletDialogProps = Readonly<{
  * The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge
  * tabs, opened from the footer's funds buttons. The panel under the tabs is the picked tab's.
  */
-export function WalletDialog({ open, onOpenChange, tab, onTab, children }: WalletDialogProps) {
+export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, children }: WalletDialogProps) {
   const panel = useHeightSettle<HTMLDivElement>(tab, { pick: dialogOf });
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
@@ -44,6 +47,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, children }: Walle
           <SegTabs aria-label="Wallet" className="ws-tabs" items={TABS} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
+          {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
           {children}
         </div>
       </KitDialogPopup>
