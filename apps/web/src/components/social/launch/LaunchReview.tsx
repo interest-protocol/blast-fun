@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
 
+import { instantFeedback, useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { EASE_OUT, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -386,6 +388,35 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   );
 }
 
+/** The scrim and footer stay put while the open sheet fits its new contents. */
+function useLaunchSheetTransition(funding: boolean, open: boolean) {
+  const body = useRef<HTMLDivElement>(null);
+  const previous = useRef<{ funding: boolean; height: number } | null>(null);
+  const reduced = useReducedMotion();
+  useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
+
+  useLayoutEffect(() => {
+    const sheet = body.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!sheet || !open || reduced || typeof ResizeObserver === "undefined") {
+      previous.current = null;
+      return;
+    }
+    const before = previous.current;
+    const height = sheet.offsetHeight;
+    const current = { funding, height };
+    previous.current = current;
+    // Track the laid-out height across viewport changes and interrupted retries.
+    const observer = new ResizeObserver(() => { current.height = sheet.offsetHeight; });
+    observer.observe(sheet);
+    const resize = before && before.funding !== funding && before.height !== height && !instantFeedback()
+      ? sheet.animate?.([{ height: `${before.height}px` }, { height: `${height}px` }], { duration: T2, easing: EASE_OUT })
+      : undefined;
+    return () => { observer.disconnect(); resize?.cancel(); };
+  }, [funding, open, reduced]);
+
+  return body;
+}
+
 function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
   celebration: "scene" | "flight" | null;
   current: number;
@@ -393,18 +424,20 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   state: LaunchState;
   titleRef: (node: HTMLHeadingElement | null) => void;
 }>) {
-  if (state.deposit && state.publishError && !done) {
-    return <div className={cx("cr-launch")} data-paused="true">
-      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{state.deposit.title}</h2>
+  const deposit = !done && state.publishError ? state.deposit : null;
+  const body = useLaunchSheetTransition(deposit !== null, state.sheetOpen);
+  if (deposit && state.publishError) {
+    return <div ref={body} className={cx("cr-launch")} data-paused="true">
+      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
       <p className={lcx("lc-deposit-summary")} role="alert">{splitDiagnostic(state.publishError).text}</p>
-      <AddressQrCode address={state.deposit.address} />
-      {state.deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
-      <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={state.deposit.address} />
+      <AddressQrCode address={deposit.address} />
+      {deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
+      <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={deposit.address} />
     </div>;
   }
   // The presale's scene, one pose per step: publish coin (0), register currency (1), create the curve with its quote (2), then the seal.
   const stage = done ? 3 : Math.max(current, 0);
-  return <div className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
+  return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
     <CreateLaunchScene logo={state.logoUrl} name={state.draft.name} published={done} quoteSymbol={quoteLabel(state.draft.quote_type)} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
