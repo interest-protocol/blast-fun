@@ -131,7 +131,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
   const quick = home.quick;
-  const viewable = tab === "launches" || tab === "trending";
+  const viewable = tab !== "following";
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
@@ -222,7 +222,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
               // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
+              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} trading={trading} view={home.view} />
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
