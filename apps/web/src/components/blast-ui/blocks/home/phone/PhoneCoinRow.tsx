@@ -87,7 +87,7 @@ function RichLink({ coin, className, enter, pop, showAge }: LinkProps & Readonly
         <span className="lr-l1">
           <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount count={coin.holders} />
+          <HolderCount className={styles.holderCount} count={coin.holders} />
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <span className="k-row-sub lr-l2">
@@ -118,7 +118,7 @@ function LineLink({ coin, className, enter, pop }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount count={coin.holders} />
+          <HolderCount className={styles.holderCount} count={coin.holders} />
         </span>
         <span className="k-row-sub">
           <span className="lr-tk">{coin.symbol}</span>

@@ -40,8 +40,8 @@ export const coinTypeOf = (n: number, symbol: string) => {
   const name = symbol.toUpperCase().replace(/\W/g, "");
   return `0x${hex(n + 1)}::${name.toLowerCase()}::${name}`;
 };
-export const poolOf = (n: number) => `blast_curve:0x${hex(n + 5_000)}`;
 export const launchIdOf = (n: number) => `0x${hex(n + 9_000)}`;
+export const poolOf = (n: number) => `blast_curve:${launchIdOf(n)}`;
 
 /** A coin whose presale finished and opened its pool: no curve and no launch, its sale's id, and its pool's venue. */
 export type PresaleOf = Readonly<{ presaleId: string; venue: string }>;

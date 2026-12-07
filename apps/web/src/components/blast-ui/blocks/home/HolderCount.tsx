@@ -1,3 +1,5 @@
+import clsx from "clsx";
+
 import styles from "./HolderCount.module.css";
 
 const compactCount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 });
@@ -16,11 +18,11 @@ export function HolderIcon() {
   );
 }
 
-export function HolderCount({ count, hidden = false }: Readonly<{ count?: number | null; hidden?: boolean }>) {
+export function HolderCount({ className, count, hidden = false }: Readonly<{ className?: string; count?: number | null; hidden?: boolean }>) {
   if (count === undefined) return null;
   const label = count === null ? undefined : holdersLabel(count);
   return (
-    <span className={styles.count} data-holder-count={count} title={label}>
+    <span className={clsx(styles.count, className)} data-holder-count={count} title={label}>
       {count === null ? null : (
         <>
           <HolderIcon />

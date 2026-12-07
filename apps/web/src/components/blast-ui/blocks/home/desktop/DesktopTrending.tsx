@@ -106,7 +106,6 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
 
 function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; hasBuy: boolean; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
-  const holderLabel = coin.holders == null ? undefined : holdersLabel(coin.holders);
   const tick = coin.tick ?? 0;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
@@ -135,11 +134,7 @@ function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{
       <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
-      {holders ? (
-        <span aria-label={holderLabel} className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={holderLabel}>
-          {row.holders === null ? null : <><HolderIcon />{row.holders}</>}
-        </span>
-      ) : null}
+      {holders ? <HoldersCell count={coin.holders} text={row.holders} /> : null}
       <TradesCell tick={tick} trades={row.trades} />
       {hasBuy ? <span className={styles.buyCell} role="cell">
         {quickBuy ? (
@@ -148,6 +143,15 @@ function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{
         ) : null}
       </span> : null}
     </div>
+  );
+}
+
+function HoldersCell({ count, text }: Readonly<{ count?: number | null; text: string | null }>) {
+  const label = count == null ? undefined : holdersLabel(count);
+  return (
+    <span aria-label={label} className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
+      {text === null ? null : <><HolderIcon />{text}</>}
+    </span>
   );
 }
 
