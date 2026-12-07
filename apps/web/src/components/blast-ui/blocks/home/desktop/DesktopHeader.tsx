@@ -4,6 +4,8 @@ import clsx from "clsx";
 import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 
+import { HeaderAvatarSkeleton, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
@@ -66,6 +68,9 @@ export type DesktopHeaderProps = Readonly<{
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
   walletSwitcher?: ReactNode;
+  accountState?: HeaderAccountState;
+  switchingWallet?: boolean;
+  streamingFallback?: boolean;
   guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
@@ -80,6 +85,9 @@ export function DesktopHeader({
   launch,
   account,
   walletSwitcher,
+  accountState = account ? "signed-in" : "guest",
+  switchingWallet = false,
+  streamingFallback = false,
   guestMenu,
   onSignIn,
 }: DesktopHeaderProps) {
@@ -91,28 +99,37 @@ export function DesktopHeader({
           <HelmetMark className={styles.logo} />
         </Link>
         {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
-        <div className="hd-r">
+        <div className={clsx("hd-r", styles.actions)} data-header-actions="">
           <KitButtonLink
             aria-keyshortcuts={launch.hotkey}
             hotkey={launch.hotkey}
             href={launch.href}
             icon={<PlusIcon className="k-ico" />}
-            id="launch-b"
+            className={styles.launch}
+            data-header-launch=""
+            id={streamingFallback ? undefined : "launch-b"}
             size="sm"
             variant="primary"
           >
             <span>Launch</span>
           </KitButtonLink>
-          {account ? (
-            <>{walletSwitcher}<AccountMenu account={account} /></>
-          ) : (
-            <>
-              <KitButton size="sm" variant="primary" onClick={onSignIn}>
-                Sign in
-              </KitButton>
-              {guestMenu?.length ? <AccountMenu account={{ menu: guestMenu }} guest /> : null}
-            </>
-          )}
+          <div className={styles.account} data-header-account={accountState}>
+            {accountState === "loading" ? (
+              <>
+                <span data-header-wallet=""><HeaderWalletSkeleton /></span>
+                <span data-header-profile=""><HeaderAvatarSkeleton /></span>
+              </>
+            ) : accountState === "signed-in" && account ? (
+              <>{walletSwitcher}<AccountMenu account={account} switchingWallet={switchingWallet} /></>
+            ) : (
+              <>
+                <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
+                  Sign in
+                </KitButton>
+                {guestMenu?.length ? <AccountMenu account={{ menu: guestMenu }} guest /> : null}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </header>
@@ -122,10 +139,11 @@ export function DesktopHeader({
 function AccountMenu({
   account,
   guest = false,
-}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; guest?: boolean }>) {
+  switchingWallet = false,
+}: Readonly<{ account: NonNullable<DesktopHeaderProps["account"]>; guest?: boolean; switchingWallet?: boolean }>) {
   const id = useId();
   const [own, setOwn] = useState(false);
-  const shown = account.menuOpen ?? own;
+  const shown = !switchingWallet && (account.menuOpen ?? own);
   const label = guest ? "Preferences" : "Account";
   // The board lands on the first row when the menu opens.
   useLandFocus(shown, id, ".mm-i");
@@ -140,6 +158,8 @@ function AccountMenu({
       >
         <KitMenuTrigger
           aria-label={label}
+          data-header-profile={guest ? undefined : ""}
+          disabled={switchingWallet}
           className={clsx("am-b press", styles.ball)}
         >
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}

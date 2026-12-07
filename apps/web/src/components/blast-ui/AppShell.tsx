@@ -10,7 +10,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 import type {} from "react/canary";
 
+import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
+import { HeaderAvatarSkeleton, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
+import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
+import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
+import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
+import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
 import { ServiceStatus } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
@@ -38,7 +44,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, VESTING_PATH, type ShellActionName, type ShellNavKey } from "./nav";
+import { BONDING_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, VESTING_PATH, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -71,6 +77,7 @@ export type AppShellProps = Readonly<{
   /** The signed-in account; null for a visitor or while it loads. */
   viewer: ShellViewer | null;
   renderAvatar?: RenderAvatar;
+  headerActions?: Readonly<{ state: HeaderAccountState; switchingWallet: boolean }>;
   accountMenuItems?: (closeMenu: () => void) => ReactNode;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
@@ -100,6 +107,8 @@ export type AppShellProps = Readonly<{
   asideActions?: ReactNode;
   /** Whether this is Home (its right column has a header and collapses); by default from the path. */
   home?: boolean;
+  /** Home uses the board header even while its server data is streaming. */
+  homeHeader?: boolean;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -172,10 +181,53 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/** The Home controls occupy their final slots while the board streams in. */
+function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Readonly<{
+  onSearch: () => void;
+  onSwap: () => void;
+  notificationsHref: string;
+  unread: boolean;
+}>) {
+  const fallback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const header = fallback.current;
+    const shell = header?.parentElement;
+    if (!header || !shell || shell.querySelector("[data-desktop-home], [data-phone-home]")) return;
+
+    const handoff = new MutationObserver(() => {
+      const focused = document.activeElement;
+      const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")].find((board) => board.getClientRects().length > 0);
+      if (!shown) return;
+      if (focused instanceof HTMLElement && header.contains(focused)) {
+        const name = focused.getAttribute("aria-label");
+        const selector = focused.hasAttribute("data-header-launch") ? "[data-header-launch]" : name ? `[aria-label="${CSS.escape(name)}"]` : null;
+        if (selector) shown.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+      }
+      handoff.disconnect();
+    });
+    handoff.observe(shell, { childList: true, subtree: true });
+    return () => handoff.disconnect();
+  }, []);
+  return (
+    <div className={styles.homeHeaderFallback} ref={fallback}>
+      <div className={styles.homeHeaderDesktop}>
+        <DesktopHeader account={null} accountState="loading" buy={null} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH }} streamingFallback />
+      </div>
+      <div className={styles.homeHeaderPhone}>
+        <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
+        <div className={styles.homeFallbackTabs}>
+          <PhoneTabBar current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The top bar's right side: the wallet pill (or the account's state), Launch and the account. */
-function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
+function TopbarEnd({ account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
+  headerActions?: AppShellProps["headerActions"];
   error: boolean;
   handle: ReturnType<typeof useMenuHandle<undefined>>;
   loading: boolean;
@@ -185,33 +237,55 @@ function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn
   signedIn: boolean;
   wallet: Omit<Parameters<typeof ShellWallet>[0], "size">;
 }) {
+  const launch = (
+    <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} data-header-launch={headerActions ? "" : undefined} href={LAUNCH_PATH} size="chip" variant="primary">
+      <PlusIcon />
+      Launch
+    </ButtonLink>
+  );
+  const profile = (
+    <TopbarAccount
+      handle={handle}
+      loading={headerActions ? false : loading}
+      signedIn={signedIn && headerActions?.state !== "guest-pending"}
+      stable={Boolean(headerActions)}
+      signingIn={headerActions?.state === "guest-pending"}
+      error={error}
+      onRetry={onRetry}
+      onSignIn={onSignIn}
+      profileCurrent={current === "profile"}
+      signInHref={signInHref}
+      viewer={account}
+    />
+  );
+  if (!headerActions) {
+    return <>{account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}{launch}{profile}</>;
+  }
   return (
-    <>
-      {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}
-      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
-        <PlusIcon />
-        Launch
-      </ButtonLink>
-      <TopbarAccount
-        handle={handle}
-        loading={loading}
-        signedIn={signedIn}
-        error={error}
-        onRetry={onRetry}
-        onSignIn={onSignIn}
-        profileCurrent={current === "profile"}
-        signInHref={signInHref}
-        viewer={account}
-      />
-    </>
+    <div className={styles.headerActions} data-header-actions="">
+      {launch}
+      <div className={styles.headerAccount} data-header-account={headerActions.state}>
+        {headerActions.state === "loading" ? (
+          <><span data-header-wallet=""><HeaderWalletSkeleton /></span><span data-header-profile=""><HeaderAvatarSkeleton /></span></>
+        ) : (
+          <>
+            {account ? <ShellWallet {...wallet} size="chip" stable switchingWallet={headerActions.switchingWallet} /> : headerActions.state === "signed-in" ? (
+              <span data-header-wallet=""><HeaderWalletSkeleton /></span>
+            ) : null}
+            {profile}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
 /** Phone tab bar: Home, Swap, the raised Launch, Search and Profile, as icons on a floating glass bar. */
-function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run, signedIn }: {
+function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, profileHref, run, signedIn }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
   home: boolean;
+  headerActions?: AppShellProps["headerActions"];
   loading: boolean;
   onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
   profileHref: string;
@@ -220,17 +294,17 @@ function PhoneTabs({ account, current, home, loading, onSignIn, profileHref, run
 }) {
   const profileTab = (event: MouseEvent<HTMLAnchorElement>) => {
     // A signed-in trader whose account is still loading stays put instead of landing on sign-in.
-    if (signedIn && loading) event.preventDefault();
+    if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
-  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : <UserIcon />}</span>;
+  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderAvatarSkeleton /> : <UserIcon />}</span>;
   return (
     <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <SwapIcon />
       </button>
-      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={styles.tabLaunch} href={LAUNCH_PATH}>
+      <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" data-header-launch={headerActions ? "" : undefined} className={styles.tabLaunch} href={LAUNCH_PATH}>
         <span aria-hidden="true"><PlusIcon /></span>
       </Link>
       <button aria-haspopup="dialog" aria-label="Search" className={styles.tabSwap} onClick={() => run("openSearch")} type="button">
@@ -325,6 +399,7 @@ function themeAfter(theme: ThemeSetting): ThemeSetting {
 
 function ShellFrame({
   accountMenuItems,
+  headerActions,
   signedIn,
   viewer,
   viewerLoading = false,
@@ -344,6 +419,7 @@ function ShellFrame({
   asideMini,
   asideActions,
   home: homeOverride,
+  homeHeader = false,
   currentItem,
   overlays,
   children,
@@ -400,13 +476,13 @@ function ShellFrame({
     if (run("openSignIn")) event.preventDefault();
   };
 
-  const account = signedIn && !viewerLoading ? viewer : null;
+  const account = signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null;
   const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
   return (
     <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
           <RailTip label="Swap">
@@ -445,6 +521,7 @@ function ShellFrame({
           </div>
         </nav>
 
+        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} notificationsHref={notificationsHref ?? NOTIFICATIONS_PATH} unread={unreadCount > 0} />}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />
@@ -469,6 +546,7 @@ function ShellFrame({
             current={current}
             error={viewerError}
             handle={accountMenu}
+            headerActions={headerActions}
             loading={viewerLoading}
             onRetry={onRetryAccount}
             onSignIn={signIn}
@@ -493,10 +571,11 @@ function ShellFrame({
           {aside}
         </PageAside>
 
-        <PhoneTabs account={account} current={current} home={home} loading={viewerLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
+        <PhoneTabs account={account} current={current} home={home} headerActions={headerActions} loading={viewerLoading || headerActions?.state === "loading" || headerActions?.state === "guest-pending"} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
       </div>
       <AccountMenu
         handle={accountMenu}
+        switchingWallet={headerActions?.switchingWallet}
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
@@ -516,12 +595,12 @@ function ShellFrame({
 
 type WalletSize = Extract<ControlSize, "chip" | "sm">;
 
-function ShellWallet({ pathname, hidden, portfolio, onRetry, actions, size, available = true, pending = false }: Readonly<{
-  available?: boolean; pending?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions: WalletActions; size: WalletSize;
+function ShellWallet({ pathname, hidden, portfolio, onRetry, actions, size, available = true, pending = false, stable = false, switchingWallet = false }: Readonly<{
+  available?: boolean; pending?: boolean; stable?: boolean; switchingWallet?: boolean; pathname: string | null; hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions: WalletActions; size: WalletSize;
 }>) {
   if ((!available && !pending) || pageHasWalletActions(pathname)) return null;
   if (size === "sm" && !pathname?.startsWith("/coin/")) return null;
-  const controls = <AccountBalance actions={actions} hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} />;
+  const controls = <AccountBalance actions={actions} hidden={hidden} onRetry={onRetry} portfolio={portfolio} size={size} headerSlot={stable} switchingWallet={switchingWallet} />;
   return size === "sm" ? <span className={styles.pageWallet} inert={pending || undefined}>{controls}</span> : controls;
 }
 
@@ -535,10 +614,12 @@ function AccountMessage({ error, loading, signedIn }: Readonly<{ error: boolean;
   return error || signedIn ? <p className={styles.accountMessage} role="status">Your account could not load.</p> : null;
 }
 
-function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
+function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
   handle: MenuHandle<undefined>;
   loading: boolean;
   signedIn: boolean;
+  stable?: boolean;
+  signingIn?: boolean;
   error: boolean;
   onRetry?: () => void;
   onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -548,9 +629,15 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
 }>) {
   if (loading) return <div aria-hidden="true" className={styles.accountPlaceholder} />;
   if (!viewer) {
-    if (error || signedIn) return <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
+    if (error || signedIn) {
+      return stable ? (
+        <IconButton aria-label="Retry loading account" className={styles.topbarAvatar} data-header-profile="" onClick={onRetry} title="Retry loading account">
+          <UserIcon />
+        </IconButton>
+      ) : <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
+    }
     return (
-      <Link className={clsx("btn btn-ink", styles.topbarSignin)} href={signInHref} onClick={onSignIn} prefetch={false}>
+      <Link aria-disabled={signingIn || undefined} className={clsx("btn btn-ink", styles.topbarSignin)} data-header-sign-in={stable ? "" : undefined} href={signInHref} onClick={signingIn ? (event) => event.preventDefault() : onSignIn} prefetch={false}>
         Sign in
       </Link>
     );
@@ -560,6 +647,7 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
       aria-label="Account menu"
       className={styles.topbarAvatar}
       data-current={profileCurrent || undefined}
+      data-header-profile={stable ? "" : undefined}
       handle={handle}
       title="Account menu"
     >

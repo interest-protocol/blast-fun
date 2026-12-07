@@ -10,6 +10,7 @@ import styles from "./AppShell.module.css";
 import { Button, ButtonLink, DisclosureButton, type ControlSize } from "./Button";
 import { CoinMark } from "./CoinMark";
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, ChevronIcon } from "./Icons";
+import { LoadingIndicator } from "./LoadingIndicator";
 import { SkeletonText } from "./Skeleton";
 import { PORTFOLIO_PATH } from "./nav";
 import type { PortfolioSummaryState } from "./portfolio";
@@ -18,7 +19,7 @@ import type { PortfolioSummaryState } from "./portfolio";
 export type WalletActions = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge?: () => void }>;
 
 /** The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves. The top bar's chip by default; phones' page wallet passes `sm`. */
-export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip" }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; size?: Extract<ControlSize, "chip" | "sm"> }>) {
+export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip", headerSlot = false, switchingWallet = false }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; headerSlot?: boolean; switchingWallet?: boolean; size?: Extract<ControlSize, "chip" | "sm"> }>) {
   const container = usePortalContainer();
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
   const amount = balanceAmount(portfolio, hidden);
@@ -30,10 +31,12 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
   return (
     <Popover.Root>
       <Popover.Trigger
-        render={<DisclosureButton size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} partial={partialNote !== null && amount !== "Portfolio"} /></DisclosureButton>}
+        render={<DisclosureButton focusableDisabled={switchingWallet} size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} partial={partialNote !== null && amount !== "Portfolio"} />{switchingWallet ? <LoadingIndicator className={styles.balanceSwitching} label="Switching wallets" /> : null}</DisclosureButton>}
         title={partialNote === null ? undefined : "Some coins have no USD price"}
         aria-label={balanceTriggerLabel(amount, hidden, partialNote)}
-        aria-busy={portfolio.status === "loading" || undefined}
+        disabled={switchingWallet}
+        data-header-wallet={headerSlot ? "" : undefined}
+        aria-busy={switchingWallet || portfolio.status === "loading" || undefined}
         className={styles.accountBalance}
       />
       <Popover.Portal container={container}>
@@ -44,8 +47,8 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
             {/* A failed read says so once (WS-4, TS-2): no total or rows that would each repeat "Unavailable". */}
             {note?.retry ? null : <BalanceValues portfolio={portfolio} hidden={hidden} amount={amount} loading={showLoading} />}
             {retry ? <Button className={styles.balanceAction} onClick={retry}>Try again</Button> : null}
-            {actions ? <WalletMoves actions={actions} /> : null}
-            <Popover.Close render={<ButtonLink className={styles.walletPortfolio} href={PORTFOLIO_PATH} prefetch={false} variant="ghost" />} nativeButton={false}>
+            {actions && !switchingWallet ? <WalletMoves actions={actions} /> : null}
+            <Popover.Close disabled={switchingWallet} render={<ButtonLink className={styles.walletPortfolio} href={PORTFOLIO_PATH} prefetch={false} variant="ghost" />} nativeButton={false}>
               View portfolio <ChevronIcon />
             </Popover.Close>
           </Popover.Popup>

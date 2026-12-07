@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
+import { HeaderAvatarSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
@@ -15,6 +16,8 @@ export type PhoneProfileMenuProps = Readonly<{
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
   open?: boolean;
+  pending?: boolean;
+  switchingWallet?: boolean;
   onQuickBuySettings?: () => void;
   onOpenChange?: (open: boolean) => void;
   /**
@@ -27,12 +30,13 @@ export type PhoneProfileMenuProps = Readonly<{
 /**
  * The tab bar's profile ball and the menu it opens above the bar.
  */
-export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, container }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
+  const blocked = pending || switchingWallet;
   return (
-    <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger aria-label="Your profile" className={`tab press m-pf ${styles.ball}`}>
-        <span aria-hidden="true" className={styles.face}><AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace></span>
+    <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={!blocked && open}>
+      <Menu.Trigger aria-label={pending ? "Loading profile" : "Your profile"} data-header-profile="" disabled={blocked} className={`tab press m-pf ${styles.ball}`}>
+        <span aria-hidden="true" className={styles.face}>{pending ? <HeaderAvatarSkeleton /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}</span>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />

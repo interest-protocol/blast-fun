@@ -1,6 +1,6 @@
 "use client";
 
-import { NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
@@ -30,6 +30,7 @@ import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
+import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useHeaderSession, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
 import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
@@ -83,7 +84,10 @@ function SocialShellContent({
   const { account, status, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const headerSession = useHeaderSession(initialSession, {
+  const stableHeader = pathname === LAUNCH_PATH;
+  const headerAccountState = useHeaderAccountState();
+  const switchingWallet = useAccountSwitchPending();
+  const headerSession = useHeaderSession(stableHeader ? null : initialSession, {
     signedIn: viewer.signedIn,
     viewer: shellViewer,
     viewerLoading: status === "loading",
@@ -125,6 +129,8 @@ function SocialShellContent({
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>
     <AppShell
+      homeHeader={isHomePath(pathname)}
+      headerActions={stableHeader ? { state: headerAccountState, switchingWallet } : undefined}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={isHomePath(pathname) ? null : rail}

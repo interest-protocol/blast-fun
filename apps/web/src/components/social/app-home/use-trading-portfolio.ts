@@ -30,8 +30,10 @@ function useHomeWalletIdentity(enabled: boolean) {
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
+  const pending = active && !embedded && walletCount > 0 && identity.isPending;
   return {
     address,
+    pending,
     unavailable: active && !address && identityUnavailable(status, walletCount, identity.isPending),
     walletCount,
     accountId: active ? account?.account_id : undefined,
@@ -49,9 +51,13 @@ function identityUnavailable(status: string, walletCount: number, pending: boole
 }
 
 export function useHomeWallet(enabled = true) {
-  const { address } = useHomeWalletIdentity(enabled);
+  return useHomeHeaderWallet(enabled).wallet;
+}
+
+export function useHomeHeaderWallet(enabled = true) {
+  const { address, pending } = useHomeWalletIdentity(enabled);
   const name = useWalletSuiName(address);
-  return homeWallet(address, name);
+  return { wallet: homeWallet(address, name), pending };
 }
 
 export function homeWallet(address: string | null | undefined, name: string | null): HomeWallet | undefined {
