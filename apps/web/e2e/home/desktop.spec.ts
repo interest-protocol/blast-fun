@@ -484,6 +484,75 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
   assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
 });
 
+test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {
+  const { page, context, row: launchRow } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    reducedMotion: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "2", pay: "sui" })) },
+  });
+  const quotes: Request[] = [];
+  await page.route(/\/api\/social\/trades\/quote$/, (route) => {
+    quotes.push(route.request());
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  });
+  await launchRow("AUG").waitFor();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const buy = table.getByRole("button", { name: "Quick buy 2 SUI of August", exact: true });
+  await buy.waitFor();
+  const row = buy.locator('xpath=ancestor::*[@role="row"][1]');
+  const coin = row.getByRole("link").first();
+  const opacity = () => buy.evaluate((button) => getComputedStyle(button.parentElement!).opacity);
+  assert.equal(await table.getByRole("columnheader", { name: "Buy", exact: true }).count(), 0);
+
+  for (const width of [761, 960, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await buy.evaluate((button) => {
+      const title = button.closest(".k-row-title")!;
+      const cell = title.closest('[role="cell"]')!.getBoundingClientRect();
+      const link = title.querySelector("a")!.getBoundingClientRect();
+      const body = button.getBoundingClientRect();
+      const content = button.firstElementChild!.getBoundingClientRect();
+      return {
+        besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
+        fitsCell: body.right <= cell.right + 1,
+        padding: Math.min(content.left - body.left, body.right - content.right),
+      };
+    });
+    assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
+    assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
+  }
+
+  await page.mouse.move(0, 0);
+  assert.equal(await opacity(), "0", "the idle mouse row reserves space for the hidden action");
+  const idleRow = await row.boundingBox();
+  const idleCoin = await coin.boundingBox();
+  await row.hover();
+  assert.equal(await opacity(), "1", "hover reveals the action");
+  assert.deepEqual(await row.boundingBox(), idleRow);
+  assert.deepEqual(await coin.boundingBox(), idleCoin);
+
+  await page.mouse.move(0, 0);
+  await coin.focus();
+  assert.equal(await opacity(), "1", "keyboard focus reveals the action");
+  await page.getByRole("tab", { name: "Trending", exact: true }).focus();
+  const touch = await context.newCDPSession(page);
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  assert.equal(await opacity(), "1", "touch can see the action before tapping");
+  const touchBox = await buy.boundingBox();
+  assert.ok(touchBox && touchBox.width >= 44 && touchBox.height >= 44);
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await touch.detach();
+  await coin.focus();
+  await buy.click();
+  await assertEventually(() => quotes.length === 1, "one Quick Buy quote");
+  const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
+  assert.equal(body.side, "buy");
+  assert.equal(body.amount_in, "2000000000");
+  assert.equal(short(body.in_coin), short(SUI_TYPE));
+});
+
 test("desktop: Trending's timeframe changes the read and reaching the list end raises its limit", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   const asked = homeReads(home.page);
