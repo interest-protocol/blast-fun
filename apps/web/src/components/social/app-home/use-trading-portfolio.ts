@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useWalletSuiName } from "../account-wallets";
@@ -69,6 +70,7 @@ export function useHomeWalletPortfolio(enabled = true) {
     enabled: Boolean(address),
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
+      if (query.state.status === "error") return recheckFailed(query);
       const status = query.state.data?.wallet_sync?.status;
       if (status === "syncing") return 5_000;
       if (status === "stale") return 60_000;
