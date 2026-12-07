@@ -681,10 +681,10 @@ it("posts a native failure card to the selected Discord thread and keeps the URL
     const native = "https://discord.com/api/webhooks/123/fixture";
     const recorded = join(dir, "curl-args");
     const result = spawnSync("sh", [script], { env: { PATH: dir + ":" + process.env.PATH,
-      BACKUP_ALERT_WEBHOOK_URL: native + "/slack?thread_id=456", RECORDED: recorded } });
+      BACKUP_ALERT_WEBHOOK_URL: native + "/slack?wait=false&thread_id=456&wait=false", RECORDED: recorded } });
     assert.equal(result.status, 1);
     const [target, ...args] = readFileSync(recorded, "utf8").trimEnd().split("\n");
-    assert.equal(target, native + "?thread_id=456&wait=true");
+    assert.equal(target, native + "?wait=true&thread_id=456");
     assert.ok(args.includes("title=Nightly backup failed"));
     assert.match(args.at(-1), /"allowed_mentions":\{"parse":\[\]\}/);
     assert.ok(!args.join(" ").includes("fixture"));
