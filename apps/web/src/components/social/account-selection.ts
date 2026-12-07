@@ -1,4 +1,4 @@
-import { withdrawalSwitchBlock } from "./coins/withdraw-attempt.ts";
+import { reloadAfterWithdrawal, withdrawalSwitchBlock } from "./coins/withdraw-attempt.ts";
 
 const PREFERENCE = "blast_active_account";
 const accountSwitch = new AbortController();
@@ -48,5 +48,5 @@ export function switchAccountSession(session: AccountSession): boolean {
 export function reloadForAccountChange(): void {
   accountSwitch.abort();
   // Start the selected account with a fresh server render, query cache, and transaction forms.
-  window.location.reload();
+  reloadAfterWithdrawal(() => window.location.reload());
 }

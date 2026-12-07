@@ -127,7 +127,7 @@ export async function signSponsored({ api, sponsorship, kind, signer, signal }: 
     status: "signed",
     bytes,
     digest: TransactionDataBuilder.getDigestFromBytes(bytes),
-    send: () => sendSponsored(api, sponsorship.reservation_id, signed.signature),
+    send: () => sendSponsored(api, sponsorship.reservation_id, signed.signature, signal),
   };
 }
 
@@ -172,11 +172,12 @@ function isBusy(answer: ApiResult<unknown>): boolean {
   return answer.status !== "ok" && answer.httpStatus === 503 && (answer.code === "busy" || answer.code === "service_unavailable");
 }
 
-export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string): Promise<Sent> {
+export async function sendSponsored(api: SocialApiOptions, reservationId: string, signature: string, retrySignal?: AbortSignal): Promise<Sent> {
   let answer = await executeSponsored(api, reservationId, signature);
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
-    if (!isBusy(answer) || api.signal?.aborted) break;
+    if (!isBusy(answer) || api.signal?.aborted || retrySignal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
+    if (api.signal?.aborted || retrySignal?.aborted) break;
     answer = await executeSponsored(api, reservationId, signature);
   }
   if (answer.status === "ok") {

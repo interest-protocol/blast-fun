@@ -14,7 +14,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { selectedAccountSession, switchAccountSession } from "../account-selection.ts";
 import type { TransactionSigner } from "#web/components/social/sponsored-transaction.ts";
 import { readSponsoredBytes, sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
-import { clearWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt.ts";
+import { clearWithdrawReceipt, reloadAfterWithdrawal, saveWithdrawReceipt } from "./withdraw-attempt.ts";
 import { refusalMessage, runWithdraw, withdrawTransaction, type WithdrawSigner } from "./withdraw-flow";
 
 /**
@@ -450,4 +450,32 @@ test("a direct USDC execution reports an unsuccessful transaction as failed", as
     assert.match(result.message, /Your coins did not move\. Code: execution_failed\./);
     assert.doesNotMatch(result.message, /private chain payload/);
   }
+});
+
+test("replacing a wallet during sponsored execution blocks new sends and retains the first receipt before reload", async () => {
+  const account = new AbortController();
+  const signed: Uint8Array[] = [];
+  const order: string[] = [];
+  const { fetch, calls } = routes({
+    "PUT /api/social/me/transfers/{id}": [transfer("pending", null), transfer("confirmed", DIGEST)],
+    "POST /api/presale/sponsor": [sponsor()],
+    "POST /api/presale/sponsor/{r}/execute": [() => {
+      account.abort();
+      reloadAfterWithdrawal(() => order.push("reload"));
+      assert.deepEqual(order, []);
+      return [200, { digest: TransactionDataBuilder.getDigestFromBytes(signed[0]!), effects: { status: "success", gas_used: "1" } }];
+    }],
+  });
+  const deps = {
+    accountSignal: account.signal, api: { getAccessToken: async () => "t", fetch }, client,
+    signer: sponsoredSigner(signed), onDigest: (digest: string) => order.push(digest),
+  };
+  const result = await runWithdraw(deps, request);
+  assert.equal(result.status, "pending");
+  assert.equal(calls.filter(({ method }) => method === "PUT").length, 1, "no settlement request under the replacement wallet");
+  assert.deepEqual(order, [TransactionDataBuilder.getDigestFromBytes(signed[0]!), "reload"]);
+  const previousCalls = calls.length;
+  assert.equal((await runWithdraw(deps, request)).status, "failed");
+  assert.equal((await runWithdraw({ ...deps, knownDigest: DIGEST }, request)).status, "pending");
+  assert.equal(calls.length, previousCalls);
 });

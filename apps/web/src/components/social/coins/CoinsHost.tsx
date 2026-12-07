@@ -314,7 +314,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     if (client.current === null) client.current = mainnet();
     const result = await runWithdraw(
       {
-        api: { ...api, signal: accountSwitchSignal },
+        api,
+        accountSignal: accountSwitchSignal,
         client: client.current,
         signer,
         knownDigest: current.digest,

@@ -5,6 +5,20 @@ const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
 const unsaved = new Set<string>();
 let broadcasts = 0;
+let pendingReload: (() => void) | null = null;
+
+/** Never discard a broadcast's continuation or the only copy of a receipt. */
+export function reloadAfterWithdrawal(reload: () => void): void {
+  pendingReload = reload;
+  flushPendingReload();
+}
+
+function flushPendingReload(): void {
+  if (!pendingReload || withdrawalSwitchBlock()) return;
+  const reload = pendingReload;
+  pendingReload = null;
+  reload();
+}
 
 export async function duringWithdrawalBroadcast<T>(send: () => Promise<T>): Promise<T> {
   broadcasts += 1;
@@ -12,6 +26,7 @@ export async function duringWithdrawalBroadcast<T>(send: () => Promise<T>): Prom
     return await send();
   } finally {
     broadcasts -= 1;
+    flushPendingReload();
   }
 }
 
@@ -32,6 +47,7 @@ export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   } catch {
     unsaved.add(key);
   }
+  flushPendingReload();
 }
 
 export function readWithdrawReceipt(key: string): Receipt | null {
@@ -54,4 +70,5 @@ export function clearWithdrawReceipt(key: string): void {
   } catch {
     // There may be no stored receipt.
   }
+  flushPendingReload();
 }
