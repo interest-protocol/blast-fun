@@ -32,6 +32,10 @@ alert() (
       base=${BACKUP_ALERT_WEBHOOK_URL%%\?*}
       query=${BACKUP_ALERT_WEBHOOK_URL#"$base"}
       base=${base%/}
+      case "&${query#\?}&" in
+        *'&wait='*) ;;
+        *) if [ -n "$query" ]; then query="$query&wait=true"; else query='?wait=true'; fi ;;
+      esac
       BACKUP_ALERT_WEBHOOK_URL=${base%/slack}$query
       export BACKUP_ALERT_WEBHOOK_URL
       color=15844367
