@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
+import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 
 import { DesktopDock } from "../desktop/DesktopDock.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "../desktop/DesktopPortfolio.tsx";
@@ -38,16 +41,10 @@ const BOARD_HELD: readonly Held[] = [
 ];
 
 const NO_CASH_GAIN = "Cash in your wallet, so there is no gain to measure.";
-/** The curated marks the live rows use for cash (`core-coins.ts`), which are square, as a tile needs. */
-const CASH_LOGO = {
-  sui: "https://statics.noodles.fi/logo/9617893563456752127",
-  usdc: "https://statics.noodles.fi/logo/12910532333836854800.png",
-} as const;
-
 /** The wallet's own cash, as the sheet lists it over the coins: no cost, no gain, nothing to tap. */
 const BOARD_CASH: readonly DesktopPortfolioCoin[] = [
-  { key: "sui", symbol: "SUI", name: "Sui", logo: CASH_LOGO.sui, value: "$507.16", amount: "140.10 SUI", gain: null, gainMissing: { note: NO_CASH_GAIN } },
-  { key: "usdc", symbol: "USDC", name: "USD Coin", logo: CASH_LOGO.usdc, value: "$1,930.12", amount: "1,930.12 USDC", gain: null, gainMissing: { note: NO_CASH_GAIN } },
+  { key: "sui", symbol: "SUI", name: "Sui", logo: PAY_COIN_ICON.SUI, toneKey: SUI_COIN_TYPE, value: "$507.16", amount: "140.10 SUI", gain: null, gainMissing: { note: NO_CASH_GAIN } },
+  { key: "usdc", symbol: "USDC", name: "USD Coin", logo: PAY_COIN_ICON.USDC, toneKey: USDC_COIN_TYPE, value: "$1,930.12", amount: "1,930.12 USDC", gain: null, gainMissing: { note: NO_CASH_GAIN } },
 ];
 
 const CASH_GROUP: Readonly<Record<string, Group>> = { sui: "ecosystem", usdc: "stables" };

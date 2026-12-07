@@ -14,6 +14,7 @@ import { useId, useState, type ReactNode } from "react";
 import { ChevronIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { ShellAvatar } from "#web/components/blast-ui/ShellAvatar.tsx";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
 import type { SocialNotification } from "@blast/core/web/contracts/notifications.ts";
 
@@ -78,7 +79,8 @@ function Badge({ notification }: Readonly<{ notification: SocialNotification }>)
 }
 
 function SaleMark({ notification }: Readonly<{ notification: SocialNotification }>) {
-  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={notification.presale?.coin_type} fallbackId={notification.presale?.presale_id ?? notification.id} src={notification.presale?.icon_url ?? null} size={40} /></span>;
+  const brand = coinBrand(notification.presale?.coin_type);
+  return <span aria-hidden="true" className={styles.mark} data-brand-shape={brand?.shape}><CoinArtwork coinType={notification.presale?.coin_type} fallbackId={notification.presale?.presale_id ?? notification.id} src={notification.presale?.icon_url ?? null} size={40} /></span>;
 }
 
 function NotificationSubtitle({ notification }: Readonly<{ notification: SocialNotification }>) {

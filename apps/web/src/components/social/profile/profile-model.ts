@@ -1,3 +1,4 @@
+import { PAY_COIN_ICON } from "#web/components/blast-ui/coin-brand.ts";
 import { NO_VALUE, HIDDEN_AMOUNT, dollarsText, multiple, px, personName, qm, qty, quoteOf, readsInCoin, servedUsd, timeLeft } from "@blast/core/web/format.ts";
 import { exactAtoms, exactDecimal, groupedExact, subtractExact } from "@blast/core/web/exact-amount.ts";
 import type {
@@ -233,8 +234,8 @@ export type HoldingCoin = Readonly<{
 /** USDC and SUI from the portfolio's balances. */
 export function balanceCoins(figures: GoldFigures): HoldingCoin[] {
   return [
-    { key: "sui", name: "SUI", symbol: "SUI", presaleId: null, icon: "/blast-ui/coins/sui.svg", round: true, usd: figures.sui, quantity: figures.suiQty },
-    { key: "usdc", name: "USDC", symbol: "USDC", presaleId: null, icon: "/blast-ui/coins/usdc.svg", round: true, usd: figures.usdc, quantity: figures.usdcQty ?? figures.usdc },
+    { key: "sui", name: "SUI", symbol: "SUI", presaleId: null, icon: PAY_COIN_ICON.SUI, round: true, usd: figures.sui, quantity: figures.suiQty },
+    { key: "usdc", name: "USDC", symbol: "USDC", presaleId: null, icon: PAY_COIN_ICON.USDC, round: true, usd: figures.usdc, quantity: figures.usdcQty ?? figures.usdc },
   ];
 }
 
