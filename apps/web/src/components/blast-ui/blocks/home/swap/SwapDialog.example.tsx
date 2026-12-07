@@ -9,9 +9,9 @@ const examples: KitExample[] = [
   { id: "swap-search", title: "Swap, search results", frame: "desktop", height: 900, render: () => <SwapExample state="search" /> },
   { id: "swap-search-none", title: "Swap, search with no match", frame: "desktop", height: 900, render: () => <SwapExample state="searchNone" /> },
   { id: "swap-short", title: "Swap, not enough SUI", frame: "desktop", height: 900, render: () => <SwapExample state="short" /> },
-  { id: "swap-counting", title: "Swap, counting down with Undo", frame: "desktop", height: 900, render: () => <SwapExample state="counting" /> },
+  { id: "swap-invalid-slippage", title: "Swap, invalid slippage", frame: "both", height: 900, render: () => <SwapExample state="invalidSlippage" /> },
   { id: "swap-busy", title: "Swap, signing", frame: "desktop", height: 900, render: () => <SwapExample state="busy" /> },
-  { id: "swap-done", title: "Swap, bought", frame: "desktop", height: 900, render: () => <SwapExample state="done" /> },
+  { id: "swap-done", title: "Swap, bought", frame: "both", height: 900, render: () => <SwapExample state="done" /> },
 ];
 
 export default examples;

@@ -140,7 +140,8 @@ const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "pre
 /** The curve controller's state as the dialog's `actionView` reads the swap controller's. */
 export function curveControls(input: CurveControlsInput): ControlsState & Readonly<{ locked: boolean; out: Readonly<{ text: string; muted: boolean }> }> {
   const { pair, state, estimate } = input;
-  const successful = state.phase === "succeeded" || state.phase === "ambiguous";
+  const successful = state.phase === "succeeded";
+  const pending = state.phase === "ambiguous";
   const busy = BUSY.has(state.phase);
   const pay = pair.pay;
   const get = pair.get;
@@ -149,14 +150,15 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
   const cost = estimate === null || get === null ? null
     : `${input.direction === "buy" ? "Pay" : "Sell"} ${input.typed} ${pay.symbol} for at least ${estimate.minText} ${get.symbol}.`;
   return {
-    cta: { label, enabled: !busy && !successful && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn ? "trade" : "sign-in", ...(reason === null ? {} : { reason }) },
+    cta: { label, enabled: !busy && !successful && !pending && reason === null && input.curve.status === "ok" && estimate !== null, busy, action: input.signedIn ? "trade" : "sign-in", ...(reason === null ? {} : { reason }) },
     successful,
+    pending,
     waiting: false,
     review: null,
     warning: null,
     quoteError: curveError(input),
     cost,
-    locked: busy || successful,
+    locked: busy || successful || pending,
     out: estimate === null ? { text: NO_VALUE, muted: true } : { text: estimate.outText, muted: false },
   };
 }

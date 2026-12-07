@@ -7,6 +7,7 @@ import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { CheckIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
 import { Spinner } from "./Spinner.tsx";
+import styles from "./KitButton.module.css";
 
 type KitButtonLook = {
   /**
@@ -110,12 +111,8 @@ export function KitButton({
       }}
       type={type}
     >
-      {status === undefined ? null : (
-        <>
-          <Spinner weight="thin" />
-          <CheckIcon className="k-ok" weight="thin" />
-        </>
-      )}
+      {status === "busy" ? <Spinner weight="thin" /> : null}
+      {status === "done" ? <CheckIcon className={clsx("k-ok", styles.success)} weight="thin" /> : null}
       {icon}
       {children}
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}

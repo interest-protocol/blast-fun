@@ -41,7 +41,8 @@ async function aggregatorDown(home: Home): Promise<void> {
 async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: ReturnType<typeof swapDialog>) => Promise<void>): Promise<Page> {
   const { page } = home;
   await home.row(symbol).waitFor();
-  await dock(page).getByRole("button", { name: /^Swap/ }).click();
+  const desktopSwap = dock(page).getByRole("button", { name: /^Swap/ });
+  await (await desktopSwap.isVisible() ? desktopSwap : swapTab(page)).click();
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
   await beforeReceive?.(dialog);
@@ -293,9 +294,23 @@ test("desktop: the signing request carries the right coins and amount; success a
   const buy = dialog.getByRole("button", { name: /^Buy AUG$/ });
   await quotedOut(home, "AUG");
 
+  // The press immediately requests the sealed quote and holds the selected pair.
+  const resumeQuote = Promise.withResolvers<void>();
+  await page.route("**/api/social/trades/quote", async (route) => {
+    await resumeQuote.promise;
+    await route.fallback();
+  }, { times: 1 });
+  try {
+    await buy.click();
+    await dialog.getByRole("button", { name: "Buying", exact: true }).waitFor({ timeout: 2_000 });
+    assert.equal(await dialog.getByRole("button", { name: /Undo|Confirm/ }).count(), 0);
+    assert.equal(await dialog.getByRole("button", { name: "Receive AUG. Change coin" }).getAttribute("aria-disabled"), "true");
+    assert.equal(home.wallet.requests().length, 0, "the wallet waits for the sealed quote");
+  } finally {
+    resumeQuote.resolve();
+  }
+
   // Reject: nothing is bought and the button comes back.
-  await buy.click();
-  await dialog.getByRole("button", { name: "Undo" }).waitFor({ timeout: 2_000 });
   const declined = await home.wallet.next(15_000);
   assert.equal(declined.kind, "signTransaction");
   await home.wallet.reject();
@@ -310,6 +325,10 @@ test("desktop: the signing request carries the right coins and amount; success a
   await home.wallet.approve();
   await dialog.getByRole("button", { name: /Bought/ }).waitFor({ timeout: 15_000 });
   await expectTradeReceipt(page, /Bought AUG/, request);
+  assert.equal(await dialog.getByRole("textbox", { name: "Sell", exact: true }).inputValue(), "");
+  assert.equal(await dialog.locator(".sw-get output").innerText(), "0");
+  await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).waitFor();
+  await dialog.getByRole("button", { name: "Receive AUG. Change coin" }).waitFor();
   assert.equal(home.wallet.requests().length, 2, "one signing request per press");
 
   const asked = [...quoted.values()].filter((each) => each.amount_in === "10000000000");
@@ -321,6 +340,59 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.ok(created.length >= 1 && created.every((each) => each.amount_in === "10000000000"), "the trade is for 10 SUI");
   const kinds = (await stub.trades()).filter((each) => each.symbol === "AUG").map((each) => each.kind);
   assert.ok(kinds.includes("create"), `the trade was built (${kinds.join(", ")})`);
+});
+
+test("phone: messages and a confirmed curve swap keep the form in place", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  const page = await swapFor(home, CURVE_COIN);
+  const dialog = swapDialog(page);
+  const amount = dialog.getByRole("textbox", { name: "Sell", exact: true });
+  const slippage = dialog.getByRole("textbox", { name: "Max slippage" });
+  const action = dialog.locator("[data-trade]");
+  const geometry = () => dialog.evaluate((popup) => {
+    const button = popup.querySelector("[data-trade]")!.getBoundingClientRect();
+    const modal = popup.getBoundingClientRect();
+    return { height: modal.height, offset: button.top - modal.top, button: button.height };
+  });
+
+  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor({ timeout: 15_000 });
+  const ready = await geometry();
+  const defaultSlippage = await slippage.inputValue();
+  await slippage.fill("99999999");
+  await dialog.getByText("Code: invalid_swap_slippage.", { exact: true }).waitFor();
+  assert.equal(await action.getAttribute("aria-disabled"), "true");
+  assert.deepEqual(await geometry(), ready, "invalid slippage leaves the action in place");
+
+  await slippage.fill(defaultSlippage);
+  await amount.fill("999999999");
+  await dialog.getByText("Not enough SUI for this amount.").waitFor();
+  assert.equal(await action.getAttribute("aria-disabled"), "true");
+  assert.deepEqual(await geometry(), ready, "insufficient balance leaves the action in place");
+  await amount.fill("10");
+  await dialog.getByText(/at least [\d.,]+[KMB]?\sMOON/).waitFor();
+  await action.click();
+  await dialog.getByRole("button", { name: "Buying", exact: true }).waitFor();
+  assert.deepEqual(await geometry(), ready, "signing leaves the action in place");
+  const request = await home.wallet.next(15_000);
+  await home.wallet.approve();
+  const bought = dialog.getByRole("button", { name: "Bought", exact: true });
+  await bought.waitFor({ timeout: 15_000 });
+  const check = await bought.locator(".k-ok").boundingBox();
+  assert.deepEqual([check?.width, check?.height], [18, 18], "success check matches the button icon size");
+  assert.deepEqual(await geometry(), ready, "confirmation leaves the action in place");
+  assert.equal(await amount.inputValue(), "");
+  assert.equal(await dialog.locator(".sw-get output").innerText(), "0");
+  await expectTradeReceipt(page, /Bought MOON/, request);
+  await dialog.getByRole("button", { name: "Enter an amount", exact: true }).waitFor({ timeout: 10_000 });
+  await dialog.getByRole("button", { name: "Pay with SUI. Change coin" }).waitFor();
+  await dialog.getByRole("button", { name: "Receive MOON. Change coin" }).waitFor();
+
+  // A new amount can be traded from the retained pair without reopening.
+  await amount.fill("1");
+  await dialog.getByRole("button", { name: "Buy MOON", exact: true }).click();
+  await home.wallet.next(15_000);
+  await home.wallet.reject();
+  assert.equal(home.wallet.requests().length, 2, "one wallet request per press");
 });
 
 test("desktop: a curve Swap receipt arrives after closing and reopening the dialog", async (t) => {
@@ -364,7 +436,8 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
   await expectTradeReceipt(page, /Buying MOON/, request);
-  await dialog.waitFor({ state: "hidden" });
+  await dialog.getByRole("button", { name: "Status unknown", exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });
 
 test("desktop: signed out, Swap opens sign-in", async (t) => {

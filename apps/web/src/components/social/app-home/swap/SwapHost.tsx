@@ -2,9 +2,8 @@
 
 /*
  * The V2 Swap dialog, wired: the board's dialog (`blocks/home/swap`) over the V1 swap controller
- * (`useSwapFormControls`), so the quote, the sealed press, the review and the trade are the one V1
- * swap path. Only the words and the steps around the press are new: the board counts three seconds
- * with Undo before the press, then shows Buying while it signs and Bought when it fills. A coin still
+ * (`useSwapFormControls`), so it shares the V1 quote, price protection, and trade path.
+ * A press requests the executable quote immediately. A coin still
  * on its bonding curve (bought for, or sold into, its curve's quote coin) trades on the coin page's
  * curve controller instead (`SwapCurve.tsx`), the path quick buy uses: the aggregator has no pool for it.
  *
@@ -16,7 +15,7 @@
  * open (see `SwapCurve.tsx`).
  */
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { use, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { use, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
@@ -42,7 +41,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, choosePair, COUNT_SECONDS, DONE_CLOSE_MS, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, canPickCoin, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
   type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
@@ -117,8 +116,6 @@ type ViewState = SessionProps & Readonly<{
   setField: (field: TradeAmount) => void;
   picking: Picking | null;
   setPicking: Dispatch<SetStateAction<Picking | null>>;
-  counting: number | null;
-  setCounting: Dispatch<SetStateAction<number | null>>;
   slippage: string;
   slippageBps: number | null;
   setSlippage: (draft: string) => void;
@@ -129,14 +126,12 @@ type ViewState = SessionProps & Readonly<{
  * else, graduated coins and sale coins with a pool included, on the V1 swap controller.
  */
 function SwapSession(props: SessionProps) {
-  const { request, active, onTraded, onClose } = props;
+  const { request, active, onTraded } = props;
   const portfolio = useHomeTradingPortfolio(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
-  const [counting, setCounting] = useState<number | null>(null);
-  if (!active && counting !== null) setCounting(null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
@@ -147,14 +142,13 @@ function SwapSession(props: SessionProps) {
   const slippageBps = slippageDraft === null ? defaultBps : parseSwapSlippage(slippageDraft);
 
   const ended = (end: SwapTradeEnd) => {
-    if (end.status === "pending") onClose();
-    else onTraded?.(end);
+    if (end.status === "traded") onTraded?.(end);
   };
   const flipTo = (next: TradeAmount) => {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, counting, setCounting, slippage, slippageBps, setSlippage };
+  const state: ViewState = { ...props, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage };
 
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
@@ -170,7 +164,7 @@ function SwapSession(props: SessionProps) {
       if (next.pay.coinType !== pair.pay.coinType) setField(typedAmount(switchedAmount(next, route.direction), next.pay.decimals));
     };
     return (
-      <CurveSwap coin={route.coin} countdownActive={counting !== null} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+      <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </CurveSwap>
     );
@@ -257,7 +251,7 @@ function curveLookupResult(lookup: UseQueryResult<string | null>, retrying: bool
 function waitingControls(pair: SwapPair): SwapControls {
   return {
     cta: { label: "", enabled: false, busy: false, action: "trade" },
-    successful: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
+    successful: false, pending: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
     locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
@@ -275,12 +269,12 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
   const { trading, walletFee } = useSwapTrading(active, ended);
   // With no coin to get yet, the controller reads the pay side only (a pair of one coin asks no quote).
   const controls = useSwapFormControls({
-    active: active && state.slippageBps !== null, inCoin: pair.pay, outCoin: pair.get ?? pair.pay, field, onField: setField, detail: false, onDetail: () => undefined,
+    active: active && state.slippageBps !== null, inCoin: pair.pay, outCoin: pair.get ?? pair.pay, field, onField: setField, persistent: true, detail: false, onDetail: () => undefined,
     slippageBps: state.slippageBps ?? undefined,
     focus: focusKey(pair), onFlip: flipTo, onPick: () => undefined, trading, walletFee, hidden: amountsHidden, focusAmount: false,
   });
   // Recheck the launch after an unavailable quote only on an explicit press, with no trade in progress.
-  const idle = state.counting === null && !controls.locked && !controls.waiting;
+  const idle = !controls.locked && !controls.waiting;
   const noQuote = !controls.hasQuote && (controls.rateState === "failed" || controls.routeError !== null);
   const canRetry = retryRoute !== null && idle && noQuote && !controls.cta.enabled;
   const shown = canRetry ? {
@@ -295,9 +289,7 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
-  const { counting, setCounting } = state;
-  const startCountdown = useCountdown(active, controls, onClose, counting, setCounting);
-  const choosingLocked = controls.locked || counting !== null;
+  const choosingLocked = controls.locked || controls.waiting;
 
   const query = picking?.query.trim() ?? "";
   const settled = useSettledQuery(query, active && picking !== null);
@@ -332,26 +324,25 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
   const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
-  const { action, line, announce } = actionView(pair, controls, counting);
-  const typed = amountTyped(field.typed);
+  const { action, line, announce } = actionView(pair, controls);
+  const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
     title: swapTitle(pair, picking?.side ?? null),
     price,
     picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, trendingFeedback: state.trendingFeedback, results: searchResults, hidden: amountsHidden }),
-    pay: payView(pair, controls, field.typed, amountsHidden),
-    get: getSide(pair, controls.panels, market, typed, picks),
+    pay: payView(pair, controls, shownAmount, amountsHidden),
+    get: getSide(pair, controls.panels, market, amountTyped(shownAmount), picks, controls.successful),
     flip: { off: pair.get === null || choosingLocked },
+    locked: choosingLocked,
     presets: PRESETS.map(([label]) => label),
-    preset: PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
+    preset: controls.successful ? null : PRESETS.find(([, value]) => value === selected)?.[0] ?? null,
     ...slippageView(state, controls, choosingLocked, action, line),
     announce,
   };
 
   const onPress = () => {
-    if (view.action.off || action.status !== "idle" || counting !== null) return;
-    // Sign-in and a review's Confirm press at once; a trade counts down first, with Undo.
-    if (controls.cta.action !== "trade" || controls.review !== null) controls.press();
-    else startCountdown();
+    if (view.action.off || action.status !== "idle") return;
+    controls.press(controls.curveMinimumOut);
   };
 
   return (
@@ -371,7 +362,6 @@ function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state:
       }}
       onSlippage={(draft) => { if (!view.slippage.readOnly) state.setSlippage(draft); }}
       onTrendingRetry={state.retryTrending}
-      onUndo={() => setCounting(null)}
       open={active}
       view={view}
     />
@@ -390,32 +380,6 @@ function slippageView(
     },
     line: valid ? line : null,
     action: valid ? action : { ...action, off: true },
-  };
-}
-
-/** The trade countdown: it ticks once a second and presses at zero; closing cancels it, and a done trade closes the dialog. */
-function useCountdown(
-  active: boolean, controls: SwapControls, onClose: () => void,
-  counting: number | null, setCounting: Dispatch<SetStateAction<number | null>>,
-) {
-  const acceptedMinimum = useRef<bigint | undefined>(undefined);
-  const press = useEffectEvent(() => controls.press(acceptedMinimum.current));
-  useEffect(() => {
-    if (counting === null || !active) return;
-    const timer = setTimeout(() => {
-      setCounting(counting > 1 ? counting - 1 : null);
-      if (counting === 1) press();
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [counting, active, setCounting]);
-  useEffect(() => {
-    if (!controls.successful) return;
-    const timer = setTimeout(onClose, DONE_CLOSE_MS);
-    return () => clearTimeout(timer);
-  }, [controls.successful, onClose]);
-  return () => {
-    acceptedMinimum.current = controls.curveMinimumOut;
-    setCounting(COUNT_SECONDS);
   };
 }
 
@@ -477,9 +441,9 @@ function useBuyPrice(coin: WalletCoinView | null, market: SwapMarket | undefined
 
 type Panels = SwapControls["panels"];
 /** The get side: the coin and its quoted amount, or the quick picks while no coin is chosen. */
-function getSide(pair: SwapPair, panels: Panels, market: SwapMarket | undefined, typed: boolean, picks: readonly WalletCoinView[]): SwapDialogView["get"] {
+function getSide(pair: SwapPair, panels: Panels, market: SwapMarket | undefined, typed: boolean, picks: readonly WalletCoinView[], successful: boolean): SwapDialogView["get"] {
   if (pair.get === null) return { coin: null, amount: "0", usd: "$0.00", quickPicks: picks.map((coin) => swapCoinOf(coin)) };
-  const quoted = !panels.out.muted;
+  const quoted = !successful && !panels.out.muted;
   return {
     coin: swapCoinOf(pair.get, market?.verified ?? false),
     amount: quoted ? panels.out.text : "0",

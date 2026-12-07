@@ -45,6 +45,10 @@
   margin-block: 0.5rem 0.25rem;
 }
 
+.receive {
+  --amount-max-size: 2.25rem;
+}
+
 @media (width > 760px) {
   /* Keep the receive panel still while the 28px shortcuts finish loading. */
   [data-blast-ui] .dialog :global(.sw-get .k-amt-top) {
@@ -56,10 +60,12 @@
   padding: 14px 8px 0;
 }
 
-/* The quote can clear briefly while the reversed pair reprices. */
+/* Quote, refusal, and validation copy share the same space. */
 .line {
-  min-block-size: 18px;
-  margin: 0 0 12px;
+  block-size: calc(3lh + 0.125rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0 0 0.75rem;
   font-size: 13px;
   line-height: 18px;
   color: var(--c-muted, #98989f);
@@ -69,13 +75,8 @@
   color: var(--c-ink, #f5f5f7);
 }
 
-.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.trade {
-  flex: 1 1 0;
+.line[data-invalid] {
+  color: var(--down);
 }
 
 .step {
@@ -178,16 +179,7 @@
   text-align: end;
 }
 
-.slippageError {
-  margin: 0 0 0.75rem;
-  color: var(--c-down, #ff5c5c);
-}
-
 @media (max-width: 760px) {
-  .line {
-    min-block-size: 36px;
-  }
-
   [data-blast-ui] .dialog {
     position: fixed;
     z-index: 60;
@@ -245,25 +237,25 @@
     color: var(--c-muted, #98989f);
   }
 
+  .receive {
+    --amount-max-size: clamp(1.375rem, 7vw, 1.75rem);
+  }
+
   [data-blast-ui] .dialog :global(.k-amt-row input),
   [data-blast-ui] .dialog :global(.k-amt-row output) {
-    min-inline-size: 0;
-    font: inherit;
-    font-size: clamp(1.375rem, 7vw, 1.75rem);
+    font-family: inherit;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
   [data-blast-ui] .dialog :global(.k-amt-row input) {
+    min-inline-size: 0;
+    font-size: clamp(1.375rem, 7vw, 1.75rem);
     inline-size: 100%;
     border: 0;
     padding: 0;
     background: transparent;
     color: inherit;
-  }
-
-  [data-blast-ui] .dialog :global(.k-amt-row output) {
-    overflow-wrap: anywhere;
   }
 
   [data-blast-ui] .dialog :global(.sw-cb),

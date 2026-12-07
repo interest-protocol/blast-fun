@@ -808,9 +808,9 @@ Home's Swap dialog.
 | `swap-search` | Swap, search results | desktop |
 | `swap-search-none` | Swap, search with no match | desktop |
 | `swap-short` | Swap, not enough SUI | desktop |
-| `swap-counting` | Swap, counting down with Undo | desktop |
+| `swap-invalid-slippage` | Swap, invalid slippage | both |
 | `swap-busy` | Swap, signing | desktop |
-| `swap-done` | Swap, bought | desktop |
+| `swap-done` | Swap, bought | both |
 
 ### PhoneWalletFlowSheet
 
