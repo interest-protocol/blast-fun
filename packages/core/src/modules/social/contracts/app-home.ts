@@ -3,7 +3,7 @@ import { z } from "zod";
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -116,6 +116,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   activity: appHomeActivitySchema,
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
+  volume_5m: homeRecentVolumeSchema.optional().describe("Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; null for a coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),

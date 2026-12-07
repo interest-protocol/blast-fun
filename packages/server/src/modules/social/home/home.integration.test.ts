@@ -568,11 +568,29 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
       assert.deepEqual(recovered.rows, next.rows);
       await second.stop();
 
-      const restarted = createHomeRankPublisher({ redis, namespace, visible: () => true, read: async () => ({ snapshot: { ...next, rows: initial.rows }, asOf }) });
+      let restartedSource = { ...next, rows: initial.rows };
+      const restarted = createHomeRankPublisher({ redis, namespace, visible: () => true, read: async () => ({ snapshot: restartedSource, asOf }) });
       try {
         assert.equal(await restarted.tick(), "published");
         const final = await latest();
         assert.equal(final.revision, recovered.revision + 1);
+        const bucket = Math.floor(now / 20_000) * 20_000;
+        const sample = (usd: string, offset: number, asOfMs: number) => {
+          const marketCheckpoint = next.market_checkpoint + offset;
+          restartedSource = {
+            ...next, market_checkpoint: marketCheckpoint,
+            rows: initial.rows.map((row, i) => i === 0
+              ? { ...row, volume_5m: { usd, usd_complete: true, market_checkpoint: marketCheckpoint, as_of_ms: asOfMs } } : row),
+          };
+          return restarted.tick();
+        };
+        assert.ok(final.rows[0]);
+        assert.equal(await sample("0", 1, bucket), "published");
+        assert.equal(await sample("0", 2, bucket + 1), "unchanged");
+        assert.equal(await sample("4", 3, bucket + 2), "published");
+        assert.equal(await sample("4", 4, bucket + 3), "unchanged");
+        assert.equal(await sample("4", 5, bucket + 20_000), "published", "a visible amount is renewed before it expires");
+        assert.equal(await sample("0", 6, bucket + 20_001), "published", "zero clears the visible amount");
         t.diagnostic(`published revisions ${original.revision}, ${next.revision}, ${final.revision}, ${final.rows.length} rows`);
       } finally {
         await restarted.stop();
@@ -1046,6 +1064,25 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     [marketCheckpoint, now, joey, hex("a11"), SUI, now - DAY - MINUTE]);
     const withCurve = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(joey)}&dex_volume=1`), "home-coins-page");
     assert.deepEqual(withCurve.coins[0]?.dex_volume, { ...joeyVolume, usd: "1.543878733" });
+    const recentRank = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), {
+      nowMs: now, hiddenKinds: [], terms, includeRecentVolume: true,
+    }, 1, "24h"), { isolationLevel: "REPEATABLE READ" });
+    const recent = await recentRank();
+    assert.deepEqual(recent.rows.find((row) => row.coin_type === joey)?.volume_5m, {
+      usd: "1.543878733", usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now,
+    });
+    assert.deepEqual(recent.rows.find((row) => row.coin_type === bcat)?.volume_5m, {
+      usd: "0", usd_complete: true, market_checkpoint: marketCheckpoint, as_of_ms: now,
+    });
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET started_at_ms = $1", [now - 2 * MINUTE]);
+    const restartedVolume = await recentRank();
+    assert.deepEqual(restartedVolume.rows.find((row) => row.symbol === "ORBIT")?.volume_5m, {
+      usd: "0.011", usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now,
+    });
+    assert.deepEqual(restartedVolume.rows.find((row) => row.coin_type === bcat)?.volume_5m, {
+      usd: null, usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now,
+    });
+    await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET started_at_ms = $1", [now - DAY]);
     await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint = $1 AND tx_slot IN (9001, 9002, 9003)", [marketCheckpoint]);
     const followed = await ok<HomeFollowingResponse>(await following("ben", { mode: "coins", window: "24h" }, "?dex_volume=1"), "home-following-response", "private, no-store");
     assert.equal(followed.mode, "coins");

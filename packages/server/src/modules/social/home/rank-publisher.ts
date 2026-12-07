@@ -12,6 +12,8 @@ const READ_BUDGET_MS = 6_000;
 // A delivery can outlive one slow read and a lease handoff. Its revision and
 // source floors stay durable when failed reads let the delivery itself expire.
 const FRESH_MS = 15_000;
+// Refresh a displayed positive without sending every checkpoint for an unchanged amount.
+const RECENT_VOLUME_REFRESH_MS = 20_000;
 export const HOME_RANK_POLL_MS = 2_000;
 
 const claim = redisScript(`
@@ -90,7 +92,13 @@ export function createHomeRankPublisher(options: Readonly<{
     if (!Number.isSafeInteger(ttl) || ttl <= 0) return "delayed";
     const snapshot = { ...candidate, revision };
     const wire = encodeHomeRankSnapshot(snapshot);
-    const digest = createHash("sha256").update(JSON.stringify([snapshot.total, snapshot.rows])).digest("hex");
+    const displayedRows = snapshot.rows.map((row) => {
+      const recent = row.volume_5m;
+      if (!recent) return row;
+      return { ...row, volume_5m: [recent.usd, recent.usd_complete,
+        Number(recent.usd) > 0 ? Math.floor(recent.as_of_ms / RECENT_VOLUME_REFRESH_MS) : null] };
+    });
+    const digest = createHash("sha256").update(JSON.stringify([snapshot.total, displayedRows])).digest("hex");
     const result = await publish(redis, [lease, state, key], [
       holder, previous, String(revision), String(snapshot.clock_ms), String(snapshot.dex_clock_ms ?? -1),
       String(snapshot.market_checkpoint), String(snapshot.presale_checkpoint), digest, wire, String(ttl),

@@ -901,6 +901,7 @@ export type HomeReadContext = Readonly<{
   includeDexSwaps?: boolean;
   includeDexSides?: boolean;
   includeLiveMetrics?: boolean;
+  includeRecentVolume?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
   includeRecentBuys?: boolean;

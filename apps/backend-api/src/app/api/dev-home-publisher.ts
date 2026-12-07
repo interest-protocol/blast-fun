@@ -46,7 +46,7 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     nowMs: Date.now(), hiddenKinds: [], terms: null, signal,
     includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeDexSwaps: true, includeDexSides: true, includeCurve: true,
-    includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeLiveMetrics: true,
+    includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeLiveMetrics: true, includeRecentVolume: true,
   });
   return {
     readRank: (signal: AbortSignal, window: HomeRankWindow) =>

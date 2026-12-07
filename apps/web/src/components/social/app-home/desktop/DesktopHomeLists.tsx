@@ -283,7 +283,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
-      const coin = rankedHomeCoinView(row);
+      const coin = rankedHomeCoinView(row, ctx.nowMs);
       return view === "grid"
         ? <DesktopCoinCard coin={coin} inactive={held.inactive.has(key)} key={key} onQuickBuy={() => {}} quickBuy={null} />
         : <DesktopCoinRow coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
@@ -349,7 +349,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const table = () => {
     const buys = new Map<string, RowBuy>();
     const tableRows = ordered.map((row, index) => {
-      if (!("activity" in row)) return rankedTrendingRow(row, index + 1);
+      if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
       const figures = figuresOf(row);
       const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
       const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
