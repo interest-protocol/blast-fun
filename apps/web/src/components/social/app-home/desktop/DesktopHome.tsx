@@ -21,6 +21,8 @@ import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blo
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
+import { AccountSwitchItems } from "../../AccountSwitchItems";
+import { useHomeWalletLabel } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -92,6 +94,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const run = useShellActions();
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
+  const walletLabel = useHomeWalletLabel();
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
@@ -190,7 +193,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
-          account={viewer.signedIn ? { avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
+          account={viewer.signedIn ? {
+            avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
+            onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
+            walletLabel, walletItems: (closeMenu) => <AccountSwitchItems closeMenu={closeMenu} home />,
+          } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>

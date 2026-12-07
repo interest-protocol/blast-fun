@@ -2,8 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { shortAddress } from "@blast/core/web/format.ts";
+import { PORTFOLIO_UNAVAILABLE } from "#web/components/blast-ui/portfolio.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { useWalletSuiName } from "../account-wallets";
 import { portfolioQuery, walletIdentityQuery, walletIdentityScope } from "../queries";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { useSocialViewer } from "../SignInGate";
@@ -11,32 +15,49 @@ import { useSocialAccount } from "../use-social-account";
 
 const noToken = async () => null;
 
-type AccountWallets = NonNullable<ReturnType<typeof useSocialAccount>["account"]>["wallets"];
-
-function useSigningWalletAddress(viewer: ReturnType<typeof useSocialViewer>, wallets: AccountWallets | undefined, enabled: boolean) {
+function useHomeWalletIdentity(enabled: boolean) {
+  const viewer = useSocialViewer();
+  const { account } = useSocialAccount();
   const client = useAppQueryClient();
-  const needsIdentity = enabled && Boolean(wallets?.length);
-  const identity = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken), enabled: needsIdentity }, client);
-  if (!needsIdentity || identity.isError) return undefined;
-  const candidate = identity.data?.address;
-  return wallets?.some((wallet) => wallet.address === candidate) ? candidate : undefined;
+  const wallets = account?.wallets;
+  const active = enabled && viewer.signedIn && !viewer.sessionPending;
+  const embedded = wallets?.length === 1 && wallets[0]?.kind === "embedded" && viewer.sessionIdentity !== "wallet"
+    ? wallets[0].address
+    : undefined;
+  const identity = useQuery({
+    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken),
+    enabled: active && !embedded && Boolean(wallets?.length),
+  }, client);
+  const signer = identity.isError ? undefined : identity.data?.address;
+  const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
+  return {
+    address: active ? embedded ?? verified : undefined,
+    accountId: active ? account?.account_id : undefined,
+    useShell: active && embedded !== undefined,
+  };
 }
 
-/** Use indexed holdings for the wallet that can sign. The portfolio total still includes linked wallets. */
-export function useHomeTradingPortfolio(enabled = true) {
+export function useHomeWalletLabel(enabled = true) {
+  const { address } = useHomeWalletIdentity(enabled);
+  const name = useWalletSuiName(address);
+  return homeWalletLabel(address, name);
+}
+
+export function homeWalletLabel(address: string | null | undefined, name: string | null) {
+  return address ? name ?? shortAddress(address) : undefined;
+}
+
+/** Reuse the shell snapshot when it already describes exactly one signing wallet. */
+export function useHomeWalletPortfolio(enabled = true) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
-  const { account } = useSocialAccount();
-  const { portfolio } = useShellPortfolioContext();
+  const shell = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const accountWallets = account?.wallets;
-  const oneEmbedded = accountWallets?.length === 1 && accountWallets[0]?.kind === "embedded";
-  const canShare = oneEmbedded && viewer.sessionIdentity !== "wallet";
-  const canRead = enabled && viewer.signedIn && !viewer.sessionPending;
-  const address = useSigningWalletAddress(viewer, accountWallets, canRead && !canShare);
+  const { address, accountId, useShell } = useHomeWalletIdentity(enabled);
+  const wallet = useShell ? undefined : address;
   const scoped = useQuery({
-    ...portfolioQuery(token, undefined, true, address ?? undefined),
-    enabled: Boolean(address),
+    ...portfolioQuery(token, undefined, true, wallet),
+    enabled: Boolean(wallet),
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
       const status = query.state.data?.wallet_sync?.status;
@@ -45,7 +66,19 @@ export function useHomeTradingPortfolio(enabled = true) {
       return false;
     },
   }, client);
-  if (!canRead) return null;
-  const holdings = canShare ? portfolio : address ? scoped.data : null;
-  return holdings?.wallet_sync?.status === "ready" ? holdings : null;
+  return {
+    accountId,
+    address,
+    wallet,
+    portfolio: useShell ? shell.portfolio : wallet ? scoped.data ?? null : null,
+    shellState: useShell ? shell.state : scoped.isError && !scoped.data ? PORTFOLIO_UNAVAILABLE : null,
+    summaryUpdatedAt: useShell ? client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt : scoped.dataUpdatedAt,
+    refresh: shell.refresh,
+  };
+}
+
+/** Trading controls stay unavailable until the signing wallet's indexed balances are ready. */
+export function useHomeTradingPortfolio(enabled = true) {
+  const { portfolio } = useHomeWalletPortfolio(enabled);
+  return portfolio?.wallet_sync?.status === "ready" ? portfolio : null;
 }

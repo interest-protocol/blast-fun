@@ -2,6 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
@@ -14,6 +15,8 @@ export type PhoneProfileMenuProps = Readonly<{
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
+  walletLabel?: string;
+  walletItems?: ReactNode;
   open?: boolean;
   onQuickBuySettings?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -27,17 +30,18 @@ export type PhoneProfileMenuProps = Readonly<{
 /**
  * The tab bar's profile ball and the menu it opens above the bar.
  */
-export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, container }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, avatar, avatarCard, walletLabel, walletItems, open, onOpenChange, onQuickBuySettings, container }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger aria-label="Your profile" className={`tab press m-pf ${styles.ball}`}>
+      <Menu.Trigger aria-label="Your profile" aria-description={walletLabel ? "Active wallet " + walletLabel : undefined} className={`tab press m-pf ${styles.ball}`}>
         <span aria-hidden="true" className={styles.face}><AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace></span>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />
         <Menu.Positioner className={styles.place}>
           <Menu.Popup aria-label="Profile menu" className="k-glass-thick m-pm" data-kit="">
+            {walletItems}
             <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
               <PersonGlyph size={20} />
               <span className="t">Profile</span>

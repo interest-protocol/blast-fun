@@ -9,6 +9,7 @@ import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import styles from "#web/components/blast-ui/AppShell.module.css";
 import {
   BlastMenuItem,
+  BlastMenuLinkItem,
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
   BlastMenuRadioItemIndicator,
@@ -40,7 +41,7 @@ const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
   receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
 };
 
-export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => void }>) {
+export function AccountSwitchItems({ closeMenu, home = false }: Readonly<{ closeMenu: () => void; home?: boolean }>) {
   const viewer = useSocialViewer();
   const privyAvailable = usePrivySessionMounted();
   const wallet = useWalletSession();
@@ -51,12 +52,13 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
 
   const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
-  return <AccountChoices active={active} closeMenu={closeMenu} walletScope={walletScope} />;
+  return <AccountChoices active={active} closeMenu={closeMenu} home={home} walletScope={walletScope} />;
 }
 
-function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
+function AccountChoices({ active, closeMenu, home, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
+  home: boolean;
   walletScope: string;
 }>) {
   const privy = usePrivySession();
@@ -66,6 +68,7 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   const toast = useToast();
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
   const pending = pendingSession !== null;
+  const label = home ? "Wallets" : "Accounts";
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
@@ -134,8 +137,8 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   return (
     <BlastSubmenu
       className={clsx(styles.menu, styles.accountSubmenu)}
-      label="Accounts"
-      trigger={<span className={styles.mtext}><b>Accounts</b></span>}
+      label={label}
+      trigger={<span className={styles.mtext}><b>{label}</b></span>}
       triggerClassName={clsx(styles.mitem, styles.accountsTrigger)}
     >
       <BlastMenuRadioGroup value={active}>
@@ -150,7 +153,13 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
       )}
       {!wallet.active && active === "privy" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>Sign in with Slush</BlastMenuItem>
+        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
+      )}
+      {home && wallet.active && (
+        <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/settings#settings-wallets">Link wallet</BlastMenuLinkItem>
+      )}
+      {home && wallet.active && privy.authenticated && (
+        <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/portfolio">All wallets</BlastMenuLinkItem>
       )}
     </BlastSubmenu>
   );

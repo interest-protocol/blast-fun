@@ -11,7 +11,8 @@ import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
@@ -84,6 +85,8 @@ export type DesktopPortfolioTabs = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
+  walletLabel?: string;
+  allWallets?: boolean;
   /** The short version shown in the dock at narrower desktop widths. The sheet stays exact. */
   compactTotal?: string;
   pricedSubtotal?: boolean;
@@ -243,6 +246,12 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
+      {portfolio.walletLabel || portfolio.allWallets ? (
+        <div className={styles.walletScope}>
+          <span className="k-row-sub">{portfolio.walletLabel}</span>
+          {portfolio.allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
+        </div>
+      ) : null}
       {tabs ? (
         <ChipGroup aria-label="Which coins to show" className={styles.tabs} num onValueChange={tabs.onValue} value={tabs.value}
           options={tabs.items.map((item) => ({

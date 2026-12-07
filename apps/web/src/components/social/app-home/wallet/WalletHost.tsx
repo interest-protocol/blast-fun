@@ -34,6 +34,7 @@ import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
 import { runWithdraw } from "../../coins/withdraw-flow.ts";
+import { useHomeWalletLabel } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
@@ -104,6 +105,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   }, []);
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const active = view !== null;
+  const walletLabel = useHomeWalletLabel(active);
   const needsWallet = view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 
   const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
@@ -201,7 +203,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     return (
       <>
         {bridge}
-        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab}>
+        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab} walletLabel={walletLabel}>
           {panel(tab)}
         </WalletDialog>
       </>
@@ -213,7 +215,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     <>
       {bridge}
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab}>
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} walletLabel={walletLabel}>
         {flow ? panel(tab) : null}
       </PhoneWalletFlowSheet>
     </>
