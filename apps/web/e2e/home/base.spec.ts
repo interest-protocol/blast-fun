@@ -312,6 +312,88 @@ for (const frame of FRAMES) {
     }
   });
 
+  test(`${frame}: Trending shows the latest real buy and adds its wallet without a second flash`, async (t) => {
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    const coin = COINS.AUG!;
+    const socketHost = new URL(STUB_URL).host;
+    let ready = false;
+    let watching = false;
+    let revealWallet: (() => void) | undefined;
+    let sendAggregateBuy: (() => void) | undefined;
+    let sendOlderBuy: (() => void) | undefined;
+    await home.page.routeWebSocket((url) => url.host === socketHost && url.pathname === "/v1/socket", (socket) => {
+      const server = socket.connectToServer();
+      socket.onMessage((raw) => {
+        const request = JSON.parse(String(raw));
+        if (request.op === "set" && request.trade_cues && request.price_coins?.includes(coin.coinType)) watching = true;
+        server.send(raw);
+      });
+      server.onMessage((raw) => {
+        const message = String(raw);
+        if (message.startsWith("event: status") && message.includes('"state":"fresh"')) ready = true;
+        const activity = /^event: hint\ndata: (.+)/.exec(message);
+        const hint = activity && JSON.parse(activity[1]!);
+        if (hint?.kind !== "trade_buy" || hint.coin_type !== coin.coinType) {
+          socket.send(raw);
+          return;
+        }
+        const cue = {
+          source: "coin_swap",
+          coin_type: hint.coin_type,
+          cursor: hint.activity_id,
+          side: "buy",
+          timestamp_ms: hint.timestamp_ms,
+          pool_key: poolOf(coin),
+          quote_type: hint.quote_type,
+          quote_atoms: hint.quote_atoms,
+          usd: null,
+        };
+        const send = (trade: typeof cue) => socket.send(`event: trade_cue\ndata: ${JSON.stringify(trade)}\n\n`);
+        send(cue);
+        const actorHint = { ...hint, quote_atoms: undefined, quote_type: undefined, usd: undefined };
+        const sendHint = (value: typeof hint) => socket.send(`event: hint\ndata: ${JSON.stringify(value)}\n\n`);
+        revealWallet = () => sendHint(actorHint);
+        sendAggregateBuy = () => sendHint({
+          ...hint, activity_id: `${cue.cursor.split(":").slice(0, 2).join(":")}:4294967295:0`,
+          quote_atoms: "4000000000",
+        });
+        const checkpoint = BigInt(cue.cursor.split(":", 1)[0]!);
+        sendOlderBuy = () => send({ ...cue, cursor: `${checkpoint - 1n}:0:0:0`, quote_atoms: "5000000000" });
+      });
+    });
+    await home.page.reload({ waitUntil: "domcontentloaded" });
+    await eventually(() => ready, "the reloaded Home socket is live");
+    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await home.page.mouse.move(0, 0);
+    const trending = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
+    await trending.getByRole("link", { name: /Paper Moon/ }).first().waitFor();
+    await stub.rank(["AUG", "MOON"]);
+    await trending.getByRole("link", { name: /August/ }).first().waitFor();
+    await eventually(() => watching, "Trending has subscribed to August trade cues");
+
+    await stub.emitTrade({ symbol: "AUG", side: "buy", sui: 0.000000001 });
+    const ticker = home.page.getByRole("link", { name: /bought 0\.000000001 SUI of August/ });
+    await ticker.waitFor();
+    assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
+    const line = ticker.locator(".tk-in").first();
+    const animation = await line.getAttribute("class");
+    const pop = trending.locator(".hm-pop");
+    await pop.waitFor();
+    await pop.waitFor({ state: "detached" });
+
+    assert.ok(revealWallet);
+    revealWallet();
+    await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
+    assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
+    assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
+    assert.ok(sendAggregateBuy);
+    sendAggregateBuy();
+    assert.ok(sendOlderBuy);
+    sendOlderBuy();
+    await pop.waitFor();
+    assert.match((await ticker.getAttribute("aria-label")) ?? "", /^0x77…7771 bought/, "an aggregate or an older trade cannot replace the physical buy");
+  });
+
   test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();

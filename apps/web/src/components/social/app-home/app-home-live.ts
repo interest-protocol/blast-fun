@@ -12,6 +12,28 @@ import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, creat
 export const TRAIL_STEP_MS = 10_000;
 const TRAIL_POINTS = 60;
 
+/** The slot blast-infra reserves for a trade inferred from balance changes. */
+const BALANCE_EVENT_SLOT = String(2 ** 32 - 1);
+
+export type HomeTradeGroup = Readonly<{ alias: string | null; firstFill: string | null }>;
+
+/** The first physical fill and its balance-derived hint share one cue. Later fills stay distinct. */
+export function reconcileHomeTrade(group: HomeTradeGroup | undefined, cursor: string, physical: boolean) {
+  const [checkpoint, txSlot, eventSlot] = cursor.split(":");
+  if (physical) {
+    if (group?.firstFill) return { group, id: group.firstFill === cursor ? group.alias ?? cursor : cursor };
+    const alias = group?.alias ?? null;
+    return { group: { alias, firstFill: cursor }, id: alias ?? cursor };
+  }
+  if (eventSlot === BALANCE_EVENT_SLOT) {
+    if (group?.firstFill) return { group, id: group.alias ?? group.firstFill, actorOnly: true };
+    return { group: group ?? { alias: cursor, firstFill: null }, id: cursor };
+  }
+  // Residual trades with a known event slot refer to that fill, even in a mixed transaction.
+  const event = `${checkpoint}:${txSlot}:${eventSlot}:0`;
+  return { group, id: group?.firstFill === event ? group.alias ?? event : event };
+}
+
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
 type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number }>;
 type LiveDayVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;

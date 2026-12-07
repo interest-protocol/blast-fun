@@ -37,7 +37,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
     window: over,
     nowMs,
   });
-  return { figuresOf, pops: trades.state.pops };
+  return { figuresOf, pops: trades.state.pops, buy: trades.state.buy };
 }
 
 /** The active signing wallet's SUI and USDC in atoms, once its read is ready. */

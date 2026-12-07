@@ -987,12 +987,13 @@ test("Home and detail share a fenced coin stream and chart frames continue", asy
       () => chart.messages.filter((message) => message.includes("event: market")).length === 5,
     );
     for (const client of [first, second]) {
+      const sender = `0x${"a".repeat(64)}`;
       assert.deepEqual(
-        cues(client).map(({ cursor, source, usd }) => [cursor, source, usd]),
+        cues(client).map(({ cursor, source, usd, actor }) => [cursor, source, usd, actor]),
         [
-          ["13:1:0:0", "coin_swap", null],
-          ["13:1:2:0", "coin_swap", null],
-          ["14:1:0:0", undefined, "12"],
+          ["13:1:0:0", "coin_swap", null, sender],
+          ["13:1:2:0", "coin_swap", null, sender],
+          ["14:1:0:0", undefined, "12", undefined],
         ],
       );
       assert.equal(cues(client)[0]?.quote_type, SUI_POOL_QUOTE.coinType);

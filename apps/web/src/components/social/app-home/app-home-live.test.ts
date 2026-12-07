@@ -8,7 +8,7 @@ import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/m
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
-  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat,
+  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, reconcileHomeTrade,
   statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
@@ -25,6 +25,24 @@ function coin(n: number, over: Partial<Record<keyof AppHomeCoin, unknown>> = {})
     activity: { events: 7 },
   } as unknown as AppHomeCoin;
 }
+
+test("a classified trade works on its own and shares one cue with the first physical fill", () => {
+  const alias = "43:1:4294967295:0";
+  const fill = "43:1:3:0";
+  const laterFill = "43:1:4:0";
+
+  const classified = reconcileHomeTrade(undefined, alias, false);
+  assert.equal(classified.id, alias, "the classified fallback needs no physical subscription");
+  const matched = reconcileHomeTrade(classified.group, fill, true);
+  assert.equal(matched.id, alias, "the first physical fill keeps the shown cue");
+  assert.equal(reconcileHomeTrade(matched.group, laterFill, true).id, laterFill);
+  assert.equal(reconcileHomeTrade(matched.group, fill, true).id, alias, "a replay keeps the same identity");
+
+  const physical = reconcileHomeTrade(undefined, fill, true);
+  assert.deepEqual(reconcileHomeTrade(physical.group, alias, false), { group: physical.group, id: fill, actorOnly: true });
+  assert.equal(reconcileHomeTrade(physical.group, laterFill, true).id, laterFill);
+  assert.deepEqual(reconcileHomeTrade(physical.group, "43:1:4:1", false), { group: physical.group, id: laterFill });
+});
 
 function frame(n: number, over: Partial<CoinStatsFrame> = {}): CoinStatsFrame {
   return {

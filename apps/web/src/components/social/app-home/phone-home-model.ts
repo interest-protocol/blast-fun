@@ -61,7 +61,7 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   };
 }
 
-/** The ticker's pill for the latest real buy: the buyer's short address (no names on the hint yet). */
+/** The ticker's pill for the latest real buy: the buyer's short address when the feed supplies it. */
 export function tickerBuy(buy: HomeBuy | null): PhoneTickerBuy | null {
   if (!buy) return null;
   const { coin } = buy;

@@ -17,3 +17,13 @@
   color: var(--c-ink-2, #d1d1d6);
   font-size: 0.8125rem;
 }
+
+@media (max-width: 53rem) {
+  [data-blast-ui] .ticker:global(.tk) {
+    margin-inline: 0.75rem;
+  }
+
+  [data-blast-ui] .ticker :global(.tk-av) {
+    display: none;
+  }
+}

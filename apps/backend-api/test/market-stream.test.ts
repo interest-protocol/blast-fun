@@ -266,8 +266,10 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       trade: { ...replayed.trade, cursor: replayedCursor },
     });
     const buy = swap(deep, 14, "1.000000000000000001");
-    socket.receive(buy);
-    socket.receive(buy);
+    const trader = `0x${"a".repeat(64)}`;
+    const fill = { ...buy, trade: { ...buy.trade, trader } };
+    socket.receive(fill);
+    socket.receive(fill);
     const expectedBuy = {
       coin_type: deep.coinType,
       cursor: buy.trade.cursor,
@@ -276,6 +278,7 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       pool_key: deep.poolKey,
       quote_type: SUI_COIN_TYPE,
       quote_atoms: buy.trade.quote_amount,
+      actor: trader,
       usd: buy.trade.volume_usd,
     };
     assert.deepEqual(deepTab.cues(), [expectedBuy]);

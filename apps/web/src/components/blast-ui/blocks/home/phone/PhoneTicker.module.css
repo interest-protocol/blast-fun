@@ -15,3 +15,9 @@
   height: 13px;
   color: var(--c-bolt, #FFD233);
 }
+
+@media (max-width: 22.5rem) {
+  [data-blast-ui] .wrap :global(.tk-in) > :global(.k-av) {
+    display: none;
+  }
+}

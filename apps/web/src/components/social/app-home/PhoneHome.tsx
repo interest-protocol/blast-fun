@@ -437,7 +437,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics });
+  const { figuresOf, pops, buy } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics });
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -446,6 +446,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    ticker={<PhoneTicker buy={tickerBuy(buy)} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}

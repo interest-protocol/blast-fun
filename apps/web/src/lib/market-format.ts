@@ -34,6 +34,12 @@ export function numberDecimal(value: number): string {
   return `${sign}${point >= digits.length ? digits.padEnd(point, "0") : `${digits.slice(0, point)}.${digits.slice(point)}`}`;
 }
 
+/** Compact quote amount for the live buy ticker, using more precision for small buys. */
+export function tickerAmount(amount: number, symbol: string): string {
+  const maximumFractionDigits = amount >= 100 ? 0 : amount < 0.05 ? 9 : 1;
+  return `${amount.toLocaleString("en-US", { maximumFractionDigits })} ${symbol}`;
+}
+
 /** Display precision only. Inspection and every calculation retain the original decimal. */
 export function readablePrice(raw: string): string {
   const value = exactDecimal(raw);

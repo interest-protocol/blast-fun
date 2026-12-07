@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { tickerAmount } from "#web/lib/market-format.ts";
+
 import { BoltIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -29,12 +31,6 @@ export type PhoneTickerProps = Readonly<{
   buy: PhoneTickerBuy | null;
 }>;
 
-/** "37.5 SUI", "1,240 USDC": tenths under 100, whole numbers from 100. */
-function paid(buy: PhoneTickerBuy): string {
-  const figure = buy.amount >= 100 ? Math.round(buy.amount) : Math.round(buy.amount * 10) / 10;
-  return `${figure.toLocaleString("en-US")} ${buy.pay}`;
-}
-
 type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
 
 /** The buy on show, the one it replaced and how many times it changed, derived during render. */
@@ -43,6 +39,12 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
   const id = buy?.id ?? null;
   if (seen.id !== id) {
     const next = { id, current: buy, previous: seen.current, count: seen.count + 1 };
+    setSeen(next);
+    return next;
+  }
+  // Another source can refine the wallet or amount while the same trade stays on screen.
+  if (seen.current?.who.name !== buy?.who.name || seen.current?.amount !== buy?.amount || seen.current?.pay !== buy?.pay) {
+    const next = { ...seen, current: buy };
     setSeen(next);
     return next;
   }
@@ -78,7 +80,7 @@ export function PhoneTicker({ buy }: PhoneTickerProps) {
   const pill = live ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   return (
     <div className={styles.wrap}>
-      <Link aria-label={`${buy.who.name} ${buy.verb} ${paid(buy)} of ${buy.coin.name}. Open ${buy.coin.symbol}`} className="tk-hit press" href={buy.coin.href}>
+      <Link aria-label={`${buy.who.name} ${buy.verb} ${tickerAmount(buy.amount, buy.pay)} of ${buy.coin.name}. Open ${buy.coin.symbol}`} className="tk-hit press" href={buy.coin.href}>
         <span className={pill}>
           <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} />
           {live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
@@ -94,7 +96,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
       <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} />
       <span className="tk-who">{buy.who.name}</span>
       <span>{buy.verb}</span>
-      <b className="num tk-amt">{`+${paid(buy)}`}</b>
+      <b className="num tk-amt">{`+${tickerAmount(buy.amount, buy.pay)}`}</b>
       <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
       <b>{buy.coin.symbol}</b>
     </span>

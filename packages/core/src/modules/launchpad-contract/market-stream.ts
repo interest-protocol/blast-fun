@@ -38,6 +38,7 @@ const tradeCue = z.object({
   cursor: eventCursor,
   side,
   timestamp_ms: timestampMs,
+  actor: z.string().regex(SUI_OBJECT_ID_PATTERN).optional().catch(undefined),
   quote_atoms: atomic.refine((value) => value !== "0"),
 });
 export const marketTradeCueSchema = z.union([

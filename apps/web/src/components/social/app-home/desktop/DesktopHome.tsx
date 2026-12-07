@@ -44,7 +44,7 @@ import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
-import { useHomeBoard } from "../use-home-board";
+import { latestHomeBuy, useHomeBoard, type HomeBuy } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
@@ -106,7 +106,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
+  // Launches and Trending each read their displayed rows for the header ticker.
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
   const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, viewed: viewed.rows });
@@ -114,6 +114,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     const key = rows.join(",");
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
   }, []);
+
+  const [trendingBuy, setTrendingBuy] = useState<HomeBuy | null>(null);
+  const onTrendingBuy = useCallback((buy: HomeBuy) => setTrendingBuy((current) => latestHomeBuy(current, buy)), []);
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -191,7 +194,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
-          buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          buy={desktopBuyOf(tickerBuy(tab === "trending" ? trendingBuy : trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
@@ -228,7 +231,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
                 {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
-                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onWindow={pickTimeframe} view={home.view} window={timeframe} />
+                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onLatestBuy={onTrendingBuy} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
               </div>}

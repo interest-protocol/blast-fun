@@ -180,7 +180,7 @@ function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
   return (
     <Link
       aria-label={`${buy.who.name} ${said} ${buy.coin.name}. Open ${buy.coin.symbol}`}
-      className="tk press"
+      className={clsx("tk press", styles.ticker)}
       data-fx={count ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
     >

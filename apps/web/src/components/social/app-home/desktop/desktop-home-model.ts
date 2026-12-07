@@ -18,6 +18,7 @@ import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/deskto
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import { tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
@@ -346,11 +347,10 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
 /** The header's latest-buy pill from the phone ticker's buy (the same trade feed). */
 export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
   if (!buy) return null;
-  const figure = buy.amount >= 100 ? Math.round(buy.amount).toLocaleString("en-US") : String(Math.round(buy.amount * 10) / 10);
   return {
     id: buy.id,
     who: { name: buy.who.name, avatar: buy.who.avatar },
-    amount: `${figure} ${buy.pay}`,
+    amount: tickerAmount(buy.amount, buy.pay),
     presale: buy.verb === "backed",
     coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone },
     href: buy.coin.href,
