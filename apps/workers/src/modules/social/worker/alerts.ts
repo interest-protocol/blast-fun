@@ -49,7 +49,7 @@ export function createSocialAlerts({
     const destination = URL.parse(webhookUrl);
     if (destination && /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/.test(destination.hostname)) {
       destination.pathname = destination.pathname.replace(/\/slack\/?$/, "");
-      if (!destination.searchParams.has("wait")) destination.searchParams.set("wait", "true");
+      destination.searchParams.set("wait", "true");
       // Account identifiers and arbitrary step data belong in the role's logs.
       const kind = key.split(":")[0] ?? key;
       const body = workerAlertBody(kind, {}, new Date(since), new Date(at), "social-worker", "mainnet", secrets);
