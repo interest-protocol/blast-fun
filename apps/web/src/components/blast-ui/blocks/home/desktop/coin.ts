@@ -1,7 +1,7 @@
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
-import { holdersLabel } from "../HolderCount.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen

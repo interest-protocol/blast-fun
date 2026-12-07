@@ -13,7 +13,8 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
-import { HolderCount, HolderIcon, holdersLabel } from "../HolderCount.tsx";
+import { HolderCount, HolderIcon } from "../HolderCount.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 import styles from "./DesktopTrending.module.css";
 
 /** A column the table sorts by. */

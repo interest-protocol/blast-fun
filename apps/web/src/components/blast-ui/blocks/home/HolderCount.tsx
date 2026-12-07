@@ -1,13 +1,7 @@
 import clsx from "clsx";
 
+import { holdersLabel, holdersText } from "./holder-count-text.ts";
 import styles from "./HolderCount.module.css";
-
-const compactCount = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 });
-const fullCount = new Intl.NumberFormat("en-US");
-
-export function holdersLabel(count: number): string {
-  return `${fullCount.format(count)} ${count === 1 ? "holder" : "holders"}`;
-}
 
 export function HolderIcon() {
   return (
@@ -26,7 +20,7 @@ export function HolderCount({ className, count, hidden = false }: Readonly<{ cla
       {count === null ? null : (
         <>
           <HolderIcon />
-          <span aria-hidden="true">{count < 1000 ? fullCount.format(count) : compactCount.format(count)}</span>
+          <span aria-hidden="true">{holdersText(count)}</span>
           {hidden ? null : <span className="vh">{label}</span>}
         </>
       )}
