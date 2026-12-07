@@ -1104,6 +1104,25 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 .lg-img{box-shadow:none}
 }
 @media (prefers-contrast:no-preference) and (hover:hover) and (pointer:fine){.hp-coin:hover{background:rgba(var(--c-fg-rgb,255,255,255),.1)}}
+/* Bridge networks sit above the token search with the full grid reachable by touch. */
+#ws-sheet .ws-pkh{display:flex;align-items:center;gap:4px;min-height:44px}
+#ws-sheet .ws-pkh>.ws-bk{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:var(--rd-m);background:transparent;color:var(--c-ink,#F5F5F7)}
+#ws-sheet .ws-pkt{margin:0;color:var(--c-ink,#F5F5F7);font-size:17px;font-weight:600;line-height:24px}
+#ws-sheet .ws-chg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:none}
+#ws-sheet .ws-cht{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:52px;padding:4px 2px;border:1px solid transparent;border-radius:var(--rd-m);background:rgba(var(--c-fg-rgb,255,255,255),.045);color:var(--c-ink-2,#D1D1D6);font-family:inherit;font-size:.75rem;font-weight:500;line-height:1rem;cursor:pointer;transition:background-color .15s ease,transform .15s ease}
+#ws-sheet .ws-cht>img{flex:none;width:18px;height:18px;object-fit:contain}
+#ws-sheet .ws-cht>.k-tile{--k-s:18px;--k-r:999px;font-size:10px}
+#ws-sheet .ws-cht>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ws-sheet .ws-cht[aria-checked="true"]{border-color:rgba(var(--c-fg-rgb,255,255,255),.28);background:rgba(var(--c-fg-rgb,255,255,255),.12);color:var(--c-ink,#F5F5F7)}
+#ws-sheet :is(.ws-cht,.ws-bk):focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:1px}
+#ws-sheet .ws-sr{flex:none}
+#ws-sheet .ws-chg+.ws-sr{margin-block-start:.625rem}
+@media (max-width:359px){#ws-sheet .ws-chg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (forced-colors:active){#ws-sheet .ws-cht[aria-checked="true"]{border-color:Highlight;text-decoration:underline}}
+@media (hover:hover) and (pointer:fine){#ws-sheet .ws-cht:not([aria-checked="true"]):hover,#ws-sheet .ws-pkh>.ws-bk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.08)}}
+@media (prefers-reduced-motion:no-preference){#ws-sheet .ws-cht:active{transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){#ws-sheet .ws-cht{transition:none}}
+
 /* Bridge's coin picker uses the same fixed-size coin marks and corner badge as desktop. */
 #ws-sheet .ws-ic:has(>.ws-bdg){position:relative;flex:0 0 auto;display:inline-flex}
 #ws-sheet .ws-ic:has(>.ws-bdg)>img{border-radius:999px;object-fit:contain}
