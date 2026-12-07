@@ -40,10 +40,12 @@ export type CurveTradeSession = Readonly<{
   coinIconUrl?: string | null;
   /** The last curve read: `reading` until the first answer. */
   curve: CurveRead | Readonly<{ status: "reading" }>;
+  /** The refresh that produced this read. */
+  curveGeneration: number;
   /** The connected wallet's balances, once a wallet is connected. */
   balances: Balances;
   balancesPending?: boolean;
-  refresh(): void;
+  refresh(): number;
   direction: TradeDirection;
   setDirection(direction: TradeDirection): void;
   /** Both directions' controllers, gated by `gateWhileUnresolved`: nothing new starts while a trade is unresolved. */
@@ -122,8 +124,12 @@ export function CurveTradeProvider({
   }));
   const [gated] = useState(() => gateWhileUnresolved(controllers));
   const [trades] = useState(() => ledger ?? tradeLedger());
-  const [curve, setCurve] = useState<CurveTradeSession["curve"]>(initialCurve ?? { status: "reading" });
+  const [{ curve, generation: curveGeneration }, setCurveRead] = useState<Readonly<{ curve: CurveTradeSession["curve"]; generation: number }>>({
+    curve: initialCurve ?? { status: "reading" },
+    generation: 0,
+  });
   const [refreshes, setRefreshes] = useState(0);
+  const nextRefresh = useRef(0);
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
   const balanceKey = `${walletIdentity}:${refreshes}`;
   const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
@@ -131,7 +137,11 @@ export function CurveTradeProvider({
   usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, wallet?.address);
   const [direction, setDirection] = useState<TradeDirection>("buy");
   const [completed, setCompleted] = useState<CurveTradeSession["completed"]>({});
-  const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
+  const refresh = useCallback(() => {
+    const generation = ++nextRefresh.current;
+    setRefreshes(generation);
+    return generation;
+  }, []);
   const curveRef = useRef(curve);
   useEffect(() => {
     if (curve.status === "ok") curveRef.current = curve;
@@ -142,7 +152,7 @@ export function CurveTradeProvider({
     let current = true;
     void readCurve(chain.client, deployment, launchId, Date.now()).then(async (read) => {
       if (!current) return;
-      setCurve(read);
+      setCurveRead({ curve: read, generation: refreshes });
       setBalanceRead(null);
       const signer = signers.current();
       // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
@@ -230,7 +240,7 @@ export function CurveTradeProvider({
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, balances, balancesPending, refresh, direction, setDirection, controllers: gated, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, direction, setDirection, controllers: gated, completed }}
     >
       {children}
     </Session>

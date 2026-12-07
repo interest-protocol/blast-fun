@@ -87,12 +87,25 @@ test("desktop: a bonding coin buys on its curve with the minimum payout shown at
 test("desktop: a worse curve move during the countdown stops before signing", async (t) => {
   const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN);
   await dialog.getByRole("textbox", { name: "Max slippage" }).fill("0.5");
+  const minimum = new RegExp(`at least ([\\d.,]+) ${CURVE_COIN}`);
+  const quotedMinimum = async () => (await dialog.getByText(minimum).innerText()).match(minimum)![1]!;
+  const original = await quotedMinimum();
   await buy.click();
   await dialog.getByRole("button", { name: "Undo" }).waitFor();
   await stub.advanceCurve(CURVE_COIN, 250_000_000_000n);
-  await dialog.getByText(/The price moved beyond your slippage tolerance/).waitFor({ timeout: 15_000 });
+  await dialog.getByText(/^Quote updated\. Buy at least/).waitFor({ timeout: 15_000 });
+  const updated = await quotedMinimum();
+  assert.ok(Number(updated.replaceAll(",", "")) < Number(original.replaceAll(",", "")), "the new minimum is visible");
   assert.equal(home.wallet.requests().length, 0, "a lower payout needs a fresh press");
   assert.ok(!(await stub.trades()).some((each) => each.symbol === CURVE_COIN), "no trade built");
+
+  const build = home.page.waitForRequest((request) =>
+    new URL(request.url()).pathname === "/api/social/trades/curve-buy" && request.method() === "POST");
+  await buy.click();
+  const { min_out } = (await build).postDataJSON() as { min_out: string };
+  assert.equal(amtExact({ n: BigInt(min_out), scale: 9 }, "floor"), updated);
+  assert.equal((await home.wallet.next(15_000)).kind, "signTransaction");
+  await home.wallet.reject();
 });
 
 test("desktop: closing the dialog during the countdown buys nothing", async (t) => {
