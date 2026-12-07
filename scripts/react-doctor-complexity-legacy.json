@@ -1,11 +1,4 @@
 {
-  "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx": {
-    "TrendingRow": {
-      "cyclomatic": 16,
-      "cognitive": 16,
-      "nesting": 2
-    }
-  },
   "src/components/blast-ui/blocks/home/desktop/example-row.tsx": {
     "TabsRowExample": {
       "cyclomatic": 15,
@@ -27,19 +20,7 @@
       "nesting": 4
     }
   },
-  "src/components/blast-ui/blocks/home/posts/PostsPanel.tsx": {
-    "PostsPanel": {
-      "cyclomatic": 14,
-      "cognitive": 19,
-      "nesting": 4
-    }
-  },
   "src/components/social/app-home/PhoneHome.tsx": {
-    "FollowingTab": {
-      "cyclomatic": 21,
-      "cognitive": 17,
-      "nesting": 1
-    },
     "LaunchesTab": {
       "cyclomatic": 16,
       "cognitive": 17,
@@ -48,8 +29,8 @@
   },
   "src/components/social/app-home/desktop/DesktopHomeLists.tsx": {
     "FollowingPanel": {
-      "cyclomatic": 21,
-      "cognitive": 18,
+      "cyclomatic": 19,
+      "cognitive": 15,
       "nesting": 1
     }
   },

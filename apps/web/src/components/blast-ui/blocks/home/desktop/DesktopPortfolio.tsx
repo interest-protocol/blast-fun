@@ -230,7 +230,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
     // The board lands on Close when the sheet rises; Base UI hands focus back to the total after.
     <Dialog.Popup className={`pf-sheet ${styles.sheet}`} id="pf-sheet" initialFocus={close} render={<section />}>
       <div className="pf-hd">
-        <Dialog.Title className="vh" render={<h2 />}>Portfolio</Dialog.Title>
+        <Dialog.Title className="vh">Portfolio</Dialog.Title>
         <SheetTotal portfolio={portfolio} />
         {portfolio.presaleFunds ? <p className="k-row-sub">{portfolio.presaleFunds}</p> : null}
         <span className={`pf-n num ${styles.count}`}>{coins ? coinCount(coins.length) : ""}</span>

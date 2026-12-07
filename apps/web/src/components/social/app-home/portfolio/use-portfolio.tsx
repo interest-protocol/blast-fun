@@ -297,7 +297,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       return;
     }
     const atoms = sellAtoms(left, pct);
-    if (atoms === 0n) {
+    if (!atoms) {
       clearBusy(key);
       kitToast({ text: "Amount too small to sell." }, { id: `sell:${key}` });
       return;

@@ -195,6 +195,7 @@ export function moveTab(order: readonly DesktopHomeTab[], tab: DesktopHomeTab, t
 
 const MONEY = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const WHOLE = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const PERCENT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Dollars as the sheet shows them: whole from $1,000 ("$4,298"), cents under it ("$982.01"). */
@@ -207,7 +208,7 @@ export function sheetDollars(usd: number): string {
 export function portfolioMove(pct: number | null): DesktopMove | null {
   if (pct === null || !Number.isFinite(pct)) return null;
   const rounded = Math.round(Math.abs(pct) * 100) / 100;
-  const amount = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(rounded);
+  const amount = PERCENT.format(rounded);
   return { amount: `${amount}%`, dir: rounded === 0 ? "flat" : pct > 0 ? "up" : "down" };
 }
 

@@ -329,20 +329,25 @@ function useFollowingRead() {
   return { viewer, enabled, read };
 }
 
-/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
-export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+function useDesktopFollowing(filter: TabFilter, want: number) {
   const { viewer, enabled, read } = useFollowingRead();
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
   const { figuresOf, pops } = useRowFigures(all, HOME_DEFAULT_WINDOW);
   const kept = all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true));
-  const want = shownRows("following", presses);
   const rows = kept.slice(0, want);
   const idle = enabled && !read.isFetching && !read.isError;
   const fetchMore = data !== undefined && followingNeedsMore(kept.length, want, data.pages, idle);
   const { fetchNextPage } = read;
   useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
   const unread = followingHasMore(data?.pages ?? []);
+  return { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread };
+}
+
+/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
+export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+  const want = shownRows("following", presses);
+  const { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread } = useDesktopFollowing(filter, want);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const failed = read.isError && all.length === 0;
   const waiting = enabled && !read.isError && (data === undefined || (kept.length === 0 && (fetchMore || read.isFetchingNextPage)));
