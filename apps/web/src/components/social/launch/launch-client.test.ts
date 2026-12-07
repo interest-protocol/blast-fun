@@ -44,6 +44,36 @@ test("launch step keeps byte decoding in the signing verifier and accepts additi
   if (result.status === "ok") assert.equal(result.body.steps[0].sponsorship?.transaction_bytes, "%not base64%");
 });
 
+test("the launch refusal gives the signer an exact deposit before any signature", async () => {
+  const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas", funding } }, { status: 409 }) },
+    client: {} as ClientWithCoreApi,
+    storage: { getItem: () => null, setItem: () => assert.fail("unexpected save"), removeItem: () => assert.fail("unexpected delete") },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("unexpected signing"),
+  }), {
+    deposit: { address, title: "Deposit 2.980000001 SUI", quoted: true },
+    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas budget and 1 SUI in launch costs. Code: insufficient_gas.",
+  });
+});
+
+test("an older launch refusal reads the signer balance and uses the initial gas reserve", async () => {
+  const client = { core: { async getBalance({ owner }: { owner: string }) {
+    assert.equal(owner, address);
+    return { balance: { balance: "1" } };
+  } } } as unknown as ClientWithCoreApi;
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas" } }, { status: 409 }) },
+    client, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("unexpected signing"),
+  }), {
+    deposit: { address, title: "Deposit 1.999999999 SUI", quoted: true },
+    message: "You have 0.000000001 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas.",
+  });
+});
+
 test("malformed launch plans keep the specific refusal before any wallet or chain call", async () => {
   for (const body of [{}, { draft_id: id, version: 1, launchpad_original_package_id: address, steps: [{ kind: "publish_coin", transaction: "{}" }] }]) {
     let signed = false;

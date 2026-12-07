@@ -1005,6 +1005,15 @@ test("a refused build names itself instead of answering 503, and keeps the draft
     });
     await refusal(await publish(broke), 409, "insufficient_gas");
 
+    const low = make({
+      ownedBalance: async () => 102_000_000_000n,
+      preparePublication: async () => {
+        throw new SimulationError(`Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account ${KAI.wallet} to satisfy required budget 2050000001.`, { cause: rpcError("INVALID_ARGUMENT", "gas selection") });
+      },
+    });
+    const quoted = await refusal(await publish(low), 409, "insufficient_gas");
+    assert.deepEqual(quoted.funding, { kind: "gas", balance_mist: "102000000000", launch_mist: "100000000000", gas_mist: "2050000001" });
+
     // A first buy the chain cannot cover: it ran, and it says so.
     const overBuy = make({
       preparePublication: async () => {
@@ -1527,9 +1536,9 @@ const shortOf = (coinType: string, owner: string, available = 0n) =>
 test("a creator who cannot cover their first buy is told which shortfall it is, before the coin is published", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     const id = uuid(0x109);
-    // The wallet holds nothing, and the draft's first buy is 100 SUI. The buy
+    // The wallet covers gas, and the draft's first buy is 100 SUI. The buy
     // is the creator's own amount, so the answer says it can be lowered.
-    const routes = make({ ownedBalance: async () => 0n });
+    const routes = make({ ownedBalance: async () => 2_000_000_000n });
     const draft = await finishedDraft(routes, png, id);
     const response = await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet } }), testClient());
     const refused = await refusal(response, 409, "insufficient_first_buy");
@@ -1559,7 +1568,7 @@ test("a creator who cannot cover their first buy is told which shortfall it is, 
 
     // A wallet that holds it is not refused, and a balance the node cannot
     // answer never blocks a launch.
-    const funded = make({ ownedBalance: async () => 100_000_000_000n });
+    const funded = make({ ownedBalance: async () => 102_000_000_000n });
     await ok<LaunchPublishPlan>(await funded.publish.POST(request(KAI.did, path(uuid(0x10a), "/publish"), { method: "POST", json: { version: (await finishedDraft(funded, png, uuid(0x10a))).version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
     const unread = make({ ownedBalance: async () => null });
     await ok<LaunchPublishPlan>(await unread.publish.POST(request(KAI.did, path(uuid(0x10b), "/publish"), { method: "POST", json: { version: (await finishedDraft(unread, png, uuid(0x10b))).version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
@@ -1586,16 +1595,17 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
     const thin = wallet(own + budget * 2n);
     const id = uuid(0x11e);
     const draft = await finishedDraft(thin, png, id);
-    await refusal(await first(thin, id, draft.version), 409, "insufficient_gas");
+    const funding = await refusal(await first(thin, id, draft.version), 409, "insufficient_gas");
+    assert.deepEqual(funding.funding, { kind: "gas", balance_mist: "150200000000", launch_mist: "150000000000", gas_mist: "2000000000" });
     const { rows } = await admin.query<{ publication: unknown; coin_type: string | null }>("SELECT publication, coin_type FROM social_launch_drafts WHERE draft_id=$1", [id]);
     assert.deepEqual(rows.map((row) => [row.publication, row.coin_type]), [[null, null]]);
 
     // Enough for all three, and the step builds.
-    await ok<LaunchPublishPlan>(await first(wallet(own + budget * 3n), id, draft.version));
+    await ok<LaunchPublishPlan>(await first(wallet(own + 2_000_000_000n), id, draft.version));
 
     // The rule on mainnet today takes no creation fee, and a draft may buy
     // nothing: then the network fee is the only SUI the launch needs, and it is
-    // still three steps of it. Nothing of the launch's own is read here, so the
+    // the initial 2 SUI reserve. Nothing of the launch's own is read here, so the
     // balance is read for the fee alone.
     const reads: string[] = [];
     const bare = (held: bigint) => make({
@@ -1608,11 +1618,11 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
     const bareDraft = await finishedDraft(thinnest, png, free, noBuy);
     await refusal(await first(thinnest, free, bareDraft.version), 409, "insufficient_gas");
     assert.deepEqual([...new Set(reads)], [CREATE_SUI_QUOTE_TYPE]);
-    await ok<LaunchPublishPlan>(await first(bare(budget * 3n), free, bareDraft.version));
+    await ok<LaunchPublishPlan>(await first(bare(2_000_000_000n), free, bareDraft.version));
 
     // Each later step reserves only the steps from it on: two at the
     // registration, one at the launch itself.
-    const published = await ok<LaunchPublishPlan>(await first(bare(budget * 3n), free, bareDraft.version));
+    const published = await ok<LaunchPublishPlan>(await first(bare(2_000_000_000n), free, bareDraft.version));
     assert.ok(published.steps[0]);
     const later = (routes: Routes, step: "register_currency" | "create_launch") =>
       routes.publish.POST(request(KAI.did, path(free, "/publish"), { method: "POST", json: {
@@ -2048,7 +2058,7 @@ test("a stored step is handed back whatever the wallet holds now, and a later st
     const first = (routes: Routes, version: number) =>
       routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step: "publish_coin", creator: KAI.wallet } }), testClient());
 
-    const funded = wallet(budget * 3n);
+    const funded = wallet(2_000_000_000n);
     const draft = await finishedDraft(funded, png, id, named({ first_buy: 0 }));
     const stored = await ok<LaunchPublishPlan>(await first(funded, draft.version));
     // The same request again gets the bytes the draft holds, not a second plan.
@@ -2078,7 +2088,7 @@ test("a stored step is handed back whatever the wallet holds now, and a later st
     const buying = uuid(0x132);
     const buy = 100_000_000_000n;
     const held = (balance: bigint) => make({ ownedBalance: async () => balance, preparePublication: priced(budget) });
-    const rich = held(buy + budget * 3n);
+    const rich = held(buy + 2_000_000_000n);
     const buyer = await finishedDraft(rich, png, buying, named({ first_buy: 100 }));
     const publish = (routes: Routes) =>
       routes.publish.POST(request(KAI.did, path(buying, "/publish"), { method: "POST", json: { version: buyer.version, step: "publish_coin", creator: KAI.wallet } }), testClient());

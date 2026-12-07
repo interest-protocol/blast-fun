@@ -241,9 +241,9 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "wallet" }} />);
-  assert.match(text(paid), /Network fees come from your wallet\./);
+  assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
   const blast = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "blast" }} />);
-  assert.doesNotMatch(text(blast), /Network fees come from your wallet/);
+  assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // The rail card holds the money sentence and Launch only: the first buy is Review's row, and no estimate repeats the sentence.
   assert.doesNotMatch(aside, /First buy|≈|<input/);

@@ -39,6 +39,8 @@
 /* Under the scene, the title is centred like the presale sheet's; the scene above keeps it clear of Close. */
 :global([data-blast-ui]) .lc-sheet-head { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; text-align: center; }
 :global([data-blast-ui]) .lc-sheet-head > :global(.cr-launch-title) { min-width: 0; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .lc-deposit-summary { margin: 0; text-align: center; color: var(--ink); }
+:global([data-blast-ui]) .lc-deposit-title { max-width: calc(100% - 5.5rem); min-height: 2.75rem; align-content: center; overflow-wrap: anywhere; text-align: center; }
 :global([data-blast-ui]) .lc-block { width: 100%; }
 /* The confirm sheet: the money sentence sits right under the steps it pays for, with no grown body or doubled padding between them. */
 :global([data-blast-ui]) .lc-sheet-body.lc-sheet-body { flex-grow: 0; padding-bottom: 0; }
