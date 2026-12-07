@@ -121,3 +121,33 @@ test("UI-08: the hint cookie is read exactly; wallet refusals are recognised by 
   }
   assert.equal(isWalletRejection(new Error("Network error")), false);
 });
+
+test("closing the address change during signature approval preserves the existing session", async () => {
+  const { calls, fetchImpl } = stubFetch({ "POST /api/social/sign-in/challenge": json(200, CHALLENGE) });
+  const controller = new AbortController();
+  const { wallet, events } = signer({ signPersonalMessage: async () => {
+    controller.abort();
+    return "stale-signature";
+  } });
+  assert.notEqual(await signInWithWallet(wallet, fetchImpl, controller.signal, true), "signed-in");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(events, ["connect"]);
+});
+
+test("a withdrawal starting during wallet selection blocks replacing the session", async () => {
+  const { duringWithdrawalBroadcast } = await import("../social/coins/withdraw-attempt.ts");
+  const { calls, fetchImpl } = stubFetch({ "POST /api/social/sign-in/challenge": json(200, CHALLENGE) });
+  const pending = Promise.withResolvers<void>();
+  let broadcast: Promise<void> | undefined;
+  const { wallet } = signer({ signPersonalMessage: async () => {
+    broadcast = duringWithdrawalBroadcast(() => pending.promise);
+    return "signature";
+  } });
+  try {
+    assert.equal(await signInWithWallet(wallet, fetchImpl, undefined, true), "failed");
+    assert.equal(calls.length, 1);
+  } finally {
+    pending.resolve();
+    await broadcast;
+  }
+});

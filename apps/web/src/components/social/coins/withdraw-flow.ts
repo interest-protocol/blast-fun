@@ -124,6 +124,9 @@ export function withdrawTransaction(request: Pick<WithdrawRequest, "coinType" | 
 
 export async function runWithdraw(deps: WithdrawDependencies, request: WithdrawRequest): Promise<WithdrawResult> {
   const { signer } = deps;
+  if (deps.api.signal?.aborted) {
+    return deps.knownDigest ? settledResult(null, deps.knownDigest) : notSent(CANCELLED);
+  }
   const record = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient };
   const recorded = await putTransfer(deps.api, request.requestId, deps.knownDigest ? { ...record, digest: deps.knownDigest } : record);
   if (recorded.status !== "ok") {
@@ -233,6 +236,7 @@ async function settleSent(deps: WithdrawDependencies, request: WithdrawRequest, 
 }
 
 function settle(deps: WithdrawDependencies, request: WithdrawRequest, digest: string, bytes?: Uint8Array): Promise<SocialTransfer | null> {
+  if (deps.api.signal?.aborted) return Promise.resolve(null);
   const body = { coin_type: request.coinType, amount: request.atoms.toString(), recipient: request.recipient, digest, ...(bytes ? { transaction_bytes: toBase64(bytes) } : {}) };
   return pollSettlement(() => putTransfer(deps.api, request.requestId, body), (transfer) => transfer.status === "submitted");
 }

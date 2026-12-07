@@ -142,3 +142,14 @@ test("a browser without an extension can sign in with Slush Web", () => {
   const html = render(<SignInContent state={SIGN_IN_IDLE} suiWallets={[slush]} walletAvailable />);
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Slush", "Ethereum &amp; Solana wallets"]);
 });
+
+test("the address picker offers each shared address in full", () => {
+  const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
+  const accounts = addresses.map((address) => ({ address, signer: {
+    connect: async () => address, signPersonalMessage: async () => "", disconnect: async () => undefined,
+  } }));
+  const html = render(<SignInContent state={{ status: "choose-address", method: slush, accounts }} walletAvailable />);
+  const document = new JSDOM(html).window.document;
+  assert.equal(document.querySelector("h2")?.textContent, "Choose a wallet address");
+  assert.deepEqual([...document.querySelectorAll("button")].map((button) => button.textContent), [...addresses, "Reconnect wallet"]);
+});
