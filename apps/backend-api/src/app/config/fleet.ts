@@ -1,3 +1,4 @@
+import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
 import { DEFILLAMA_READ_POOL_MAX } from "@blast/core/modules/defillama/contracts.ts";
 import { marketStreamEnabled } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -35,7 +36,7 @@ const schema = z.strictObject({
     defillama: z.boolean(),
   }),
   hints: z.strictObject({
-    replicas: z.number().int().min(2).max(32),
+    replicas: positive(32),
     maxHintStreams: positive(ACTIVITY_HINT_STREAM_BUDGET.maxClients),
     marketStream: z.boolean().optional(),
     sharedBrowserStream: z.boolean().optional(),
@@ -93,15 +94,11 @@ export function validateBackendFleet(environment: Environment, local: LocalSetti
     throw new Error("Backend fleet hint settings differ from this process.");
   }
   const marketTabs = marketSubscriberDemand(plan, environment, local.role);
-  const streamsAfterFailure = Math.floor(
-    ((plan.hints.replicas - 1) * plan.hints.maxHintStreams * plan.utilizationPercent) / 100,
+  const streamsAfterFailure = validateStreamCapacity(
+    plan,
+    environment,
+    plan.visibleSubscribedTabs + additionalMarketStreams(plan, marketTabs),
   );
-  if (
-    streamsAfterFailure <
-    plan.visibleSubscribedTabs + additionalMarketStreams(plan, marketTabs)
-  ) {
-    throw new Error("Backend fleet cannot cover declared streams after one process failure.");
-  }
 
   const api = plan.api.replicas;
   const hints = plan.hints.replicas;
@@ -132,6 +129,26 @@ export function validateBackendFleet(environment: Environment, local: LocalSetti
     streamsAfterFailure,
     measuredCapacity: false as const,
   });
+}
+
+function validateStreamCapacity(
+  plan: BackendFleetEnvelope,
+  environment: Environment,
+  requiredStreams: number,
+): number {
+  const { maxHintStreams, replicas } = plan.hints;
+  const capacityPercent = maxHintStreams * plan.utilizationPercent;
+  if (replicas === 1 && !deploymentIdentity(environment).production) {
+    if (Math.floor(capacityPercent / 100) < requiredStreams) {
+      throw new Error("Backend preview cannot cover declared streams.");
+    }
+    return 0;
+  }
+  const streamsAfterFailure = Math.floor(((replicas - 1) * capacityPercent) / 100);
+  if (streamsAfterFailure < requiredStreams) {
+    throw new Error("Backend fleet cannot cover declared streams after one process failure.");
+  }
+  return streamsAfterFailure;
 }
 
 function marketSubscriberDemand(

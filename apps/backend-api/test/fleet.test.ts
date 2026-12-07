@@ -51,6 +51,24 @@ test("default-capacity stream arithmetic cannot silently claim 10000 visible tab
   assert.throws(() => validateBackendFleet(environment(plan), local), /fields/);
 });
 
+test("one preview hints instance reports no failover and enforces its capacity", () => {
+  const plan = fleetFixture();
+  plan.hints.replicas = 1;
+  plan.visibleSubscribedTabs = 2;
+  const hints = { ...local, role: "hints", maxHintStreams: plan.hints.maxHintStreams } as const;
+  const dev = { BLAST_DEPLOYMENT_TARGET: "dev", BLAST_DEPLOYMENT_BRANCH: "dev" };
+  assert.equal(validateBackendFleet({ ...environment(plan), ...dev }, hints)?.streamsAfterFailure, 0);
+  assert.throws(
+    () => validateBackendFleet({ ...environment(plan), BLAST_DEPLOYMENT_TARGET: "production" }, hints),
+    /after one process failure/,
+  );
+  plan.visibleSubscribedTabs = plan.hints.maxHintStreams + 1;
+  assert.throws(
+    () => validateBackendFleet({ ...environment(plan), ...dev }, hints),
+    /preview cannot cover/,
+  );
+});
+
 test("API and hint startup reject settings that diverge from the shared plan", () => {
   const plan = fleetFixture();
   assert.throws(
