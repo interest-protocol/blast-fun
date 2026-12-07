@@ -10,7 +10,6 @@ const { DesktopPortfolio } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
 
-const PARTIAL = "Total excludes 2 coins without a price.";
 const noop = () => {};
 
 function mountHome() {
@@ -28,21 +27,20 @@ function mountHome() {
   };
 }
 
-test("the desktop portfolio exposes the displayed quantity and a visible partial-total explanation", async () => {
+test("the desktop portfolio exposes the displayed quantity and the dollar balance", async () => {
   const { root, container, dispose } = mountHome();
   try {
     await act(async () => root.render(<DesktopPortfolio portfolio={{
-      total: "$44.00", partial: PARTIAL, today: null, hotkey: "P", open: true,
+      total: "$44.00", today: null, hotkey: "P", open: true,
       coins: [
         { key: "moon", symbol: "MOON", name: "Paper Moon", value: "$20", amount: "12 MOON", gain: null, href: "/coin/moon" },
         { key: "stone", symbol: "STONE", name: "Stone Cut", value: "$24", amount: "10 STONE", cost: "$13", gain: null, href: "/coin/stone" },
       ],
-      profileHref: "/profile/test", onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
+      onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
     }}>{(left) => left}</DesktopPortfolio>));
     const dialog = await waitFor(() => container.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON, worth $20. Open coin");
     assert.equal(dialog.querySelector('a[href="/coin/stone"]')?.getAttribute("aria-label"), "Stone Cut, worth $24. Open coin");
-    assert.ok([...dialog.querySelectorAll("p")].some((paragraph) => !paragraph.closest(".vh, [aria-hidden=true]") && paragraph.textContent === PARTIAL));
   } finally {
     await dispose();
   }
@@ -51,7 +49,7 @@ test("the desktop portfolio exposes the displayed quantity and a visible partial
 test("the desktop portfolio marks the list busy before revealing the decorative rows", async () => {
   const { root, container, dispose } = mountHome();
   const view = {
-    total: "$44.00", today: null, hotkey: "P", open: true, profileHref: "/profile/test",
+    total: "$44.00", today: null, hotkey: "P", open: true,
     onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
   };
   try {
@@ -68,11 +66,18 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
   }
 });
 
-test("the mobile wallet shows which assets are excluded from a partial total", async () => {
+test("the mobile wallet shows its 24-hour percentage and holding gain", async () => {
   const { root, container, dispose } = mountHome();
   try {
-    await act(async () => root.render(<PortfolioWallet total="$44.00" today={null} partial={PARTIAL} balances={[]} profileHref="/profile/test" />));
-    assert.ok([...container.querySelectorAll("p")].some((paragraph) => !paragraph.closest(".vh, [aria-hidden=true]") && paragraph.textContent === PARTIAL));
+    await act(async () => root.render(
+      <PortfolioWallet
+        balances={[{ key: "moon", symbol: "MOON", amount: "12", usd: "$44.00", gain: { pct: "+25%", dir: "up" } }]}
+        today={{ text: "+3.4%", dir: "up" }}
+        total="$44.00"
+      />,
+    ));
+    assert.match(container.textContent ?? "", /\+3\.4% 24h/);
+    assert.match(container.textContent ?? "", /Gain \+25%/);
   } finally {
     await dispose();
   }

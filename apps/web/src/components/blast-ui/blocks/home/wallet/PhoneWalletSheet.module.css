@@ -1,0 +1,2 @@
+.sheet.sheet { block-size: min(35rem, calc(100% - 4rem)); overflow: hidden; }
+.actions.actions { flex: 0 0 auto; }

@@ -241,7 +241,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, sho
 }>) {
   const nodes = rows.map((row) => coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row), pop: pops.get(homeCoinKey(row)) ?? null }));
   if (rows.length === 0) {
-    if (view === "grid" && !loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
+    if (!loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
@@ -329,20 +329,25 @@ function useFollowingRead() {
   return { viewer, enabled, read };
 }
 
-/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
-export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+function useDesktopFollowing(filter: TabFilter, want: number) {
   const { viewer, enabled, read } = useFollowingRead();
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
   const { figuresOf, pops } = useRowFigures(all, HOME_DEFAULT_WINDOW);
   const kept = all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true));
-  const want = shownRows("following", presses);
   const rows = kept.slice(0, want);
   const idle = enabled && !read.isFetching && !read.isError;
   const fetchMore = data !== undefined && followingNeedsMore(kept.length, want, data.pages, idle);
   const { fetchNextPage } = read;
   useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
   const unread = followingHasMore(data?.pages ?? []);
+  return { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread };
+}
+
+/** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
+export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
+  const want = shownRows("following", presses);
+  const { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread } = useDesktopFollowing(filter, want);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const failed = read.isError && all.length === 0;
   const waiting = enabled && !read.isError && (data === undefined || (kept.length === 0 && (fetchMore || read.isFetchingNextPage)));
@@ -350,7 +355,7 @@ export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: De
   const empty = followingEmpty(signedOut, failed, all.length > 0);
   return <div aria-label="Following" role="tabpanel">
     <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label="Following" loading={loading} pops={pops}
-      rows={signedOut ? [] : rows} view="list" />
+      rows={signedOut ? [] : rows} showEmptyDance={data !== undefined && !signedOut && !failed && all.length === 0} view="list" />
     {signedOut ? <div className={styles.retry}><KitButton onClick={onSignIn} size="sm" variant="primary">Sign in</KitButton></div> : null}
     <ListEnd key={JSON.stringify(filter)} label="Loading more coins" more={!signedOut && (kept.length > want || unread)} onMore={onMore}
       pending={read.isFetchingNextPage} retry={read.isFetchNextPageError ? () => void fetchNextPage() : undefined} shown={want} />

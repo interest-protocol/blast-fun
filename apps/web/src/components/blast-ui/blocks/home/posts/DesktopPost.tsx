@@ -94,7 +94,7 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
         ) : null}
       </Link>
       {post.quickBuy ? (
-        <QuickBuy busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} />
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} />
       ) : null}
       {coin.curve === null ? null : <Curve percent={coin.curve} />}
     </div>

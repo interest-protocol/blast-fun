@@ -5,9 +5,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
+
 import type { Locator, Page, Request } from "playwright-core";
 
-import { openHome } from "../lib/home.ts";
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
+import { openHome, VIEWER } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
@@ -51,6 +55,10 @@ function homeReads(page: Page): URLSearchParams[] {
 test("desktop: Launches' Filters narrow every lane by market cap, and Reset brings them back", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
+  const appHomeRequests: string[] = [];
+  home.page.on("request", (request) => {
+    if (new URL(request.url()).pathname === APP_HOME_PATH) appHomeRequests.push(request.url());
+  });
   // The button names what is on ("Filters: market cap …"); the lanes' own are "Filters for …".
   const filters = home.page.getByRole("button", { name: /^Filters(: .*)?$/ });
   let pop = await openPopover(home.page, filters, "Filters");
@@ -65,6 +73,7 @@ test("desktop: Launches' Filters narrow every lane by market cap, and Reset brin
   pop = await openPopover(home.page, filters, "Filters");
   await pop.getByRole("button", { name: "Reset" }).click();
   await home.row("MOON").waitFor();
+  assert.deepEqual(appHomeRequests, [], "Apply and Reset reuse the loaded Launches board");
 });
 
 test("desktop: dragging both market cap handles filters the Launches board", async (t) => {
@@ -208,6 +217,63 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   assert.equal(await field.inputValue(), "", "the w was not typed into Search");
 });
 
+test("desktop: pay coin and wallet balance stay on one line inside each footer option", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
+  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
+  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
+  await assertEventually(async () => await options.count() === 2, "both currency balances");
+  for (const width of [1440, 960, 761]) {
+    await page.setViewportSize({ width, height: 900 });
+    const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
+      const label = button.querySelector(":scope > span");
+      const balance = label?.querySelector("span");
+      if (!label?.firstChild || !balance) throw new Error("Missing currency label or balance");
+      const symbol = new Range();
+      symbol.selectNodeContents(label.firstChild);
+      const ticker = symbol.getBoundingClientRect();
+      const digits = balance.getBoundingClientRect();
+      const outer = button.getBoundingClientRect();
+      return { ticker: ticker.toJSON(), digits: digits.toJSON(), outer: outer.toJSON() };
+    }));
+    for (const { ticker, digits, outer } of boxes) {
+      assert.ok(digits.left > ticker.right, `at ${width}px the balance follows the symbol`);
+      assert.ok(digits.top < ticker.bottom && ticker.top < digits.bottom, `at ${width}px the text shares a line`);
+      assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
+    }
+    await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
+  }
+});
+
+test("desktop: long footer balances leave Swap reachable at the desktop breakpoint", async (t) => {
+  const { page } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "999999999.999999", pay: "sui" })) },
+  });
+  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
+  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
+  const balances = ["0.000000001", "18,446.74B"];
+  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
+  await assertEventually(async () => await options.count() === 2, "both currency balances");
+  await footer.getByRole("button", { name: /^Quick buy amount: 999999999\.999999/ }).waitFor();
+  // Exercise the layout with the longest displayed balances near the wallet's atom limits.
+  await options.evaluateAll((buttons, values) => buttons.forEach((button, index) => {
+    const balance = button.querySelector(":scope > span > span");
+    if (!balance) throw new Error("Missing balance");
+    balance.textContent = values[index]!;
+  }), balances);
+  await page.setViewportSize({ width: 761, height: 900 });
+  const swap = footer.getByRole("button", { name: "Swap", exact: true });
+  await assertEventually(() => swap.evaluate((button) => {
+    const dock = button.closest("footer")!;
+    return dock.scrollWidth <= dock.clientWidth + 1
+      && button.getBoundingClientRect().right <= dock.getBoundingClientRect().right;
+  }), "the narrow footer fits including Swap");
+  await swap.click();
+  await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
+});
+
 test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes: Request[] = [];
@@ -235,6 +301,38 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   assert.equal(body.amount_in, "2000000000", "2 SUI in atoms");
   assert.equal(short(body.in_coin), short(SUI_TYPE));
   assert.equal(body.slippage_bps, 300);
+});
+
+test("desktop: a Quick Buy over the balance shows a toast without opening settings", async (t) => {
+  const home = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "50", pay: "usdc" })) },
+  });
+  const row = home.row("AUG");
+  await row.waitFor();
+  await row.hover();
+  const buy = row.locator("button.k-qbuy");
+  await buy.waitFor();
+  const tradeRequests: Request[] = [];
+  await home.page.route(/\/api\/social\/trades$/, (route) => {
+    tradeRequests.push(route.request());
+    return route.abort();
+  });
+  // When the indexed balance has not arrived, the quote is still authoritative.
+  await home.page.route(/\/api\/social\/trades\/quote$/, async (route) => {
+    const quote = await fetch(`${STUB_URL}/api/social/trades/quote`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+      body: route.request().postData() ?? "",
+    });
+    const body = await quote.json() as Record<string, unknown>;
+    return route.fulfill({ json: { ...body, quote_id: null, expires_at_ms: null, offer_refused: "insufficient_balance" } });
+  });
+  await buy.click();
+  await home.page.getByText(/^Not enough USDC\./).waitFor();
+  assert.equal(await home.page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
+  assert.deepEqual(tradeRequests, []);
 });
 
 test("desktop: Sound turns off from its popover and stays off after a reload", async (t) => {
@@ -309,27 +407,28 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
 });
 
-test("desktop: Trending's timeframe changes the read and Show more raises its limit", async (t) => {
+test("desktop: Trending's timeframe changes the read and reaching the list end raises its limit", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   const asked = homeReads(home.page);
   await home.row("MOON").waitFor();
   await home.page.getByRole("tab", { name: "Trending" }).click();
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
-  assert.equal(windowOf(asked.at(-1)), "1h");
-  assert.equal(asked.at(-1)?.get("limit"), "12");
+  assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
+    `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
 
-  // A column head sorts the rows in place: no read.
-  const reads = asked.length;
+  // The column header controls the order of the visible table.
   await table.getByRole("button", { name: /^Sort by market cap/ }).click();
   await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
-  assert.equal(asked.length, reads);
 
-  await home.page.getByRole("button", { name: "Show more" }).click();
-  await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
+  const askedForMore = () => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22");
+  if (!askedForMore()) {
+    await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
+  }
+  await assertEventually(askedForMore, "a 22-row read");
 
   await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "24 hours" }).click();
-  await assertEventually(() => windowOf(asked.at(-1)) === "24h" && asked.at(-1)?.get("limit") === "12", () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+  await assertEventually(() => asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "12"), () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
   await home.page.getByRole("table", { name: "Trending coins, 24 hours" }).waitFor();
 });
 

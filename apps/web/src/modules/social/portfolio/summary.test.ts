@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
@@ -34,6 +35,7 @@ test("summary keeps exact totals and whole-wallet daily change without chart ser
   assert.ok(Math.abs(result.coin_summary!.today!.pct - 12.005 / 22.005 * 100) < 1e-10);
   assert.equal(calls.length, 1);
   assert.ok(calls[0]!.includes("at_day_open"));
+  assert.equal("move_24h" in result.coin_summary!, false, "older summary clients keep the strict response shape");
 });
 
 test("an unpriced coin preserves known cents, omits daily change, and avoids history reads", async () => {
@@ -43,6 +45,56 @@ test("an unpriced coin preserves known cents, omits daily change, and avoids his
   const missing = await summarizePortfolio(db, { ...portfolio, coins: null }, 1000);
   assert.equal(missing.coins, null);
   assert.equal(missing.coin_summary?.value_usd, null);
+});
+
+test("opted-in summaries measure the priced holdings against rolling 24-hour prices", async () => {
+  const db = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "4", at_24h: "0 2", at_day_open: "0 4" },
+    { ord: 2, price_usd: "2", at_24h: "0 1", at_day_open: "0 2" },
+  ] }) } as unknown as ReadableDatabase;
+  const coin = { ...portfolio.coins![0]!, balance: "10005", decimals: 3, value_usd_exact: "20.01" };
+  const full = await summarizePortfolio(db, { ...portfolio, coins: [coin] }, 1000, true);
+  assert.equal(full.coin_summary?.today?.usd, 2, "legacy daily figure still uses the coin's midnight price");
+  assert.equal(full.coin_summary?.move_24h?.usd, 12.005);
+  const partial = await summarizePortfolio(db, { ...portfolio, coins: [coin, { ...coin, coin_type: "unknown", value_usd: null, value_usd_exact: null }] }, 1000, true);
+  assert.equal(partial.coin_summary?.today, null);
+  assert.deepEqual(partial.coin_summary?.move_24h, full.coin_summary?.move_24h);
+});
+
+test("rolling movement uses the original wallet valuation while history supplies the opening price", async () => {
+  const db = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "8", at_24h: "0 1", at_day_open: "0 4" },
+    { ord: 2, price_usd: "4", at_24h: "0 1", at_day_open: "0 2" },
+  ] }) } as unknown as ReadableDatabase;
+  const staleCurrent = {
+    ...portfolio,
+    balances: { ...portfolio.balances!, sui: { atoms: "1000000000", usd: "2.00" } },
+    coins: [{ ...portfolio.coins![0]!, balance: "10000", decimals: 3, value_usd: "20.00", value_usd_exact: "20" }],
+  };
+  const result = await summarizePortfolio(db, staleCurrent, 1000, true);
+  assert.deepEqual(result.coin_summary?.move_24h, { usd: 11, pct: 11 / 21 * 100 });
+  assert.equal(result.coin_summary?.today?.usd, 11.75, "legacy today still uses the current history price");
+});
+
+test("rolling movement keeps subcent cash and commitments and skips zero-valued test SUI", async () => {
+  const db = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "2", at_24h: "0 1" },
+    { ord: 2, price_usd: "0.014", at_24h: "0 0.007" },
+  ] }) } as unknown as ReadableDatabase;
+  const dust = {
+    ...portfolio,
+    balances: { sui: { atoms: "1000000", usd: "0.00", usd_subcent: 0.002 }, usdc: { atoms: "1000", usd: "0.00", usd_subcent: 0.001 } },
+    commitments: { committed_usd: "0.00", committed_usd_subcent: 0.003, claimable_usd: "0.00", claimable_usd_subcent: 0.004 },
+    coins: [
+      { ...portfolio.coins![0]!, balance: "1", decimals: 0, value_usd: "0.01", value_usd_exact: "0.014" },
+      { ...portfolio.coins![0]!, coin_type: CREATE_TEST_SUI_QUOTE_TYPE, balance: "1", decimals: null, value_usd: "0.00", value_usd_exact: "0" },
+    ],
+  };
+  const result = await summarizePortfolio(db, dust, 1000, true);
+  assert.deepEqual(result.coin_summary?.move_24h, { usd: 0.008, pct: 50 });
+
+  const unknownDecimals = { ...dust, coins: [{ ...dust.coins[0]!, decimals: null }] };
+  assert.equal((await summarizePortfolio(db, unknownDecimals, 1000, true)).coin_summary?.move_24h, null);
 });
 
 test("history failure leaves the portfolio summary usable", async () => {

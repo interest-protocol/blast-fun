@@ -17,7 +17,6 @@ import {
   portfolioGrouping,
   presaleFundsNote,
   sellAtoms,
-  sellCopy,
   spend,
   unsold,
   walletBalances,
@@ -38,7 +37,7 @@ const COIN = {
   pnl_multiple: "1.25",
 } as PortfolioCoin;
 const UNPRICED = { ...COIN, coin_type: "0xdef::fog::FOG", symbol: "FOG", value_usd: null } as PortfolioCoin;
-const PORTFOLIO = { coins: [COIN, UNPRICED], balances: { sui: { atoms: "10000000000", usd: "30.00" } } } as unknown as SocialPortfolio;
+const PORTFOLIO = { coin_summary: { move_24h: { usd: 50, pct: 50 / 980 * 100 } }, coins: [COIN, UNPRICED], balances: { sui: { atoms: "10000000000", usd: "30.00" } } } as unknown as SocialPortfolio;
 const READY: PortfolioSummaryState = {
   status: "ready",
   summary: { total_usd: 1030, today: { usd: 50, pct: 5 }, wallet: { sui: { units: 10, usd: 30 }, usdc: { units: 0, usd: 0 } } },
@@ -56,11 +55,44 @@ test("a live price moves the coin, its gain, the total and today's move by the s
   if (live.status !== "ready") return;
   // FOG had no value in the read, so it stays out of the total.
   assert.equal(live.summary.total_usd, 1135);
-  assert.deepEqual(live.summary.today, { usd: 155, pct: 15.5 });
+  assert.deepEqual(live.summary.today, { usd: 155, pct: 155 / 980 * 100 });
   assert.deepEqual(live.summary.wallet?.sui, { units: 10, usd: 35 });
   // No price: the read's figures, untouched.
   assert.equal(liveCoin(COIN, undefined), COIN);
-  assert.equal(liveSummary(READY, PORTFOLIO, new Map(), key), READY);
+  assert.deepEqual(liveSummary(READY, PORTFOLIO, new Map(), key), { ...READY, summary: { ...READY.summary, today: PORTFOLIO.coin_summary?.move_24h } });
+  const partial = { ...READY, summary: { ...READY.summary, total_usd: null, known_value_usd: 1030 } };
+  const partialLive = liveSummary(partial, PORTFOLIO, prices, key);
+  assert.equal(partialLive.status, "ready");
+  if (partialLive.status !== "ready") return;
+  assert.equal(partialLive.summary.known_value_usd, 1135);
+  assert.deepEqual(partialLive.summary.today, live.summary.today);
+});
+
+test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
+  const wallet = { status: "ready", checkpoint: "100", as_of_ms: 100 } as const;
+  const cash = { sui: { atoms: "10000000000", usd: "30.00" }, usdc: { atoms: "0", usd: "0.00" } };
+  const full: SocialPortfolio = {
+    ...PORTFOLIO, balances: cash, positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" },
+    coins: [COIN], coin_summary: undefined, unavailable: [], wallet_sync: wallet, prices_as_of_ms: 101,
+  };
+  const rolling = { usd: 45, pct: 4.5 };
+  const snapshot: SocialPortfolio = {
+    ...full, coins: [], prices_as_of_ms: 100,
+    coin_summary: { value_usd: "1015.00", known_value_usd: "1015.00", today: null, move_24h: rolling },
+  };
+  const compact: PortfolioSummaryState = { status: "ready", summary: { ...READY.summary, total_usd: 1045 } };
+  const prices = new Map([[STONE, 1.1]]);
+  const recent = { portfolio: full, updatedAt: 200, summaryUpdatedAt: 150 };
+  const live = liveSummary(compact, snapshot, prices, key, recent);
+  assert.equal(live.status === "ready" && live.summary.total_usd, 1130);
+  assert.deepEqual(live.status === "ready" && live.summary.today, rolling);
+  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }]) {
+    const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
+    assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
+  }
+  const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
+  const unchanged = liveSummary(compact, snapshot, prices, key, cached);
+  assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
 });
 
 test("a sale right after another is cut from what is left until the balance read moves", () => {
@@ -79,18 +111,6 @@ test("a preset sells its share in atoms, and 100% is the whole balance exactly",
   assert.equal(atomsDecimal(250000000n, 6), "250");
   assert.equal(atomsDecimal(1000000001n, 6), "1000.000001");
   assert.equal(atomsDecimal(5n, 0), "5");
-});
-
-test("the sell line says about what it gets, in what, and how far the price may move", () => {
-  assert.deepEqual(sellCopy({ pct: 50, symbol: "STONE", valueUsd: 2678, out: "SUI", slippageBps: 100, hidden: false }), {
-    line: "You sell 50% of your STONE for about $1,339 in SUI. Price can move 1% before it lands.",
-    go: "Sell $1,339",
-  });
-  assert.deepEqual(sellCopy({ pct: 25, symbol: "STONE", valueUsd: null, out: "USDC", slippageBps: 50, hidden: false }), {
-    line: "You sell 25% of your STONE for USDC. Price can move 0.5% before it lands.",
-    go: "Sell 25%",
-  });
-  assert.equal(sellCopy({ pct: 25, symbol: "STONE", valueUsd: 100, out: "SUI", slippageBps: 100, hidden: true }).line.includes("$"), false);
 });
 
 test("a figure flashes only when it moves a cent, in its direction; first sight is quiet", () => {
@@ -125,18 +145,23 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
   assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.10", usd: "$507.16" });
   // Dust reads <0.01, never 0.00, and no price means no dollar figure.
   assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "<0.01", usd: null });
-  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", icon: null, amount: "1,000.00", usd: "$1,000.00" });
+  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", icon: null, amount: "1,000.00", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
   assert.equal(rows[3]?.usd, null);
   // Hidden amounts hide every line, and there are no lines before the balances are read.
   assert.deepEqual([...new Set(walletBalances(WALLET, [COIN], true).map((row) => row.amount))], ["\u2022\u2022\u2022\u2022"]);
   assert.deepEqual(walletBalances({ total_usd: 1, today: null }, [COIN], false), []);
 });
 
-test("past the sheet's room the rest of the coins become one line that says what they are worth", () => {
-  const many = Array.from({ length: 8 }, (_, index) => ({ ...COIN, coin_type: `0xc${index}::c::C`, symbol: `C${index}`, value_usd: "10.00" }) as PortfolioCoin);
-  const rows = walletBalances(WALLET, many, false);
-  assert.equal(rows.length, 8);
-  assert.deepEqual(rows.at(-1), { key: "rest", symbol: "Other coins", amount: "3 coins", usd: "$30.00" });
+test("every holding keeps its gain in the scrollable phone sheet", () => {
+  const holdings = Array.from({ length: 8 }, (_, index) => ({
+    ...COIN,
+    coin_type: `0xc${index}::c::C`,
+    symbol: `C${index}`,
+  }));
+  const rows = walletBalances(WALLET, holdings, false);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.at(-1)?.symbol, "C7");
+  assert.deepEqual(rows.at(-1)?.gain, { pct: "+25.0%", dir: "up" });
 });
 
 test("a holding's group comes from the curated catalog; everything it does not name is a meme", () => {

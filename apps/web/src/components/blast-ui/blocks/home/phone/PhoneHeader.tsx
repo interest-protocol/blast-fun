@@ -3,6 +3,7 @@
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
 import { IconButtonLink } from "../../../kit/IconButton.tsx";
@@ -14,13 +15,9 @@ import styles from "./PhoneHeader.module.css";
 export type PhoneWallet = Readonly<{
   /** The wallet's total in dollars, e.g. "$14,251". */
   value: string;
+  pricedSubtotal?: boolean;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
-  /**
-   * Some of what you hold has no price, so the total is a subtotal: the pill says " · Partial" and
-   * this sentence says why. Absent when the total is whole.
-   */
-  partial?: string;
 }>;
 
 export type PhoneHeaderProps = Readonly<{
@@ -38,13 +35,12 @@ export type PhoneHeaderProps = Readonly<{
 
 /** "Wallet $14,251, up $96 today": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
-  const why = wallet.partial ? ` ${wallet.partial}` : "";
-  if (!wallet.today) return `Wallet ${wallet.value}.${why}`;
+  if (!wallet.today) return `Wallet ${wallet.value}.`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
   const said = wallet.today.dir === "flat"
-    ? `Wallet ${wallet.value}, flat today`
-    : `Wallet ${wallet.value}, ${wallet.today.dir} ${move} today`;
-  return `${said}.${why}`;
+    ? `Wallet ${wallet.value}, flat over 24 hours`
+    : `Wallet ${wallet.value}, ${wallet.today.dir} ${move} over 24 hours`;
+  return `${said}.`;
 }
 
 /**
@@ -59,10 +55,9 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
       </Link>
       <span className={styles.spacer} />
       {wallet ? (
-        <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
+        <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
           <span className="mp-v">{wallet.value}</span>
           {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
-          {wallet.partial ? <span aria-hidden="true" className="mp-p">· Partial</span> : null}
         </Button>
       ) : (
         // No signed-out header on the board: Sign in takes the wallet pill's place and size.

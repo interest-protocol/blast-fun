@@ -8,6 +8,8 @@ import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/Portfol
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
 import { WALLET_TAB_LABEL } from "./WalletDialog.tsx";
 
+import styles from "./PhoneWalletSheet.module.css";
+
 const ACTIONS: readonly WalletTab[] = ["deposit", "withdraw", "bridge"];
 
 // As on the board, the wallet sheet opens with focus on its first action.
@@ -19,7 +21,7 @@ export type PhoneWalletSheetProps = Readonly<{
   /** Deposit, Withdraw or Bridge: opens its flow sheet over this one. */
   onAction: (tab: WalletTab) => void;
   /**
-   * The money around the actions (the portfolio's: the total, today's move, SUI and USDC, the Portfolio link);
+   * The total, 24-hour move, and wallet balances.
    * null while it loads, when the sheet shows the actions alone.
    */
   wallet: PortfolioWalletProps | null;
@@ -27,11 +29,11 @@ export type PhoneWalletSheetProps = Readonly<{
 
 /**
  * The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you
- * hold, then Deposit, Withdraw and Bridge (`.wl-acts`), then the way to the portfolio.
+ * hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
  */
 export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: PhoneWalletSheetProps) {
   const actions = (
-    <div className="wl-acts">
+    <div className={`wl-acts ${styles.actions}`}>
       {ACTIONS.map((tab) => (
         <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)} variant="line">
           <ActionGlyph tab={tab} />
@@ -42,7 +44,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
   );
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className="wl-sheet" id="wl-sheet" initialFocus={focusFirstAction}>
+      <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className={`wl-sheet ${styles.sheet}`} id="wl-sheet" initialFocus={focusFirstAction}>
         {wallet ? <PortfolioWallet {...wallet}>{actions}</PortfolioWallet> : (
           <>
             <Dialog.Title className="vh">Wallet</Dialog.Title>

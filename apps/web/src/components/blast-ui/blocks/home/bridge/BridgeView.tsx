@@ -31,7 +31,7 @@ export type BridgeCoin = Readonly<{
   badge: BridgeTile | null;
 }>;
 
-export type BridgeChainOption = Readonly<{ key: string; name: string; tile: BridgeTile; on: boolean }>;
+export type BridgeChainOption = Readonly<{ key: string; name: string; logo?: string; tile: BridgeTile; on: boolean }>;
 
 export type BridgePickRow = Readonly<{
   key: string;
@@ -51,7 +51,7 @@ export type BridgePickStep = Readonly<{
   /** "From", "To", "Get on Sui" or "Send from Blast". */
   title: string;
   /** The other chain's tiles, on its side only; `more` opens the rest. */
-  chains: Readonly<{ options: readonly BridgeChainOption[]; more: Readonly<{ expanded: boolean; label: string }> | null }> | null;
+  chains: Readonly<{ options: readonly BridgeChainOption[] }> | null;
   search: Readonly<{ query: string; placeholder: string }> | null;
   /** "Coins on Base". */
   listLabel: string;
@@ -142,7 +142,6 @@ export type BridgePanelView = (BridgePickStep | BridgeWalletsStep | BridgeFormSt
 export type BridgeViewActions = Readonly<{
   onBack: () => void;
   onChain: (key: string) => void;
-  onMore: () => void;
   onQuery: (query: string) => void;
   onPick: (key: string) => void;
   onWallet: (key: string) => void;
@@ -197,16 +196,13 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
         <div aria-label="Chain" className="ws-chg" role="radiogroup">
           {view.chains.options.map((chain) => (
             <Button aria-checked={chain.on} className="ws-cht" key={chain.key} onClick={() => on.onChain(chain.key)} role="radio">
-              <BrandTile hidden tile={chain.tile} />
+              {chain.logo ? (
+                /* eslint-disable-next-line @next/next/no-img-element -- local chain mark */
+                <img alt="" height={16} src={chain.logo} width={16} />
+              ) : <BrandTile hidden tile={chain.tile} />}
               <span>{chain.name}</span>
             </Button>
           ))}
-          {view.chains.more ? (
-            <Button aria-expanded={view.chains.more.expanded} className="ws-cht ws-more" onClick={on.onMore}>
-              <span aria-hidden="true" className="ws-dots">···</span>
-              <span>{view.chains.more.label}</span>
-            </Button>
-          ) : null}
         </div>
       ) : null}
       {view.search ? (

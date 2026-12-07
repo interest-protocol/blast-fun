@@ -1,38 +1,37 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
-import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
-import type { PortfolioSellPct, PortfolioSellView } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import type { PortfolioSellPct } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
-import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { curveLaunchQuery, curvePoolQuery } from "../../blast-mode/workspace/panels/curve-launch";
-import { encodeTradeAction } from "../../coins/swap-model";
 import { portfolioQuery } from "../../queries";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
+import { SocialAccountContext } from "../../use-social-account";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
 import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import { phoneWallet, type RowBuy } from "../phone-home-model";
+import { homeSlippage } from "../quick-buy-model";
 import type { HomeController } from "../use-home-controller";
 import { useWalletView } from "../wallet/wallet-store";
 import {
@@ -40,7 +39,6 @@ import {
   boardCoin,
   boardPlan,
   heldBuy,
-  heldTradeCoin,
   liveCoin,
   liveSummary,
   nextTicks,
@@ -49,8 +47,6 @@ import {
   portfolioGrouping,
   portfolioPriceCoins,
   sellAtoms,
-  sellCopy,
-  sellOut,
   spend,
   unsold,
   walletBalances,
@@ -61,6 +57,17 @@ import {
   type Ticks,
 } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
+import type { TradeSettlement } from "../../trade/trade-kit";
+
+const saleKey = (owner: string, coin: string) => JSON.stringify([owner, coin]);
+const pendingStatus = async (): Promise<TradeSettlement> => "pending";
+
+function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): ReadonlyMap<string, Spent> {
+  const key = saleKey(job.owner, job.key);
+  const previous = current.get(key);
+  if (!previous || previous.from !== job.from || previous.atoms < job.atoms) return current;
+  return new Map(current).set(key, { from: previous.from, atoms: previous.atoms - job.atoms });
+}
 
 type Runner = typeof SellRunner;
 type TapCoin = Readonly<{ key: string; href: string; symbol: string }>;
@@ -82,8 +89,6 @@ export type PortfolioInput = Readonly<{
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   funds: PortfolioFunds;
-  /** The screen's own trade on a coin (the desktop Swap dialog); without it, the shell's trade sheet. */
-  trade?: (side: "buy" | "sell", coin: SocialTradeCoin) => void;
 }>;
 
 export type Portfolio = Readonly<{
@@ -100,12 +105,9 @@ export type Portfolio = Readonly<{
   toggle: () => void;
 }>;
 
-type Selling = Readonly<{ key: string; pct: PortfolioSellPct | null }>;
-
 /**
  * A sale that sent nothing. A no in the wallet is a calm toast and keeps the plan and the selection; a failure says
- * so and re-plans (the cut for earlier sales stays: this failure says nothing about them, and a newer read or an
- * "all sold" press clears it). False when something was sent or handed on.
+ * so and re-plans. Earlier sales stay reserved until a newer balance read includes them.
  */
 function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) => void): outcome is Extract<SellOutcome, { kind: "cancelled" | "failed" }> {
   if (outcome.kind === "cancelled") {
@@ -116,6 +118,15 @@ function unsentSell(job: SellJob, outcome: SellOutcome, replan: (key: string) =>
   replan(job.key);
   kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
   return true;
+}
+
+function saleStopped(job: SellJob, outcome: SellOutcome, replan: (key: string) => void) {
+  if (!unsentSell(job, outcome, replan)) kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${job.key}` });
+}
+
+function notifyRevertedSale(job: SellJob, outcome: SellOutcome) {
+  if (outcome.kind !== "reverted") return;
+  kitToast({ tone: "err", text: <DiagnosticText message={outcome.message} />, wrapText: true }, { id: `sell:${job.key}` });
 }
 
 /** The sale's own toast when the swap path did not already show one. */
@@ -141,24 +152,17 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
   return out ? { route: "curve", launchId, out } : { route: "sheet" };
 }
 
-/** A sale the quick path cannot take opens the trade sheet on the coin, else its page. */
-function sellFallback(job: SellJob, trade: PortfolioInput["trade"], run: ReturnType<typeof useShellActions>, push: (href: string) => void) {
-  const tradeCoin = { coin_type: job.coin.coin_type, symbol: job.coin.symbol, name: job.coin.symbol, decimals: job.coin.decimals, icon_url: job.coin.icon_url, usd_price: null, presale_id: null };
-  if (trade) return trade("sell", tradeCoin);
-  if (!run("openTrade", encodeTradeAction({ side: "sell", coin: tradeCoin }))) push(job.href);
-}
-
 /**
  * Home's portfolio: the shell's read moved by live prices (the price stream for every held coin the
  * tab can afford, and the board's own rows), each holding's sell row signing on the shared trade
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
  */
 export function usePortfolio(input: PortfolioInput): Portfolio {
-  const { home, tap, board, balances, trading, nowMs, funds, trade } = input;
+  const { home, tap, board, balances, trading, nowMs, funds } = input;
   const viewer = useSocialViewer();
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const router = useRouter();
+  const captureViewer = useCaptureViewerScope();
+  const account = useContext(SocialAccountContext)?.account;
+  const owner = viewer.signedIn ? account?.account_id ?? null : null;
   const client = useAppQueryClient();
   const { state: read, portfolio, refresh } = useShellPortfolioContext();
   const { amountsHidden: hidden } = useShellPrefs();
@@ -168,11 +172,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   // The phone's wallet sheet lists the same holdings as the desktop sheet, so its open reads them too.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio });
+  const summaryUpdatedAt = client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt;
+  const { holdings, owned, dataUpdatedAt } = useHoldings({ token: viewer.getAccessToken, signedIn, open, walletOpen, summary: portfolio, summaryUpdatedAt });
 
   const streamed = usePortfolioPrices(signedIn ? owned : null);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey), [read, portfolio, prices]);
+  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
+    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   const ticks = useTicks(state, coins);
 
@@ -184,16 +190,12 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   // Which group of coins the sheet shows ("all", or one of `PORTFOLIO_GROUPS`).
   const [group, setGroup] = useState("all");
-  const [selling, setSelling] = useState<Selling | null>(null);
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
+  const active = useRef(new Set<string>());
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
-  const forgetSpent = useCallback((key: string) => setSpent((current) => {
-    const kept = new Map(current);
-    kept.delete(key);
-    return kept;
-  }), []);
+  const pendingSales = useRef(new Map<string, { job: SellJob; recheck: () => Promise<TradeSettlement> }>());
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -203,6 +205,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (Runner || loading.current) return;
     loading.current = true;
     import("./SellRunner").then((module) => setRunner(() => module.SellRunner), () => {
+      active.current.clear();
       setJobs([]);
       setBusy(new Set());
       kitToast({ tone: "err", text: "Couldn’t sell. Nothing was sent." });
@@ -216,16 +219,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const resolve = async (coin: PortfolioCoin): Promise<SellPlan> => {
     const known = plans.get(coin.coin_type);
     if (known) return known;
-    const plan = await planOf(coin).catch((): SellPlan => ({ route: "sheet" }));
-    setPlans((current) => new Map(current).set(coin.coin_type, plan));
-    return plan;
-  };
-
-  /** The V1 trade sheet on this coin, or its page. */
-  const openSheet = (coin: PortfolioCoin, side: "buy" | "sell") => {
-    const tradeCoin = heldTradeCoin(coin);
-    if (tradeCoin && trade) return trade(side, tradeCoin);
-    if (!tradeCoin || !run("openTrade", encodeTradeAction({ side, coin: tradeCoin }))) router.push(coinPagePath(coin.coin_type));
+    try {
+      const plan = await planOf(coin);
+      setPlans((current) => new Map(current).set(coin.coin_type, plan));
+      return plan;
+    } catch {
+      return { route: "sheet" };
+    }
   };
 
   const held = (key: string) => coins?.find((coin) => coin.coin_type === key) ?? null;
@@ -246,64 +246,93 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     };
   });
 
-  const onSell = (key: string) => {
-    if (busy.has(key)) return;
-    if (selling?.key === key) {
-      setSelling(null);
-      return;
-    }
-    const coin = held(key);
-    if (!coin) return;
-    setSelling({ key, pct: null });
-    loadRunner();
-    void resolve(coin).then((plan) => {
-      if (plan.route !== "sheet") return;
-      setSelling((current) => current?.key === key ? null : current);
-      openSheet(coin, "sell");
-    });
-  };
-
-  const onSellPct = (key: string, pct: PortfolioSellPct) => setSelling((current) => current?.key === key ? { key, pct } : current);
+  const clearBusy = useCallback((key: string) => {
+    active.current.delete(key);
+    setBusy(new Set(active.current));
+  }, []);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
-    setBusy((current) => {
-      const left = new Set(current);
-      left.delete(job.key);
-      return left;
-    });
-    if (unsentSell(job, outcome, (key) => replan.current(key))) return;
-    setSelling((current) => current?.key === job.key ? null : current);
-    if (outcome.kind === "fallback") return sellFallback(job, trade, run, (href) => router.push(href));
-    // A pending sale is cut too, so 50% twice never sells it all; a failed sale or a newer read undoes the cut.
-    setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
+    const key = saleKey(job.owner, job.key);
+    const currentViewer = job.isCurrentViewer();
+    const pending = pendingSales.current.get(key);
+    if (outcome.kind === "confirmed" || outcome.kind === "reverted") {
+      if (pending?.job.id !== job.id) return;
+      pendingSales.current.delete(key);
+      if (outcome.kind === "reverted") setSpent((current) => releaseSale(current, job));
+      if (currentViewer) {
+        refresh();
+        notifyRevertedSale(job, outcome);
+      }
+      return;
+    }
+    clearBusy(key);
+    if (outcome.kind !== "ok") {
+      if (currentViewer) saleStopped(job, outcome, (coin) => replan.current(coin));
+      return;
+    }
+    // A pending sale reserves the amount until the existing transaction can be checked.
+    if (outcome.sent) pendingSales.current.set(key, { job, recheck: outcome.recheck ?? pendingStatus });
+    setSpent((current) => new Map(current).set(key, spend(current.get(key), job.from, job.atoms)));
+    if (!currentViewer) return;
     refresh();
     if (!outcome.toasted) soldToast(job, outcome.sent);
-  }, [refresh, run, router, trade]);
+  }, [clearBusy, refresh]);
 
   const onDone = useCallback((job: SellJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  const onSellGo = (key: string) => {
+  const onSell = async (key: string, pct: PortfolioSellPct) => {
     const coin = held(key);
-    const plan = coin ? planNow(coin) : undefined;
-    const pct = selling?.key === key ? selling.pct : null;
-    if (!coin || !plan || pct === null || busy.has(key) || typeof coin.decimals !== "number") return;
-    if (plan.route === "sheet") return openSheet(coin, "sell");
+    if (!coin || !owner || !trading || typeof coin.decimals !== "number") return;
+    const scopedKey = saleKey(owner, key);
+    if (active.current.has(scopedKey)) return;
+    const isCurrentViewer = captureViewer();
+    active.current.add(scopedKey);
+    setBusy((current) => new Set(current).add(scopedKey));
+    const pending = pendingSales.current.get(scopedKey);
+    if (pending) {
+      const status = await pending.recheck().catch(() => "pending" as const);
+      clearBusy(scopedKey);
+      if (!isCurrentViewer() || pendingSales.current.get(scopedKey) !== pending) return;
+      if (status === "failed") {
+        onSettled({ ...pending.job, isCurrentViewer }, { kind: "reverted", message: diagnosticMessage("Sale failed on Sui. You can try again.", { code: "execution_failed" }) });
+      } else if (status === "confirmed") {
+        onSettled({ ...pending.job, isCurrentViewer }, { kind: "confirmed" });
+        kitToast({ text: "Transaction confirmed. Check activity." }, { id: `sell:${key}` });
+      } else {
+        kitToast({ text: "Sale pending. Check your activity." }, { id: `sell:${key}` });
+      }
+      return;
+    }
+    const plan = planNow(coin) ?? await resolve(coin);
+    if (!isCurrentViewer()) {
+      clearBusy(scopedKey);
+      return;
+    }
+    if (plan.route === "sheet") {
+      clearBusy(scopedKey);
+      kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${key}` });
+      return;
+    }
     const from = coin.balance;
-    const left = unsold(from, spent.get(key));
+    const left = unsold(from, spent.get(scopedKey));
     if (left === "0") {
-      kitToast({ text: <>All your <KitToastStrong>{coin.symbol}</KitToastStrong> is sold</> }, { id: `sell:${key}` });
-      // If a pending sale failed on chain, the cut would hold forever: drop it and read the balance again.
-      forgetSpent(key);
+      kitToast({ text: `No ${coin.symbol} available to sell. Check your activity.` }, { id: `sell:${key}` });
+      clearBusy(scopedKey);
       refresh();
       return;
     }
-    // A percentage of dust can floor to nothing: sell what is left.
-    const cut = sellAtoms(left, pct);
-    const atoms = cut > 0n ? cut : BigInt(left);
+    const atoms = sellAtoms(left, pct);
+    if (!atoms) {
+      clearBusy(scopedKey);
+      kitToast({ text: "Amount too small to sell." }, { id: `sell:${key}` });
+      return;
+    }
     next.current += 1;
     const job: SellJob = {
       id: next.current,
       key,
+      owner,
+      isCurrentViewer,
       href: coinPagePath(coin.coin_type),
       coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
       route: plan.route === "curve" ? { kind: "curve", launchId: plan.launchId } : { kind: "swap" },
@@ -312,7 +341,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       slippageBps: home.quick.slippageBps,
       from,
     };
-    setBusy((current) => new Set(current).add(key));
     setJobs((current) => [...current, job]);
     loadRunner();
   };
@@ -321,58 +349,55 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = held(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol }) : router.push(href);
-    const row = boardCoin(board?.board, coin.coin_type, coinKey);
-    if (!trading) return router.push(href);
-    if (row) return go(heldBuy(coin, boardPlan(row, nowMs, coinKey), home.quick, balances));
-    void resolve(coin).then((plan) => go(heldBuy(coin, plan, home.quick, balances)));
-  };
-
-  const sellView = (coin: PortfolioCoin): PortfolioSellView | null => {
-    if (selling?.key !== coin.coin_type) return null;
-    const plan = planNow(coin);
-    const out = plan ? sellOut(plan) : null;
-    const copy = selling.pct !== null && out
-      ? sellCopy({ pct: selling.pct, symbol: coin.symbol, valueUsd: coin.value_usd === null ? null : Number(coin.value_usd), out, slippageBps: home.quick.slippageBps, hidden })
-      : null;
-    return { pct: selling.pct, line: copy?.line ?? null, go: copy?.go ?? "", busy: busy.has(coin.coin_type) };
+    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol }) : kitToast({ text: "Quick Buy unavailable. Use Swap." });
+    if (!trading) return;
+    const known = planNow(coin);
+    if (known) return go(heldBuy(coin, known, home.quick, balances));
+    void resolve(coin).then((plan) => {
+      const buy = heldBuy(coin, plan, home.quick, balances);
+      // The pending button shows the footer's currency. A discovered curve may require a different one.
+      if (buy && buy.pay !== home.quick.pay) {
+        kitToast({ text: `Quick Buy uses ${buy.amount} ${buy.pill.coin}. Tap Buy again.` });
+        return;
+      }
+      go(buy);
+    });
   };
 
   const coinView = (coin: PortfolioCoin): DesktopPortfolioCoin => {
     const base = portfolioCoinOf(coin, hidden);
     const mark = ticks.marks[`gain:${coin.coin_type}`];
     // Before a coin off the board is resolved, its ⚡ reads as a swap would spend.
-    const plan = planNow(coin) ?? { route: "swap" as const };
-    const bolt = boltOf(coin, heldBuy(coin, plan, home.quick, balances));
+    const plan = planNow(coin);
+    const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, home.quick, balances));
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
       buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
-      selling: sellView(coin),
+      sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
+      sellOut: plan?.route === "curve" ? (plan.out === "sui" ? "SUI" : "USDC") : plan?.route === "swap" ? "SUI" : undefined,
+      sellDisabled: !trading || owner === null,
     };
   };
 
   const figures = signedIn ? dockFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
-  const profileHref = viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
     compactTotal: figures.compactTotal,
+    pricedSubtotal: state.status === "ready" && !hidden && state.summary.total_usd === null && state.summary.unpriced_assets,
+    sellSlippagePct: homeSlippage(home.quick.slippageBps) / 100,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
-    ...partialNote(figures),
     presaleFunds: presaleFundsNote(state, hidden),
     ...sheetCoins(coins ? coins.map(coinView) : null, state, hidden, group, setGroup),
-    profileHref,
     ...funds,
     onSell,
     onBuy,
-    onSellPct,
-    onSellGo,
     open,
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, profileHref) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures) : null;
 
   return {
     state,
@@ -386,17 +411,16 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, profileHref: string): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
     // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
     total: figures?.total ?? wallet.value,
+    pricedSubtotal: wallet.pricedSubtotal,
     today: wallet.today,
-    ...partialNote(figures),
     presaleFunds: presaleFundsNote(state, hidden),
     balances: walletBalances(state.summary, coins, hidden),
-    profileHref,
   };
 }
 
@@ -435,11 +459,6 @@ function sheetCoins(rows: readonly DesktopPortfolioCoin[] | null, state: Portfol
   return { coins: grouped.rows, tabs: { items: grouped.chips, value: grouped.group, onValue } };
 }
 
-/** What the dock and the wallet sheet say after a total that leaves unpriced holdings out. */
-function partialNote(figures: ReturnType<typeof dockFigures>): Pick<DesktopPortfolioProps, "partial"> {
-  return figures?.partial === true ? { partial: PARTIAL_BALANCE_NOTE } : {};
-}
-
 function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
   const type = coinKey(coin.coin_type);
   return type ? prices.get(type) : undefined;
@@ -452,13 +471,26 @@ const noToken = async () => null;
  * gain) and the wallet sheet's lines need the full read: one request when either opens (shared and kept a minute).
  * `holdings` is that read, the summary if it fails, null while it loads; `owned` is the best read there is.
  */
-function useHoldings(input: Readonly<{ token: AccessTokenSource | undefined; signedIn: boolean; open: boolean; walletOpen: boolean; summary: SocialPortfolio | null }>) {
-  const { token, signedIn, open, walletOpen, summary } = input;
+function useHoldings(input: Readonly<{
+  token: AccessTokenSource | undefined;
+  signedIn: boolean;
+  open: boolean;
+  walletOpen: boolean;
+  summary: SocialPortfolio | null;
+  summaryUpdatedAt: number | undefined;
+}>) {
+  const { token, signedIn, open, walletOpen, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = signedIn && (open || walletOpen) && token !== undefined;
-  const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: wanted, retry: false }, client);
-  const holdings = full.data ?? (full.isError ? summary : null);
-  return { holdings, owned: holdings ?? summary };
+  const wanted = signedIn && (open || walletOpen) && token !== undefined && summary !== null;
+  const { data, dataUpdatedAt, isError } = useQuery({
+    ...portfolioQuery(token ?? noToken, undefined, false),
+    // A summary refresh also enables the full read if the open sheet still has an older copy.
+    enabled: (query) => wanted && (!query.state.data || query.state.dataUpdatedAt < (summaryUpdatedAt ?? 0)),
+    staleTime: 0,
+    retry: false,
+  }, client);
+  const holdings = data ?? (isError ? summary : null);
+  return { holdings, owned: holdings ?? summary, dataUpdatedAt };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
@@ -506,7 +538,7 @@ function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: D
 /** Today's move and each gain, counted per update so the figure flashes its direction once. */
 function useTicks(state: PortfolioSummaryState, coins: readonly PortfolioCoin[] | null): Ticks {
   const [seen, setSeen] = useState<Ticks>(NO_TICKS);
-  const figures: Record<string, number | null> = { today: state.status === "ready" ? state.summary.today?.usd ?? null : null };
+  const figures: Record<string, number | null> = { today: state.status === "ready" ? state.summary.today?.pct ?? null : null };
   for (const coin of coins ?? []) figures[`gain:${coin.coin_type}`] = coin.pnl_usd === null ? null : Number(coin.pnl_usd);
   const updated = nextTicks(seen, figures);
   // React's "adjust state while rendering": set only when a figure moved, so it settles at once.

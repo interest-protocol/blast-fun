@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
@@ -14,16 +15,20 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
+import type { TradeSettlement } from "../../trade/trade-kit";
+import { readTradeSettlement } from "../../trade/trade-settlement";
 import { isOffered } from "../../trades/trade-quote-view";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
 
 /** The words when a sale stops for a reason the trade path did not name. */
 export const NOT_SOLD = "Couldn’t sell. Nothing was sent.";
 
-/** One "Sell $X" press: the coin, how it trades, and exactly what it sells. */
+/** One preset press: the coin, how it trades, and exactly what it sells. */
 export type SellJob = Readonly<{
   id: number;
   key: string;
+  owner: string;
+  isCurrentViewer: () => boolean;
   href: string;
   coin: Readonly<{ coin_type: string; symbol: string; decimals: number; icon_url: string | null }>;
   /** Through the coin's live curve, or the swap into SUI. */
@@ -38,11 +43,13 @@ export type SellJob = Readonly<{
 
 /**
  * How a sale ended. `ok`: filled (or sent), `toasted` when the trade path already said so.
- * `fallback`: one press cannot finish it (a fee to accept): the trade sheet does it.
+ * `fallback`: a sale needs another route or fee approval.
  */
 export type SellOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
+  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean; recheck?: () => Promise<TradeSettlement> }>
   | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "confirmed" }>
+  | Readonly<{ kind: "reverted"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
   | Readonly<{ kind: "fallback" }>;
@@ -91,20 +98,25 @@ function SwapJob({ job, onSettled, onDone }: JobProps) {
 }
 
 async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<SellOutcome> {
-  if (!kit || !kit.signedIn || job.atoms <= 0n) return { kind: "fallback" };
+  if (!kit || !kit.signedIn || !job.isCurrentViewer() || job.atoms <= 0n) return { kind: "fallback" };
   try {
     const answer = await kit.quote({ in_coin: job.coin.coin_type, out_coin: SUI_COIN_TYPE, side: "sell", amount_in: job.atoms.toString(), slippage_bps: homeSlippage(job.slippageBps) });
     if (answer.status !== "ok" || !isOffered(answer.quote, Date.now()) || answer.quote.offer_refused) {
       return { kind: "failed", message: answer.status === "ok" && answer.quote.offer_refused === "insufficient_balance" ? `Not enough ${job.coin.symbol}. Nothing was sent.` : NOT_SOLD };
     }
+    if (!job.isCurrentViewer()) return { kind: "fallback" };
     const result = await kit.send({
+      canSubmit: job.isCurrentViewer,
       quote: answer.quote,
+      trackPending: true,
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     // The swap path toasts the fill itself.
-    return { kind: "ok", sent: result.status === "pending", toasted: true };
+    return result.status === "pending"
+      ? { kind: "ok", sent: true, toasted: true, ...(result.recheck ? { recheck: result.recheck } : {}) }
+      : { kind: "ok", sent: false, toasted: true };
   } catch {
     return { kind: "failed", message: "Couldn’t check the sale. See your activity before trying again." };
   }
@@ -118,8 +130,8 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
-          <CurveRun job={job} onDone={onDone} onSettled={onSettled} />
+        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
+          <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
     </CoinTradeSignerProvider>
@@ -129,7 +141,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
 /** The shell's portfolio read refreshes after the sale; the session refreshes its own reads. */
 function keepLive() {}
 
-function CurveRun({ job, onSettled, onDone }: JobProps) {
+function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ client: ClientWithCoreApi }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
   const { sell } = session.controllers;
@@ -140,12 +152,14 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
 
   // Once the curve is read (and is this coin's), Sell starts at the preset's amount, signed in the wallet.
   useEffect(() => {
-    if (started.current || settled.current || session.curve.status === "reading") return;
+    if (started.current || settled.current) return;
     const fail = (message: string) => {
       settled.current = true;
       onSettled(job, { kind: "failed", message });
       onDone(job);
     };
+    if (!job.isCurrentViewer()) return fail(NOT_SOLD);
+    if (session.curve.status === "reading") return;
     if (session.curve.status !== "ok") return fail(shortMessage(session.curve.message));
     if (!sameCoinType(session.curve.curve.launch.memeType, job.coin.coin_type)) return fail(NOT_SOLD);
     started.current = true;
@@ -161,23 +175,29 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
-    if (step.kind === "choose" && !chosen.current && kind) {
+    if (step.kind === "choose" && !chosen.current && kind && job.isCurrentViewer()) {
       chosen.current = true;
       sell.chooseSigner(kind);
       return;
     }
     settled.current = true;
-    if (step.kind === "done") {
-      onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
-      return;
+    switch (step.kind) {
+      case "done":
+        onSettled(job, curveSaleOutcome(client, step));
+        if (step.sent) onDone(job);
+        return;
+      case "cancelled":
+        onSettled(job, { kind: "cancelled", message: step.message });
+        break;
+      case "choose":
+        sell.cancel();
+        onSettled(job, { kind: "failed", message: NOT_SOLD });
+        break;
+      case "failed":
+        if (step.review) sell.cancel();
+        onSettled(job, { kind: "failed", message: soldWords(step.message) });
+        break;
     }
-    if (step.kind === "cancelled") {
-      onSettled(job, { kind: "cancelled", message: step.message });
-      onDone(job);
-      return;
-    }
-    if (step.kind === "choose" || step.review) sell.cancel();
-    onSettled(job, { kind: "failed", message: step.kind === "choose" ? NOT_SOLD : soldWords(step.message) });
     onDone(job);
   });
   useEffect(() => {
@@ -191,8 +211,8 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     };
   }, [sell]);
 
-  // Only this press's submit reaches these phases: the session is the press's own.
-  const landed = state.phase === "succeeded" || state.phase === "ambiguous" ? state.digest : null;
+  // A confirmed transaction's fill can arrive after its status.
+  const landed = state.phase === "succeeded" ? state.digest : null;
   const read = landed === null ? undefined : session.completed[landed];
   useEffect(() => {
     if (landed === null) return;
@@ -204,6 +224,12 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     return () => window.clearTimeout(timer);
   }, [landed, read, job, onDone]);
   return null;
+}
+
+function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: boolean; digest: string }>): SellOutcome {
+  return step.sent
+    ? { kind: "ok", sent: true, toasted: false, recheck: () => readTradeSettlement(client, step.digest) }
+    : { kind: "ok", sent: false, toasted: false };
 }
 
 /** The buy path's own words for "nothing was sent", said as a sale. */

@@ -21,6 +21,10 @@ export type SubmissionResult =
   | Readonly<{ status: "unknown"; digest: string; message: string }>;
 
 const RECONCILE_TIMEOUT_MS = 30_000;
+const accountChanged: SubmissionResult = {
+  status: "signature-failed",
+  message: diagnosticMessage("Your account changed. Nothing was submitted.", { code: "wallet_changed" }),
+};
 
 /**
  * Requests exactly one signature for the reviewed bytes and submits the signed
@@ -28,11 +32,13 @@ const RECONCILE_TIMEOUT_MS = 30_000;
  * reported with the transaction's digest so it can be reconciled by reading.
  */
 export async function signAndSubmitOnce({
+  canSubmit,
   client,
   signer,
   review,
   onSigned,
 }: Readonly<{
+  canSubmit?: () => boolean;
   client: ClientWithCoreApi;
   signer: LaunchpadSigner;
   review: FreshReview;
@@ -44,6 +50,7 @@ export async function signAndSubmitOnce({
    */
   onSigned?: (digest: string) => void | Promise<void>;
 }>): Promise<SubmissionResult> {
+  if (canSubmit?.() === false) return accountChanged;
   const bytes = review.transactionBytes;
   let signature: string;
   try {
@@ -72,6 +79,7 @@ export async function signAndSubmitOnce({
       message: diagnosticMessage("The signed transaction could not be recorded, so it was not submitted.", { ...(error instanceof PublicError ? error : {}), code: "transaction_record_failed" }),
     };
   }
+  if (canSubmit?.() === false) return accountChanged;
   try {
     const refused = await submitReviewed(client, signer, review, signature, digest);
     if (refused) return refused;

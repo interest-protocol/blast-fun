@@ -61,3 +61,8 @@
 [data-blast-ui] .neutral {
   color: var(--c-muted, rgba(245, 245, 247, 0.6));
 }
+
+.wrapped {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

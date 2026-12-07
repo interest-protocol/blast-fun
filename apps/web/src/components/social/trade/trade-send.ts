@@ -11,8 +11,9 @@ import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
 import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
-import type { runTrade as RunTrade } from "../trades/trade-flow";
+import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
 import type { TradeSendInput, TradeSendResult } from "./trade-kit";
+import { readTradeSettlement } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -85,18 +86,21 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   const signer = signerForTrade(wallet, deps, input.walletAddress);
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const { runTrade } = await deps.flow();
+  const client = deps.client();
   const result = await runTrade(
-    { api: deps.api, client: deps.client(), signer, ...(input.onPhase ? { onPhase: input.onPhase } : {}) },
+    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit: input.canSubmit },
     {
+      trackPending: input.trackPending,
       quoteId: quote.quote_id,
       amountIn: quote.amount_in,
       minOut: quote.min_out,
       idempotencyKey: input.idempotencyKey ?? deps.key(),
-      ...(input.acceptFee === true ? { acceptFee: true } : {}),
+      acceptFee: input.acceptFee,
       inSymbol: coins.in.symbol,
       inDecimals: coins.in.decimals,
     },
   );
+  if (input.canSubmit?.() === false) return silentResult(result, client, input.trackPending);
   if (result.status === "fee_required") return walletFeeOffer(result, await deps.suiBalance(signer.address), input, refuse);
   // Filled, refused or sent, a log row was written and the balances may have moved.
   try { deps.moved(); } catch { /* Read refresh cannot change the execution outcome. */ }
@@ -110,5 +114,23 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
     ...(words.sub === null ? {} : { sub: words.sub }),
     ...(href ? { href, link: `View on ${EXPLORER_NAMES[deps.explorer]}` } : {}),
   }); } catch { /* The submitted transaction remains successful or pending. */ }
-  return { status: result.status, title: words.title };
+  return settlementResult(result, words.title, client, input.trackPending);
+}
+
+function silentResult(result: TradeResult, client: ClientWithCoreApi, trackPending?: boolean): TradeSendResult {
+  if (result.status === "fee_required") return result;
+  if (result.status === "failed") return { status: "refused", code: result.code, message: result.message };
+  return settlementResult(result, result.status === "pending" ? sentToast().title : "Trade confirmed", client, trackPending);
+}
+
+function settlementResult(
+  result: Extract<TradeResult, { status: "traded" | "pending" }>,
+  title: string,
+  client: ClientWithCoreApi,
+  trackPending?: boolean,
+): TradeSendResult {
+  if (result.status === "traded") return { status: "traded", title };
+  const { digest } = result.trade;
+  if (!trackPending || digest === null) return { status: "pending", title };
+  return { status: "pending", title, recheck: () => readTradeSettlement(client, digest) };
 }

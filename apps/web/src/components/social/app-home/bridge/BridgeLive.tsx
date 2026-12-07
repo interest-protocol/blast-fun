@@ -103,7 +103,6 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
 function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const [screen, setScreen] = useState<Screen>(FORM);
   const [query, setQuery] = useState("");
-  const [allChains, setAllChains] = useState(false);
   const [details, setDetails] = useState(false);
   const [watched, setWatched] = useState<Readonly<Record<string, Watched>>>({});
   // What each sent bridge's quote said; filled once per hash, read while drawing its status.
@@ -128,8 +127,6 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
     go,
     query,
     setQuery,
-    allChains,
-    setAllChains,
     details,
     setDetails,
     watched,
@@ -301,7 +298,6 @@ function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () 
       form.changed(form.chooseChain)(key as BridgeChain);
       panel.setQuery("");
     },
-    onMore: () => panel.setAllChains((open) => !open),
     onQuery: panel.setQuery,
     onPick: (key) => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.changed(form.setToIndex)(key === "USDC" ? 1 : 0);
@@ -395,7 +391,7 @@ function inboundView(form: BridgeFormView, card: BridgeCardView, panel: Panel, e
           ? {
               title: "From",
               chain,
-              chains: { expanded: panel.allChains },
+              chains: true,
               query: panel.query,
               tokens: sourceTokens,
               current: token.mayan,
@@ -404,7 +400,7 @@ function inboundView(form: BridgeFormView, card: BridgeCardView, panel: Panel, e
           : {
               title: "Get on Sui",
               chain: "sui",
-              chains: null,
+              chains: false,
               query: "",
               tokens: DESTINATIONS.map((option) => ({
                 key: option.symbol,
@@ -551,7 +547,6 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
       form.edit(() => card.form.chainChoice.choose(key as BridgeChain));
       panel.setQuery("");
     },
-    onMore: () => panel.setAllChains((open) => !open),
     onQuery: panel.setQuery,
     onPick: (key) => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.edit(() => form.setTo(key === "USDC" ? "USDC" : "native"));
@@ -629,7 +624,7 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
           ? {
               title: "To",
               chain,
-              chains: { expanded: panel.allChains },
+              chains: true,
               query: panel.query,
               tokens: [
                 {
@@ -653,7 +648,7 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
           : {
               title: "Send from Blast",
               chain: "sui",
-              chains: null,
+              chains: false,
               query: "",
               tokens: DESTINATIONS.map((option) => ({
                 key: option.symbol,

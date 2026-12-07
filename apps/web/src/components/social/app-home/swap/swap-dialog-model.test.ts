@@ -57,10 +57,11 @@ test("picker groups eligible markets by category and keeps base shortcuts separa
     { ...market("USDC", "+40%"), coin: { ...tradeCoin("USDC"), coin_type: USDC_COIN.coinType } },
   ];
   const view = pickerView({ side: "pay", query: "", current: SUI_COIN.coinType, opposite: null, recent: [STONE], held, markets, trending: [markets[1]!, markets[0]!, markets[4]!, markets[2]!], results: null, hidden: false });
-  assert.deepEqual(view.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [
+  assert.deepEqual(view.groups.filter((g) => g.id !== "ecosystem").map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [
     ["Trending", ["MOON", "PRISM"]], ["New", ["MOON", "STONE"]], ["Graduating", ["ZEST"]], ["Graduated", ["PRISM"]],
-    ["Recent", ["STONE"]], ["Yours", ["AUG", "STONE"]],
+    ["Recent", ["STONE"]], ["Yours", ["AUG", "STONE"]], ["Memes", ["MOON", "STONE", "PRISM", "ZEST"]],
   ]);
+  assert.ok(view.groups.find(({ id }) => id === "ecosystem")?.rows.some(({ coin }) => coin.symbol === "WAL"));
   assert.deepEqual(view.chips.map((c) => [c.coin.symbol, c.current]), [["SUI", true], ["USDC", false]]);
   assert.equal(view.groups.find(({ id }) => id === "yours")?.rows[0]?.label, "AUG, AUG, you hold $4,298");
   assert.equal(view.groups[0]!.rows[0]!.label, "MOON, MOON, market cap $40.6K");
@@ -96,8 +97,8 @@ test("Trending exposes loading and retry without hiding available picker groups 
   };
   const loading = { fetching: true, waiting: false, message: null };
   const pending = pickerView({ ...input, trendingFeedback: loading });
-  assert.deepEqual(pending.groups.map(({ id, rows }) => [id, rows.map(({ coin }) => coin.symbol)]), [
-    ["trending", []], ["new", ["STONE"]], ["graduating", ["ZEST"]],
+  assert.deepEqual(pending.groups.filter(({ id }) => id !== "ecosystem").map(({ id, rows }) => [id, rows.map(({ coin }) => coin.symbol)]), [
+    ["trending", []], ["new", ["STONE"]], ["graduating", ["ZEST"]], ["memes", ["STONE", "ZEST"]],
   ]);
   assert.deepEqual(pending.trendingFeedback, loading);
   const retry = { fetching: false, waiting: true, message: "Too many requests. Code: rate_limited." };

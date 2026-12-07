@@ -50,7 +50,7 @@ export type SwapPickRow = Readonly<{
 }>;
 
 export type SwapPickGroup = Readonly<{
-  id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "results";
+  id: "recent" | "yours" | "trending" | "new" | "graduating" | "graduated" | "ecosystem" | "memes" | "results";
   title: string;
   rows: readonly SwapPickRow[];
 }>;
@@ -316,7 +316,10 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const [scope, setScope] = useState<PickerScope>("all");
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
-  const groups = shownScope === "all" ? picker.groups : picker.groups.filter(({ id }) => id === shownScope);
+  const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
+  const groups = shownScope === "all"
+    ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
+    : picker.groups.filter(({ id }) => id === shownScope);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -347,9 +350,9 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
-            {shownScope === "all" ? (
+            {browsing ? (
               <h3 className="sw-gh">
-                {group.id === "new" || group.id === "graduating" || group.id === "graduated" ? null : <GroupIcon group={group.id} />}
+                {group.id === "trending" || group.id === "recent" || group.id === "yours" ? <GroupIcon group={group.id} /> : null}
                 {group.title}
               </h3>
             ) : null}
@@ -358,7 +361,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
               : null}
             {group.rows.map((row) => (
               <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
-                <CoinFace coin={row.coin} />
+                <CoinFace coin={row.coin} lazy />
                 <span className="k-row-main">
                   <span className="k-row-title">{row.coin.name}</span>
                   <span className="k-row-sub">{row.coin.symbol}</span>
@@ -441,13 +444,13 @@ function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
 }
 
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
-function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
+function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) {
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   if (url) {
     // Public metadata can use any HTTPS host; the place's rule sizes it.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
+    return <img alt="" className="sw-ci" height={28} loading={lazy ? "lazy" : undefined} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
   return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
 }

@@ -11,6 +11,7 @@ import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
+import styles from "./PostsPanel.module.css";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
@@ -47,7 +48,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
           {post.text ?? post.head ?? ""}
         </Button>
         {post.coin ? <CoinLine coin={post.coin} /> : null}
-        <div className="hp-acts">
+        <div className={`hp-acts ${styles.phoneActions}`}>
           {post.replies ? (
             <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
               <ReplyIcon />
@@ -62,7 +63,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
             {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
           </Button>
           {post.quickBuy ? (
-            <QuickBuy busy={post.quickBuy.busy} form="phone" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
+            <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
           ) : null}
         </div>
         {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}

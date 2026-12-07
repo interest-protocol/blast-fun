@@ -96,7 +96,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
   const dock = useRef<HTMLElement>(null);
   // Every figure the dock draws: when one gets longer the row needs more room, and the dock's own
   // box does not move, so a resize alone would miss it.
-  useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, portfolio?.partial, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
+  useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
     <div className={clsx("gut gut-dock", styles.gut)}>
       <DesktopPortfolio portfolio={portfolio}>
@@ -113,7 +113,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                   // A local static icon at a fixed size.
                   // eslint-disable-next-line @next/next/no-img-element
                   icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
-                  label: <span className={styles.payLabel}>{coin}{balance ? <span>{balance}</span> : null}</span>,
+                  label: <span className={styles.payLabel}>{coin}{balance ? <span title={balance}>{balance}</span> : null}</span>,
                   "aria-label": balance ? `Pay with ${coin}, balance ${balance}` : `Pay with ${coin}`,
                   className: "num",
                 };

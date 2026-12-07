@@ -366,7 +366,6 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 | `bridge-signing` | Wallet, Bridge: confirm in the wallet, with Cancel | desktop |
 | `bridge-cancelled` | Wallet, Bridge: cancelled in the wallet | desktop |
 | `bridge-pick` | Wallet, Bridge: coins on Base | desktop |
-| `bridge-pick-more` | Wallet, Bridge: every chain | desktop |
 | `bridge-pick-none` | Wallet, Bridge: no coin matches | desktop |
 | `bridge-pick-sui` | Wallet, Bridge: coins to get on Sui | desktop |
 | `bridge-recent` | Wallet, Bridge: on the way in Recent | desktop |
@@ -484,9 +483,8 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-portfolio` | Portfolio sheet (Sell, presets and Sell $X work) | desktop |
+| `desktop-portfolio` | Portfolio sheet with Quick Sell | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
-| `desktop-portfolio-partial` | Portfolio sheet, a partial total (an unpriced holding) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail
@@ -611,7 +609,6 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet
 | `phone-header` | Header, signed in | phone |
 | `phone-header-down-unread` | Header, a red day, unread notifications | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
-| `phone-header-partial` | Header, a total that leaves an unpriced holding out | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -629,7 +626,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the small menu it opens above the bar: Profile, and the quick-buy amount with its coin.
+The tab bar's profile ball and the menu it opens above the bar.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -706,19 +703,15 @@ Trending's controls on the phone, above its list: the timeframe and which coins 
 
 [blocks/home/portfolio/PortfolioSell.tsx](blocks/home/portfolio/PortfolioSell.tsx) · examples [blocks/home/portfolio/PortfolioSell.example.tsx](blocks/home/portfolio/PortfolioSell.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioSell`
 
-The board's sell row under a holding (`.pf-sx`): 25 / 50 / 75 / 100 %, then what you get and one press.
-
 | Example | Title | Frame |
 | --- | --- | --- |
-| `portfolio-sell-open` | Portfolio sheet, Sell open on Stone Cut (pick 25, 50, 75 or 100%) | desktop |
-| `portfolio-sell-picked` | Portfolio sheet, 50% of Stone Cut picked: the money line, then Sell $1,339 | desktop |
 | `portfolio-sell-busy` | Portfolio sheet, Stone Cut selling (busy in place) | desktop |
 
 ### PortfolioWallet
 
 [blocks/home/portfolio/PortfolioWallet.tsx](blocks/home/portfolio/PortfolioWallet.tsx) · examples [blocks/home/portfolio/PortfolioWallet.example.tsx](blocks/home/portfolio/PortfolioWallet.example.tsx) · `/dev/ui#blocks/home/portfolio/PortfolioWallet`
 
-The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with today's move, every coin you hold, and the way to the full portfolio.
+The phone wallet sheet's total, 24-hour move, and balances.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -834,7 +827,7 @@ The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wall
 
 [blocks/home/wallet/PhoneWalletSheet.tsx](blocks/home/wallet/PhoneWalletSheet.tsx) · examples [blocks/home/wallet/PhoneWalletSheet.example.tsx](blocks/home/wallet/PhoneWalletSheet.example.tsx) · `/dev/ui#blocks/home/wallet/PhoneWalletSheet`
 
-The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you hold, then Deposit, Withdraw and Bridge (`.wl-acts`), then the way to the portfolio.
+The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
 
 | Example | Title | Frame |
 | --- | --- | --- |

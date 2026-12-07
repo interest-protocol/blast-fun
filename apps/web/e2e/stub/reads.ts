@@ -16,7 +16,7 @@ import { homeCoinsPageReadSchema, homeFollowingReadSchema } from "@blast/core/mo
 import { homeFollowingRequestSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { socialFeedItemSchema, type FeedItem, type FeedItemAccountActor, type FeedItemPresale } from "@blast/core/modules/social/contracts/items.ts";
 import { notificationIdSchema, socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema, socialNotificationWirePageSchema, type SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
-import { NO_COST_BASIS, PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { PORTFOLIO_COINS_PAGE_SIZE, portfolioCoinPageSchema, socialPortfolioSchema } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { PRICE_WINDOWS, PRICE_WINDOW_MS, priceTierFor, socialPricesResponseSchema, type PriceWindow } from "@blast/core/modules/social/contracts/prices.ts";
 import { normalizeSearchQuery, socialSearchResponseSchema } from "@blast/core/modules/social/contracts/search.ts";
 import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_EXPLORERS, socialSettingsResponseSchema } from "@blast/core/modules/social/contracts/settings.ts";
@@ -245,12 +245,15 @@ export function readRoutes(): Route[] {
         }));
         const value = held.reduce((sum, h) => sum + h.value, 0);
         const before = held.reduce((sum, h) => sum + h.value / (1 + h.change / 10_000), 0);
+        const day = held.length ? { usd: Number((value - before).toFixed(2)), pct: Number(((value / before - 1) * 100).toFixed(2)) } : null;
+        const startingTotal = before + sui * SUI_USD + usdc;
+        const move24h = day && { usd: day.usd, pct: Number((day.usd / startingTotal * 100).toFixed(2)) };
         const summary = r.url.searchParams.get("view") === "summary";
         return json(checked(socialPortfolioSchema, {
-          ...(summary ? { coin_summary: { value_usd: usd(value), has_priced_holdings: held.length > 0, known_value_usd: usd(value), today: held.length ? { usd: Number((value - before).toFixed(2)), pct: Number(((value / before - 1) * 100).toFixed(2)) } : null } } : {}),
+          ...(summary ? { coin_summary: { value_usd: usd(value), has_priced_holdings: held.length > 0, known_value_usd: usd(value), today: day, ...(r.url.searchParams.get("move_24h") === "1" ? { move_24h: move24h } : {}) } } : {}),
           wallet_sync: { status: "ready", checkpoint: "100", as_of_ms: Date.now() - 1_000 },
           balances: { sui: { atoms: String(BigInt(Math.round(sui * 1e9))), usd: usd(sui * SUI_USD) }, usdc: { atoms: String(usdc * 1e6), usd: usd(usdc) } },
-          positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" }, coins: summary ? coins.map((coin) => ({ ...coin, ...NO_COST_BASIS })) : coins, vesting: { has_schedule: false, href: null },
+          positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" }, coins: summary ? [] : coins, vesting: { has_schedule: false, href: null },
           totals: { people: 0, volume_usd: "0.00" }, trend: { days: 30, points: [], change_bps: null }, prices_as_of_ms: Date.now() - 5_000, unavailable: [],
         }));
       }),

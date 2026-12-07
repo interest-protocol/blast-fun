@@ -24,12 +24,43 @@
 }
 
 .payLabel {
-  display: grid;
-  gap: 0.0625rem;
-  text-align: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3125rem;
+  white-space: nowrap;
 }
 
 .payLabel > span {
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .gut.gut.gut { padding-inline: 1rem; }
+}
+
+/* At the last fit step, give the balance only the space left by the amount and Swap. */
+.dock[data-fit~="today"] :global(.bb-right) {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.dock[data-fit~="today"] .paySegment {
+  min-width: 0;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.dock[data-fit~="today"] .payLabel {
+  min-width: 0;
+}
+
+.dock[data-fit~="today"] .payLabel > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dock[data-fit~="today"] :global(.bb-qb),
+.dock[data-fit~="today"] :global(.bb-swap) {
+  flex: 0 0 auto;
 }

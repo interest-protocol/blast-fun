@@ -1,14 +1,12 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
 import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
+import { PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
@@ -16,10 +14,6 @@ export type PhoneProfileMenuProps = Readonly<{
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
-  /** The quick-buy amount every bolt spends, shown in the menu; red when the wallet holds less. */
-  quickBuy: Readonly<{ amount: string; coin: PayCoin; low: boolean }>;
-  /** Opens the quick-buy amount sheet. The menu closes first. */
-  onQuickBuy: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /**
@@ -30,10 +24,9 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /**
- * The tab bar's profile ball and the small menu it opens above the bar: Profile, and the
- * quick-buy amount with its coin. Base UI gives the menu roles, arrow keys, Escape and focus return.
+ * The tab bar's profile ball and the menu it opens above the bar.
  */
-export function PhoneProfileMenu({ profileHref, avatar, avatarCard, quickBuy, onQuickBuy, open, onOpenChange, container }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, container }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
@@ -49,17 +42,6 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, quickBuy, on
               <PersonGlyph size={20} />
               <span className="t">Profile</span>
             </Menu.LinkItem>
-            <Menu.Item aria-haspopup="dialog" aria-label={`Quick buy amount, ${quickBuy.amount} ${quickBuy.coin}. Change`} className="m-pm-i press"
-              data-low={quickBuy.low ? "true" : "false"} nativeButton onClick={onQuickBuy} render={<Button />}>
-              <MenuBolt />
-              <span className="t">Quick buy</span>
-              <span className="v">
-                <span className="n num">{quickBuy.amount}</span>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a 16 px local coin mark, as the board draws it */}
-                <img alt="" src={PAY_COIN_ICON[quickBuy.coin]} />
-                <span>{quickBuy.coin}</span>
-              </span>
-            </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

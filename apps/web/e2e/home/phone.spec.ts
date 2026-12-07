@@ -145,6 +145,7 @@ test("phone: a tab picked from the keyboard keeps focus on the tabs row", async 
 
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
   const home = await openHome(t, { frame: "phone" });
+  await home.row("MOON").waitFor();
   const asked = await answerTrending(home.page);
   await home.page.getByRole("tab", { name: /^Trending/ }).click();
   const timeframe = home.page.getByRole("radiogroup", { name: "Timeframe" });
@@ -180,8 +181,7 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   });
   await home.row("MOON").waitFor();
 
-  await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: /^Quick buy amount/ }).click();
+  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.waitFor();
   const field = sheet.getByRole("textbox", { name: "Amount" });

@@ -85,9 +85,9 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         homeHref="#home"
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
+        quickAmount={{ amount: "10", coin: "SUI", low, onOpen: () => setQb(true) }}
         profile={(
-          <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuy={() => { setMenu(false); setQb(true); }} open={menu} profileHref="#profile"
-            quickBuy={{ amount: "10", coin: "SUI", low }} />
+          <PhoneProfileMenu container={frame} onOpenChange={setMenu} open={menu} profileHref="#profile" />
         )}
         searchHref="#search"
         swapOpen={swapOpen}

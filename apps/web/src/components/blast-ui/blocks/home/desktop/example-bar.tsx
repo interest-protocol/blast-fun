@@ -186,7 +186,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTot
         account={signedOut ? null : {
           portfolio: {
             total, ...(compactTotal ? { compactTotal } : {}), today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
-            profileHref: "#profile", onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
+            onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
             onSell: () => undefined, onBuy: (key) => {
               setBusy(key);
               setTimeout(() => setBusy(null), 1500);

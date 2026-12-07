@@ -34,7 +34,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
     live_inputs: { circulating_supply: "1000000000000000000" },
     ...over,
     // The window's trade count, which decides whether a percentage means anything (`tradedIn`).
-    activity: { events: 7 },
+    activity: { events: 7, to_ms: NOW },
   } as unknown as AppHomeCoin;
 }
 
@@ -235,12 +235,19 @@ test("live figures: a newer coin_stats frame drives cap, change and holders; a f
 });
 
 test("change follows the picked window and names it; volume too", () => {
-  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001" }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const row = coin("a", { volume_usd: "12.00", live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 1 }, mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
   const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
   const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
   assert.deepEqual([five.changeBps, five.changeWindow, five.volumeUsd], [1_200, "5m", "300.00"]);
   const hour = liveFigures(row, { window: "1h" });
   assert.deepEqual([hour.changeBps, hour.changeWindow, hour.volumeUsd], [10_000, "1h", "12.00"], "1 h from the read's baseline and price");
+  const stale = stat({ atMs: NOW - 120_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
+  const hourWithStaleStats = liveFigures(row, { window: "1h", stat: stale });
+  assert.equal(hourWithStaleStats.changeBps, 10_000, "an older flat frame cannot erase the newer read's hour move");
+  assert.equal(hourWithStaleStats.volumeUsd, "12.00");
+  const metric = { market: { market_cap_usd: "30000.00", change_24h_bps: "250", interval_end_ms: NOW } } as unknown as DiscoveryMetrics;
+  const between = stat({ atMs: NOW - 1_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
+  assert.equal(liveFigures(row, { window: "1h", metric, stat: between }).changeBps, 20_000, "a newer display price also wins over a flat frame");
   const noBase = liveFigures(coin("b", { mobile_market: { market_cap_usd: null, change_1h_bps: 77 } }), { window: "1h" });
   assert.deepEqual([noBase.changeBps, noBase.changeWindow], [77, "1h"]);
   const six = liveFigures(row, { window: "6h" });
@@ -250,6 +257,15 @@ test("change follows the picked window and names it; volume too", () => {
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
   assert.equal(changeText(3), "0.0%");
   assert.equal(changeText(123_456), "+1235%");
+});
+
+test("a migrated row cannot use an expired hourly baseline for a new price", () => {
+  const row = coin("a", { lifecycle: "migrated", live_inputs: { open_1h_usd: "0.00001", baselines_until_ms: NOW },
+    mobile_market: { market_cap_usd: null, change_1h_bps: 77 } });
+  const retained = stat({ atMs: NOW - 1_000, windows: { "1h": { changeBps: 0, volumeUsd: "0.00" } } });
+  const price = { coin_type: row.coin_type, usd_price: "0.00002", as_of_ms: NOW };
+  const figures = liveFigures(row, { window: "1h", price, stat: retained });
+  assert.deepEqual([figures.changeBps, figures.changeWindow], [100, "24h"]);
 });
 
 test("⚡: every route names what it spends, in the coin it is paid in", () => {

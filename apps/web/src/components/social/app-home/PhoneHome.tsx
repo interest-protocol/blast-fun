@@ -8,6 +8,7 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type A
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -139,7 +140,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
 const PAY_OF = { SUI: "sui", USDC: "usdc" } as const;
 
 /**
- * The Quick buy sheet (the profile menu's "Quick buy", and a ⚡ the wallet cannot cover): it sets
+ * The footer amount opens the Quick Buy sheet. It sets
  * the amount and pay coin every ⚡ spends, saved in Home's quick-buy choice the desktop dock also
  * uses. A good amount saves as it is typed; closing with none keeps the last good one.
  */
@@ -268,12 +269,11 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       {pill}
       <PhoneTabBar
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
+        quickAmount={{ amount: home.quick.amount, coin: home.quick.pay === "sui" ? "SUI" : "USDC", low, onOpen: () => run("openQuickBuy") }}
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} open={menu}
-          onQuickBuy={() => { setMenu(false); run("openQuickBuy"); }}
           avatar={avatar.src} avatarCard={avatar.card}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
-          quickBuy={{ amount: home.quick.amount, coin: home.quick.pay === "sui" ? "SUI" : "USDC", low }}
         />}
       />
     </div>
@@ -487,12 +487,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   }]} />;
 }
 
-/** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap }: TabProps) {
-  const viewer = useSocialViewer();
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const router = useRouter();
+function usePhoneFollowing(viewer: ReturnType<typeof useSocialViewer>) {
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
   const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
@@ -502,9 +497,22 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   }, client);
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).slice(0, FOLLOWING_ROWS), [data]);
-  const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, enabled && !read.isFetching && !read.isError);
+  const available = enabled && !read.isError;
+  const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, available && !read.isFetching);
   const { fetchNextPage } = read;
   useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
+  const failed = read.isError && all.length === 0;
+  const waiting = available && (data === undefined || (all.length === 0 && (more || read.isFetchingNextPage)));
+  return { all, enabled, failed, waiting, refetch: read.refetch, fetching: read.fetchStatus !== "idle" };
+}
+
+/** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
+function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap }: TabProps) {
+  const viewer = useSocialViewer();
+  const gate = useSignInGate();
+  const run = useShellActions();
+  const router = useRouter();
+  const { all, enabled, failed, waiting, refetch, fetching } = usePhoneFollowing(viewer);
   // The same Verified switch as the desktop's Following Filters, kept with the Home prefs.
   const filter = home.tabFilters.following;
   const verified = filter.verified;
@@ -513,8 +521,6 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
   const { figuresOf, pops } = useRowFigures(rows, HOME_DEFAULT_WINDOW);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
-  const failed = read.isError && all.length === 0;
-  const waiting = enabled && !read.isError && (data === undefined || (all.length === 0 && (more || read.isFetchingNextPage)));
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
   return <PhoneScreen
@@ -528,20 +534,25 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
       verified={{ on: verified, onChange: setVerified }}
     />}
   >
-    <ListCard
-      balances={balances} empty={empty} figuresOf={figuresOf} heading="Following" home={home} loading={pending} nowMs={nowMs}
-      onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
-    />
+    {empty === FOLLOWING_EMPTY
+      ? <HomeGridEmpty title={FOLLOWING_EMPTY} />
+      : <ListCard
+          balances={balances} empty={empty} figuresOf={figuresOf} heading="Following" home={home} loading={pending} nowMs={nowMs}
+          onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
+        />}
+
     {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={read.fetchStatus !== "idle"} name="Following" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={fetching} name="Following" onRetry={refetch} />
   </PhoneScreen>;
 }
 
+
+const FOLLOWING_EMPTY = "Follow traders to see their coins";
 
 /** Following's one line over an empty list, or null while it loads or has rows. */
 function followingEmpty({ signedOut, failed, pending, rows, all, verified }: Readonly<{ signedOut: boolean; failed: boolean; pending: boolean; rows: number; all: number; verified: boolean }>): string | null {
   if (signedOut) return "Sign in to see what the people you follow buy";
   if (failed) return "Following did not load";
   if (pending || rows > 0) return null;
-  return verified && all > 0 ? "No match" : "Follow traders to see their coins";
+  return verified && all > 0 ? "No match" : FOLLOWING_EMPTY;
 }

@@ -21,7 +21,6 @@ const examples: KitExample[] = [
   { id: "bridge-signing", title: "Wallet, Bridge: confirm in the wallet, with Cancel", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ ...ready, stage: "sign" }} /> },
   { id: "bridge-cancelled", title: "Wallet, Bridge: cancelled in the wallet", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ ...ready, msg: "You cancelled in MetaMask. Nothing was sent." }} /> },
   { id: "bridge-pick", title: "Wallet, Bridge: coins on Base", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ wallet: metamask, pick: "ext" }} /> },
-  { id: "bridge-pick-more", title: "Wallet, Bridge: every chain", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ wallet: metamask, pick: "ext", allChains: true }} /> },
   { id: "bridge-pick-none", title: "Wallet, Bridge: no coin matches", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ wallet: metamask, pick: "ext", query: "zzz" }} /> },
   { id: "bridge-pick-sui", title: "Wallet, Bridge: coins to get on Sui", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={{ pick: "sui" }} /> },
   { id: "bridge-recent", title: "Wallet, Bridge: on the way in Recent", frame: "desktop", height: 900, render: () => <BridgeDemoExample frame="desktop" start={ready} job={moving} /> },

@@ -221,10 +221,48 @@ test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotenc
   assert.deepEqual(keys, [key, key]);
 });
 
+test("a fresh sale expiring in the wallet can retry without dispatching its signature", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), expires_at_ms: Date.now() - 1 };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }) });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  assert.equal(result.status, "refused");
+  assert.deepEqual(h.calls.map(call => call.url), [SOCIAL_TRADES_PATH]);
+});
+
+test("switching accounts while the wallet signs stops a sale before dispatch", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), expires_at_ms: Date.now() + 60_000 };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: trade }) });
+  let current = true;
+  const result = await sendTrade({
+    ...h.deps,
+    embedded: () => ({
+      fee: "sponsored",
+      address: ADDRESS,
+      signTransaction: async () => {
+        current = false;
+        return "c2lnbmF0dXJl";
+      },
+    }),
+  }, { quote, coins: COINS_SELL, canSubmit: () => current, trackPending: true });
+  assert.equal(result.status === "refused" && result.code, "wallet_changed");
+  assert.deepEqual(h.calls.map((call) => call.url), [SOCIAL_TRADES_PATH]);
+  assert.deepEqual(h.played, []);
+});
+
+test("replaying an expired sale with a built digest preserves the reservation", async () => {
+  const quote = sellQuote();
+  const trade = { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "expired", transaction_bytes: null };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 200, body: trade }) });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
+  assert.ok(result.status === "pending" && result.recheck);
+});
+
 test("a refused trade plays the error cue and says the route's code (R3-27 logs it server-side)", async () => {
-  const quote = buyQuote("blast");
+  const quote = sellQuote();
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: { ...built(quote, "blast", bytesFor(ADDRESS, SPONSOR)), status: "failed", failure_code: "price_moved", transaction_bytes: null } }) });
-  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_SELL, trackPending: true });
   assert.deepEqual(result, { status: "refused", code: "price_moved", message: "That didn’t go through Code: price_moved." });
   assert.deepEqual(h.played, ["error"]);
   assert.deepEqual(h.toasts, []);
@@ -267,6 +305,31 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");
   assert.equal(h.moved(), 1);
+});
+
+test("the pending-sale check only accepts checkpointed effects for the original signed digest", async () => {
+  const quote = sellQuote();
+  const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
+  const settled: SocialTrade = { ...pending, status: "failed", failure_code: "expired", transaction_bytes: null };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled });
+  const client = h.deps.client();
+  let effectDigest = "other-digest";
+  let checkpoint: string | null = "100";
+  client.core.getTransaction = (async ({ digest }: { digest: string }) => {
+    assert.equal(digest, pending.digest);
+    return { $kind: "FailedTransaction", FailedTransaction: { checkpoint, effects: { status: { success: false }, transactionDigest: effectDigest } } };
+  }) as typeof client.core.getTransaction;
+  const result = await sendTrade({ ...h.deps, client: () => client }, { quote, coins: COINS_SELL, trackPending: true });
+  assert.ok(result.status === "pending" && result.recheck);
+  const calls = h.calls.length;
+  assert.equal(await result.recheck(), "pending", "an expired server record or another digest cannot release the sale");
+  effectDigest = pending.digest!;
+  checkpoint = null;
+  assert.equal(await result.recheck(), "pending", "effects must have a checkpoint");
+  checkpoint = "100";
+  assert.equal(await result.recheck(), "failed");
+  assert.equal(h.calls.length, calls, "status checks never resubmit or change the server record");
+  assert.equal(h.signed.length, 1);
 });
 
 test("sponsorship refusal with zero native SUI cannot offer a payable fallback", async () => {

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
+import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -63,31 +63,15 @@ export type DesktopTrendingProps = Readonly<{
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-/**
- * Trending as the board's table (`tr-tbl`): rank, coin, price, the two changes, the chart (where the
- * quick buy floats in on hover or focus), volume, market cap, liquidity, holders and trades with the
- * buy and sell bar. Each figure header sorts: highest first, lowest first, then the list's order.
- * kit.css drops columns as the table narrows.
- */
-/**
- * What the price line's column is called.
- *
- * It used to take the window it draws, and the window it draws is a day, which is also one of the
- * two change columns beside it: the table had two columns headed "24h", one a percentage and one a
- * line. The board calls it "7d", which would tell them apart, but the read thins a day's prices into
- * `HOME_SPARK_POINTS` and carries no week, so that word would print a day as a week. This one says
- * what the column is rather than when, which is the thing its neighbours do not say.
- */
-const CHART_HEAD = "Chart";
-
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
   const showLiquidity = liquidity && rows.some((row) => row.liquidity != null);
+  const hasBuy = rows.some((row) => row.quickBuy !== null);
   const showHolders = rows.some((row) => row.holders !== null);
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: CHART_HEAD, cls: " tr-sp" },
+    { key: null, label: "Chart 24h", cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
     ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
@@ -96,15 +80,16 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort
   ];
   return (
     // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
-    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold)} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span role="columnheader">Coin</span>
         {heads.map((head) => head.key === null
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
+        {hasBuy ? <span className="tr-h" role="columnheader">Buy</span> : null}
       </div>
-      {rows.map((row) => <TrendingRow key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
+      {rows.map((row) => <TrendingRow hasBuy={hasBuy} key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
     </div>
   );
 }
@@ -118,11 +103,11 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, liquidity, holders, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
+function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; hasBuy: boolean; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
   const { coin, quickBuy } = row;
   const tick = coin.tick ?? 0;
   return (
-    <div className={clsx("tr-r", quickBuy && "k-qb")} data-tr={coin.symbol} role="row">
+    <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{row.rank}</span></span>
       <span className="tr-c1" role="cell">
         <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
@@ -141,19 +126,18 @@ function TrendingRow({ row, liquidity, holders, onQuickBuy }: Readonly<{ row: De
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
-        {quickBuy ? (
-          <QuickBuyDock place="table">
-            <QuickBuy amount={quickBuy.amount ?? ""} busy={row.busy ?? false} coin={quickBuy.amount ? quickBuy.coin : undefined}
-              disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-              onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
-          </QuickBuyDock>
-        ) : null}
       </span>
       <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
       {holders ? <span className="tr-n tr-hold" role="cell">{row.holders}</span> : null}
       <TradesCell tick={tick} trades={row.trades} />
+      {hasBuy ? <span className={styles.buyCell} role="cell">
+        {quickBuy ? (
+          <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
+            label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
+        ) : null}
+      </span> : null}
     </div>
   );
 }

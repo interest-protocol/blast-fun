@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Glass } from "../../../kit/Glass.tsx";
-import { LaunchPlus, TabGlyph } from "./phone-icons.tsx";
+import { LaunchPlus, MenuBolt, TabGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneTabBar.module.css";
 
 export type PhoneTabBarProps = Readonly<{
@@ -19,6 +19,7 @@ export type PhoneTabBarProps = Readonly<{
   /** Swap opens its sheet over the page. */
   onSwap: () => void;
   swapOpen?: boolean;
+  quickAmount?: Readonly<{ amount: string; coin: "SUI" | "USDC"; low: boolean; onOpen: () => void }>;
   /** The last slot: `PhoneProfileMenu`, the profile ball with its menu. */
   profile: ReactNode;
 }>;
@@ -32,9 +33,9 @@ export type PhoneTabBarProps = Readonly<{
  * 48 px tab the bar already had, so the bar stays 60 px and nothing above it moves. The raised
  * Launch button keeps no word: it is the one slot nobody misreads.
  */
-export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
+export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, quickAmount, profile }: PhoneTabBarProps) {
   return (
-    <Glass aria-label="Main" className={styles.bar} render={<nav />}>
+    <Glass aria-label="Main" className={styles.bar} data-quick-amount={quickAmount !== undefined || undefined} render={<nav />}>
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={`tab press ${styles.tab}`} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
         <b aria-hidden="true" className="tab-w">Home</b>
@@ -57,6 +58,18 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
           <b aria-hidden="true" className="tab-w">Search</b>
         </Link>
       )}
+      {quickAmount ? (
+        <Button
+          aria-haspopup="dialog"
+          aria-label={`Quick buy amount, ${quickAmount.amount} ${quickAmount.coin}. Change`}
+          className={`tab press ${styles.tab} ${styles.quickAmount}`}
+          data-low={quickAmount.low || undefined}
+          onClick={quickAmount.onOpen}
+        >
+          <span aria-hidden="true" className={`num ${styles.amount}`}>{quickAmount.amount}</span>
+          <b aria-hidden="true" className={`tab-w ${styles.unit}`}><MenuBolt />{quickAmount.coin}</b>
+        </Button>
+      ) : null}
       {profile}
     </Glass>
   );

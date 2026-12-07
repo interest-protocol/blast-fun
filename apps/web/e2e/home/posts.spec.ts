@@ -55,18 +55,19 @@ type Posts = Home & { panel: Locator; post(id: string): Locator; ids(): Promise<
  * Home on the Posts tab, after the board's first read (the posts' coins take their live figures from it).
  * Skips while the screen still mounts the pre-kit `FeedList` (the screen owners mount `HomePosts`).
  */
-async function openPosts(t: TestContext, frame: Frame, options: HomeOptions = {}, reshape?: Reshape): Promise<Posts | null> {
+async function openPosts(t: TestContext, frame: Frame, options: HomeOptions & { waitForLive?: boolean } = {}, reshape?: Reshape): Promise<Posts | null> {
   const home = await openHome(t, { frame, ...options });
   if (reshape) await reshapeFeed(home.page, reshape);
   await home.row("MOON").waitFor();
   // Both screens mount only the open tab: the posts' pools join the socket Launches opened, with no new
   // "fresh" status, so `live()` resolves only if the socket was fresh before the switch.
-  await home.live();
+  if (options.waitForLive !== false) await home.live();
   await home.page.getByRole("tab", { name: "Posts", exact: true }).click();
   const panel = home.page.getByRole("tabpanel", { name: "Posts" });
   const first = home.page.locator("article[data-pid]").first();
   const shown = await first.waitFor({ timeout: 20_000 }).then(() => true, () => false);
   if (!shown) {
+    if (options.waitForLive === false) assert.fail("Posts did not load from the feed");
     t.skip("HomePosts is not mounted on this screen yet (screen owners: see notes/posts.md)");
     return null;
   }
@@ -202,8 +203,8 @@ for (const frame of FRAMES) {
 }
 
 test("desktop: Top puts the most rocketed posts first, Latest puts them back", async (t) => {
-  const posts = await openPosts(t, "desktop");
-  if (!posts) return;
+  const posts = await openPosts(t, "desktop", { waitForLive: false });
+  assert.ok(posts, "Posts must be mounted");
   await eventually(async () => (await posts.ids()).length === 3, "three posts");
   const sort = posts.page.getByRole("tablist", { name: "Sort posts" });
   await sort.getByRole("tab", { name: "Top" }).click();
@@ -215,8 +216,8 @@ test("desktop: Top puts the most rocketed posts first, Latest puts them back", a
 });
 
 test("desktop: the rail lists a coin talked about twice, with its market cap", async (t) => {
-  const posts = await openPosts(t, "desktop", {}, (page) => ({ ...page, items: [...page.items, ...older(page.items.slice(0, 1), 950)] }));
-  if (!posts) return;
+  const posts = await openPosts(t, "desktop", { waitForLive: false }, (page) => ({ ...page, items: [...page.items, ...older(page.items.slice(0, 1), 950)] }));
+  assert.ok(posts, "Posts must be mounted");
   const rail = posts.page.getByRole("complementary", { name: "Post highlights" });
   await rail.getByRole("heading", { name: "Talked about" }).waitFor();
   const moon = rail.getByRole("link", { name: /^MOON, 2 posts/ });

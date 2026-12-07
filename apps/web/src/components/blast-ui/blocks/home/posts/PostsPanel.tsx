@@ -13,7 +13,7 @@ import { UpArrowIcon } from "./post-icons.tsx";
 import { PostsRail } from "./PostsRail.tsx";
 import styles from "./PostsPanel.module.css";
 
-/** The desktop sort: newest first, or the most rockets first. */
+/** The post sort: newest first, or the most rockets first. */
 export type PostsSort = "latest" | "top";
 
 const SORTS = [
@@ -25,7 +25,7 @@ export type PostsPanelProps = Readonly<{
   frame: "desktop" | "phone";
   posts: readonly PostView[];
   handlers: PostHandlers;
-  /** Desktop: the sort control's choice. */
+  /** The sort control's choice. */
   sort?: PostsSort;
   onSort?: (sort: PostsSort) => void;
   /** The new-posts pill's words ("4 new posts"); null hides it. */
@@ -45,21 +45,9 @@ export type PostsPanelProps = Readonly<{
   onOpenCall?: (id: string) => void;
 }>;
 
-/**
- * The Posts tab's panel. Desktop: the feed (sort, new-posts pill, the cards, loading more) beside
- * the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading, then the docked
- * new-posts pill over the list and the loading-more row, under the tab row.
- */
-export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
-  const { frame, posts, handlers, newPosts, onShowNew } = props;
-  const Post = frame === "desktop" ? DesktopPost : PhonePost;
-  const pill = newPosts ? (
-    <Button className="np" onClick={onShowNew}>
-      <UpArrowIcon form={frame} />
-      {newPosts}
-    </Button>
-  ) : null;
-  const list = props.loading ? <SkeletonRows count={4} label="Loading posts" /> : posts.length ? (
+function postList(props: PostsPanelProps, Post: typeof DesktopPost | typeof PhonePost) {
+  const { posts, handlers } = props;
+  return props.loading ? <SkeletonRows count={4} label="Loading posts" /> : posts.length ? (
     <div className="hp-grid">
       {posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />)}
     </div>
@@ -69,6 +57,27 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       {props.onRetry ? <KitButton onClick={props.onRetry} size="sm">Retry</KitButton> : null}
     </div>
   ) : null;
+}
+
+/**
+ * The Posts tab's panel. Desktop: the feed (sort, new-posts pill, the cards, loading more) beside
+ * the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading, then the docked
+ * new-posts pill over the list and the loading-more row, under the tab row.
+ */
+export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
+  const { frame, posts, newPosts, onShowNew } = props;
+  const Post = frame === "desktop" ? DesktopPost : PhonePost;
+  const pill = newPosts ? (
+    <Button className="np" onClick={onShowNew}>
+      <UpArrowIcon form={frame} />
+      {newPosts}
+    </Button>
+  ) : null;
+  const list = postList(props, Post);
+  const sort = posts.length > 0 && props.onSort ? (
+    <SegTabs aria-label="Sort posts" className="hp-seg" items={SORTS} onValueChange={props.onSort}
+      size="sm" value={props.sort ?? "latest"} />
+  ) : null;
   const more = props.more && posts.length ? <SkeletonRows count={2} label="Loading more posts" ref={moreRef} /> : null;
 
   if (frame === "phone") {
@@ -77,6 +86,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
         <h2 className="vh">Posts</h2>
         <div className={`hp-list ${styles.phoneList}`}>
           <div aria-label="Posts" role="tabpanel">
+            {sort ? <div className={styles.phoneSort}>{sort}</div> : null}
             <div aria-live="polite" className="np-dock">{pill}</div>
             {list}
           </div>
@@ -91,8 +101,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
         <div className="hp-wrap">
           <div className="hp-feed">
             <div className="hp-head">
-              <SegTabs aria-label="Sort posts" className="hp-seg" items={SORTS} size="sm" value={props.sort ?? "latest"}
-                onValueChange={(next) => props.onSort?.(next)} />
+              {sort}
               <div aria-live="polite" className="np-slot">{pill}</div>
             </div>
             {list}

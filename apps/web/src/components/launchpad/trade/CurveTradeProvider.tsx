@@ -70,6 +70,7 @@ export function useCurveTrade(): CurveTradeSession {
  * Mount it under a `LaunchpadSignerProvider`.
  */
 export function CurveTradeProvider({
+  canSubmit,
   chain,
   launchId,
   coinIconUrl,
@@ -82,6 +83,7 @@ export function CurveTradeProvider({
   controllers: provided,
   children,
 }: Readonly<{
+  canSubmit?: () => boolean;
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
@@ -108,6 +110,7 @@ export function CurveTradeProvider({
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
   const [controllers] = useState(() => provided ?? createCurveTradeControllers({
+    canSubmit,
     chain,
     signers,
     launchId,

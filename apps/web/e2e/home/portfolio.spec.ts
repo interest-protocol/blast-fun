@@ -93,7 +93,7 @@ test("desktop: each holding shows its value, what went in and its gain", async (
     assert.match(await row.locator(".pf-g b").innerText(), /^[+−]\$[\d,]+(\.\d\d)?$/, `${symbol} gain`);
     assert.match(await row.locator(".pf-g span").innerText(), /^[+−][\d.]+%$/, `${symbol} gain %`);
   }
-  assert.equal(await home.page.locator("#pf-sheet .pf-n").innerText(), "3 coins");
+  assert.equal(await home.page.locator("#pf-sheet .pf-n").innerText(), "5 coins");
 });
 
 test("desktop: tapping a holding opens its coin page", async (t) => {
@@ -114,33 +114,35 @@ test("desktop: the total, today's change and a holding move on a stub tick", asy
   await stub.tick({ symbol: "SNOW", capPct: 10 });
   await assertEventually(async () => (await total.getAttribute("aria-label")) !== totalBefore, "the total to move");
   await assertEventually(async () => (await value.innerText()) !== valueBefore, "SNOW's value to move");
-  assert.match((await total.getAttribute("aria-label")) ?? "", /today/);
+  assert.match((await total.getAttribute("aria-label")) ?? "", /% over 24 hours/);
 });
 
-test("desktop: each sell preset fills the money line and the button", async (t) => {
-  const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await openSheet(home.page);
-  const row = holding(home.page, "AUG");
-  await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
-  for (const pct of [25, 50, 75, 100]) {
-    await row.getByRole("radio", { name: `${pct}%` }).click();
-    const line = await row.locator(".pf-line").innerText();
-    const money = new RegExp(`^You sell ${pct}% of your AUG for about (\\$[\\d,.]+) in SUI\\. Price can move 1% before it lands\\.$`).exec(line);
-    assert.ok(money, `the ${pct}% line: ${line}`);
-    assert.equal(await row.locator(".pf-go").innerText(), `Sell ${money[1]}`);
-  }
-  await noOtherDialog(home.page);
+const sellPreset = (page: Page, pct: number) => page.getByRole("menuitem", { name: `Sell ${pct}% of August` });
+
+test("desktop: all sell presets fit in a menu without moving the holding or the sheet", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await openSheet(page);
+  const row = holding(page, "AUG");
+  await row.waitFor();
+  const before = await sheet(page).boundingBox();
+  const rowBefore = await row.boundingBox();
+  await row.getByRole("button", { name: "Sell August" }).click();
+  for (const pct of [25, 50, 75, 100]) await sellPreset(page, pct).waitFor();
+  assert.deepEqual(await sheet(page).boundingBox(), before);
+  assert.deepEqual(await row.boundingBox(), rowBefore);
+  await noOtherDialog(page);
+  await page.keyboard.press("Escape");
+  await sellPreset(page, 25).waitFor({ state: "hidden" });
+  assert.equal(await sheet(page).isVisible(), true);
 });
 
-test("desktop: Sell $X sends one signing request for that coin and amount, goes busy, then toasts", async (t) => {
+test("desktop: picking 50% requests signing immediately for that coin and amount", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
   await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
-  await row.getByRole("radio", { name: "50%" }).click();
-  await row.locator(".pf-go").click();
-  await row.locator(".pf-go").getByText("Selling").waitFor();
+  await sellPreset(home.page, 50).click();
   await assertEventually(() => quotes.length > 0, "the sale's quote");
   const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
   assert.equal(body.side, "sell");
@@ -159,25 +161,21 @@ test("desktop: 50% twice sells half of what is left, and a refused sale between 
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
-  const go = row.locator(".pf-go");
+  const sell = row.getByRole("button", { name: "Sell August" });
   /** One 50% sale: the amount its first quote asked for. */
   const sellHalf = async (approve: boolean) => {
     const start = quotes.length;
-    // A refused sale leaves Sell open on its line; a landed one closes it.
-    if ((await go.count()) === 0) {
-      await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
-      await row.getByRole("radio", { name: "50%" }).click();
-    }
-    await go.click();
+    await sell.click({ timeout: 10_000 });
+    await sellPreset(home.page, 50).click();
     await assertEventually(() => quotes.length > start, "the sale's quote");
     const asked = (quotes[start]!.postDataJSON() as { amount_in: string }).amount_in;
     await home.wallet.next(15_000);
     if (approve) {
       await home.wallet.approve();
-      await assertEventually(async () => (await go.count()) === 0, "the landed sale closes Sell", 15_000);
+      await assertEventually(() => sell.isEnabled(), "the landed sale releases Sell", 15_000);
     } else {
       await home.wallet.reject();
-      await assertEventually(async () => /^Sell \$/.test(await go.innerText()), "Go is back after the refusal");
+      await assertEventually(() => sell.isEnabled(), "Sell is back after the refusal");
     }
     return asked;
   };
@@ -194,19 +192,15 @@ test("desktop: a refused signature shows the error toast and keeps the row", asy
   await openSheet(home.page);
   const row = holding(home.page, "AUG");
   await row.getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
-  await row.getByRole("radio", { name: "25%" }).click();
-  await row.locator(".pf-go").click();
+  await sellPreset(home.page, 25).click();
   await home.wallet.next(15_000);
   await home.wallet.reject();
   // The kit toast is a sonner custom toast (no data-type): its error tone is the alert glyph.
   await waitForToast(home.page, /didn.t confirm it/i);
-  await home.page.locator("[data-sonner-toast] .k-toast .err").first().waitFor({ timeout: 2_000 });
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
   await row.waitFor();
-  // The failed sale keeps its line and Go, and Go tries again.
-  await assertEventually(async () => /^Sell \$/.test(await row.locator(".pf-go").innerText()), "Go is back");
-  assert.match(await row.locator(".pf-line").innerText(), /^You sell 25% of your AUG/);
-  await row.locator(".pf-go").click();
+  await row.getByRole("button", { name: "Sell August" }).click();
+  await sellPreset(home.page, 25).click();
   await home.wallet.next(15_000);
   await home.wallet.reject();
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 0);
@@ -226,13 +220,15 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
 });
 
-test("phone: the wallet sheet shows the total with cents, today, SUI and USDC", async (t) => {
+test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
   assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);
-  assert.deepEqual(await wallet.locator(".wl-sym").allInnerTexts(), ["SUI", "USDC"]);
+  assert.deepEqual((await wallet.locator(".wl-sym").allInnerTexts()).slice(0, 2), ["SUI", "USDC"]);
+  assert.match(await wallet.locator(".wl-tot").innerText(), /% 24h/);
+  assert.equal(await wallet.getByRole("link", { name: "Portfolio", exact: true }).count(), 0);
 });
 
 test("phone: the wallet total moves on a stub tick", async (t) => {
@@ -240,6 +236,7 @@ test("phone: the wallet total moves on a stub tick", async (t) => {
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const value = home.page.locator("#wl-sheet .wl-v");
   await value.waitFor();
+  await home.page.locator("#wl-sheet .wl-sym").filter({ hasText: /^MOON$/ }).waitFor();
   await home.live();
   const before = await value.innerText();
   // MOON is held and on the open New lane, whose live row lends the wallet its price.

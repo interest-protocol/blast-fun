@@ -1,3 +1,4 @@
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 /*
  * The Posts tab's view model: a feed item as the board's post card shows it (`PostView`), the
  * desktop rail's rows, and the sort. Pure, so every variant is tested without a DOM. The words and
@@ -24,7 +25,7 @@ export type LiveCoin = Readonly<{
   curve: number | null;
   tick?: number;
   /** Null: nothing to buy now (trading off, sale closed, or a pay coin other than SUI or USDC). */
-  buy: Readonly<{ label: string; busy: boolean }> | null;
+  buy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin }> | null;
 }>;
 
 /** What a post shows beyond its feed item: the viewer, the clock, the presses and Home's live coins. */
@@ -54,7 +55,8 @@ export type HomePost = Readonly<{
 
 /** The feed's rows the tab shows: a pinned sale only while it may still be pinned (as `FeedList`). */
 export function shownItems(items: readonly FeedItem[], nowMs: number): readonly FeedItem[] {
-  return items.filter((item) => !item.pinned || (item.presale !== null && isPinnablePresale(item.presale, nowMs)));
+  return items.filter((item) => !item.pinned || (item.presale !== null && isPinnablePresale(item.presale, nowMs)))
+    .sort((a, b) => b.occurred_at_ms - a.occurred_at_ms);
 }
 
 /** The newest time among unpinned rows (a pin can be old): what `/feed/new?since=` counts from. */
@@ -165,7 +167,7 @@ function callMultiple(sale: FeedItemPresale | null): number | null {
   return decimal(market?.multiple);
 }
 
-/** Desktop's Sort: Latest keeps the feed's order; Top puts the most rockets first, keeping the order among equals. */
+/** Desktop's Sort: Latest keeps timestamp order; Top puts the most rockets first, keeping the order among equals. */
 export function sortPosts(posts: readonly HomePost[], sort: "latest" | "top"): readonly HomePost[] {
   if (sort === "latest") return posts;
   return posts.map((post, index) => ({ post, index }))

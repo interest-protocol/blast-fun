@@ -1,5 +1,21 @@
 import type { BridgeTile } from "./BridgeView.tsx";
 
+export const BRIDGE_LOGO = {
+  base: "/blast-ui/chains/base.svg",
+  ethereum: "/blast-ui/chains/ethereum.svg",
+  arbitrum: "/blast-ui/chains/arbitrum.svg",
+  optimism: "/blast-ui/chains/optimism.svg",
+  polygon: "/blast-ui/chains/polygon.svg",
+  solana: "/blast-ui/chains/solana.svg",
+  avalanche: "/blast-ui/chains/avalanche.svg",
+  linea: "/blast-ui/chains/linea.png",
+  unichain: "/blast-ui/chains/unichain.png",
+  hyperevm: "/blast-ui/chains/hyperevm.png",
+  monad: "/blast-ui/chains/monad.png",
+  usdc: "/blast-ui/coins/usdc.svg",
+  sui: "/blast-ui/coins/sui.svg",
+} as const;
+
 /** A letter on the raised fill, for a coin with no brand colour or logo (the board's `tok` default). */
 export const PLAIN_TILE_BG = "var(--c-fill-hi,#232329)";
 export const PLAIN_TILE_FG = "var(--c-ink,#F5F5F7)";

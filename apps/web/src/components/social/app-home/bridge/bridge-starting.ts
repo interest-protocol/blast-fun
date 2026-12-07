@@ -8,7 +8,7 @@ const noop = () => undefined;
 
 /** Actions for a panel that is not live yet: nothing to press but a retry. */
 export const BRIDGE_IDLE: BridgeViewActions = {
-  onBack: noop, onChain: noop, onMore: noop, onQuery: noop, onPick: noop, onWallet: noop, onAmount: noop, onMax: noop,
+  onBack: noop, onChain: noop, onQuery: noop, onPick: noop, onWallet: noop, onAmount: noop, onMax: noop,
   onPickPay: noop, onPickGet: noop, onFlip: noop, onPress: noop, onCancel: noop, onDetails: noop, onRecent: noop, onStatusButton: noop,
 };
 

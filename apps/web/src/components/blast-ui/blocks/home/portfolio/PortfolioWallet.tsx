@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
+import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
-import { KitButtonLink } from "../../../kit/KitButton.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { splitCents } from "../desktop/DesktopPortfolio.tsx";
 import styles from "./PortfolioWallet.module.css";
@@ -22,33 +22,26 @@ export type PortfolioWalletBalance = Readonly<{
   icon?: string | null;
   amount: string;
   usd: string | null;
+  gain?: Readonly<{ pct: string; dir: DeltaDir }>;
 }>;
 
 export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"): the cents show small and grey. */
   total: string;
+  pricedSubtotal?: boolean;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
-  /**
-   * Some of what you hold has no price, so the total is a subtotal: the sheet says " · Partial"
-   * after it and explains which assets were excluded. Absent when the total is complete.
-   */
-  partial?: string;
   /** Presale funds counted in the total but not in available wallet coins. */
   presaleFunds?: string;
   balances: readonly PortfolioWalletBalance[];
-  /** Your profile, where the whole portfolio lives. */
-  profileHref: string;
-  /** The wallet sheet's own row between the balances and the Portfolio link (Deposit, Withdraw, Bridge). */
+  /** The wallet sheet's funding actions (Deposit, Withdraw, Bridge). */
   children?: ReactNode;
 }>;
 
 /**
- * The phone wallet sheet's money (Mobile.dc.html `.wl-tot`, `.wl-bals`, `.wl-pf`): the total with
- * today's move, every coin you hold, and the way to the full portfolio. The sheet itself and its
- * funding row belong to the wallet; this fills it.
+ * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, today, partial, presaleFunds, balances, profileHref, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -56,13 +49,12 @@ export function PortfolioWallet({ total, today, partial, presaleFunds, balances,
         <h2 className="vh" id="wl-t">Wallet</h2>
         <span className="wl-v num">
           {whole}{cents ? <span className="rf-c">{cents}</span> : null}
-          {partial ? <span className="rf-c"> · Partial</span> : null}
         </span>
-        {today ? <Delta dir={today.dir} num text={`${today.text} today`} /> : null}
+        {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
-      {partial ? <p className={`k-row-sub ${styles.partialNote}`}>{partial}</p> : null}
+      {pricedSubtotal ? <p className="k-row-sub">{PARTIAL_BALANCE_NOTE}</p> : null}
       {presaleFunds ? <p className="k-row-sub">{presaleFunds}</p> : null}
-      <div className="wl-bals">
+      <div className={`wl-bals ${styles.balances}`}>
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>
             {balance.pay ? (
@@ -72,15 +64,13 @@ export function PortfolioWallet({ total, today, partial, presaleFunds, balances,
               <Tile decorative size="sm" src={balance.icon} symbol={balance.symbol} toneKey={balance.key} />
             )}
             <span className={`wl-sym ${styles.sym}`}>{balance.symbol}</span>
-            <span className={`num ${styles.figures}`}>{balance.amount}{balance.usd ? <span>{balance.usd}</span> : null}</span>
+            <span className={`num ${styles.figures}`}>{balance.amount}{balance.usd ? <span>{balance.usd}</span> : null}
+              {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
+            </span>
           </div>
         ))}
       </div>
       {children}
-      <KitButtonLink className="wl-pf" href={profileHref} variant="text"
-        icon={<svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="18"><path d="M3 3v18h18M7 15l4-4 3 3 6-6" /></svg>}>
-        Portfolio
-      </KitButtonLink>
     </>
   );
 }

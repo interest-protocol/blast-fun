@@ -220,6 +220,7 @@ test("the dock's fit ladder is the one the dock sets", () => {
   const steps: string[] = [];
   for (const sheet of homeSheets()) {
     for (const rule of sheet.rules) {
+      if (!/(?:^|;)\s*display\s*:\s*none\s*(?:;|$)/.test(rule.body)) continue;
       for (const [, step] of rule.selector.matchAll(/\[data-fit~="([^"]+)"\]/g)) {
         if (!steps.includes(step!)) steps.push(step!);
       }

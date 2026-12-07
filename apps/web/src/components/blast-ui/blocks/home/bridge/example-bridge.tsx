@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { PhoneWalletFlowSheet } from "../wallet/PhoneWalletFlowSheet.tsx";
 import { WalletDialog } from "../wallet/WalletDialog.tsx";
-import { chainTile, coinTile, walletTile } from "./bridge-brands.ts";
+import { BRIDGE_LOGO, chainTile, coinTile, walletTile } from "./bridge-brands.ts";
 import {
   BridgeView,
   type BridgeCoin,
@@ -55,7 +55,6 @@ export type BridgeDemo = Readonly<{
   stage: "" | "sign" | "send";
   pick: "ext" | "sui" | null;
   query: string;
-  allChains: boolean;
   wallets: boolean;
   approving: string | null;
   details: boolean;
@@ -67,7 +66,7 @@ type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; tile: BridgeTile; 
 
 const BRIDGE_DEMO: BridgeDemo = {
   chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", quoting: false, repriced: false, msg: "", stage: "",
-  pick: null, query: "", allChains: false, wallets: false, approving: null, details: false, job: null, show: false,
+  pick: null, query: "", wallets: false, approving: null, details: false, job: null, show: false,
 };
 
 const fmt = (n: number, dp: number) => n.toLocaleString("en-US", { maximumFractionDigits: dp, minimumFractionDigits: 0 });
@@ -154,13 +153,6 @@ function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
   };
 }
 
-function pickTiles(s: BridgeDemo, f: DemoFacts): string[] {
-  if (s.allChains) return CHAINS.map(([key]) => key);
-  const tiles = CHAINS.slice(0, 7).map(([key]) => key as string);
-  if (f.index >= 7) tiles[6] = f.ck;
-  return tiles;
-}
-
 function pickView(s: BridgeDemo, f: DemoFacts): Omit<BridgePickStep, "announce"> {
   const ext = s.pick === "ext";
   const list = ext ? f.extList : ["SUI", "USDC"];
@@ -173,8 +165,7 @@ function pickView(s: BridgeDemo, f: DemoFacts): Omit<BridgePickStep, "announce">
     step: "pick",
     title: ext ? (f.into ? "From" : "To") : sideTitle,
     chains: ext ? {
-      options: pickTiles(s, f).map((key) => ({ key, name: CHAINS.find(([k]) => k === key)?.[1] ?? key, tile: chainTile(key), on: key === f.ck })),
-      more: { expanded: s.allChains, label: s.allChains ? "Less" : "+" + (CHAINS.length - 7) + " chains" },
+      options: CHAINS.map(([key, name]) => ({ key, name, logo: BRIDGE_LOGO[key], tile: chainTile(key), on: key === f.ck })),
     } : null,
     search: ext ? { query: s.query, placeholder: "Search coin on " + f.chainName } : null,
     listLabel: "Coins on " + pickName,
@@ -298,16 +289,15 @@ function bridgeDemoJob(s: BridgeDemo, left: number, done: boolean): BridgeDemoJo
 function bridgeDemoActions(s: BridgeDemo, set: (next: BridgeDemo) => void): BridgeViewActions {
   const f = demoFacts(s);
   const edit = (patch: Partial<BridgeDemo>) => { if (!s.stage) set({ ...s, ...patch }); };
-  const picked = (key: string): Partial<BridgeDemo> => ({ ...(s.pick === "ext" ? { ext: key } : { sui: key === "USDC" ? "USDC" : "SUI" }), pick: null, query: "", allChains: false });
+  const picked = (key: string): Partial<BridgeDemo> => ({ ...(s.pick === "ext" ? { ext: key } : { sui: key === "USDC" ? "USDC" : "SUI" }), pick: null, query: "" });
   const press = () => {
     if (!f.wallet) set({ ...s, wallets: true });
     else if (f.wrong) set({ ...s, wallet: { ...f.wallet, net: f.ck } });
     else if (f.quoted && !f.over) set({ ...s, stage: "sign" });
   };
   return {
-    onBack: () => set({ ...s, pick: null, query: "", allChains: false, wallets: false, approving: null }),
+    onBack: () => set({ ...s, pick: null, query: "", wallets: false, approving: null }),
     onChain: (key) => set({ ...s, chain: key, query: "" }),
-    onMore: () => set({ ...s, allChains: !s.allChains }),
     onQuery: (query) => set({ ...s, query }),
     onPick: (key) => edit(picked(key)),
     onWallet: (name) => set({ ...s, wallets: false, approving: null, wallet: { name, family: f.family, net: f.ck } }),
