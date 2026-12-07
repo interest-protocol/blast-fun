@@ -87,6 +87,34 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.match(failed, />Resume launching</);
 });
 
+test("the gas sheet copies the full launching address and resumes the same draft", async (t) => {
+  const address = `0x${"b7".repeat(32)}`;
+  const state = review({ selfAddress: address, sheetOpen: true, publishStep: "publish_coin",
+    deposit: { address, title: "Deposit 1.98 SUI", quoted: true }, publishError: "You have 0.02 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." });
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let copied = "";
+  let retries = 0;
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => { copied = value; } } });
+  t.after(() => Reflect.deleteProperty(navigator, "clipboard"));
+  await act(async () => root.render(<LaunchSheet state={state} onLaunch={() => retries++} />));
+  assert.equal(container.querySelector("h2")?.textContent, "Deposit 1.98 SUI");
+  assert.match(container.textContent ?? "", /Scan to deposit SUI on the Sui network/);
+  assert.doesNotMatch(container.textContent ?? "", /Code:|insufficient_gas/);
+  assert.ok(container.querySelector('svg[aria-label="Deposit address QR code"]'));
+  const copy = container.querySelector<HTMLButtonElement>('[title="Copy deposit address"]');
+  assert.ok(copy);
+  await act(async () => copy.click());
+  assert.equal(copied, address);
+  const resume = [...container.querySelectorAll("button")].find((button) => button.textContent === "Resume launching");
+  assert.ok(resume);
+  await act(async () => resume.click());
+  assert.equal(retries, 1);
+});
+
 test("an unconfirmed pre-launch save does not claim progress was saved", () => {
   const state = review({ dirty: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Your draft couldn’t save." });
   const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);

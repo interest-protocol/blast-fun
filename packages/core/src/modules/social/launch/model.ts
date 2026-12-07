@@ -5,7 +5,7 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
-import { createQuoteOf, CREATE_LOGO_MAX_BYTES, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
@@ -497,6 +497,13 @@ export type LaunchArguments = Readonly<{
   feeRate: bigint;
   firstBuy: bigint;
 }>;
+
+/** SUI spent in addition to gas, including the first buy only for a SUI-quoted launch. */
+export function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
+  const quote = launchQuote(draft);
+  const firstBuy = quote?.quote_type === CREATE_SUI_QUOTE_TYPE ? toAtomic(draft.first_buy, quote.decimals) : 0n;
+  return BigInt(rules.creation_fee) + firstBuy;
+}
 
 /** The SDK arguments a finished draft converts to; throws for a draft with issues. */
 export function launchArguments(draft: LaunchDraft, rules: LaunchRules): LaunchArguments {

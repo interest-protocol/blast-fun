@@ -6,12 +6,13 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { launchOwnSui, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
 import { publishWithDraftLock } from "../publish-draft-lock.ts";
+import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
@@ -662,6 +663,7 @@ async function runLaunch(
       version: current.version,
       creator: signer.address,
       fee: signer.fee,
+      launchSuiMist: current.rules ? launchOwnSui(current.draft, current.rules) : 0n,
       sign: (bytes) => {
         requireSameDraft();
         // Every step signs through here, and a draft can go stale while an
@@ -691,7 +693,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     const current = launchStore.get();
     if (launching.current || !current.selfAddress || current.saveConflict) return;
     launching.current = true;
-    launchStore.set({ publishError: null, sheetOpen: true, publishStep: "publish_coin" });
+    launchStore.set({ publishError: null, deposit: null, sheetOpen: true, publishStep: "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
     const sameEditor = () => {
       const current = launchStore.get();
@@ -733,6 +735,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),
+          deposit: error instanceof LaunchFundingError ? error.deposit : null,
           publishError: publicErrorMessage(error, "Launching could not finish.", "launch_failed"),
         });
       })

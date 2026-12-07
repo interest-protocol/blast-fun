@@ -80,6 +80,24 @@ export type LaunchShowImages = Readonly<z.infer<typeof launchShowImagesSchema>>;
 export const LAUNCH_PUBLISH_STEPS = ["publish_coin", "register_currency", "create_launch"] as const;
 export type LaunchPublishStepKind = (typeof LAUNCH_PUBLISH_STEPS)[number];
 
+/** Wallet balance to keep available before publishing a coin; unused SUI stays in the wallet. */
+export const INITIAL_LAUNCH_GAS_RESERVE_MIST = 2_000_000_000n;
+
+export function launchGasReserve(step: LaunchPublishStepKind, budget: bigint): bigint {
+  if (step === "publish_coin") return budget > INITIAL_LAUNCH_GAS_RESERVE_MIST ? budget : INITIAL_LAUNCH_GAS_RESERVE_MIST;
+  return budget * BigInt(LAUNCH_PUBLISH_STEPS.length - LAUNCH_PUBLISH_STEPS.indexOf(step));
+}
+
+/** Optional on insufficient_gas so old clients and unpriced refusals still work. */
+const mist = z.string().regex(/^(0|[1-9]\d{0,20})$/);
+export const launchFundingSchema = z.object({
+  balance_mist: mist.nullable(),
+  gas_mist: mist.nullable(),
+  launch_mist: mist,
+  kind: z.enum(["gas", "creation_fee"]),
+});
+export type LaunchFunding = z.infer<typeof launchFundingSchema>;
+
 /** An owned object as a publish step's effects name it. */
 export type LaunchOwnedObject = Readonly<{ object_id: string; version: string; digest: string }>;
 

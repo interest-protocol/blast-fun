@@ -103,6 +103,9 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
   });
   assert.equal(launchStore.get().selfAddress, slush, "a temporary outage preserves the reviewed address");
   assert.equal(source.current()?.address, slush);
+  const funding = { deposit: { address: slush, title: "Deposit 1 SUI", quoted: true }, publishStep: "publish_coin", publishError: "Insufficient gas", sheetOpen: true } as const;
+  await act(async () => launchStore.set(funding));
+  assert.equal(launchStore.get().deposit?.address, slush);
   walletFailure = 401;
   await act(async () => {
     await client.invalidateQueries({ queryKey: walletIdentityQuery(scope, async () => null).queryKey, exact: true });
@@ -111,5 +114,8 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
   assert.equal(source.current(), null);
   assert.equal(mounts, 1, "wallet refresh failures retain the mounted thesis or migration flow");
   assert.equal(launchStore.get().selfAddress, null, "an expired Slush session cannot fall back to the linked embedded wallet");
+  assert.equal(launchStore.get().deposit, null, "an expired wallet removes its deposit QR");
   assert.equal(await render("did:privy:creator", "selected-privy"), embedded, "switching back restores the embedded publishing address");
+  await act(async () => launchStore.set(funding));
+  assert.equal(launchStore.get().sheetOpen, false, "a late funding refusal for Slush cannot show its deposit sheet under the embedded wallet");
 });
