@@ -44,9 +44,13 @@ def commit_of(record):
     return record.get("meta", {}).get("githubCommitSha")
 
 
+class ReleaseGateError(RuntimeError):
+    pass
+
+
 def require(condition, message):
     if not condition:
-        raise RuntimeError(message)
+        raise ReleaseGateError(message)
 
 
 def verify_project():
@@ -75,6 +79,10 @@ def live_deployment():
 def verify_live(deployment_id, sha):
     live = live_deployment()
     require(live["id"] == deployment_id and commit_of(live) == sha, "Live deployment or commit does not match")
+
+
+def deployment_link(deployment_id):
+    return f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id.removeprefix('dpl_')}"
 
 
 def status(sha, state, description, target=None):
@@ -152,7 +160,11 @@ def release(run_dir, worktree, sha):
 
     verify_project()
     require(live_deployment()["id"] == previous["id"], "Production changed before promotion")
+    write_atomically(run_dir.parent / "promotion.json", json.dumps({
+        "previous": previous["id"], "candidate": candidate["id"],
+    }))
     run_step(run_dir, worktree, "promote", CLI, "promote", candidate["id"], "--scope", SCOPE, "--yes")
+    print(f"{sha} promoted {candidate['id']} (previous {previous['id']})", flush=True)
 
     verify_live(candidate["id"], sha)
     run_step(
@@ -213,8 +225,14 @@ def release_main():
     sha = pending[0]
     runs = CONFIG / "runs" / sha
     result = runs / "result.json"
+    promotion = runs / "promotion.json"
     if not result.exists():
-        deployment_id = attempt(sha, runs)
+        if promotion.exists() and live_deployment()["id"] == json.loads(promotion.read_text())["candidate"]:
+            # An interrupted activation may have already switched live traffic.
+            # Preserve the deployment and report the missing hosted verdict.
+            deployment_id = None
+        else:
+            deployment_id = attempt(sha, runs)
         write_atomically(result, json.dumps({"deployment": deployment_id}))
     deployment_id = json.loads(result.read_text())["deployment"]
 
@@ -222,17 +240,19 @@ def release_main():
         git("worktree", "remove", "--force", str(WORKTREE))
 
     if deployment_id:
-        verify_project()
-        live = live_deployment()
-        if live["id"] == deployment_id and commit_of(live) == sha:
-            status(
-                sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified",
-                f"https://vercel.com/{SCOPE}/blast-v2/{deployment_id.removeprefix('dpl_')}",
-            )
+        target = deployment_link(deployment_id)
+        try:
+            verify_project()
+            verify_live(deployment_id, sha)
+        except ReleaseGateError:
+            status(sha, "failure", "Production changed before GitHub status publication", target)
         else:
-            status(sha, "failure", "Live deployment changed before GitHub status publication")
+            status(sha, "success", "Compiled and www checks passed; fixtures cleaned; live SHA verified", target)
+    elif promotion.exists():
+        candidate = json.loads(promotion.read_text())["candidate"]
+        status(sha, "failure", "Promotion or hosted verification failed; see OVH logs", deployment_link(candidate))
     else:
-        status(sha, "failure", "Production release failed; see OVH blast-web-release logs")
+        status(sha, "failure", "Production release failed before promotion; see OVH logs")
     write_atomically(CURSOR, sha + "\n")
 
 

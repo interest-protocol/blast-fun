@@ -46,3 +46,19 @@ steps and GitHub status IDs. Per-attempt logs are private under
 `~/.config/blast-web-release/runs/<sha>/<attempt>`. If a failed commit needs
 another release, fix the cause and merge through the normal queue. An
 interrupted attempt without a saved result is eligible to run again.
+
+The timer is the production promoter. Before an emergency manual promotion or
+rollback, stop the timer and wait for any active release service to finish.
+Reconcile the current production deployment and the cursor before restarting
+the timer. The Vercel promotion API has no compare-and-swap for the current
+deployment, so manual promotions must use this procedure.
+
+The existing production build and verifier run only for reviewed commits on
+protected main. Changes to the build command and verifier are production release
+changes and require review with that authority in mind. The production database
+continues to use the restricted Render fixture login.
+
+The private `promotion.json` records the checked candidate and its predecessor
+before promotion. If a release is interrupted after the candidate takes traffic
+and before hosted verification is recorded, the timer reports a failure for that
+commit without promoting it again.
