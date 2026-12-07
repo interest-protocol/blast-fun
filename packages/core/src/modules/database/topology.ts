@@ -111,9 +111,15 @@ export function databaseEndpoint(name: string, raw: string | undefined, environm
   return endpoint;
 }
 
+const reportingLogins = {
+  DEFILLAMA_READ_DATABASE_URL: "BLAST_RENDER_REPORTING_READER_LOGIN",
+  DEFILLAMA_WRITE_DATABASE_URL: "BLAST_RENDER_REPORTING_WRITER_LOGIN",
+  DEFILLAMA_SOURCE_DATABASE_URL: "BLAST_RENDER_REPORTING_SOURCE_LOGIN",
+} as const;
+
 const serviceCredentials = [
   "DATABASE_URL", "DATABASE_REPLICA_URL", "DATABASE_MIGRATION_URL",
-  "WATCHER_DATABASE_URL", "PARTNER_VERIFIER_DATABASE_URL",
+  "WATCHER_DATABASE_URL", "PARTNER_VERIFIER_DATABASE_URL", ...Object.keys(reportingLogins),
 ] as const;
 
 function assertDistinctRenderLogin(name: string, login: string, environment: Environment): void {
@@ -133,6 +139,22 @@ function assertDistinctRenderLogin(name: string, login: string, environment: Env
   }
 }
 
+function assertReportingLogin(name: string, login: string, environment: Environment): void {
+  const settings = Object.entries(reportingLogins);
+  const ownSetting = settings.find(([connection]) => connection === name)?.[1];
+  if (ownSetting) {
+    const principals = Object.values(reportingLogins).map((setting) => environment[setting]);
+    if (principals.some((principal) => !principal?.trim()) || new Set(principals).size !== principals.length) {
+      throw new Error("Render reporting requires three different logins.");
+    }
+    if (login !== environment[ownSetting]) {
+      throw new Error(`${name} must use its dedicated Render reporting login.`);
+    }
+  } else if (serviceCredentials.includes(name) && settings.some(([, setting]) => environment[setting] === login)) {
+    throw new Error(`${name} must use a different login from the Render reporting roles.`);
+  }
+}
+
 function assertConfiguredRenderEndpoint(name: string, endpoint: Endpoint, environment: Environment): void {
   if (!endpoint.render || endpoint.host !== environment.BLAST_RENDER_POSTGRES_HOST) {
     throw new Error(`${name} must name the configured Render database host.`);
@@ -144,13 +166,14 @@ function assertConfiguredRenderEndpoint(name: string, endpoint: Endpoint, enviro
       && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
     throw new Error(`${name} must use a different login from the dedicated Render reader.`);
   }
-  assertDistinctRenderLogin(name, endpoint.login, environment);
   const reporting = name === "DEFILLAMA_READ_DATABASE_URL" || name === "DEFILLAMA_WRITE_DATABASE_URL";
   const database = reporting ? environment.BLAST_RENDER_REPORTING_DATABASE : environment.BLAST_RENDER_APP_DATABASE;
   if (!database || endpoint.database !== database ||
       (reporting && database === environment.BLAST_RENDER_APP_DATABASE)) {
     throw new Error(`${name} must name its configured Render database.`);
   }
+  assertDistinctRenderLogin(name, endpoint.login, environment);
+  assertReportingLogin(name, endpoint.login, environment);
 }
 
 function assertRenderConnection(name: string, endpoint: Endpoint, url: URL): void {
@@ -218,7 +241,8 @@ export function databaseConnectionUrl(
 
 /** Standalone reporting credentials retain their deployment's connection options outside Render. */
 export function reportingConnectionUrl(value: string, name: string, environment: Environment = process.env): string {
-  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined && !namesRenderPostgres(value, name)) return value;
+  if (environment.BLAST_RENDER_POSTGRES_HOST === undefined &&
+      (value.startsWith("/") || !namesRenderPostgres(value, name))) return value;
   return databaseConnectionUrl(value, name, environment);
 }
 
