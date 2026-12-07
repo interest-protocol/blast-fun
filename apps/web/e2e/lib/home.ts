@@ -38,6 +38,8 @@ export type HomeOptions = {
   autoTicker?: boolean;
 };
 
+type LiveScope = "market" | "home_lanes";
+
 export type Home = {
   page: Page;
   context: BrowserContext;
@@ -54,7 +56,7 @@ export type Home = {
    *  the row, so the pointer goes to the row first. */
   quickBuy(symbol: string): Promise<void>;
   /** Resolves once the page's live socket to the stub says it is fresh (frames sent after this reach the page). */
-  live(timeoutMs?: number): Promise<void>;
+  live(options?: Readonly<{ scope?: LiveScope; timeoutMs?: number }>): Promise<void>;
   expectNoDialog(): Promise<void>;
   readClipboard(): Promise<string>;
   setReducedMotion(on: boolean): Promise<void>;
@@ -333,21 +335,25 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   });
 
   // The live socket opens a few seconds after the first paint under next dev; live() waits for it.
-  let fresh = false;
-  const freshWaiters: (() => void)[] = [];
+  const fresh = new Set<LiveScope>();
+  const freshWaiters: Record<LiveScope, (() => void)[]> = { market: [], home_lanes: [] };
   const stubSocket = new URL(STUB_URL).host;
   page.on("websocket", (ws) => {
     if (new URL(ws.url()).host !== stubSocket) return;
     ws.on("framereceived", (frame) => {
-      if (fresh || !String(frame.payload).includes('"state":"fresh"')) return;
-      fresh = true;
-      for (const wake of freshWaiters.splice(0)) wake();
+      const payload = String(frame.payload);
+      if (!payload.includes('"state":"fresh"')) return;
+      const scopes: readonly LiveScope[] = payload.includes('"home_lanes":true') ? ["market", "home_lanes"] : ["market"];
+      for (const scope of scopes) {
+        fresh.add(scope);
+        for (const wake of freshWaiters[scope].splice(0)) wake();
+      }
     });
-    ws.on("close", () => (fresh = false));
+    ws.on("close", () => fresh.clear());
   });
-  const live = (timeoutMs = 20_000) => fresh ? Promise.resolve() : new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`the live socket was not fresh within ${timeoutMs} ms`)), timeoutMs);
-    freshWaiters.push(() => { clearTimeout(timer); resolve(); });
+  const live: Home["live"] = ({ scope = "market", timeoutMs = 20_000 } = {}) => fresh.has(scope) ? Promise.resolve() : new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`the ${scope} stream was not fresh within ${timeoutMs} ms`)), timeoutMs);
+    freshWaiters[scope].push(() => { clearTimeout(timer); resolve(); });
   });
 
   await page.goto(options.path ?? "/", { waitUntil: "domcontentloaded" });

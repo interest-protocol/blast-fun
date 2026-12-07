@@ -45,9 +45,9 @@ async function reshapeFeed(page: Page, reshape: Reshape) {
   });
 }
 
-/** The stub's items as older posts: new entry ids, an hour further back. */
+/** Keep the generated posts behind the entire first page, which spans 75 minutes. */
 const older = (items: readonly FeedItem[], base: number): FeedItem[] =>
-  items.map((item, n) => ({ ...item, entry_id: `a:${base - n}:1:0:0`, occurred_at_ms: item.occurred_at_ms - 3_600_000 }));
+  items.map((item, n) => ({ ...item, entry_id: `a:${base - n}:1:0:0`, occurred_at_ms: item.occurred_at_ms - 7_200_000 }));
 
 type Posts = Home & { panel: Locator; post(id: string): Locator; ids(): Promise<string[]> };
 

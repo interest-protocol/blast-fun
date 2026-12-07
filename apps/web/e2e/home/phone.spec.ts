@@ -328,20 +328,20 @@ test("phone: the bell shows the dot while notifications are unread", async (t) =
   assert.equal(await bell.getAttribute("href"), "/notifications");
 });
 
-test("phone: the wallet pill's total and today's move tick with live prices, and the pill opens the wallet", async (t) => {
+test("phone: the wallet pill opens the wallet and reprices after holdings load", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const pill = home.page.locator("header.bar .mp");
   await home.page.waitForFunction(() => /\$\d/.test(document.querySelector("header.bar .mp")?.textContent ?? ""), null, { timeout: 20_000 });
-  await home.live();
-  const before = await pill.innerText();
-  await stub.tick({ symbol: "MOON", capPct: 10 });
-  const end = Date.now() + 10_000;
-  while ((await pill.innerText()) === before && Date.now() < end) await home.page.waitForTimeout(100);
-  assert.notEqual(await pill.innerText(), before, "the pill moved on a price tick");
   assert.equal(await pill.getAttribute("aria-expanded"), "false");
   await pill.click();
-  await home.page.locator("#wl-sheet").waitFor({ timeout: 10_000 });
+  const wallet = home.page.locator("#wl-sheet");
+  await wallet.locator(".wl-sym").filter({ hasText: /^MOON$/ }).waitFor();
   assert.equal(await pill.getAttribute("aria-expanded"), "true");
+
+  await home.live({ scope: "home_lanes" });
+  await stub.tick({ symbol: "MOON", cap: 18_800 });
+  await wallet.locator(".wl-v").filter({ hasText: "$581.32" }).waitFor();
+  await pill.filter({ hasText: "$581" }).waitFor();
 });
 
 async function timeframeTo(page: Page, name: string) {

@@ -9,6 +9,7 @@ import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts"
 
 import type { Locator, Page, Request } from "playwright-core";
 
+import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { openHome } from "../lib/home.ts";
@@ -292,18 +293,18 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   assert.deepEqual(slippages, ["Slippage 0.5%", "Slippage 1%", "Slippage 3%", "Slippage 5%"], "the menu stops at the 5% a quote accepts");
   // Slippage first: a preset amount closes the popover.
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
-  await pop.getByRole("radio", { name: "2 SUI" }).click();
+  await pop.getByRole("radio", { name: "5 SUI" }).click();
   await pop.getByRole("heading", { name: "Quick buy", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
-  await assertEventually(async () => /2 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 2 SUI pill");
+  await assertEventually(async () => /5 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 5 SUI pill");
   // The pill floats in over the row's chart on hover, as on the board.
   await home.row("AUG").hover();
   await buy.click();
   await assertEventually(() => quotes.length > 0, "the buy's quote request");
   const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string; slippage_bps: number };
   assert.equal(body.side, "buy");
-  assert.equal(body.amount_in, "2000000000", "2 SUI in atoms");
+  assert.equal(body.amount_in, "5000000000", "5 SUI in atoms");
   assert.equal(short(body.in_coin), short(SUI_TYPE));
   assert.equal(body.slippage_bps, 300);
 });
@@ -350,13 +351,12 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
   assert.deepEqual(tradeRequests, []);
 });
 
-test("desktop: Sound turns off from its popover and stays off after a reload", async (t) => {
-  const home = await openHome(t, { frame: "desktop" });
+test("desktop: Sound toggles in one click and stays off after a reload", async (t) => {
+  const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  const pop = await openPopover(home.page, dockButton(home.page, "Sound, on"), "Sound");
-  await pop.getByRole("switch", { name: "Sound" }).click();
+  await dockButton(home.page, "Sound, on").click();
   await dockButton(home.page, "Sound, off").waitFor();
-  assert.equal(await pop.getByRole("slider", { name: "Volume" }).count(), 0, "no volume without a real setting");
+  assert.equal(await home.page.getByRole("heading", { name: "Sound", exact: true }).count(), 0);
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await dockButton(home.page, "Sound, off").waitFor();
 });
@@ -523,15 +523,13 @@ test("desktop: Trending shows live buys and sells on their coin without a reload
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
   await row("MOON").waitFor();
-  await live();
+  await live({ scope: "home_lanes" });
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const holders = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) }).locator(".tr-hold");
   await holders.locator("[data-holder-change]").waitFor();
-  await assertEventually(async () => {
-    await stub.tick({ symbol: "AUG", holders: 52 });
-    return await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').isVisible();
-  }, "August's pool observations reach Trending");
+  await stub.tick({ symbol: "AUG", holders: 52 });
+  await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').waitFor();
   await stub.tick({ symbol: "AUG", capPct: 0, holderSnapshot: "unavailable" });
   await holders.locator("[data-holder-change]").waitFor({ state: "hidden" });
   await holders.getByTitle("Holder count unavailable", { exact: true }).waitFor();
