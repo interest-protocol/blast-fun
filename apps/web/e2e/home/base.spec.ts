@@ -163,6 +163,13 @@ for (const frame of FRAMES) {
     await coinName("Paper Moon").waitFor();
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
+    if (frame === "desktop") {
+      const augustChart = tab.locator('[data-tr="AUG"] svg.k-spark path.ln');
+      const history = await augustChart.getAttribute("d");
+      assert.ok(history, "Trending has a chart from the HTTP price history");
+      await stub.tick({ symbol: "AUG", capPct: 20 });
+      await eventually(async () => (await augustChart.getAttribute("d")) !== history, "the live price extends the chart");
+    }
     const original = await coinName("Paper Moon").elementHandle();
     assert.ok(original);
     const readsBefore = (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length;
