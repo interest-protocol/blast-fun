@@ -45,12 +45,12 @@
 
 @media (max-width: 360px) {
   [data-blast-ui] .bar.bar {
-    padding-inline: 8px;
-    gap: 4px;
+    padding-inline: 0.5rem;
+    gap: 0.25rem;
   }
 
   [data-blast-ui] .bar.bar :global(.mp.num) {
-    padding-inline: 8px;
+    padding-inline: 0.5rem;
   }
 }
 
