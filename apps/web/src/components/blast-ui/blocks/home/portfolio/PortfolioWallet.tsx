@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
@@ -30,7 +32,7 @@ export type PortfolioWalletBalance = Readonly<{
 export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"): the cents show small and grey. */
   total: string;
-  walletLabel?: string;
+  activeWallet?: HomeWallet;
   allWallets?: boolean;
   pricedSubtotal?: boolean;
   /** Today's move ("+$96"), null while unknown. */
@@ -45,7 +47,7 @@ export type PortfolioWalletProps = Readonly<{
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, walletLabel, allWallets, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
+export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
   const [whole, cents] = splitCents(total);
   return (
     <>
@@ -56,9 +58,9 @@ export function PortfolioWallet({ total, walletLabel, allWallets, pricedSubtotal
         </span>
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
-      {walletLabel || allWallets ? (
+      {activeWallet || allWallets ? (
         <div className={styles.walletScope}>
-          <span className="k-row-sub">{walletLabel}</span>
+          {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={activeWallet.label} value={activeWallet.address} /> : null}
           {allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
         </div>
       ) : null}

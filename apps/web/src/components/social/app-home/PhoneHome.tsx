@@ -55,7 +55,7 @@ import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } fro
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { AccountSwitchItems } from "../AccountSwitchItems";
-import { useHomeTradingPortfolio, useHomeWalletLabel } from "./use-trading-portfolio";
+import { useHomeTradingPortfolio, useHomeWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage } from "./use-trending-page.ts";
 import { useQuickBuy } from "./use-quick-buy";
@@ -225,7 +225,7 @@ let tabFocusMoves = false;
 function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
-  const walletLabel = useHomeWalletLabel();
+  const activeWallet = useHomeWallet();
   const gate = useSignInGate();
   const run = useShellActions();
   const router = useRouter();
@@ -251,7 +251,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
     <KitDefs />
     <PhoneHeader
       homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => openWallet()} unread={unread}
-      walletLabel={walletLabel}
+      activeWallet={activeWallet}
       wallet={viewer.signedIn || viewer.sessionPending ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
     {ticker}
@@ -271,7 +271,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} onQuickBuySettings={() => run("openQuickBuy")} open={menu}
           avatar={avatar.src} avatarCard={avatar.card}
-          walletLabel={walletLabel} walletItems={<AccountSwitchItems closeMenu={() => setMenu(false)} home />}
+          walletLabel={activeWallet?.label} walletItems={<AccountSwitchItems closeMenu={() => setMenu(false)} home />}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
         />}
       />

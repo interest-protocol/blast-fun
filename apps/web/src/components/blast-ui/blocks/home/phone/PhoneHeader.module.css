@@ -17,14 +17,21 @@
   flex: 1 1 0px;
 }
 
-.walletLabel {
+[data-blast-ui] .walletLabel.walletLabel {
   min-inline-size: 0;
   max-inline-size: 8rem;
   overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
   white-space: nowrap;
   color: var(--c-ink-2);
   font-size: 0.75rem;
+}
+
+.walletLabel > span:last-child,
+.walletLabel > span:last-child > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-blast-ui] .dock.dock {

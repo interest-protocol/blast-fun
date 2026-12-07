@@ -3,6 +3,8 @@
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
@@ -27,7 +29,7 @@ export type PhoneHeaderProps = Readonly<{
   unread?: boolean;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
-  walletLabel?: string;
+  activeWallet?: HomeWallet;
   /** Whether the wallet sheet the pill opens is open. */
   walletOpen?: boolean;
   onWallet?: () => void;
@@ -48,14 +50,14 @@ function walletLabel(wallet: PhoneWallet): string {
  * The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with
  * today's move (or Sign in), and the bell on its glass dock.
  */
-export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, walletLabel: activeWallet, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, activeWallet, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
     <header className={`bar ${styles.bar}`}>
       <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
         <HelmetLogo />
       </Link>
       <span className={styles.spacer} />
-      {wallet && activeWallet ? <span className={styles.walletLabel} title={activeWallet}>{activeWallet}</span> : null}
+      {wallet && activeWallet ? <CopyAddress className={styles.walletLabel} copyLabel="Copy active wallet address" name={activeWallet.label} value={activeWallet.address} /> : null}
       {wallet ? (
         <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
           <span className="mp-v">{wallet.value}</span>

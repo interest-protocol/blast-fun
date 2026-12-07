@@ -6,6 +6,8 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
@@ -85,7 +87,7 @@ export type DesktopPortfolioTabs = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
-  walletLabel?: string;
+  activeWallet?: HomeWallet;
   allWallets?: boolean;
   /** The short version shown in the dock at narrower desktop widths. The sheet stays exact. */
   compactTotal?: string;
@@ -252,9 +254,9 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
           <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </Dialog.Close>
       </div>
-      {portfolio.walletLabel || portfolio.allWallets ? (
+      {portfolio.activeWallet || portfolio.allWallets ? (
         <div className={styles.walletScope}>
-          <span className="k-row-sub">{portfolio.walletLabel}</span>
+          {portfolio.activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={portfolio.activeWallet.label} value={portfolio.activeWallet.address} /> : null}
           {portfolio.allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
         </div>
       ) : null}

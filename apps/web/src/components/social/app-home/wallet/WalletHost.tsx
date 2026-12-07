@@ -15,6 +15,7 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -36,7 +37,7 @@ import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
 import { runWithdraw } from "../../coins/withdraw-flow.ts";
-import { homeWalletLabel, useHomeWalletLabel } from "../use-trading-portfolio";
+import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
@@ -108,7 +109,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const walletScope = walletIdentityScope(viewer);
   const active = view !== null;
   const needsWallet = view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
-  const activeLabel = useHomeWalletLabel(view === "bridge");
+  const bridgeWallet = useHomeWallet(view === "bridge");
 
   const read = useQuery({ ...walletQuery(getAccessToken), enabled: needsWallet });
   const { refetch } = read;
@@ -116,7 +117,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const coins = useMemo(() => (wallet?.coins ? walletCoinViews(wallet) : null), [wallet]);
   const address = wallet?.address ?? null;
   const walletName = useWalletSuiName(needsWallet ? address : undefined);
-  const walletLabel = needsWallet ? homeWalletLabel(address, walletName) : activeLabel;
+  const activeWallet = needsWallet ? homeWallet(address, walletName) : bridgeWallet;
   const refreshWallet = useCallback(() => {
     refreshAccount();
     void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
@@ -205,9 +206,11 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     }
     const waitingForIndex = creation === "created" && address === null;
     if (!read.isFetching && (read.isError || creation === "failed" || waitingForIndex || (wallet !== null && address === null && wallet.signer !== "privy"))) {
+      const code = creation === "failed" ? "wallet_creation_failed" : waitingForIndex ? "wallet_address_pending" : "blast_wallet_missing";
+      const message = diagnosticMessage("Your wallet address isn’t ready. Try again.", { code });
       return (
         <>
-          <p className="ws-line" data-err="true">{WALLET_NOT_READY}</p>
+          <p className="ws-line" data-err="true"><DiagnosticText message={message} /></p>
           <KitButton onClick={() => { if (creation === "failed") setCreation("idle"); refreshWallet(); }} size="sm" variant="line">Retry</KitButton>
         </>
       );
@@ -221,7 +224,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     return (
       <>
         {bridge}
-        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab} walletLabel={walletLabel}>
+        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab} activeWallet={activeWallet}>
           {panel(tab)}
         </WalletDialog>
       </>
@@ -233,7 +236,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     <>
       {bridge}
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} walletLabel={walletLabel}>
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
         {flow ? panel(tab) : null}
       </PhoneWalletFlowSheet>
     </>

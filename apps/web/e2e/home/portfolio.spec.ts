@@ -279,6 +279,9 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
+  const copy = home.page.locator("header").getByRole("button", { name: /Copy active wallet address/ });
+  await copy.click({ timeout: 20_000 });
+  assert.equal(await home.readClipboard(), VIEWER.address);
   await home.page.locator("header .mp").click({ timeout: 20_000 });
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();

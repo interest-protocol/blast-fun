@@ -3,8 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
-import { PORTFOLIO_UNAVAILABLE } from "#web/components/blast-ui/portfolio.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
+import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useWalletSuiName } from "../account-wallets";
@@ -38,31 +37,29 @@ function useHomeWalletIdentity(enabled: boolean) {
     unavailable: active && !address && (status === "error" || identitySettled),
     walletCount,
     accountId: active ? account?.account_id : undefined,
-    useShell: active && embedded !== undefined,
   };
 }
 
-export function useHomeWalletLabel(enabled = true) {
+export function useHomeWallet(enabled = true) {
   const { address } = useHomeWalletIdentity(enabled);
   const name = useWalletSuiName(address);
-  return homeWalletLabel(address, name);
+  return homeWallet(address, name);
 }
 
-export function homeWalletLabel(address: string | null | undefined, name: string | null) {
-  return address ? name ?? shortAddress(address) : undefined;
+export function homeWallet(address: string | null | undefined, name: string | null): HomeWallet | undefined {
+  return address ? { address, label: name ?? shortAddress(address) } : undefined;
 }
 
-/** Reuse the shell snapshot when it already describes exactly one signing wallet. */
+/** Every Home snapshot is scoped at the API boundary to the verified signer. */
 export function useHomeWalletPortfolio(enabled = true) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
-  const shell = useShellPortfolioContext();
+  const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletCount, accountId, useShell } = useHomeWalletIdentity(enabled);
-  const wallet = useShell ? undefined : address;
+  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
-    ...portfolioQuery(token, undefined, true, wallet),
-    enabled: Boolean(wallet),
+    ...portfolioQuery(token, undefined, true, address),
+    enabled: Boolean(address),
     refetchOnWindowFocus: true,
     refetchInterval: (query) => {
       const status = query.state.data?.wallet_sync?.status;
@@ -71,16 +68,15 @@ export function useHomeWalletPortfolio(enabled = true) {
       return false;
     },
   }, client);
-  const failed = unavailable || (Boolean(wallet) && scoped.isError && !scoped.data);
+  const failed = unavailable || (Boolean(address) && scoped.isError && !scoped.data);
   return {
     accountId,
     address,
-    wallet,
     walletCount,
-    portfolio: useShell ? shell.portfolio : wallet ? scoped.data ?? null : null,
-    shellState: useShell ? shell.state : failed ? PORTFOLIO_UNAVAILABLE : null,
-    summaryUpdatedAt: useShell ? client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt : scoped.dataUpdatedAt,
-    refresh: shell.refresh,
+    portfolio: address ? scoped.data ?? null : null,
+    shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
+    summaryUpdatedAt: scoped.dataUpdatedAt,
+    refresh,
   };
 }
 

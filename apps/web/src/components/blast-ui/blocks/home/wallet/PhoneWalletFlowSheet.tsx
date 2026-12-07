@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { CopyAddress } from "../../../CopyAddress.tsx";
+import type { HomeWallet } from "../../../portfolio.ts";
 import { CheckIcon } from "../../../kit/icons.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
@@ -15,7 +17,7 @@ export type PhoneWalletFlowSheetProps = Readonly<{
   /** Closing (Back, the scrim, Escape, a pull down, Done) returns to the wallet sheet. */
   onOpenChange: (open: boolean) => void;
   tab: WalletTab;
-  walletLabel?: string;
+  activeWallet?: HomeWallet;
   /** The flow's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
   /** Deposit ends with Done, as the board draws it; Withdraw and Bridge carry their own main button. */
@@ -26,13 +28,13 @@ export type PhoneWalletFlowSheetProps = Readonly<{
  * The phone wallet's flow sheet (Mobile.dc.html `#ws-sheet`): opened from the wallet sheet's Deposit,
  * Withdraw or Bridge, with "Back to wallet" and the flow's glyph in the title.
  */
-export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, walletLabel, done = false }: PhoneWalletFlowSheetProps) {
+export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, activeWallet, done = false }: PhoneWalletFlowSheetProps) {
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
       <KitSheetPopup id="ws-sheet" initialFocus={focusFirst}>
         <KitSheetHeader back closeLabel="Back to wallet" icon={<ActionGlyph tab={tab} title />} title={WALLET_TAB_LABEL[tab]} />
         <div className="ws-pn">
-          {walletLabel ? <p className="k-row-sub">Sui wallet · {walletLabel}</p> : null}
+          {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
           {children}
         </div>
         {done ? (
