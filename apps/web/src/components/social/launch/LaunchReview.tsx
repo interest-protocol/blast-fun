@@ -29,7 +29,7 @@ import { detailsSummary, listed, reviewAttention } from "../create/create-review
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { amountsPending, issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, visibleIssues, type LaunchState } from "./launch-store";
+import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, visibleIssues, type LaunchState } from "./launch-store";
 import { amountWith, coinQuantity } from "../coins/coin-model";
 import { compact, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -84,7 +84,7 @@ function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
-  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -223,7 +223,7 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
       {/* The one field a publishing draft keeps: a creator who cannot fund the
           buy they picked lowers it here instead of being stuck. */}
-      <fieldset className={lcx("lc-fields")} disabled={state.publishedLaunchId !== null}>
+      <fieldset className={lcx("lc-fields")} disabled={state.checkingDraftEdit || state.publishedLaunchId !== null}>
         <CrField error={<CrErr message={shownIssue(state, issues, "first_buy")} path="first_buy" />} htmlFor={`${id}-buy`} label="Amount">
           <LaunchField form={form} id={`${id}-buy`} label="First buy amount" path="first_buy" suf={unit} type="money" />
         </CrField>
@@ -382,7 +382,7 @@ function launchSheetClass(state: LaunchState) {
 }
 
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
-export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; onLaunch: () => void }>) {
+export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: LaunchState; onLaunch: () => void; onReset?: () => void }>) {
   const done = state.publishedLaunchId !== null;
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const titleRef = useCallback((node: HTMLHeadingElement | null) => {
@@ -400,7 +400,11 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note} onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined} returnToDraft={state.saveConflict} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
+        onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
+        onReset={!done && state.publishError && canResetToFreshLaunchDraft(state) ? onReset : undefined}
+        resetNote={state.dirty ? "Reset clears unsaved edits." : state.stored ? "Reset keeps this attempt in Saved drafts." : "Reset opens a blank draft."}
+        returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
 }
@@ -447,11 +451,15 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, returnToDraft }: Readonly<{ recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch?: () => void; returnToDraft: boolean }>) {
+function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetNote, returnToDraft }: Readonly<{
+  recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
+  onLaunch?: () => void; onReset?: () => void; resetNote: string; returnToDraft: boolean;
+}>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
-    {note ? <p className={cx("snote")}>{note}</p> : null}
+    {onReset || note ? <p className={cx("snote")}>{onReset ? resetNote : note}</p> : null}
     {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
       : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
+    {onReset ? <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">Reset draft</Button> : null}
   </SheetCta>;
 }
 

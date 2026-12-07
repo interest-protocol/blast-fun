@@ -115,16 +115,21 @@ export async function readLaunchCreatorXRecipient(db: ReadableDatabase, launchId
 const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
     (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms
   FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND ${acceptedRecipient(3)}
+    AND ($4::uuid IS NULL OR (updated_at, draft_id) < (
+      SELECT updated_at, draft_id FROM ${TABLE} WHERE account_id = $1 AND draft_id = $4
+    ))
   ORDER BY updated_at DESC, draft_id DESC LIMIT $2`;
 
 /** The account's unpublished drafts, most recently saved first. */
-export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, supportsRecipient: boolean): Promise<LaunchDraftSummary[]> {
-  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit, supportsRecipient]);
+export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, supportsRecipient: boolean, after: string | null): Promise<LaunchDraftSummary[]> {
+  const { rows } = await db.read<{ id: string; version: number; name: string; symbol: string; logo_url: string | null; updated_at_ms: string }>(LIST_SQL, [accountId, limit, supportsRecipient, after]);
   return rows.map((row) => ({ draft_id: row.id, version: row.version, name: row.name, symbol: row.symbol, logo_url: row.logo_url, updated_at_ms: Number(row.updated_at_ms) }));
 }
 
 const LOCK_ACCOUNT = `SELECT pg_advisory_xact_lock(hashtext('${TABLE}'), hashtext($1))`;
-const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL`;
+// An interrupted publication stays recoverable and does not occupy an editable draft slot.
+const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1
+  AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL`;
 /**
  * A draft id is one draft's across both draft tables: Create (presale) drafts share the
  * `draft-covers/<draft_id>` cover folder (`sales/cover.ts`), so an id a presale draft holds is not found here.
@@ -179,7 +184,7 @@ export type LaunchSaveOutcome =
 
 /**
  * Creates (`version` 0) or replaces (`version` = the stored one) a draft in
- * one transaction; a create beyond `limit` unpublished drafts is `draft_limit`.
+ * one transaction; a create beyond `limit` editable drafts is `draft_limit`.
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
@@ -365,15 +370,18 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
 }
 
 /** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */
-export async function reopenLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, saved: LaunchStepPlan): Promise<LaunchDraftRow | null> {
+export async function reopenLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, saved: LaunchStepPlan, expectedCreationStamp: string, limit: number): Promise<LaunchDraftRow | null> {
+  await social.read(LOCK_ACCOUNT, [accountId]);
+  const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [accountId]);
+  if ((counted[0]?.drafts ?? 0) >= limit) throw new SocialRouteError("draft_limit");
   const { rows } = await social.write<RawRow>(TABLE, `UPDATE ${TABLE}
     SET publication = NULL, creator_x_subject = NULL, creator_x_commitment = NULL,
       version = version + 1, updated_at = clock_timestamp()
     WHERE draft_id = $1 AND account_id = $2 AND version = $3
       AND coin_type IS NULL AND published_launch_id IS NULL
-      AND publication #> '{steps,publish_coin}' = $4::jsonb
+      AND publication #> '{steps,publish_coin}' = $4::jsonb AND ${creationStamp} = $5::numeric
       AND NOT (publication->'steps' ?| array['register_currency', 'create_launch'])
-    RETURNING ${COLUMNS}`, [draftId, accountId, version, JSON.stringify(saved)]);
+    RETURNING ${COLUMNS}`, [draftId, accountId, version, JSON.stringify(saved), expectedCreationStamp]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 

@@ -1,5 +1,6 @@
 import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
+  LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   SOCIAL_LAUNCH_DRAFTS_PATH,
   launchDraftListSchema,
   launchDraftResponseSchema,
@@ -31,15 +32,15 @@ export type LaunchApiOptions = CreateApiOptions;
 export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1" });
+  const query = new URLSearchParams({ [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
 
-/** The newest unpublished draft to resume, or null for a fresh form. */
-export async function fetchLatestLaunchDraftId(options: LaunchApiOptions): Promise<LaunchApiResult<string | null>> {
-  const list = await call<LaunchDraftList>(options, SOCIAL_LAUNCH_DRAFTS_PATH, { method: "GET" }, launchDraftListSchema);
-  return list.status === "ok" ? { ...list, body: list.body.drafts[0]?.draft_id ?? null } : list;
+export function fetchLaunchDrafts(options: LaunchApiOptions, after?: string): Promise<LaunchApiResult<LaunchDraftList>> {
+  const query = new URLSearchParams({ [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1" });
+  if (after) query.set("after", after);
+  return call(options, `${SOCIAL_LAUNCH_DRAFTS_PATH}?${query}`, { method: "GET" }, launchDraftListSchema);
 }
 
 export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
@@ -51,6 +52,12 @@ type DraftSaveOptions = Readonly<{ show_images?: LaunchShowImages; reset_receipt
 export function saveLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, draft: LaunchDraft, change: DraftSaveOptions): Promise<LaunchApiResult<LaunchDraftResponse>> {
   return call(options, generationPath(socialLaunchDraftPath(draftId)), {
     method: "PUT", json: { version, draft, ...change },
+  }, launchDraftResponseSchema);
+}
+
+export function reopenLaunchDraft(options: LaunchApiOptions, draftId: string, version: number, creationStamp?: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
+  return call(options, generationPath(socialLaunchDraftPath(draftId)), {
+    method: "PUT", json: { version, edit_after_failure: true, ...(creationStamp ? { creation_stamp: creationStamp } : {}) },
   }, launchDraftResponseSchema);
 }
 

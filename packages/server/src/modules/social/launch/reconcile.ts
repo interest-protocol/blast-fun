@@ -1,5 +1,6 @@
 import { readLaunchCreation } from "@interest-protocol/blast-sdk/launchpad";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
+import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction } from "@mysten/sui/transactions";
 
 import type { LaunchStepPlan } from "./store.ts";
@@ -20,13 +21,15 @@ export async function readPublishedLaunch(client: ClientWithCoreApi, saved: Laun
   }
 }
 
+type GasReference = Readonly<{ objectId: string; version: string | number; digest: string }>;
+
 /** Only an effect proving consumption of the exact reference can invalidate a retained plan. */
-function consumed(effects: SuiClientTypes.TransactionEffects, reference: Readonly<{ objectId: string; version: string | number; digest: string }>): boolean {
+function consumed(effects: SuiClientTypes.TransactionEffects, reference: GasReference): boolean {
   return effects.changedObjects.some((change) => change.objectId === reference.objectId
     && change.inputState === "Exists" && change.inputVersion === String(reference.version) && change.inputDigest === reference.digest);
 }
 
-function historyProof(entries: SuiClientTypes.ListTransactionsResponse<{ effects: true }>["transactions"], saved: LaunchStepPlan, references: readonly Readonly<{ objectId: string; version: string | number; digest: string }>[]): "original" | "replaced" | null {
+function historyProof(entries: SuiClientTypes.ListTransactionsResponse<{ effects: true }>["transactions"], saved: LaunchStepPlan, references: readonly GasReference[]): "original" | "replaced" | null {
   for (const entry of entries) {
     const transaction = entry.$kind === "Transaction" ? entry.Transaction : entry.FailedTransaction;
     if (transaction.digest === saved.digest) return "original";
@@ -35,37 +38,60 @@ function historyProof(entries: SuiClientTypes.ListTransactionsResponse<{ effects
   return null;
 }
 
-/**
- * A different finalized transaction using a pinned gas input makes the old
- * bytes impossible to execute. Search history rather than the current gas
- * object: the owner may have spent it repeatedly or merged it away.
- * Missing/pruned proof keeps the retained plan; an RPC miss never permits a
- * second mint. Bound recovery work to ten pages and eight seconds per retry.
- */
-export async function replacedWalletGas(client: ClientWithCoreApi, saved: LaunchStepPlan): Promise<boolean> {
-  const data = Transaction.from(saved.plan.steps[0].transaction).getData();
-  const references = data.gasData.payment ?? [];
-  const sender = data.gasData.owner ?? data.sender;
-  if (!sender || references.length === 0) return false;
-  const signal = AbortSignal.timeout(8_000);
+async function firstEpochCheckpoint(client: SuiGrpcClient, epoch: bigint, signal: AbortSignal): Promise<bigint | undefined> {
+  const { response } = await client.ledgerService.getEpoch({
+    epoch, readMask: { paths: ["epoch", "first_checkpoint"] },
+  }, { abort: signal });
+  return response.epoch?.epoch === epoch ? response.epoch.firstCheckpoint : undefined;
+}
+
+async function gasReferencesStillCurrent(client: SuiGrpcClient, references: readonly GasReference[], signal: AbortSignal): Promise<boolean> {
+  const { objects } = await client.core.getObjects({ objectIds: references.map((reference) => reference.objectId), signal });
+  return references.every((reference) => objects.some((object) => !(object instanceof Error)
+    && reference.objectId === object.objectId && String(reference.version) === object.version && reference.digest === object.digest));
+}
+
+async function walletGasReplaced(client: SuiGrpcClient, saved: LaunchStepPlan, gasOwner: string, references: readonly GasReference[], startCheckpoint: bigint, signal: AbortSignal): Promise<boolean> {
   let before: string | null = null;
   for (let page = 0; page < 10; page++) {
-    const result: SuiClientTypes.ListTransactionsResponse<{ effects: true }> = await client.core.listTransactions({ filter: { sender }, include: { effects: true }, limit: 50, order: "descending", before, signal });
+    const result: SuiClientTypes.ListTransactionsResponse<{ effects: true }> = await client.core.listTransactions({
+      filter: { sender: gasOwner }, include: { effects: true }, limit: 50, order: "descending", before, startCheckpoint, signal,
+    });
     const proof = historyProof(result.transactions, saved, references);
     if (proof !== null) return proof === "replaced";
-    if (!result.hasNextPage || !result.endCursor || result.endCursor === before) break;
+    if (!result.hasNextPage || !result.endCursor || result.endCursor === before) return false;
     before = result.endCursor;
   }
   return false;
 }
 
-/*
- * A creator-paid plan is NOT retired when its validity window closes. The
- * window says the bytes can no longer execute, but not that they never did: a
- * node that has pruned its history answers `notFound` for a transaction that
- * landed, so a creator who paid for the coin and came back weeks later would be
- * handed fresh bytes and charged a second time. Retiring such a plan safely
- * needs the node's retained range (`lowestAvailableCheckpoint`) to cover the
- * window, which is left for a follow-up; until then these plans stay `pending`,
- * which strands the draft but never spends the creator's SUI twice.
+/**
+ * Called after the saved digest was not found. The history can prove that
+ * another transaction consumed an exact gas reference. Missing results
+ * from an indexed history cannot prove non-execution.
  */
+export async function walletPlanFailed(client: SuiGrpcClient, saved: LaunchStepPlan): Promise<boolean> {
+  const { gasData, sender, expiration } = Transaction.from(saved.plan.steps[0].transaction).getData();
+  const gasOwner = gasData.owner ?? sender;
+  if (!gasOwner) return false;
+  const window = expiration?.$kind === "Validity" ? expiration.Validity : expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
+  const references = gasData.payment ?? [];
+  if (references.length === 0) return false;
+  const signal = AbortSignal.timeout(8_000);
+  try {
+    if (await gasReferencesStillCurrent(client, references, signal)) return false;
+    const { response: { epoch, lowestAvailableCheckpoint: floor } } = await client.ledgerService.getServiceInfo({}, { abort: signal });
+    if (floor === undefined) return false;
+    const minEpoch = window?.minEpoch;
+    const first = minEpoch == null || epoch === undefined || BigInt(minEpoch) > epoch
+      ? undefined
+      : await firstEpochCheckpoint(client, BigInt(minEpoch), signal);
+    const startCheckpoint = first !== undefined && first >= floor ? first : floor;
+    return await walletGasReplaced(client, saved, gasOwner, references, startCheckpoint, signal);
+  } catch (error) {
+    // History is auxiliary. A retention change or RPC failure cannot prove
+    // replacement, so leave the original bytes available for resumption.
+    if (!(error instanceof RpcError) && !signal.aborted) throw error;
+  }
+  return false;
+}

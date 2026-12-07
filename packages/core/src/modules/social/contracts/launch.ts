@@ -47,6 +47,7 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 /** Older web clients use a strict draft schema. They can only access drafts they can render. */
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
 export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
+export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -68,7 +69,7 @@ export const socialLaunchDraftPublishedPath = (id: string): string => `${socialL
 
 /** A save body is at most 16 KiB (32 recipients with labels fit in about 6 KiB). */
 export const LAUNCH_DRAFT_BODY_LIMIT_BYTES = 16 * 1_024;
-/** The most unpublished launch drafts one account keeps. */
+/** The editable draft quota and the size of one saved-drafts page. */
 export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
 export type LaunchDraftSummary = Readonly<z.infer<typeof launchDraftSummarySchema>>;
@@ -170,10 +171,12 @@ export const launchDraftSummarySchema = z.strictObject({
 });
 export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
+  next_cursor: z.string().uuid().optional(),
 });
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
   creation_stamp: launchCreationStampSchema.optional(),
+  can_request_edit: z.literal(true).optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({

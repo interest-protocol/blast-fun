@@ -22,7 +22,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_LIMIT, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -955,18 +955,24 @@ test("a failed first wallet step can return a reloaded bonding draft to editing"
       version: draft.version, step: "publish_coin", creator: KAI.wallet,
     } }), testClient());
     await ok<LaunchPublishPlan>(await publish());
-    const reloaded = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    const legacy = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(legacy.can_request_edit, undefined);
+    const recover = `${path(id)}&${LAUNCH_DRAFT_RECOVERY_CAPABILITY}=1`;
+    const reloaded = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, recover), testClient()));
     assert.equal(reloaded.publishing, true);
-    const edit = (did = KAI.did) => routes.draft.PUT(request(did, path(id), { method: "PUT", json: {
-      version: reloaded.version, edit_after_failure: true,
+    assert.equal(reloaded.can_request_edit, true);
+    const edit = (did = KAI.did, creation_stamp = reloaded.creation_stamp) => routes.draft.PUT(request(did, recover, { method: "PUT", json: {
+      version: reloaded.version, edit_after_failure: true, creation_stamp,
     } }), testClient());
     await refusal(await edit(MIRA.did), 404, "not_found");
+    await refusal(await edit(KAI.did, "1.000000"), 409, "draft_conflict");
     await refusal(await edit(), 409, "draft_published");
     status = "confirmed";
     await refusal(await edit(), 409, "draft_published");
     status = "failed";
     const editable = await ok<LaunchDraftResponse>(await edit());
     assert.equal(editable.publishing, false);
+    assert.equal(editable.can_request_edit, undefined);
     assert.equal(editable.version, reloaded.version + 1);
     assert.deepEqual(editable.draft, reloaded.draft);
     assert.equal(editable.logo_url, reloaded.logo_url);
@@ -976,6 +982,37 @@ test("a failed first wallet step can return a reloaded bonding draft to editing"
     } }), testClient()));
     assert.equal(revised.draft.name, "Pip Again");
     assert.equal(revised.draft.creator_fee_recipient, "");
+  }));
+
+test("saved launch attempts remain reachable beyond the editable draft limit", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make();
+    const id = uuid(0x114);
+    const draft = await finishedDraft(routes, png, id);
+    await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient()));
+    for (let index = 0; index < LAUNCH_DRAFT_LIMIT; index++) {
+      await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, updated_at)
+        SELECT $2, account_id, version, body, publication, updated_at + interval '1 minute'
+        FROM social_launch_drafts WHERE draft_id = $1`, [id, uuid(0x120 + index)]);
+    }
+    const freshId = uuid(0x140);
+    await ok(await routes.draft.PUT(request(KAI.did, path(freshId), { method: "PUT", json: {
+      version: 0, draft: named({ name: "A fresh launch" }),
+    } }), testClient()), 201);
+    const get = async (target: string, did = KAI.did) => ok<LaunchDraftList>(await routes.list.GET(request(did, target), testClient()));
+    const first = `${path()}&${LAUNCH_DRAFT_RECOVERY_CAPABILITY}=1`;
+    assert.equal((await get(path())).next_cursor, undefined, "legacy clients keep the strict ten-row response");
+    const page = await get(first);
+    assert.equal(page.drafts.length, LAUNCH_DRAFT_LIMIT);
+    assert.ok(page.next_cursor);
+    const rest = await get(`${first}&after=${page.next_cursor}`);
+    const all = [...page.drafts, ...rest.drafts].map((item) => item.draft_id);
+    assert.equal(new Set(all).size, LAUNCH_DRAFT_LIMIT + 2);
+    assert.ok(all.includes(id) && all.includes(freshId));
+    assert.equal(rest.next_cursor, undefined);
+    assert.deepEqual((await get(`${first}&after=${page.next_cursor}`, MIRA.did)).drafts, []);
   }));
 
 test("a refused build names itself instead of answering 503, and keeps the draft editable", { skip }, () =>

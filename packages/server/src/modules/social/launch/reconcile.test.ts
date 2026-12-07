@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction } from "@mysten/sui/transactions";
 
-import { replacedWalletGas } from "./reconcile.ts";
+import { walletPlanFailed } from "./reconcile.ts";
 import type { LaunchStepPlan } from "./store.ts";
 
 const ID = `0x${"a".repeat(64)}`;
@@ -22,31 +22,37 @@ function effect(version: string, inputDigest = DIGEST, transactionDigest = OTHER
   return { $kind: "Transaction", Transaction: { digest: transactionDigest, effects: { changedObjects: [{ objectId: ID, inputState: "Exists", inputVersion: version, inputDigest }] } } };
 }
 
-function node(pages: ReturnType<typeof effect>[][]): ClientWithCoreApi {
-  return { core: {
-    // No current-object lookup: gas may already be deleted or merged.
-    getObject: async () => { throw new Error("gas coin was merged away"); },
-    listTransactions: async ({ filter, before }: { filter: { sender: string }; before: string | null }) => {
+function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean } = {}): SuiGrpcClient {
+  return { ledgerService: {
+    getServiceInfo: async () => {
+      assert.equal(currentGas, false, "still-current gas keeps the original plan without querying history");
+      return { response: { epoch: 1334n, lowestAvailableCheckpoint: floor } };
+    },
+    getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: (epoch - 1330n) * 100n } } }),
+  }, core: {
+    getObjects: async () => ({ objects: currentGas ? [{ objectId: ID, version: "5", digest: DIGEST }] : [] }),
+    listTransactions: async ({ filter, before, startCheckpoint }: { filter: { sender: string }; before: string | null; startCheckpoint?: bigint }) => {
       assert.equal(filter.sender, ID);
+      if (rangeError || startCheckpoint === undefined || startCheckpoint < floor) throw new RpcError("requested data below earliest available", "OUT_OF_RANGE");
       const index = before === null ? 0 : Number(before);
       return { transactions: pages[index] ?? [], hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) };
     },
-  } } as unknown as ClientWithCoreApi;
+  } } as unknown as SuiGrpcClient;
 }
 
 test("only another finalized transaction consuming the exact pinned reference permits replacement", async () => {
   const saved = await retained();
-  assert.equal(await replacedWalletGas(node([[effect("5")]]), saved), true);
-  assert.equal(await replacedWalletGas(node([[effect("5", DIGEST, DIGEST)]]), saved), false);
-  assert.equal(await replacedWalletGas(node([[effect("6")]]), saved), false);
-  assert.equal(await replacedWalletGas(node([[effect("5", OTHER)]]), saved), false);
+  assert.equal(await walletPlanFailed(node([[effect("5")]]), saved), true);
+  assert.equal(await walletPlanFailed(node([[effect("5", DIGEST, DIGEST)]]), saved), false);
+  assert.equal(await walletPlanFailed(node([[effect("6")]]), saved), false);
+  assert.equal(await walletPlanFailed(node([[effect("5", OTHER)]]), saved), false);
 });
 
 test("recovery finds an earlier consumer after subsequent spends or merging the gas coin", async () => {
   const saved = await retained();
-  assert.equal(await replacedWalletGas(node([[effect("7"), effect("6")], [effect("5")]]), saved), true);
-  assert.equal(await replacedWalletGas(node([[], [effect("5")]]), saved), true, "scan-limited empty pages are followed");
-  assert.equal(await replacedWalletGas(node([]), saved), false, "no proof never authorizes another mint");
+  assert.equal(await walletPlanFailed(node([[effect("7"), effect("6")], [effect("5")]]), saved), true);
+  assert.equal(await walletPlanFailed(node([[], [effect("5")]]), saved), true, "scan-limited empty pages are followed");
+  assert.equal(await walletPlanFailed(node([]), saved), false, "no proof never authorizes another mint");
 });
 
 /**
@@ -63,12 +69,13 @@ async function addressBalancePlan(): Promise<LaunchStepPlan> {
   return { digest: DIGEST, plan: { draft_id: "draft", version: 1, launchpad_original_package_id: ID, steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] } };
 }
 
-test("an expired validity window alone never retires a creator-paid plan", async () => {
-  // These bytes cannot execute after epoch 1333, but an expired window is not
-  // proof the step never landed: a node that has pruned its history answers
-  // `notFound` for a transaction that did land. Retiring the plan on the window
-  // alone would hand the creator fresh bytes and charge them a second time for
-  // the same coin, so only proof that the pinned gas was consumed may retire a
-  // plan - and this one, gas taken from the sender's balance, pins none.
-  assert.equal(await replacedWalletGas(node([]), await addressBalancePlan()), false);
+test("an expired address-balance plan is retained without positive proof of non-execution", async () => {
+  const saved = await addressBalancePlan();
+  assert.equal(await walletPlanFailed(node([]), saved), false, "even an exhausted history can lag execution");
+});
+
+test("a missing live plan can resume with current gas or when history is pruned", async () => {
+  const saved = await retained();
+  assert.equal(await walletPlanFailed(node([], { currentGas: true }), saved), false);
+  assert.equal(await walletPlanFailed(node([], { rangeError: true }), saved), false);
 });

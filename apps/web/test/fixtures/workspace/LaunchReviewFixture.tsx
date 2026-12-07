@@ -8,9 +8,10 @@ import { BlastUiRoot } from "../../../src/components/blast-ui/BlastUiRoot.tsx";
 import { PORTFOLIO_UNAVAILABLE } from "../../../src/components/blast-ui/portfolio.ts";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { LaunchPageFrame, StepBody } from "../../../src/components/social/launch/LaunchScreen.tsx";
-import { LaunchAside, LaunchRail } from "../../../src/components/social/launch/LaunchReview.tsx";
+import { LaunchAside, LaunchRail, LaunchSheet } from "../../../src/components/social/launch/LaunchReview.tsx";
 import { lcx } from "../../../src/components/social/launch/lcx.ts";
 import { defaultLaunchDraft, fillLaunchAmounts, initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
+import { resetToFreshLaunchDraft } from "../../../src/components/social/launch/use-launch-draft.ts";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -82,7 +83,7 @@ export function LaunchReviewFixture() {
 function FixturePage() {
   const state = useLaunchState();
   return (
-    <LaunchPageFrame state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={noop} onReset={resetToFreshLaunchDraft} state={state} />} state={state}>
       <fieldset className={lcx("lc-fields")}><StepBody onCover={noop} onCoverRemove={noop} onLogo={noop} state={state} /></fieldset>
       <LaunchAside placement="page" state={state} />
     </LaunchPageFrame>

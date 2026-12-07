@@ -24,6 +24,7 @@ import {
   INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
+  LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   launchCreationStampSchema,
   launchGasReserve,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
@@ -375,6 +376,14 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   throw new SocialRouteError(code);
 }
 
+function firstStepForReopening(row: LaunchDraftRow) {
+  const publication = row.publication;
+  const saved = publication?.steps.publish_coin;
+  if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null
+    || publication.steps.register_currency || publication.steps.create_launch) return null;
+  return { saved, creator: publication.creator };
+}
+
 /**
  * The Launch routes (contract in `contracts/launch.ts`): the signed-in
  * account's own drafts only, keyed by the account the kit resolved, every
@@ -406,12 +415,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function respond(context: Context, row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
     const current = known ?? await rules();
     const draft = storedDraftOf(row.body, current);
+    const { searchParams } = new URL(context.request.url);
     return {
       draft_id: row.draftId,
       version: row.version,
       created_at_ms: row.createdAtMs,
-      ...(new URL(context.request.url).searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1"
-        ? { creation_stamp: row.creationStamp } : {}),
+      ...(searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1" ? { creation_stamp: row.creationStamp } : {}),
+      ...(searchParams.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1" && firstStepForReopening(row) ? { can_request_edit: true } : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -458,20 +468,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
+  async function editAfterFailure(context: Context, version: number, creationStamp?: string): Promise<LaunchDraftResponse> {
     const row = await ownedDraft(context);
+    if (creationStamp !== undefined && creationStamp !== row.creationStamp) throw new SocialRouteError("draft_conflict");
     if (!row.publication && row.publishedLaunchId === null) return respond(context, row);
     if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
-    const publication = row.publication;
-    const saved = publication?.steps.publish_coin;
-    if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
-      throw new SocialRouteError("draft_published");
-    }
+    const first = firstStepForReopening(row);
+    if (!first) throw new SocialRouteError("draft_published");
+    const { saved, creator } = first;
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    const status = await dependencies.publicationStatus(saved, publication.creator, accountKey, true);
+    const status = await dependencies.publicationStatus(saved, creator, accountKey, true);
     if (status !== "failed") throw new SocialRouteError("draft_published");
     const reopened = await context.transaction(
-      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved, row.creationStamp, LAUNCH_DRAFT_LIMIT),
       { label: "social.launch_reopen" },
     );
     if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
@@ -763,8 +772,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
-        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsCreatorRecipient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
-        return context.json({ drafts } satisfies LaunchDraftList);
+        const query = new URL(context.request.url).searchParams;
+        const paged = query.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1";
+        const after = paged ? socialInput(z.uuid().optional(), query.get("after") ?? undefined) ?? null : null;
+        const limit = LAUNCH_DRAFT_LIMIT + Number(paged);
+        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, limit, supportsCreatorRecipient(context.request), after)), { operation: "list" }, { sampleRate: 0.1 });
+        const page = drafts.slice(0, LAUNCH_DRAFT_LIMIT);
+        const next = drafts.length > page.length ? page.at(-1)?.draft_id : undefined;
+        return context.json({ drafts: page, ...(next ? { next_cursor: next } : {}) } satisfies LaunchDraftList);
       }),
     }),
 
@@ -778,8 +793,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
         if (body.edit_after_failure === true) {
-          exactKeys(body, ["version", "edit_after_failure"]);
-          return context.json(await editAfterFailure(context, versionOf(body.version)));
+          exactKeys(body, ["version", "edit_after_failure"], ["creation_stamp"]);
+          return context.json(await editAfterFailure(context, versionOf(body.version), socialInput(launchCreationStampSchema.optional(), body.creation_stamp)));
         }
         exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset", "creation_stamp"]);
         const version = versionOf(body.version);

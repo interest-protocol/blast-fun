@@ -7,7 +7,7 @@ import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, ty
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { launchOwnSui, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
-import { CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
+import { CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 
@@ -16,8 +16,8 @@ import { LaunchFundingError } from "./launch-funding.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, initialLaunchState, issuesOf, launchStore, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
+import { admittedLaunchDraft, awaitsDefaultAmounts, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -54,6 +54,12 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   const sameDraft = current.draftId === body.draft_id;
   const frozen = body.publishing || body.published_launch_id !== null;
   if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
+  if (typeof window !== "undefined" && current.accountId && freshDraftInHistory(current.accountId) === body.draft_id) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("new_draft");
+    url.searchParams.set("draft", body.draft_id);
+    window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
+  }
   const keepTyping = source === "save";
   const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
@@ -91,20 +97,83 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
   return useCallback((signal?: AbortSignal): LaunchApiOptions => ({ getAccessToken: () => tokens.current?.() ?? Promise.resolve(null), signal }), []);
 }
 
+function freshDraftInHistory(owner: string): string | null {
+  if (window.history.state?.blastLaunchDraftOwner !== owner) return null;
+  return new URLSearchParams(window.location.search).get("new_draft");
+}
+
+/** Leave any saved transaction attached to the original draft and open a blank editor immediately. */
+export function resetToFreshLaunchDraft(): void {
+  const current = launchStore.get();
+  if (!current.accountId || !canResetToFreshLaunchDraft(current)) return;
+  const draftId = crypto.randomUUID();
+  const { stored } = current;
+  const savedDrafts = current.publishedLaunchId
+    ? current.savedDrafts.filter((draft) => draft.draft_id !== current.draftId)
+    : current.savedDrafts;
+  const previous = stored && !current.publishedLaunchId && !stored.published_launch_id && !savedDrafts.some((draft) => draft.draft_id === stored.draft_id)
+    ? [{ draft_id: stored.draft_id, version: stored.version, name: stored.draft.name, symbol: stored.draft.symbol, updated_at_ms: stored.updated_at_ms, logo_url: stored.logo_url }, ...savedDrafts]
+    : savedDrafts;
+  window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
+  launchStore.reset({
+    ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
+    selfAddress: current.selfAddress, networkFees: current.networkFees, savedDrafts: previous, savedDraftsCursor: current.savedDraftsCursor,
+  });
+  goToLaunchStep("coin");
+}
+
 async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise<void> {
   const epoch = launchStore.get().editorEpoch;
   const inEditor = () => {
     const current = launchStore.get();
     return !signal.aborted && current.accountId === owner && current.editorEpoch === epoch && !current.saveConflict;
   };
-  const latest = await fetchLatestLaunchDraftId(api(signal));
+  const latest = await fetchLaunchDrafts(api(signal));
   if (!inEditor()) return;
   if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
-  if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
-  const draft = await fetchLaunchDraft(api(signal), latest.body);
+  const { drafts, next_cursor: cursor } = latest.body;
+  launchStore.set({ savedDrafts: drafts, savedDraftsCursor: cursor ?? null });
+  const fresh = freshDraftInHistory(owner);
+  const requested = new URLSearchParams(location.search).get("draft") ?? fresh;
+  const selected = requested && CREATE_DRAFT_ID_PATTERN.test(requested) ? requested : null;
+  const draftId = selected ?? drafts[0]?.draft_id;
+  if (!draftId) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
+  const draft = await fetchLaunchDraft(api(signal), draftId);
   if (!inEditor()) return;
   if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
-  else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
+  else if (draft.status === "refused" && draft.code === "not_found" && selected !== null && fresh === selected) {
+    // The URL keeps a fresh editor open across reloads. Once autosaved it
+    // opens that same row by ID, even if an earlier attempt is still pending.
+    launchStore.set({ phase: "ready", draftId, version: 0 });
+  } else {
+    const message = selected !== null && draft.code === "not_found"
+      ? "This draft isn’t available for this account."
+      : publicErrorCopy(draft.code, NOT_LOADED);
+    launchStore.set({ phase: "error", errorMessage: diagnosticMessage(message, draft) });
+  }
+}
+
+export function useOlderLaunchDrafts(api: Api): () => void {
+  const toast = useToast();
+  const captureScope = useCaptureViewerScope();
+  return useCallback(() => {
+    const { editorEpoch, savedDraftsCursor } = launchStore.get();
+    if (!savedDraftsCursor) return;
+    const scope = captureScope();
+    void draftRequestWithin(api, (options) => fetchLaunchDrafts(options, savedDraftsCursor)).then((answer) => {
+      const current = launchStore.get();
+      if (!scope() || current.editorEpoch !== editorEpoch || current.savedDraftsCursor !== savedDraftsCursor) return;
+      if (answer.status !== "ok") {
+        toast("Saved drafts couldn’t load", { tone: "error", sub: "Try again." });
+        return;
+      }
+      const known = new Set(current.savedDrafts.map((draft) => draft.draft_id));
+      launchStore.set({
+        savedDrafts: [...current.savedDrafts, ...answer.body.drafts.filter((draft) => !known.has(draft.draft_id))],
+        savedDraftsCursor: answer.body.next_cursor ?? null,
+      });
+    });
+  }, [api, captureScope, toast]);
 }
 
 function hasHeldDraft(owner: string | null): boolean {
@@ -623,6 +692,50 @@ export function useLaunchImages(api: Api, save: () => Promise<void>) {
   return { upload, removeCover };
 }
 
+/** Asks the backend to reconcile the first transaction before unlocking edits. */
+export function useLaunchDraftEdit(api: Api): () => void {
+  const toast = useToast();
+  const captureScope = useCaptureViewerScope();
+  return useCallback(() => {
+    const current = launchStore.get();
+    const { accountId, draftId, version, editorEpoch } = current;
+    if (!draftId || current.checkingDraftEdit || !canRequestLaunchEdit(current)) return;
+    const scope = captureScope();
+    const inEditor = () => scope() && launchStore.get().editorEpoch === editorEpoch;
+    const stillCurrent = () => inEditor() && sameDraftSession(current) && launchStore.get().version === version;
+    const report = (message: string) => {
+      if (!stillCurrent()) return;
+      if (launchStore.get().sheetOpen) launchStore.set({ publishError: message });
+      else toast("Draft is still locked", { tone: "error", sub: message });
+    };
+
+    launchStore.set({ checkingDraftEdit: true });
+    void queueLaunchWrite(accountId, async () => {
+      if (!stillCurrent() || !canRequestLaunchEdit(launchStore.get())) return;
+      const creationStamp = current.stored?.creation_stamp;
+      const answer = await draftRequestWithin(api, (options) => reopenLaunchDraft(options, draftId, version, creationStamp));
+      if (!stillCurrent()) return;
+      if (answer.status === "ok" && answer.body.draft_id === draftId && !answer.body.publishing
+        && (creationStamp === undefined || answer.body.creation_stamp === creationStamp)
+        && adoptLaunchDraft(answer.body, "read")) {
+        launchStore.set({ sheetOpen: false, publishError: null, publishStep: null, deposit: null });
+        toast("Draft unlocked");
+        return;
+      }
+      const message = answer.status !== "ok" && answer.code === "draft_published"
+        ? "Blast is still tracking this transaction. Resume launching or reset the draft."
+        : answer.status !== "ok" && answer.code === "draft_conflict" ? "The saved draft changed. Reload this page and try again."
+        : answer.status !== "ok" && answer.code === "draft_limit" ? "You’ve reached the limit for editable drafts. The launch is still saved."
+        : "Blast couldn’t check the saved transaction. Try again.";
+      report(diagnosticMessage(message, answer));
+    }).catch((error: unknown) => {
+      report(publicErrorMessage(error, "Blast couldn’t check the saved transaction. Try again.", "request_failed"));
+    }).finally(() => {
+      if (inEditor()) launchStore.set({ checkingDraftEdit: false });
+    });
+  }, [api, captureScope, toast]);
+}
+
 async function runLaunch(
   api: Api,
   save: () => Promise<void>,
@@ -691,7 +804,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
   const captureConfirmation = usePublishConfirmationToast();
   return useCallback(() => {
     const current = launchStore.get();
-    if (launching.current || !current.selfAddress || current.saveConflict) return;
+    if (launching.current || current.checkingDraftEdit || !current.selfAddress || current.saveConflict) return;
     launching.current = true;
     launchStore.set({ publishError: null, deposit: null, sheetOpen: true, publishStep: "publish_coin" });
     const { accountId, draftId, draftEpoch, editorEpoch } = launchStore.get();
