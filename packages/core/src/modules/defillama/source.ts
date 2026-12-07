@@ -21,7 +21,7 @@ const MAX_EVENTS = 1_000_000;
 
 export class ReplayLimitReached extends Error {
   constructor() {
-    super("DefiLlama replay limit reached; no publication was made");
+    super("DefiLlama event replay limit reached for this interval");
   }
 }
 

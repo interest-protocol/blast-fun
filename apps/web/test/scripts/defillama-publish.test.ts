@@ -62,6 +62,20 @@ test("a replay-limited hourly pass attempts one daily repair and reports the fai
   assert.match(failureLine(limit), /replay limit reached/);
 });
 
+test("a failed daily repair is reported without replacing the hourly replay error", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const limit = new ReplayLimitReached();
+  let attempts = 0;
+  await assert.rejects(publishScheduled(true, async () => { throw limit; }, async () => {
+    attempts += 1;
+    throw new TypeError("Invalid URL postgres://user:secret@example.invalid/blast");
+  }), (error) => error === limit);
+  assert.equal(attempts, 1);
+  assert.equal(logged.mock.calls.length, 1);
+  assert.match(logged.mock.calls[0].arguments.join(" "), /Daily repair/);
+  assert.doesNotMatch(logged.mock.calls[0].arguments.join(" "), /secret|example.invalid/);
+});
+
 test("failure lines show our own messages and hide driver and URL details", () => {
   assert.equal(
     failureLine(new Error("Native ingestion has not completed the interval")),

@@ -220,7 +220,14 @@ export async function publishScheduled(
     await publishMissingHours();
   } catch (error) {
     // One daily snapshot can advance the replay base for the next hourly attempt.
-    if (!allowPrimarySource || error instanceof ReplayLimitReached) await ensureDaily();
+    if (!allowPrimarySource) await ensureDaily();
+    else if (error instanceof ReplayLimitReached) {
+      try {
+        await ensureDaily();
+      } catch (repairError) {
+        console.error("Daily repair:", failureLine(repairError));
+      }
+    }
     throw error;
   }
   await ensureDaily();
