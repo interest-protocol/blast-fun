@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "./NavigationLink.tsx";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ControlChevron } from "./ControlChevron";

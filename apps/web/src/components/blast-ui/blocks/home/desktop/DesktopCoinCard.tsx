@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useState, type HTMLAttributes, type ReactNode, type RefCallback } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";
@@ -53,10 +53,6 @@ export function creatorTone(name: string): CreatorTone {
 export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
-  const noTrades = coin.changeMissing === "no-trades";
-  const period = coin.changePeriod ?? "24 hours";
-  const movePeriod = period === "24 hours" ? "24h" : period.replace(" minutes", "m").replace(/ hours?$/, "h");
-  const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
   const bubble = pop ? popView(pop) : null;
   return (
     <li className={clsx("gc", arrived)} data-list-row={coin.key} data-stat={watch?.key} inert={inactive} ref={watch?.ref}>
@@ -83,33 +79,45 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
             </span>
           ) : null}
         </span>
-        <span className={clsx("gc-mc", "num", styles.stats)}>
-          <span className={styles.metric}>
-            <span aria-hidden="true">Market cap</span>
-            {coin.marketCap
-              ? <strong aria-hidden="true">{coin.marketCap}</strong>
-              : <NoFigure explain {...missingMarketCap(coin)} />}
-          </span>
-          <span className={styles.holders}><HolderCount change={coin.holderChange} count={coin.holders} hidden /></span>
-          <span className={styles.metric}>
-            <span aria-hidden="true">{movePeriod}</span>
-            {coin.change
-              ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
-              : <NoFigure explain {...noMove} />}
-          </span>
-        </span>
-        <CoinActivity activity={coin.activity} />
-        <span aria-hidden="true" className={styles.chart}>
-          {hasSpark(coin.spark) ? (
-            <>
-              <Sparkline form="card-body" values={coin.spark} />
-              <span className={styles.chartPeriod}>{coin.sparkPeriod ?? "24h"}</span>
-            </>
-          ) : null}
-        </span>
+        <CardMarket coin={coin} />
         {coin.progress === null ? null : <BondingTrack progress={coin.progress} />}
       </span>
     </li>
+  );
+}
+
+function CardMarket({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  const noTrades = coin.changeMissing === "no-trades";
+  const period = coin.changePeriod ?? "24 hours";
+  const movePeriod = period === "24 hours" ? "24h" : period.replace(" minutes", "m").replace(/ hours?$/, "h");
+  const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
+  return (
+    <>
+      <span className={clsx("gc-mc", "num", styles.stats)}>
+        <span className={styles.metric}>
+          <span aria-hidden="true">Market cap</span>
+          {coin.marketCap
+            ? <strong aria-hidden="true">{coin.marketCap}</strong>
+            : <NoFigure explain {...missingMarketCap(coin)} />}
+        </span>
+        <span className={styles.holders}><HolderCount change={coin.holderChange} count={coin.holders} hidden /></span>
+        <span className={styles.metric}>
+          <span aria-hidden="true">{movePeriod}</span>
+          {coin.change
+            ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
+            : <NoFigure explain {...noMove} />}
+        </span>
+      </span>
+      <CoinActivity activity={coin.activity} />
+      <span aria-hidden="true" className={styles.chart}>
+        {hasSpark(coin.spark) ? (
+          <>
+            <Sparkline form="card-body" values={coin.spark} />
+            <span className={styles.chartPeriod}>{coin.sparkPeriod ?? "24h"}</span>
+          </>
+        ) : null}
+      </span>
+    </>
   );
 }
 

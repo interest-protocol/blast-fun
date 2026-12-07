@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useCallback, useEffect, useMemo, useRef, useLayoutEffect } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";

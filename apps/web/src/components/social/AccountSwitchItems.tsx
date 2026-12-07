@@ -24,7 +24,7 @@ import { CheckIcon, CopyIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, S
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts";
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
-import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
