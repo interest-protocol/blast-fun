@@ -22,18 +22,42 @@ log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*"; }
 # ---------------------------------------------------------------- alerting
 # Fires on any failure and on a missed night. Never carries a credential: the
 # message names variables and counts only.
-alert() {
+alert() (
   log "ALERT: $1"
-  if [ -n "${BACKUP_ALERT_WEBHOOK_URL:-}" ]; then
-    # curl imports the URL from the environment so its token stays out of argv.
-    curl --silent --show-error --max-time 20 --fail-with-body \
-      --variable '%BACKUP_ALERT_WEBHOOK_URL' --expand-url '{{BACKUP_ALERT_WEBHOOK_URL}}' \
-      --variable "message=blast public-schema backup: $1" \
-      --header 'Content-Type: application/json' \
-      --expand-data '{"text":"{{message:json}}"}' >/dev/null 2>&1 \
-      || log 'alert webhook failed'
-  fi
-}
+  [ -n "${BACKUP_ALERT_WEBHOOK_URL:-}" ] || return 0
+  payload='{"text":"{{message:json}}"}'
+  title='' impact='' action='' color=0
+  case "$BACKUP_ALERT_WEBHOOK_URL" in
+    https://discord.com/api/*|https://discordapp.com/api/*|https://canary.discord.com/api/*|https://ptb.discord.com/api/*|https://canary.discordapp.com/api/*|https://ptb.discordapp.com/api/*)
+      base=${BACKUP_ALERT_WEBHOOK_URL%%\?*}
+      query=${BACKUP_ALERT_WEBHOOK_URL#"$base"}
+      base=${base%/}
+      BACKUP_ALERT_WEBHOOK_URL=${base%/slack}$query
+      export BACKUP_ALERT_WEBHOOK_URL
+      color=15844367
+      case "$1" in
+        FAILED:*) title='Nightly backup failed'
+          impact='This run could not confirm a new recovery copy.'
+          action='Check the last verified backup and the failed job in Render. Rerun after fixing the reported cause.'
+          color=15158332 ;;
+        'no completed backup for '*) title='A nightly backup was missed'
+          impact='The current backup succeeded. A previous night has no completion record.'
+          action='Check the missing date in the backup job history and verify the available recovery copies.' ;;
+        *) title='A backup table needs attention'
+          impact='A table expected to hold records was empty in this backup.'
+          action='Compare the table with the source and verify the most recent good copy.' ;;
+      esac
+      payload='{"allowed_mentions":{"parse":[]},"embeds":[{"title":"{{title:json}}","description":"{{impact:json}}","color":{{color}},"fields":[{"name":"Next step","value":"{{action:json}}"},{"name":"Technical reference","value":"{{message:json}}"}],"footer":{"text":"Blast · Nightly backup"}}]}'
+      ;;
+  esac
+  # The webhook credential is imported from the environment, never from argv.
+  curl --silent --show-error --max-time 20 --fail-with-body \
+    --variable '%BACKUP_ALERT_WEBHOOK_URL' --expand-url '{{BACKUP_ALERT_WEBHOOK_URL}}' \
+    --variable "message=blast public-schema backup: $1" --variable "title=$title" \
+    --variable "impact=$impact" --variable "action=$action" --variable "color=$color" \
+    --header 'Content-Type: application/json' --expand-data "$payload" >/dev/null 2>&1 \
+    || log 'alert webhook failed'
+)
 
 # Set once `workdir` exists; until then there is nothing to remove.
 workdir=''
@@ -332,7 +356,7 @@ $views_after") || fail 'could not merge the two view readings'
 for merged in "roles=$grant_roles" "crossSchemaViews=$cross_schema_views"; do
   case "${merged#*=}" in
     '"'*'"') ;;
-    *) fail "the merged ${merged%%=*} list is not a JSON string: '${merged#*=}'" ;;
+    *) fail "the merged ${merged%%=*} list is not a JSON string" ;;
   esac
 done
 log "roles the archive refers to: $grant_roles"
