@@ -30,3 +30,13 @@ test("percentile uses nearest rank and summarize groups by kind", () => {
   assert.deepEqual(summary.prices, { n: 1, p50: 5000, p95: 5000, p99: 5000 });
   assert.deepEqual(summary["market:trade"], { n: 2, p50: 10, p95: 30, p99: 30 });
 });
+
+test("Home trade cues retain the identifiers needed to match a visible coin row", () => {
+  const data = JSON.stringify({ coin_type: "0x2::sui::SUI", pool_key: "cetus:0x01", cursor: "5:0:1:0", side: "buy", timestamp_ms: 1_000 });
+  const event = parseSseBlock(`event: trade_cue\ndata: ${data}`);
+  assert.deepEqual(frameLag(event, 1_250), {
+    kind: "trade_cue", coin_type: "0x2::sui::SUI", pool_key: "cetus:0x01", side: "buy", cursor: "5:0:1:0",
+    lag_ms: 250, chain_ms: 1_000, received_ms: 1_250, hops: {},
+  });
+  assert.equal(frameLag({ ...event, data: '{"timestamp_ms":1000}' }, 1_250), null);
+});

@@ -27,7 +27,8 @@ export function frameLag(event, receivedMs) {
   const chain = frame && chainTime(event.event, frame);
   if (!chain) return null;
   const { chainMs, kind } = chain;
-  return { kind, lag_ms: receivedMs - chainMs, chain_ms: chainMs, received_ms: receivedMs, cursor: frame.cursor ?? null, hops: hopOffsets(frame, chainMs) };
+  const cue = kind === "trade_cue" ? { coin_type: frame.coin_type, pool_key: frame.pool_key ?? null, side: frame.side } : {};
+  return { kind, ...cue, lag_ms: receivedMs - chainMs, chain_ms: chainMs, received_ms: receivedMs, cursor: frame.cursor ?? null, hops: hopOffsets(frame, chainMs) };
 }
 
 function parseFrame(data) {
@@ -43,6 +44,11 @@ function parseFrame(data) {
 function chainTime(event, frame) {
   if (event === "market" && Number.isSafeInteger(frame.timestamp_ms)) {
     return { chainMs: frame.timestamp_ms, kind: `market:${frame.type}` };
+  }
+  if (event === "trade_cue" && Number.isSafeInteger(frame.timestamp_ms) &&
+      typeof frame.coin_type === "string" && typeof frame.cursor === "string" &&
+      (frame.side === "buy" || frame.side === "sell")) {
+    return { chainMs: frame.timestamp_ms, kind: event };
   }
   if (event !== "prices" || !Array.isArray(frame.prices) || !frame.prices.length) return null;
   const chainMs = Math.max(...frame.prices.map((price) => Number(price.as_of_ms)).filter(Number.isSafeInteger));
