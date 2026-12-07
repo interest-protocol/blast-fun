@@ -132,7 +132,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(portfolio.desktop, balances);
+  const dockAccount = useDockAccount(viewer.signedIn && !viewer.sessionPending, portfolio.desktop, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setDockOpen("hotkeys");
@@ -243,6 +243,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
+          onWallet={viewer.signedIn && !viewer.sessionPending ? () => openWallet("deposit") : undefined}
           pay={PAY_COIN[quick.pay]}
           quickBuy={{
             amount: quick.amount || null, presets: QUICK_PRESETS.desktop[quick.pay], onAmount: (amount) => home.setQuick({ ...quick, amount }),
@@ -322,13 +323,14 @@ function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp 
   return said;
 }
 
-/** The dock's account side: the portfolio (`usePortfolio`) and each pay coin's balance; null signed out or before the read. */
+/** The signing wallet's pay balances, even when its portfolio total is unavailable. */
 function useDockAccount(
+  signedIn: boolean,
   portfolio: Portfolio["desktop"],
   balances: Readonly<Record<QuickPay, string>> | null,
 ): DesktopDockProps["account"] {
   const { amountsHidden } = useShellPrefs();
-  if (!portfolio) return null;
+  if (!signedIn) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
   return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
 }

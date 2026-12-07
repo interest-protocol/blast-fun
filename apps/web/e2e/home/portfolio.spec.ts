@@ -103,12 +103,32 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
 
   const profile = page.getByRole("button", { name: "Account", exact: true });
   await profile.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
+  await profile.click();
+  await page.getByRole("menuitem", { name: "Wallets", exact: true }).click();
+  const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
+  await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
+  assert.equal(await wallets.getByRole("menuitem", { name: "Link wallet" }).getAttribute("href"), "/settings#settings-wallets");
+  assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   const pay = page.getByRole("radiogroup", { name: "Pay with" });
   await pay.getByRole("radio", { name: "Pay with SUI, balance 140.1" }).waitFor();
   await pay.getByRole("radio", { name: "Pay with USDC, balance 25" }).waitFor();
   await openSheet(page);
   await holding(page, "MOON").waitFor();
+  assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   assert.deepEqual(scopedViews, new Set(["summary", "full"]));
+});
+
+test("desktop: a missing signing identity keeps Deposit accessible and hides unrelated balances", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
+    route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const dock = page.getByRole("contentinfo", { name: "Portfolio and quick buy" });
+  await dock.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  assert.equal(await dock.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
 test("desktop: signed out, the dock has no portfolio and P opens nothing", async (t) => {

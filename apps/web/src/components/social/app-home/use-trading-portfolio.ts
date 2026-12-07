@@ -17,7 +17,7 @@ const noToken = async () => null;
 
 function useHomeWalletIdentity(enabled: boolean) {
   const viewer = useSocialViewer();
-  const { account } = useSocialAccount();
+  const { account, status } = useSocialAccount();
   const client = useAppQueryClient();
   const wallets = account?.wallets;
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
@@ -30,8 +30,13 @@ function useHomeWalletIdentity(enabled: boolean) {
   }, client);
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
+  const address = active ? embedded ?? verified : undefined;
+  const walletCount = wallets?.length ?? 0;
+  const identitySettled = status === "ready" && (walletCount === 0 || !identity.isPending);
   return {
-    address: active ? embedded ?? verified : undefined,
+    address,
+    unavailable: active && !address && (status === "error" || identitySettled),
+    walletCount,
     accountId: active ? account?.account_id : undefined,
     useShell: active && embedded !== undefined,
   };
@@ -53,7 +58,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const shell = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, accountId, useShell } = useHomeWalletIdentity(enabled);
+  const { address, unavailable, walletCount, accountId, useShell } = useHomeWalletIdentity(enabled);
   const wallet = useShell ? undefined : address;
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, wallet),
@@ -66,12 +71,14 @@ export function useHomeWalletPortfolio(enabled = true) {
       return false;
     },
   }, client);
+  const failed = unavailable || (Boolean(wallet) && scoped.isError && !scoped.data);
   return {
     accountId,
     address,
     wallet,
+    walletCount,
     portfolio: useShell ? shell.portfolio : wallet ? scoped.data ?? null : null,
-    shellState: useShell ? shell.state : scoped.isError && !scoped.data ? PORTFOLIO_UNAVAILABLE : null,
+    shellState: useShell ? shell.state : failed ? PORTFOLIO_UNAVAILABLE : null,
     summaryUpdatedAt: useShell ? client.getQueryState(queryKeys.me.portfolioRead())?.dataUpdatedAt : scoped.dataUpdatedAt,
     refresh: shell.refresh,
   };

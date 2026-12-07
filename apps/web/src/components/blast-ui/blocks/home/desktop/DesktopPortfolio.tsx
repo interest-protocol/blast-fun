@@ -142,10 +142,12 @@ function todaySaid(today: DesktopMove | null): string {
  * Buy; it opens as a modal centred on the window, portalled to the Blast UI root, so `children` is
  * simply the rest of the dock.
  */
-export function DesktopPortfolio({ portfolio, children }: Readonly<{ portfolio: DesktopPortfolioProps | null; children: (left: ReactNode) => ReactNode }>) {
+export function DesktopPortfolio({ portfolio, onWallet, children }: Readonly<{ portfolio: DesktopPortfolioProps | null; onWallet?: () => void; children: (left: ReactNode) => ReactNode }>) {
   const [own, setOwn] = useState(false);
   const container = usePortalContainer();
-  if (!portfolio) return <div className={styles.host}>{children(null)}</div>;
+  if (!portfolio) {
+    return <div className={styles.host}>{children(onWallet ? <div className="pf-l"><WalletButton onPress={onWallet} /></div> : null)}</div>;
+  }
   const shown = portfolio.open ?? own;
   const setOpen = (open: boolean) => {
     setOwn(open);
@@ -199,11 +201,15 @@ function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps;
         * reader to work out from an arrow's direction whether money was coming in or going out, and
         * the bridge has no direction to read at all; one word says it instead.
         */}
-      <div className="pf-io">
-        <KitButton icon={<WalletIcon />} onClick={portfolio.onDeposit} size="xs" variant="line">
-          Wallet
-        </KitButton>
-      </div>
+      <WalletButton onPress={portfolio.onDeposit} />
+    </div>
+  );
+}
+
+function WalletButton({ onPress }: Readonly<{ onPress: () => void }>) {
+  return (
+    <div className="pf-io">
+      <KitButton icon={<WalletIcon />} onClick={onPress} size="xs" variant="line">Wallet</KitButton>
     </div>
   );
 }

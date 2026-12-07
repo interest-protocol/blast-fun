@@ -162,8 +162,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, wallet, portfolio, shellState, summaryUpdatedAt, refresh } = useHomeWalletPortfolio();
+  const { accountId, address, wallet, walletCount, portfolio, shellState, summaryUpdatedAt, refresh } = useHomeWalletPortfolio();
   const { hasOther } = useAccountWallets();
+  const allWallets = hasOther || walletCount > 1;
   const name = useWalletSuiName(address);
   const walletLabel = homeWalletLabel(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
@@ -394,7 +395,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
     walletLabel,
-    allWallets: hasOther,
+    allWallets,
     compactTotal: figures.compactTotal,
     pricedSubtotal: state.status === "ready" && !hidden && state.summary.total_usd === null && state.summary.unpriced_assets,
     sellSlippagePct: homeSlippage(home.quick.slippageBps) / 100,
@@ -408,7 +409,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, walletLabel, hasOther) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, walletLabel, allWallets) : null;
 
   return {
     state,

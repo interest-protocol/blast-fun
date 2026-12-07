@@ -32,6 +32,7 @@ import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withd
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
 import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
+import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
@@ -46,23 +47,25 @@ export function AccountSwitchItems({ closeMenu, home = false }: Readonly<{ close
   const privyAvailable = usePrivySessionMounted();
   const wallet = useWalletSession();
 
-  if (!viewer.signedIn || viewer.sessionPending || !wallet.available || !privyAvailable) {
+  if (!viewer.signedIn || viewer.sessionPending || !wallet.available || (!home && !privyAvailable)) {
     return null;
   }
 
   const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
-  return <AccountChoices active={active} closeMenu={closeMenu} home={home} walletScope={walletScope} />;
+  return <AccountChoices active={active} closeMenu={closeMenu} home={home} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
 
-function AccountChoices({ active, closeMenu, home, walletScope }: Readonly<{
+function AccountChoices({ active, closeMenu, home, privyAvailable, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
   home: boolean;
+  privyAvailable: boolean;
   walletScope: string;
 }>) {
   const privy = usePrivySession();
   const wallet = useWalletSession();
+  const { account } = useSocialAccount();
   const client = useAppQueryClient();
   const run = useShellActions();
   const toast = useToast();
@@ -149,16 +152,16 @@ function AccountChoices({ active, closeMenu, home, walletScope }: Readonly<{
           <AccountRow session="wallet" name={walletName} address={walletAddress} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
-      {privy.ready && !privy.authenticated && active === "wallet" && (
+      {privyAvailable && privy.ready && !privy.authenticated && active === "wallet" && (
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
       )}
       {!wallet.active && active === "privy" && (
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
       )}
-      {home && wallet.active && (
+      {home && (
         <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/settings#settings-wallets">Link wallet</BlastMenuLinkItem>
       )}
-      {home && wallet.active && privy.authenticated && (
+      {home && ((wallet.active && privy.authenticated) || (account?.wallets.length ?? 0) > 1) && (
         <BlastMenuLinkItem className={clsx(styles.mitem, styles.accountChoice)} href="/portfolio">All wallets</BlastMenuLinkItem>
       )}
     </BlastSubmenu>
