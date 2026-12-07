@@ -29,6 +29,8 @@ alert() (
   title='' impact='' action='' color=0
   case "$BACKUP_ALERT_WEBHOOK_URL" in
     https://discord.com/api/*|https://discordapp.com/api/*|https://canary.discord.com/api/*|https://ptb.discord.com/api/*|https://canary.discordapp.com/api/*|https://ptb.discordapp.com/api/*)
+      # Fragments stay on the client and are never part of a webhook request.
+      BACKUP_ALERT_WEBHOOK_URL=${BACKUP_ALERT_WEBHOOK_URL%%\#*}
       base=${BACKUP_ALERT_WEBHOOK_URL%%\?*}
       query=${BACKUP_ALERT_WEBHOOK_URL#"$base"}
       base=${base%/}
