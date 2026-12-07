@@ -58,6 +58,18 @@ test("view: a coin nobody traded shows no percentage, whatever the dollar price 
   assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
 });
 
+test("a lane placeholder cannot confirm nobody traded", () => {
+  const quiet = coin("quiet", { last_trade_ms: null, change_24h_bps: null });
+  const activity = {
+    ...quiet.activity, participants: 0, events: 0, buyers: 0, sellers: 0, from_ms: NOW,
+  };
+  const ctx = { column: "new", hot: false, nowMs: NOW } as const;
+  const laneOnly = { ...quiet, activity };
+  const full = { ...quiet, activity: { ...activity, from_ms: NOW - 86_400_000 } };
+  assert.equal(homeCoinView(laneOnly, liveFigures(laneOnly), ctx).changeMissing, "no-baseline");
+  assert.equal(homeCoinView(full, liveFigures(full), ctx).changeMissing, "no-trades");
+});
+
 test("claim-only activity cannot turn quote repricing into a coin move", () => {
   const ordinary = coin("active");
   const claimed = coin("quiet", {

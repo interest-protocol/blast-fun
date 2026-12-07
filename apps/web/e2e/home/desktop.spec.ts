@@ -10,6 +10,7 @@ import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts"
 import type { Locator, Page, Request } from "playwright-core";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
+import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { openHome, VIEWER } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
@@ -405,6 +406,79 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
+});
+
+test("desktop: Launches grid keeps market cap, social links, bonding and charts visible", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  await page.getByRole("radio", { name: "Grid" }).click();
+
+  const pico = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
+  await pico.getByText("Market cap", { exact: true }).waitFor();
+  await pico.getByText("$6.7K", { exact: true }).waitFor();
+  assert.equal(await pico.getByRole("link", { name: "Pico website" }).getAttribute("href"), "https://pico.example");
+  await pico.getByRole("link", { name: "Pico website" }).click({ trial: true });
+  await pico.getByRole("link", { name: "Pico on X" }).click({ trial: true });
+  const [card, x, telegram, image, track, bonding] = await Promise.all([
+    pico.boundingBox(),
+    pico.getByRole("link", { name: "Pico on X" }).boundingBox(),
+    pico.getByRole("link", { name: "Pico on Telegram" }).boundingBox(),
+    pico.locator(".gc-img").boundingBox(),
+    pico.locator("progress").boundingBox(),
+    pico.locator("progress + span").boundingBox(),
+  ]);
+  assert.ok(card && x && telegram && Math.abs((x.x + telegram.x + telegram.width) / 2 - card.x - card.width / 2) <= 1);
+  assert.ok(image && track && bonding && track.y > image.y + image.height);
+  assert.ok(track.height <= 3 && Math.abs(track.y + track.height / 2 - bonding.y - bonding.height / 2) <= 1);
+
+  await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduated" }).click();
+  const august = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
+  await august.locator("svg.k-spark").waitFor();
+  assert.equal(await august.locator("progress").count(), 0);
+
+  await page.locator("body").press("/");
+  const search = page.getByRole("dialog", { name: "Search", exact: true });
+  await search.waitFor();
+  const scrim = page.locator(".k-scrim").filter({ visible: true });
+  await scrim.waitFor();
+  await assertEventually(async () => {
+    const dialog = await search.boundingBox();
+    const backdrop = await scrim.boundingBox();
+    if (!dialog || !backdrop) return false;
+    return Math.abs(dialog.x + dialog.width / 2 - backdrop.x - backdrop.width / 2) <= 1
+      && Math.abs(dialog.y + dialog.height / 2 - backdrop.y - backdrop.height / 2) <= 1;
+  }, "Search centered on the backdrop");
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Trending" }).click();
+  const trending = page.getByRole("list", { name: "Trending", exact: true });
+  const trendingPico = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
+  await trendingPico.getByRole("link", { name: "Pico website" }).waitFor();
+  const trendingAugust = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
+  await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
+});
+
+test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const post = (entry_id: string) => feedItem({
+    entry_id,
+    actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" },
+    presale: fixturePresale({ icon_url: "" }),
+  });
+  await page.route(/\/api\/social\/feed\?/, (route) => route.fulfill({
+    json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
+  }));
+  await row("MOON").waitFor();
+  await page.getByRole("tab", { name: "Posts" }).click();
+  const posts = page.getByRole("tabpanel", { name: "Posts" }).locator(".hp");
+  await posts.nth(1).waitFor();
+  const firstInList = await posts.nth(0).boundingBox();
+  const secondInList = await posts.nth(1).boundingBox();
+  assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const firstInGrid = await posts.nth(0).boundingBox();
+  const secondInGrid = await posts.nth(1).boundingBox();
+  assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
 });
 
 test("desktop: Trending's timeframe changes the read and reaching the list end raises its limit", async (t) => {

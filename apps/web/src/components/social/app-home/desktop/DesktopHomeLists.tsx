@@ -261,7 +261,8 @@ const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 ho
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
  * board's table (each figure header sorts the rows shown); reaching the end reads a longer page, up to 50.
  */
-export function TrendingPanel({ view, window, onWindow, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+export function TrendingPanel({ board, view, window, onWindow, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
+  board: Board["board"];
   live: boolean;
   view: DesktopView;
   window: TrendingWindow;
@@ -279,6 +280,13 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
   const kept = rows.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true));
   const ordered = sortByFigure(trendingRows(kept, sort, (row) => figuresOf(row).changeBps), tableSort,
     (row, key) => trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key));
+  const boardLinks = useMemo(() => new Map(
+    board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
+  ), [board]);
+  const cards = view === "grid" ? ordered.map((row) => {
+    const links = boardLinks.get(statKey(row.coin_type));
+    return links ? { ...row, links } : row;
+  }) : ordered;
   const table = () => {
     const buys = new Map<string, RowBuy>();
     const tableRows = ordered.map((row, index) => {
@@ -303,7 +311,7 @@ export function TrendingPanel({ view, window, onWindow, filter, presses, onMore,
     </div>
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={page.failed ? "Trending did not load" : rows.length > 0 ? "No match" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={page.loading} pops={pops} rows={ordered} showEmptyDance={!page.retry && !page.pending} view={view} />
+        loading={page.loading} pops={pops} rows={cards} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />

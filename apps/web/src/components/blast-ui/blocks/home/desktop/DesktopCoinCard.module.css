@@ -17,31 +17,90 @@
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/*
- * The bonding track's fill. The board writes `--p` as an inline style; a page under this app's
- * content policy drops style attributes altogether, so the percentage arrives as `data-p` and each
- * step has its own rule, the way `ringColor` carries the ring's colour. The track is 14px wide, so
- * a step of five is under a pixel and nothing is lost by rounding to it.
- */
-.fill[data-p="0"] { --p: 0%; }
-.fill[data-p="5"] { --p: 5%; }
-.fill[data-p="10"] { --p: 10%; }
-.fill[data-p="15"] { --p: 15%; }
-.fill[data-p="20"] { --p: 20%; }
-.fill[data-p="25"] { --p: 25%; }
-.fill[data-p="30"] { --p: 30%; }
-.fill[data-p="35"] { --p: 35%; }
-.fill[data-p="40"] { --p: 40%; }
-.fill[data-p="45"] { --p: 45%; }
-.fill[data-p="50"] { --p: 50%; }
-.fill[data-p="55"] { --p: 55%; }
-.fill[data-p="60"] { --p: 60%; }
-.fill[data-p="65"] { --p: 65%; }
-.fill[data-p="70"] { --p: 70%; }
-.fill[data-p="75"] { --p: 75%; }
-.fill[data-p="80"] { --p: 80%; }
-.fill[data-p="85"] { --p: 85%; }
-.fill[data-p="90"] { --p: 90%; }
-.fill[data-p="95"] { --p: 95%; }
-/* The full step is only ever reached by a curve that has actually filled (`fillStep`). */
-.fill[data-p="100"] { --p: 100%; }
+.social:global(.gc-so) { inline-size: 1.5rem; block-size: 1.5rem; }
+.social:global(.gc-so)::after { content: none; }
+
+.byline:global(.gc-m)[data-socials="true"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  overflow: visible;
+}
+
+.byline:global(.gc-m) > .socials:not(:empty) {
+  display: flex;
+  gap: .25rem;
+  overflow: visible;
+}
+.socials:empty { display: none; }
+
+@media (pointer: coarse) {
+  .byline:global(.gc-m)[data-socials="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .byline:global(.gc-m) > .socials:not(:empty) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
+  }
+  .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
+}
+
+.age { flex: 0 0 auto; margin-inline-start: auto; color: var(--c-muted, #98989F); font-size: .75rem; }
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: .25rem;
+  margin-block-start: .25rem;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  white-space: nowrap;
+}
+
+.metric > strong { color: var(--c-ink, #F5F5F7); font-weight: 600; }
+.metric:last-child { align-items: end; }
+
+.chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .375rem;
+  block-size: 1.75rem;
+  margin-block: .125rem;
+}
+.chart > svg { display: block; inline-size: 100%; block-size: 100%; }
+.chartPeriod { color: var(--c-muted, #98989F); font-size: .75rem; }
+
+.bonding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: .375rem;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonding > span { justify-self: end; }
+
+.track {
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: .125rem;
+  border: 0;
+  border-radius: var(--r-xs);
+  overflow: hidden;
+  background: var(--c-track, #2C2C33);
+}
+
+.track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
+.track::-webkit-progress-value { background: var(--ring, #98989F); }
+.track::-moz-progress-bar { background: var(--ring, #98989F); }

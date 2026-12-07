@@ -5,17 +5,19 @@ import { sparkPaths } from "./sparkline-data.ts";
  * - `row`: before the figures in a desktop list row (`lr-spark`, 64 x 24).
  * - `table`: a desktop Trending table cell (96 x 28); `table-s` the narrower one (80 x 24).
  * - `card`: across the foot of a grid card's picture (`gc-sp`), sized by kit.css.
+ * - `card-body`: the chart below a grid card’s figures, sized by its wrapper.
  * - `image`: across the foot of a list picture (`.lg-img`), sized by kit.css.
  * - `posts`: a Posts coin chip (`hp-sp`, 64 x 24 from kit.css, hidden on narrow screens).
  * `card` and `image` sit inside a picture already hidden from assistive tech.
  */
-export type SparkForm = "row" | "table" | "table-s" | "card" | "image" | "posts";
+export type SparkForm = "row" | "table" | "table-s" | "card" | "card-body" | "image" | "posts";
 
 const FORMS: Readonly<Record<SparkForm, Readonly<{ className: string; width?: number; height?: number; hidden: boolean }>>> = {
   row: { className: "k-spark lr-spark", width: 64, height: 24, hidden: true },
   table: { className: "k-spark", width: 96, height: 28, hidden: true },
   "table-s": { className: "k-spark", width: 80, height: 24, hidden: true },
   card: { className: "k-spark gc-sp", hidden: false },
+  "card-body": { className: "k-spark", hidden: true },
   image: { className: "k-spark", hidden: false },
   posts: { className: "k-spark hp-sp", hidden: true },
 };

@@ -20,3 +20,18 @@
   flex-wrap: wrap;
   column-gap: 0.5rem;
 }
+
+.panel .gridWrap:global(.hp-wrap) {
+  grid-template-columns: minmax(0, 1fr) 18.75rem;
+}
+
+.panel .grid:global(.hp-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  margin-inline: 0;
+}
+
+@container (max-width: 960px) {
+  .panel .gridWrap:global(.hp-wrap) { grid-template-columns: minmax(0, 1fr); }
+}

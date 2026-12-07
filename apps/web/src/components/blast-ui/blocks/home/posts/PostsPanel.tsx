@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
+import clsx from "clsx";
 import type { Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -23,6 +24,7 @@ const SORTS = [
 
 export type PostsPanelProps = Readonly<{
   frame: "desktop" | "phone";
+  view?: "list" | "grid";
   posts: readonly PostView[];
   handlers: PostHandlers;
   /** The sort control's choice. */
@@ -45,20 +47,6 @@ export type PostsPanelProps = Readonly<{
   onOpenCall?: (id: string) => void;
 }>;
 
-function postList(props: PostsPanelProps, Post: typeof DesktopPost | typeof PhonePost) {
-  const { posts, handlers } = props;
-  return props.loading ? <SkeletonRows count={4} label="Loading posts" /> : posts.length ? (
-    <div className="hp-grid">
-      {posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />)}
-    </div>
-  ) : props.empty ? (
-    <div className={styles.empty}>
-      <p className="k-row-sub">{props.empty}</p>
-      {props.onRetry ? <KitButton onClick={props.onRetry} size="sm">Retry</KitButton> : null}
-    </div>
-  ) : null;
-}
-
 /**
  * The Posts tab's panel. Desktop: the feed (sort, new-posts pill, the cards, loading more) beside
  * the rail, as the board's `hp-cq` grid. Phone: the list's hidden heading, then the docked
@@ -66,14 +54,14 @@ function postList(props: PostsPanelProps, Post: typeof DesktopPost | typeof Phon
  */
 export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   const { frame, posts, newPosts, onShowNew } = props;
-  const Post = frame === "desktop" ? DesktopPost : PhonePost;
+  const grid = frame === "desktop" && props.view === "grid";
   const pill = newPosts ? (
     <Button className="np" onClick={onShowNew}>
       <UpArrowIcon form={frame} />
       {newPosts}
     </Button>
   ) : null;
-  const list = postList(props, Post);
+  const list = <PostList {...props} grid={grid} />;
   const sort = posts.length > 0 && props.onSort ? (
     <SegTabs aria-label="Sort posts" className="hp-seg" items={SORTS} onValueChange={props.onSort}
       size="sm" value={props.sort ?? "latest"} />
@@ -98,7 +86,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className="hp-wrap">
+        <div className={clsx("hp-wrap", grid && styles.gridWrap)}>
           <div className="hp-feed">
             <div className="hp-head">
               {sort}
@@ -112,4 +100,22 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       </div>
     </div>
   );
+}
+
+function PostList({ frame, grid, posts, handlers, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean }>) {
+  if (loading) return <SkeletonRows count={4} label="Loading posts" />;
+  if (posts.length) {
+    const Post = frame === "desktop" ? DesktopPost : PhonePost;
+    return (
+      <div className={clsx("hp-grid", grid && styles.grid)}>
+        {posts.map((post) => <Post handlers={handlers} key={post.id} post={post} />)}
+      </div>
+    );
+  }
+  return empty ? (
+    <div className={styles.empty}>
+      <p className="k-row-sub">{empty}</p>
+      {onRetry ? <KitButton onClick={onRetry} size="sm">Retry</KitButton> : null}
+    </div>
+  ) : null;
 }

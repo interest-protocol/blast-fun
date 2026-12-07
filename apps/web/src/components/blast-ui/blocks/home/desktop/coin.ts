@@ -35,6 +35,7 @@ export type DesktopCoin = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
+  sparkPeriod?: "24h" | "Live";
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
