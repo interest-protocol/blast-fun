@@ -20,7 +20,7 @@
 .social:global(.gc-so) { inline-size: 1.5rem; block-size: 1.5rem; }
 .social:global(.gc-so)::after { content: none; }
 
-.byline:global(.gc-m):has(> .socials:not(:empty)) {
+.byline:global(.gc-m)[data-socials="true"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   overflow: visible;
@@ -34,7 +34,7 @@
 .socials:empty { display: none; }
 
 @media (pointer: coarse) {
-  .byline:global(.gc-m):has(> .socials:not(:empty)) {
+  .byline:global(.gc-m)[data-socials="true"] {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 0;
   }
