@@ -20,8 +20,13 @@ const BATCH = 500;
 const MAX_EVENTS = 1_000_000;
 
 export class ReplayLimitReached extends Error {
-  constructor() {
+  readonly date: string;
+  readonly fromCheckpoint: string;
+
+  constructor(endMs: number, fromCheckpoint: string) {
     super("DefiLlama event replay limit reached for this interval");
+    this.date = new Date(endMs - 1).toISOString().slice(0, 10);
+    this.fromCheckpoint = fromCheckpoint;
   }
 }
 
@@ -250,7 +255,7 @@ async function replayReceipts(
     );
     seen += page.rows.length;
     if (seen > MAX_EVENTS) {
-      throw new ReplayLimitReached();
+      throw new ReplayLimitReached(end, fromCheckpoint);
     }
     for (const row of page.rows) {
       accounting.apply(row);

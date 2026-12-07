@@ -53,18 +53,35 @@ test("a failed hourly run defers the daily retry on a shared primary", async () 
 });
 
 test("a replay-limited hourly pass attempts one daily repair and reports the failed hour", async () => {
-  const limit = new ReplayLimitReached();
+  const limit = new ReplayLimitReached(Date.parse("2026-12-05T00:00:00Z"), "200");
   let repairs = 0;
   await assert.rejects(publishScheduled(true, async () => { throw limit; }, async () => {
     repairs += 1;
+    return { date: "2026-12-03", checkpoint: "250" };
   }), (error) => error === limit);
   assert.equal(repairs, 1);
   assert.match(failureLine(limit), /replay limit reached/);
 });
 
+test("a completed older daily repair reports when it cannot advance the failed hour", async (t) => {
+  const logged = t.mock.method(console, "warn", () => {});
+  const limit = new ReplayLimitReached(Date.parse("2026-12-05T00:00:00Z"), "200");
+  assert.equal(limit.date, "2026-12-04");
+  for (const repaired of [
+    { date: "2026-12-02", checkpoint: "150" },
+    { date: "2026-12-04", checkpoint: "300" },
+    undefined,
+  ]) {
+    await assert.rejects(publishScheduled(true, async () => { throw limit; }, async () => repaired),
+      (error) => error === limit);
+  }
+  assert.equal(logged.mock.calls.length, 3);
+  assert.match(logged.mock.calls[0].arguments.join(" "), /did not advance/);
+});
+
 test("a failed daily repair is reported without replacing the hourly replay error", async (t) => {
   const logged = t.mock.method(console, "error", () => {});
-  const limit = new ReplayLimitReached();
+  const limit = new ReplayLimitReached(Date.parse("2026-12-05T00:00:00Z"), "200");
   let attempts = 0;
   await assert.rejects(publishScheduled(true, async () => { throw limit; }, async () => {
     attempts += 1;

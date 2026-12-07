@@ -157,10 +157,9 @@ type Publisher = {
 
 async function publishDay({ source, reporting, profile, now, options }: Publisher, date: string) {
   const replayBase = await loadReplayBase(reporting, profile, date);
-  await publish(
-    reporting,
-    await collectDay(source, profile, date, now, { ...options, replayBase }),
-  );
+  const day = await collectDay(source, profile, date, now, { ...options, replayBase });
+  await publish(reporting, day);
+  return { date, checkpoint: day.source.checkpoint };
 }
 
 export type HourSteps = {
@@ -214,7 +213,7 @@ export async function publishHours(
 export async function publishScheduled(
   allowPrimarySource: boolean,
   publishMissingHours: () => Promise<void>,
-  ensureDaily: () => Promise<void>,
+  ensureDaily: () => Promise<{ date: string; checkpoint: string } | void>,
 ) {
   try {
     await publishMissingHours();
@@ -223,7 +222,10 @@ export async function publishScheduled(
     if (!allowPrimarySource) await ensureDaily();
     else if (error instanceof ReplayLimitReached) {
       try {
-        await ensureDaily();
+        const repaired = await ensureDaily();
+        if (!repaired || repaired.date >= error.date || BigInt(repaired.checkpoint) <= BigInt(error.fromCheckpoint)) {
+          console.warn("Daily repair did not advance the replay base for the failed hourly interval", error.date);
+        }
       } catch (repairError) {
         console.error("Daily repair:", failureLine(repairError));
       }
@@ -242,7 +244,7 @@ async function ensureDailySummary(publisher: Publisher, date: string) {
   const { reporting, profile } = publisher;
   if (publisher.options.allowPrimarySource) {
     const missingDay = await oldestUnpublishedDay(reporting, profile, date);
-    if (missingDay) await publishDay(publisher, missingDay);
+    if (missingDay) return publishDay(publisher, missingDay);
     return;
   }
   const previous = await reportingReads(reporting, profile)
@@ -254,7 +256,7 @@ async function ensureDailySummary(publisher: Publisher, date: string) {
       throw error;
     });
   if (!previous?.summary.daily_fees || !previous.summary.daily_launch_stats) {
-    await publishDay(publisher, date);
+    return publishDay(publisher, date);
   }
 }
 
