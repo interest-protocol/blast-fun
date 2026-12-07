@@ -360,6 +360,20 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
   return [celebration, land] as const;
 }
 
+/** Recovery replaces the focused retry button. Keep keyboard navigation in the dialog. */
+function useLaunchSheetTransition(funding: boolean, open: boolean) {
+  const body = useRef<HTMLDivElement>(null);
+  const previous = useRef<boolean | null>(null);
+  useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
+  useLayoutEffect(() => {
+    if (open && previous.current !== null && previous.current !== funding && document.activeElement === document.body) {
+      body.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    }
+    previous.current = open ? funding : null;
+  }, [funding, open]);
+  return body;
+}
+
 /** Keep the same footprint during progress and wallet funding, including a retry. */
 function launchSheetClass(state: LaunchState) {
   const active = state.publishedLaunchId === null && (state.publishError === null || state.deposit !== null);
@@ -392,20 +406,6 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
       {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={state.deposit ? null : note} onLaunch={state.saveConflict ? close : onLaunch} returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
-}
-
-/** Recovery replaces the focused retry button. Keep keyboard navigation in the dialog. */
-function useLaunchSheetTransition(funding: boolean, open: boolean) {
-  const body = useRef<HTMLDivElement>(null);
-  const previous = useRef<boolean | null>(null);
-  useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
-  useLayoutEffect(() => {
-    if (open && previous.current !== null && previous.current !== funding && document.activeElement === document.body) {
-      body.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
-    }
-    previous.current = open ? funding : null;
-  }, [funding, open]);
-  return body;
 }
 
 function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
