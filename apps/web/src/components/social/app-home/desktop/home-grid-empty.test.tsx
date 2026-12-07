@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { QueryClient, useQuery } from "@tanstack/react-query";
+
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
@@ -16,7 +18,10 @@ const noop = () => {};
 
 function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; prefs?: AppHomePrefs }>) {
   const home = useHomeController(prefs, noop);
-  const read = useQuery({ queryKey: ["fixture"], queryFn: () => new Promise<never>(() => {}) }, new QueryClient());
+  const read = useQuery({
+    queryKey: ["fixture"], queryFn: () => new Promise<AppHome>(() => {}),
+    initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
+  }, new QueryClient());
   return <LaunchesPanel
     balances={null}
     board={pending ? null : emptyBoard}
@@ -80,7 +85,7 @@ test("the settled phone grid shows the mascot inside its swipeable lane", () => 
 });
 
 test("a failed refresh needs a live result for the selected lane", () => {
-  const failed = { isError: true, isPlaceholderData: false };
+  const failed = { isError: true, isPending: false, isPlaceholderData: false };
   const live = {
     views: { graduating: { coins: new Map(), order: { "5m": [], "1h": [], "6h": [], "24h": [] }, seq: 1 } },
     trails: new Map(),
@@ -92,4 +97,5 @@ test("a failed refresh needs a live result for the selected lane", () => {
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "graduating"), true);
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "new"), false);
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "stale" }, "graduating"), false);
+  assert.equal(hasCurrentHomeLane({ ...failed, isError: false, isPending: true }, { ...live, health: "live" }, "new"), false);
 });

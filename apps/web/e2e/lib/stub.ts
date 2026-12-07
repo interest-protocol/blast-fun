@@ -15,7 +15,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const stub = {
   /** Back to the seed board (the board's first frame) in `mode` (default freeze); clears the request log and sessions. */
-  reset: (mode: StubMode = "freeze", options: { autoTicker?: boolean; legacyLaneMetrics?: boolean } = {}) => call<{ ok: true }>("reset", { mode, ...options }),
+  reset: (mode: StubMode = "freeze", options: { autoTicker?: boolean; legacyLaneMetrics?: boolean; homeHttpUnavailable?: boolean } = {}) => call<{ ok: true }>("reset", { mode, ...options }),
   freeze: () => call<{ mode: StubMode }>("mode", { mode: "freeze" }),
   walk: () => call<{ mode: StubMode }>("mode", { mode: "walk" }),
   /** Whether each new socket gets the ticker's STONE buy 1.5 s after it opens (default on). */

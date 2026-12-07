@@ -39,6 +39,7 @@ export type HomeOptions = {
   /** Keep the stub's automatic ticker buy on each new socket (default false under freeze, true under walk). */
   autoTicker?: boolean;
   legacyLaneMetrics?: boolean;
+  homeHttpUnavailable?: boolean;
 };
 
 type LiveScope = "market" | "home_lanes" | `home:${AppHomeColumn}` | `pool:${string}`;
@@ -212,7 +213,11 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   const frame = options.frame ?? "desktop";
   const mode = options.stubMode ?? "freeze";
   await lockStub();
-  await stub.reset(mode, { autoTicker: options.autoTicker ?? mode === "walk", legacyLaneMetrics: options.legacyLaneMetrics });
+  await stub.reset(mode, {
+    autoTicker: options.autoTicker ?? mode === "walk",
+    legacyLaneMetrics: options.legacyLaneMetrics,
+    homeHttpUnavailable: options.homeHttpUnavailable,
+  });
 
   const context = await (await getBrowser()).newContext({
     viewport: FRAMES[frame],

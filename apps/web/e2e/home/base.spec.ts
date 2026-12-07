@@ -67,6 +67,29 @@ for (const frame of FRAMES) {
     else assert.equal(await home.page.locator("h3").first().innerText(), "New");
   });
 
+  test(`${frame}: Launches loads and updates over the socket when Home HTTP returns 503`, async (t) => {
+    const home = await openHome(t, { frame, homeHttpUnavailable: true });
+    const snapshot = await home.context.request.get("/api/app/home?window=24h&live_metrics=1");
+    assert.equal(snapshot.status(), 503);
+
+    await home.live({ scope: "home:new" });
+    const moon = home.row("MOON");
+    await moon.waitFor();
+    await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
+    await moon.locator('[data-holder-count="321"]').waitFor();
+    await moon.locator('[title="24h volume: $723"]').waitFor();
+
+    await home.context.setOffline(true);
+    await moon.waitFor();
+    const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
+    await home.context.setOffline(false);
+    await reconnected;
+    await home.live({ scope: "home:new" });
+    await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
+    await moon.locator('[data-holder-count="322"]').waitFor();
+    await moon.locator('[title="24h volume: $724"]').waitFor();
+  });
+
   test(`${frame}: the Launches, Trending, Following and Posts tabs each open their list`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();

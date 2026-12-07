@@ -37,6 +37,7 @@ import { useHomePools } from "./use-home-pools";
  * cadence, so an outage or a 429 is not polled flat every 30 s.
  */
 const BOARD_REFRESH_MS = 30_000;
+const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
 const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
@@ -98,27 +99,29 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
     refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
-  const lanesLive = useHomeLive(data !== undefined, followed);
+  const lanesLive = useHomeLive(followed);
   const laneless = lanesLive.laneless;
   const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
   const usesPools = followed.length > 0 && (laneless || legacyMetrics);
+  const hasLaneBoard = !laneless && followed.some((lane) => lanesLive.views[lane] !== undefined);
   // Basic lanes still own the order. The visible pools supply dated holder and volume observations.
   const boardRef = useRef<Board | null>(null);
-  const pools = useHomePools(data !== undefined && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
+  const pools = useHomePools((data !== undefined || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
   const live = laneless ? pools : lanesLive;
-  // While the lanes are down or stale, the 30 s recovery read is the board: kept lanes would hide its coins.
-  const lanesUp = !laneless && lanesLive.health === "live";
+  // Prefer HTTP during a socket outage when it has answered. Otherwise keep the last lane view while reconnecting.
+  const showLaneBoard = hasLaneBoard && (lanesLive.health === "live" || data === undefined);
   const stats = useMemo(() => {
     if (laneless) return pools.stats;
-    const lane = lanesUp ? laneStats(lanesLive.views) : NO_STATS;
+    const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
     // Keep accepted observations across reconnects. A newer HTTP snapshot can replace them independently.
     return legacyMetrics ? withLegacyPoolMetrics(lane, pools.stats) : lane;
-  }, [laneless, lanesUp, lanesLive.views, legacyMetrics, pools.stats]);
+  }, [laneless, showLaneBoard, lanesLive.views, legacyMetrics, pools.stats]);
   const board = useMemo(() => {
-    if (!data) return null;
-    if (laneless) return liveBoard(data.columns, pools.launches, stats);
-    return liveBoard(lanesUp ? laneBoard(data.columns, lanesLive.views, LAUNCHES_WINDOW) : data.columns, [], stats);
-  }, [data, laneless, lanesUp, lanesLive.views, pools.launches, stats]);
+    if (!data && !showLaneBoard) return null;
+    const columns = data?.columns ?? EMPTY_BOARD;
+    if (laneless) return liveBoard(columns, pools.launches, stats);
+    return liveBoard(showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns, [], stats);
+  }, [data, laneless, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
@@ -133,15 +136,16 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setPools(viewed), [poolKey, setPools]);
 
+  const hasBoard = board !== null;
   const all = useMemo(() => board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [], [board]);
   const graduated = useMemo(() => board?.graduated ?? [], [board]);
-  const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], data !== undefined);
-  const trades = useHomeTrades(all, data !== undefined);
+  const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], hasBoard);
+  const trades = useHomeTrades(all, hasBoard);
   const onPriceTrade = onTradeCue === undefined ? undefined : (trade: MarketTradeCue) => {
     onTradeCue(trade);
     trades.onTrade(trade);
   };
-  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], data !== undefined, onPriceTrade);
+  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
   const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
@@ -161,11 +165,11 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
 }
 
 export function hasCurrentHomeLane(
-  read: Pick<ReturnType<typeof useHomeBoard>["read"], "isError" | "isPlaceholderData">,
+  read: Pick<ReturnType<typeof useHomeBoard>["read"], "isError" | "isPending" | "isPlaceholderData">,
   live: ReturnType<typeof useHomeBoard>["live"],
   lane: AppHomeColumn,
 ): boolean {
-  return (!read.isError && !read.isPlaceholderData)
+  return (!read.isError && !read.isPending && !read.isPlaceholderData)
     || ("views" in live && live.health === "live" && live.views[lane] !== undefined);
 }
 

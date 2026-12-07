@@ -211,19 +211,20 @@ export function LaunchesPanel({ read, board, live, figuresOf, pops, view, onView
     <div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = visible(column);
+        const hasLane = rows.length > 0 || hasCurrentHomeLane(read, live, column);
         return (
           <div className={styles.lane} key={column}
             onPointerLeave={(event) => { if (mouse(event)) release(); }}
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
               arrival={glow.lanes.has(column) ? glow.seq : undefined}
-              empty={emptyWord(failed, board, column)}
+              empty={emptyWord(read.isError && !hasLane, board, column)}
               filter={laneFilterOf(column, home.choice(column))}
               filtersOpen={filtersOpen === column}
               hidden={UNBACKED_FIELDS[column]}
               lane={column}
-              loading={board === null && !read.isError}
-              showEmptyDance={column === "graduating" && board?.[column].length === 0}
+              loading={!hasLane && !read.isError}
+              showEmptyDance={hasLane && column === "graduating" && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
               onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
               title={LANE_WORD[column]}

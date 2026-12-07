@@ -40,7 +40,7 @@ const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: []
  * per-tab pool path it used before the lane feed. The lanes' last batch of arrivals is cleared then,
  * so coming back to lanes never replays it.
  */
-export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): HomeLive {
+export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
   const [laneState, setLaneState] = useState<MarketStreamState | null>(null);
   const laneless = laneState === "unavailable";
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
@@ -52,7 +52,7 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
   const trailsRef = useRef(new Map<string, Trail>());
   const laneKey = APP_HOME_COLUMNS.filter((lane) => lanes.includes(lane)).join(",");
   useEffect(() => {
-    const hub = enabled && laneKey ? tabMarketStream() : null;
+    const hub = laneKey ? tabMarketStream() : null;
     if (!hub) return;
     const followed = laneKey.split(",") as AppHomeColumn[];
     const views = new Map<AppHomeColumn, HomeLaneView>();
@@ -109,7 +109,7 @@ export function useHomeLive(enabled: boolean, lanes: readonly AppHomeColumn[]): 
       subscription.stop();
       if (timer !== null) window.clearTimeout(timer);
     };
-  }, [enabled, laneKey]);
+  }, [laneKey]);
   return { ...flush, health: laneHealth(laneState), laneless };
 }
 

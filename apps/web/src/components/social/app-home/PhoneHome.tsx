@@ -386,8 +386,8 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     };
   };
   const rows = shown[lane];
-  const failed = read.isError && (board === null
-    || (home.view === "grid" && rows?.length === 0 && !hasCurrentHomeLane(read, live, lane)));
+  const hasLane = (rows?.length ?? 0) > 0 || hasCurrentHomeLane(read, live, lane);
+  const failed = read.isError && !hasLane;
   const empty = failed ? "Home did not load"
     : home.view === "list" && rows?.length === 0 ? on ? "No match" : EMPTY_WORD[lane] : null;
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
@@ -414,7 +414,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     <span className="vh" ref={announcement} role="status" />
     <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
-        empty={empty} heading="Launches" loading={board === null && !read.isError}
+        empty={empty} heading="Launches" loading={!hasLane && !read.isError}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />

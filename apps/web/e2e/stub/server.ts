@@ -158,6 +158,7 @@ setInterval(() => {
 
 let admissionOffsetMs = 0;
 let legacyLaneMetrics = false;
+let homeHttpUnavailable = false;
 const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
   args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
 }, "stub", 100, "24h");
@@ -190,7 +191,7 @@ const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.op
 const sessions = new Set<string>([VIEWER.sessionToken]);
 const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes()];
 
-type ControlBody = { mode?: string; autoTicker?: boolean; legacyLaneMetrics?: boolean; empty?: boolean } & Record<string, unknown>;
+type ControlBody = { mode?: string; autoTicker?: boolean; legacyLaneMetrics?: boolean; homeHttpUnavailable?: boolean; empty?: boolean } & Record<string, unknown>;
 
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
@@ -204,6 +205,7 @@ async function control(request: Request, path: string): Promise<Response> {
       board.freeze = body.mode !== "walk";
       autoTicker = body.autoTicker ?? true;
       legacyLaneMetrics = body.legacyLaneMetrics === true;
+      homeHttpUnavailable = body.homeHttpUnavailable === true;
       rankWire = "";
       lanesRevision++;
       lanesListener?.(lanesSnapshot());
@@ -258,7 +260,10 @@ Bun.serve({
     const url = new URL(request.url);
     if (url.pathname === "/v1/socket") return socket.upgrade(request, server, server.requestIP(request)?.address ?? null);
     if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
-    if (url.pathname === "/api/app/home") return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
+    if (url.pathname === "/api/app/home") {
+      if (homeHttpUnavailable) return json({ error: { code: "service_unavailable" } }, 503);
+      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
+    }
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();
     if (url.pathname.startsWith("/sui.rpc.v2.")) return (await fullnode(request, url.pathname, live)) ?? json({ error: { code: "not_found" } }, 404);
