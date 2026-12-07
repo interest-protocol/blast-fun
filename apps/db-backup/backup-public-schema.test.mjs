@@ -673,3 +673,25 @@ describe("public schema backup", { skip: dockerAvailable() ? false : "docker is 
     assert.doesNotMatch(run.stdout, /a night was missed/);
   });
 });
+
+it("posts a native failure card to the selected Discord thread and keeps the URL out of curl arguments", () => {
+  const dir = mkdtempSync(join(tmpdir(), "blast-backup-alert-"));
+  try {
+    writeFileSync(join(dir, "curl"), '#!/bin/sh\nprintf "%s\\n" "$BACKUP_ALERT_WEBHOOK_URL" "$@" > "$RECORDED"\n', { mode: 0o755 });
+    const native = "https://discord.com/api/webhooks/123/fixture";
+    const recorded = join(dir, "curl-args");
+    for (const [suffix, query] of [
+      ["/slack?wait=false&thread_id=456&wait=false#notes", "?wait=true&thread_id=456"],
+      ["/slack#notes", "?wait=true"],
+    ]) {
+      const result = spawnSync("sh", [script], { env: { PATH: dir + ":" + process.env.PATH,
+        BACKUP_ALERT_WEBHOOK_URL: native + suffix, RECORDED: recorded } });
+      assert.equal(result.status, 1);
+      const [target, ...args] = readFileSync(recorded, "utf8").trimEnd().split("\n");
+      assert.equal(target, native + query);
+      assert.ok(args.includes("title=Nightly backup failed"));
+      assert.match(args.at(-1), /"allowed_mentions":\{"parse":\[\]\}/);
+      assert.ok(!args.join(" ").includes("fixture"));
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

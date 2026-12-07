@@ -133,3 +133,19 @@ test("Shared vesting evidence accepts PostgreSQL line feeds and rejects other no
   assert.equal(execution(wrapped.replace("\n", " ")), null);
   assert.equal(execution(wrapped.slice(0, -1)), null);
 });
+
+test("Discord social alerts show impact and operator guidance without account data or mentions", async () => {
+  const endpoint = "https://discord.com/api/webhooks/123/fixture";
+  const alerts = createSocialAlerts({
+    webhookUrl: endpoint + "/slack?thread_id=456&wait=false", log: () => {}, fetcher: async (target, init) => {
+      assert.equal(target, endpoint + "?thread_id=456&wait=true");
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.allowed_mentions.parse, []);
+      assert.match(body.embeds[0].title, /same wallet/);
+      assert.ok(body.embeds[0].fields.some((field: { name: string }) => field.name === "What to do"));
+      assert.doesNotMatch(String(init?.body), /private-wallet|private-account/);
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.equal(await alerts.raise("wallet_conflict:private-wallet", { account: "private-account" }), "sent");
+});

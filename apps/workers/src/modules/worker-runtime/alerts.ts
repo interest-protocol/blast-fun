@@ -98,6 +98,16 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
   }
   switch (kind) {
     // The launchpad buyback operator (LP-22), which posts through this sender.
+    case "wallet_conflict":
+      return ["Two accounts claim the same wallet", "Blast found conflicting ownership records for a linked wallet.", "Check the social worker logs and reconcile the wallet links before relying on them.", "Warning"];
+    case "defaults_incomplete":
+      return ["Default accounts are missing", "New users may see fewer suggested accounts than expected.", "Check the default account list and restore the missing entries.", "Warning"];
+    case "step_late":
+      return ["A scheduled social update is late", "A social worker task missed its deadline. Its results may be out of date.", "Check the social worker logs for the overdue step and verify its next successful run.", "Warning"];
+    case "social_worker_stalled":
+      return ["Social updates have stalled", "Background changes to social activity may take longer to appear.", "Check the social worker logs and database connection, then confirm a successful pass.", "Critical"];
+    case "indexer_lagging":
+      return ["Social updates are waiting for chain data", "Social features that use chain activity may show older information.", "Check indexer health and confirm that new checkpoints reach the social worker.", "Warning"];
     case "buyback_min_out":
       return [
         "Buyback keeps failing its minimum output",
@@ -206,6 +216,74 @@ export type WorkerAlerts = Readonly<{
 /** The part of the alert channel the keeper jobs use: raise and clear. */
 export type KeeperAlerts = Pick<WorkerAlerts, "raise" | "clear">;
 
+export function workerAlertBody(
+  key: string, details: AlertDetails, since: Date, at: Date, role: string, network: string, secrets: readonly string[],
+): string {
+  const clip = (text: string, limit: number): string => {
+    const safe = redact(text, secrets);
+    const suffix = "... [truncated]";
+    return safe.length > limit ? safe.slice(0, limit - suffix.length) + suffix : safe;
+  };
+  const [title, impact, action, defaultSeverity] = guidance(key, details, role);
+  const severity = details.severity === "critical" ? "Critical" : defaultSeverity;
+  const activation =
+    key.startsWith("job_stalled:") &&
+    details.state === "blocked" &&
+    details.reasons === "release-gate-open";
+  const technical = clip(
+    JSON.stringify(
+      {
+        alert: key,
+        role,
+        network,
+        details,
+        since: since.toISOString(),
+        at: at.toISOString(),
+      },
+      null,
+      2,
+    ),
+    1_012,
+  );
+  return JSON.stringify({
+    embeds: [
+      {
+        title: clip(title, 256),
+        description: clip(impact, 512),
+        color: severity === "Critical" ? 0xe74c3c : severity === "Warning" ? 0xf1c40f : 0x2ecc71,
+        timestamp: at.toISOString(),
+        fields: [
+          { name: "Severity", value: severity, inline: true },
+          {
+            name: "Requires attention",
+            value:
+              severity === "Info"
+                ? "No action required"
+                : severity === "Critical"
+                  ? "Act now"
+                  : activation
+                    ? "Before activation"
+                    : "Action required",
+            inline: true,
+          },
+          { name: "What to do", value: clip(action, 1_024) },
+          { name: "Worker", value: clip(role, 128), inline: true },
+          { name: "Network", value: clip(network, 32), inline: true },
+          { name: "Condition since", value: since.toISOString(), inline: true },
+          { name: "Alert code", value: clip(key, 193) },
+          {
+            name: "Operator guides",
+            value:
+              "[Launch checklist](https://github.com/interest-protocol/blast-fun/blob/main/docs/deploy/LAUNCH-DEPLOY.md) · [Worker operations](https://github.com/interest-protocol/blast-fun/blob/main/docs/deploy/workers.md)",
+          },
+          { name: "Technical details", value: `\`\`\`json\n${technical}\n\`\`\`` },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  });
+}
+
 export function createWorkerAlerts({
   pool,
   role,
@@ -233,69 +311,7 @@ export function createWorkerAlerts({
   const db = workerDatabase(pool, MODULE);
 
   async function post(key: string, details: AlertDetails, since: Date, at: Date): Promise<boolean> {
-    const clip = (text: string, limit: number): string => {
-      const safe = redact(text, secrets);
-      const suffix = "... [truncated]";
-      return safe.length > limit ? safe.slice(0, limit - suffix.length) + suffix : safe;
-    };
-    const [title, impact, action, defaultSeverity] = guidance(key, details, role);
-    const severity = details.severity === "critical" ? "Critical" : defaultSeverity;
-    const activation =
-      key.startsWith("job_stalled:") &&
-      details.state === "blocked" &&
-      details.reasons === "release-gate-open";
-    const technical = clip(
-      JSON.stringify(
-        {
-          alert: key,
-          role,
-          network: network(),
-          details,
-          since: since.toISOString(),
-          at: at.toISOString(),
-        },
-        null,
-        2,
-      ),
-      1_012,
-    );
-    const body = JSON.stringify({
-      embeds: [
-        {
-          title: clip(title, 256),
-          description: clip(impact, 512),
-          color: severity === "Critical" ? 0xe74c3c : severity === "Warning" ? 0xf1c40f : 0x2ecc71,
-          timestamp: at.toISOString(),
-          fields: [
-            { name: "Severity", value: severity, inline: true },
-            {
-              name: "Requires attention",
-              value:
-                severity === "Info"
-                  ? "No action required"
-                  : severity === "Critical"
-                    ? "Act now"
-                    : activation
-                      ? "Before activation"
-                      : "Action required",
-              inline: true,
-            },
-            { name: "What to do", value: clip(action, 1_024) },
-            { name: "Worker", value: clip(role, 128), inline: true },
-            { name: "Network", value: clip(network(), 32), inline: true },
-            { name: "Condition since", value: since.toISOString(), inline: true },
-            { name: "Alert code", value: clip(key, 193) },
-            {
-              name: "Operator guides",
-              value:
-                "[Launch checklist](https://github.com/interest-protocol/blast-fun/blob/main/docs/deploy/LAUNCH-DEPLOY.md) · [Worker operations](https://github.com/interest-protocol/blast-fun/blob/main/docs/deploy/workers.md)",
-            },
-            { name: "Technical details", value: `\`\`\`json\n${technical}\n\`\`\`` },
-          ],
-        },
-      ],
-      allowed_mentions: { parse: [] },
-    });
+    const body = workerAlertBody(key, details, since, at, role, network(), secrets);
     return postAlertWebhook(fetcher, webhookUrl, body, timeoutMs);
   }
 
