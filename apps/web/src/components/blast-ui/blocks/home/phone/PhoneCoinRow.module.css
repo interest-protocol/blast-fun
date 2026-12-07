@@ -107,6 +107,10 @@
     padding-inline-start: .375rem;
   }
 
+  [data-blast-ui] .row .figures {
+    min-inline-size: 3.5rem;
+  }
+
   [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
     min-inline-size: 0;
   }

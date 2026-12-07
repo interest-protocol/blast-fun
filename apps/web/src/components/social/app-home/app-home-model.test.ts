@@ -249,6 +249,9 @@ test("live figures use the newest holder observation independently of price", ()
   const metric = { holders: 33, market: { interval_end_ms: NOW } } as DiscoveryMetrics;
   assert.equal(liveFigures(freshPrice, { metric, stat: between }).holders, 33);
   assert.equal(liveFigures(freshHolders, { stat: stat({ atMs: NOW + 1_000, holders: 18, holdersAtMs: NOW - 2_000 }) }).holders, 20);
+  const laneStat = stat({ atMs: NOW + 1_000, holders: 18, holdersAtMs: null });
+  assert.equal(liveFigures(freshHolders, { stat: laneStat }).holders, 20, "a lane count without its own timestamp cannot supersede the read");
+  assert.equal(liveFigures({ ...freshHolders, holders: null, holders_as_of_ms: null }, { stat: laneStat }).holders, 18);
 });
 
 test("change follows the picked window and names it; volume too", () => {

@@ -377,7 +377,9 @@ function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | nul
   const readAt = row.holders_as_of_ms ?? 0;
   const metricAt = metric?.market?.interval_end_ms ?? 0;
   const hasMetric = metric?.holders != null && metricAt >= readAt;
-  if (stat?.holders != null && (stat.holdersAtMs ?? 0) > (hasMetric ? metricAt : readAt)) return stat.holders;
+  const newestAt = hasMetric ? metricAt : readAt;
+  // Only an individually dated observation can replace a dated count.
+  if (stat?.holders != null && (newestAt === 0 || (stat.holdersAtMs ?? 0) > newestAt)) return stat.holders;
   return hasMetric ? metric.holders : row.holders;
 }
 

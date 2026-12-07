@@ -77,6 +77,9 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   const coin = row("PICO");
   const count = coin.locator("[data-holder-count]");
   await count.locator("svg").waitFor();
+  assert.ok(await coin.locator(".lr-l1 .lr-tk").evaluate((ticker) => ticker.scrollWidth <= ticker.clientWidth));
+  await page.getByRole("tab", { name: /^Trending/ }).click();
+  await count.locator("svg").waitFor();
   const before = await count.boundingBox();
   assert.ok(before);
   await live();
