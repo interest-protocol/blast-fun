@@ -96,13 +96,14 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: scrolling to the end loads the next page under the list, with no shift above`, async (t) => {
-    // The phone's three cards leave the list's end in view, so it asks for the next page at once: hold that answer
-    // until the first page is measured.
+    // A short first page can put the list's end in view immediately. Hold the next answer until
+    // the first page is measured.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
+    t.after(release);
     const posts = await openPosts(t, frame, {}, async (page, cursor) => {
       if (cursor === null) return { ...page, next_cursor: "p2" };
-      if (frame === "phone") await held;
+      await held;
       return { ...page, items: older(page.items, 900), next_cursor: null };
     });
     if (!posts) return;

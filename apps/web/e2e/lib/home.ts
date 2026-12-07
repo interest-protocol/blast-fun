@@ -10,6 +10,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, type TestContext } from "node:test";
 
+import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_LANE_EVENT, homeLaneFrameSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page, type Route } from "playwright-core";
 
 import { COINS, CURVE_COIN, ONE_OF_EACH_KIND, PRESALE, PRESALE_COIN, VIEWER } from "../stub/board.ts";
@@ -38,7 +40,7 @@ export type HomeOptions = {
   autoTicker?: boolean;
 };
 
-type LiveScope = "market" | "home_lanes";
+type LiveScope = "market" | "home_lanes" | `home:${AppHomeColumn}`;
 
 export type Home = {
   page: Page;
@@ -55,7 +57,7 @@ export type Home = {
   /** Taps that pill as a person would, once it is enabled: on desktop the pill floats in while the pointer is on
    *  the row, so the pointer goes to the row first. */
   quickBuy(symbol: string): Promise<void>;
-  /** Resolves once the page's live socket to the stub says it is fresh (frames sent after this reach the page). */
+  /** Waits for the socket's freshness status or for a specific Home lane's complete snapshot. */
   live(options?: Readonly<{ scope?: LiveScope; timeoutMs?: number }>): Promise<void>;
   expectNoDialog(): Promise<void>;
   readClipboard(): Promise<string>;
@@ -336,24 +338,39 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
 
   // The live socket opens a few seconds after the first paint under next dev; live() waits for it.
   const fresh = new Set<LiveScope>();
-  const freshWaiters: Record<LiveScope, (() => void)[]> = { market: [], home_lanes: [] };
+  const freshWaiters = new Map<LiveScope, Set<() => void>>();
+  function markFresh(scope: LiveScope) {
+    fresh.add(scope);
+    const waiting = freshWaiters.get(scope);
+    freshWaiters.delete(scope);
+    for (const wake of waiting ?? []) wake();
+  }
   const stubSocket = new URL(STUB_URL).host;
+  const laneEvent = `event: ${HOME_LANE_EVENT}\ndata: `;
   page.on("websocket", (ws) => {
     if (new URL(ws.url()).host !== stubSocket) return;
     ws.on("framereceived", (frame) => {
       const payload = String(frame.payload);
-      if (!payload.includes('"state":"fresh"')) return;
-      const scopes: readonly LiveScope[] = payload.includes('"home_lanes":true') ? ["market", "home_lanes"] : ["market"];
-      for (const scope of scopes) {
-        fresh.add(scope);
-        for (const wake of freshWaiters[scope].splice(0)) wake();
+      if (payload.startsWith(laneEvent)) {
+        const lane = homeLaneFrameSchema.parse(JSON.parse(payload.slice(laneEvent.length)));
+        if (lane.part && lane.part[0] + 1 === lane.part[1]) markFresh(`home:${lane.lane}`);
+        return;
       }
+      if (!payload.includes('"state":"fresh"')) return;
+      markFresh("market");
+      if (payload.includes('"home_lanes":true')) markFresh("home_lanes");
     });
     ws.on("close", () => fresh.clear());
   });
   const live: Home["live"] = ({ scope = "market", timeoutMs = 20_000 } = {}) => fresh.has(scope) ? Promise.resolve() : new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`the ${scope} stream was not fresh within ${timeoutMs} ms`)), timeoutMs);
-    freshWaiters[scope].push(() => { clearTimeout(timer); resolve(); });
+    const waiting = freshWaiters.get(scope) ?? new Set<() => void>();
+    const ready = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      waiting.delete(ready);
+      reject(new Error(`the ${scope} stream was not fresh within ${timeoutMs} ms`));
+    }, timeoutMs);
+    waiting.add(ready);
+    freshWaiters.set(scope, waiting);
   });
 
   await page.goto(options.path ?? "/", { waitUntil: "domcontentloaded" });

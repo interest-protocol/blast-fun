@@ -94,13 +94,13 @@ for (const frame of FRAMES) {
   test(`${frame}: price, market cap, holders and covered volume tick live for each kind of coin`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
-    await home.live({ scope: "home_lanes" });
     const change = frame === "phone" ? 33.3 : 27.1;
     const capPct = frame === "phone" ? 20 : 25;
     for (const [kind, symbol] of KINDS) {
       await showRow(home.page, frame, symbol);
       const row = home.row(symbol);
       await row.waitFor();
+      await home.live({ scope: `home:${COINS[symbol]!.lane}` });
       const before = await rowText(row);
       const holders = 321;
       const volume = 723;
@@ -120,11 +120,11 @@ for (const frame of FRAMES) {
     const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
     await home.context.setOffline(false);
     await reconnected;
-    await home.live({ scope: "home_lanes" });
 
     await showRow(home.page, frame, "MOON");
     const moon = home.row("MOON");
     await moon.waitFor();
+    await home.live({ scope: "home:new" });
     await stub.tick({ symbol: "MOON", holders: 39, volume: 724 });
     await moon.locator('[data-holder-count="39"]').waitFor();
     await moon.locator('[data-holder-change="-1"][title="1 fewer holder over 5 minutes"]').waitFor();
