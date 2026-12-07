@@ -99,16 +99,16 @@ export type HomeCoinViewContext = Readonly<{
   trail?: Trail;
 }>;
 
+function coinSpark(row: AppHomeCoin, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
+  const history = row.spark.map(([, price]) => Number(price));
+  if (hasSpark(history)) return { spark: history, sparkPeriod: "24h" };
+  const observed = trail?.map(([, value]) => value);
+  return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
+}
+
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsd(cap);
-  // The read's own history when it has enough of one, else the line this session has watched build
-  // up. Both go through the kit's one gate: a coin with two or three points draws the same straight
-  // ramp as every other, so a line nobody can read anything from is better not drawn at all.
-  const read = row.spark.map(([, price]) => Number(price));
-  const live = trail?.map(([, value]) => value);
-  const history = hasSpark(read);
-  const spark = history ? read : hasSpark(live) ? live : undefined;
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;
@@ -136,7 +136,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     },
     hot,
     verified: row.verified_team === true,
-    ...(spark ? { spark, sparkPeriod: history ? "24h" : "Live" } : {}),
+    ...coinSpark(row, trail),
     ...(tick === undefined ? {} : { tick }),
   };
 }
