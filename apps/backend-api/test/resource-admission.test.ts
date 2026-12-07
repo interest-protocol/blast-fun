@@ -73,7 +73,7 @@ test("login admission checks its own bearer before reading or reserving an uploa
     maxInflight: 1,
     adminToken,
     loginAdmissionToken,
-    handle: async () => new Response(null, { status: 204 }),
+    handle: async () => new Response("admitted"),
   });
   const request = (token: string, body: string) =>
     new Request("https://backend.test/api/admin/login-admission", {
@@ -87,7 +87,16 @@ test("login admission checks its own bearer before reading or reserving an uploa
     assert.equal(denied.status, 401);
     assert.equal(upload.bodyUsed, false);
     const valid = await backend.fetch(request(loginAdmissionToken, "{}"), "127.0.0.1");
-    assert.equal(await consumed(valid), 204);
+    try {
+      const signed = request(loginAdmissionToken, "{}");
+      signed.headers.set("x-blast-gateway-signature", "fixture");
+      const refused = await backend.fetch(signed, "127.0.0.1");
+      assert.equal(refused.status, 403);
+      assert.equal((await refused.json()).error.code, "gateway_forbidden");
+      assert.equal(signed.bodyUsed, false);
+    } finally {
+      assert.equal(await consumed(valid), 200);
+    }
     assert.deepEqual(await denied.json(), { error: "Login admission refused" });
   } finally {
     await backend.drain();

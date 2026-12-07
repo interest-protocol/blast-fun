@@ -113,8 +113,11 @@ function operatorTarget(request: Request, path: string, options: BackendHttpOpti
   if (operator.auth === "operator" && !bearerMatches(request, options.adminToken)) {
     return operatorRefusal(401, "Unauthorized");
   }
-  // Gateway-signed operator requests get their standard 403 before any body read.
-  if (operator.auth === "login-admission" && !request.headers.has("x-blast-gateway-signature")) {
+  // The v1 proof authenticates a read relay, never an operator or a write capability.
+  if (request.headers.has("x-blast-gateway-signature")) {
+    return refusal(403, "gateway_forbidden");
+  }
+  if (operator.auth === "login-admission") {
     return options.loginAdmissionToken
       ? (loginAdmissionRefusal(request, options.loginAdmissionToken) ?? operator)
       : refusal(403, "private_gateway_forbidden");
@@ -130,10 +133,6 @@ export async function authenticate(
   operator: boolean,
 ) {
   const suppliedGateway = request.headers.has("x-blast-gateway-signature");
-  // The v1 proof authenticates a read relay, never an operator or a write capability.
-  if (operator && suppliedGateway) {
-    return refusal(403, "gateway_forbidden");
-  }
   const firstPartyRead = new URL(request.url).pathname.startsWith(INTERNAL_READ_PREFIX + "/");
   // Partner proofs keep the primary namespace; an extra site relays first-party reads only.
   const namespaces = [
