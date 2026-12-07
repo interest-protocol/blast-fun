@@ -88,13 +88,14 @@ export type SwapDialogView = Readonly<{
     /** With no coin picked: up to five one-tap picks, shown on hover. */
     quickPicks: readonly SwapCoin[];
   }>;
-  flip: Readonly<{ off: boolean; turns: number }>;
+  flip: Readonly<{ off: boolean }>;
+  locked: boolean;
   presets: readonly string[];
   preset: string | null;
   slippage: Readonly<{ value: string; error: string | null; readOnly: boolean }>;
   /** The line above the button; `strong` when it says what blocks the trade. */
   line: Readonly<{ text: string; strong: boolean }> | null;
-  action: Readonly<{ label: string; off: boolean; status: "idle" | "busy" | "done"; counting: boolean }>;
+  action: Readonly<{ label: string; off: boolean; status: "idle" | "busy" | "done" }>;
   /** Read out by the polite status under the button. */
   announce: string;
 }>;
@@ -115,7 +116,6 @@ export type SwapDialogProps = Readonly<{
   onChoose: (key: string, side: SwapSide) => void;
   onFlip: () => void;
   onPress: () => void;
-  onUndo: () => void;
 }>;
 
 /**
@@ -165,12 +165,16 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
         <KitDialogHeader
           back={picking ? <KitDialogBack onClick={on.onBack} /> : undefined}
           className={styles.head}
-          sub={view.price && !picking ? (
+          sub={picking ? undefined : (
             <p className={clsx("num", styles.price)}>
-              <span>{view.price.text}</span>
-              {view.price.change ? <Delta dir={view.price.change.dir} text={view.price.change.text} /> : null}
+              {view.price ? (
+                <>
+                  <span>{view.price.text}</span>
+                  {view.price.change ? <Delta dir={view.price.change.dir} text={view.price.change.text} /> : null}
+                </>
+              ) : null}
             </p>
-          ) : undefined}
+          )}
           title={view.title}
         />
         <div className={styles.step} ref={bindViewport}>
@@ -185,7 +189,7 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
   );
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onUndo">;
+type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage">;
 
 function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
   view: SwapDialogView;
@@ -195,13 +199,9 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
   payRef: React.RefObject<HTMLInputElement | null>;
 }>) {
   const { pay, get, flip, action } = view;
-  const flipRef = useRef<HTMLButtonElement>(null);
   const slippageId = useId();
-  const slippageErrorId = useId();
-  useEffect(() => {
-    flipRef.current?.style.setProperty("--r", `${flip.turns * 180}deg`);
-  }, [flip.turns]);
-  const counting = action.counting;
+  const slippageError = view.slippage.error;
+  const message = slippageError ? diagnosticMessage(slippageError, { code: "invalid_swap_slippage" }) : view.line?.text;
   return (
     <div>
       <AmountField
@@ -209,30 +209,32 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         id={payId}
         label="Sell"
         onChange={(event) => on.onAmount(event.target.value)}
-        readOnly={counting}
+        readOnly={view.locked}
         ref={payRef}
         sub={<Dollars usd={pay.usd} />}
         top={<PayBalance pay={pay} />}
         trailing={(
-          <CoinButton coin={pay.coin} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
+          <CoinButton coin={pay.coin} off={view.locked} label={`Pay with ${pay.coin.symbol}. Change coin`} onClick={() => on.onPick("pay")} />
         )}
         value={pay.amount}
       />
       <Presets
         aria-label="Spend a share of your balance"
         className={styles.presets}
-        onPick={(preset) => { if (!counting) on.onPreset(preset); }}
+        disabled={view.locked}
+        onPick={on.onPreset}
         options={view.presets.map((preset) => ({ value: preset, label: preset }))}
         value={view.preset ?? ""}
       />
 
       <div className={clsx("sw-flipw", styles.flipRow)}>
-        <Button aria-disabled={flip.off} aria-label="Swap sell and receive coins" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
+        <Button aria-disabled={flip.off} aria-label="Swap sell and receive coins" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }}>
           <FlipArrowIcon />
         </Button>
       </div>
       <AmountOutput
-        className="sw-get"
+        className={clsx("sw-get", styles.receive)}
+        fit
         label="You receive"
         sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (
@@ -245,7 +247,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
           </span>
         ) : null}
         trailing={get.coin ? (
-          <CoinButton coin={get.coin} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
+          <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
         ) : (
           <KitButton aria-haspopup="dialog" className="sw-sel" onClick={() => on.onPick("get")} variant="primary">
             <span>Select coin</span>
@@ -260,7 +262,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
           <label htmlFor={slippageId}>Max slippage</label>
           <FieldBox className={styles.slippageInput} element="div" num size="sm">
             <FieldBoxInput
-              aria-describedby={view.slippage.error ? slippageErrorId : undefined}
+              aria-describedby={slippageError ? lineId : undefined}
               aria-invalid={Boolean(view.slippage.error)}
               autoComplete="off"
               id={slippageId}
@@ -273,22 +275,12 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
             <span aria-hidden="true">%</span>
           </FieldBox>
         </div>
-        {view.slippage.error ? (
-          <p className={styles.slippageError} id={slippageErrorId} role="status">
-            <DiagnosticText message={diagnosticMessage(view.slippage.error, { code: "invalid_swap_slippage" })} />
-          </p>
-        ) : null}
-        {view.line ? (
-          <p className={styles.line} data-strong={view.line.strong || undefined} id={lineId} role="status">
-            <DiagnosticText message={view.line.text} />
-          </p>
-        ) : null}
-        <div className={styles.actions}>
-          <KitButton aria-disabled={action.off} className={styles.trade} data-trade="" onClick={on.onPress} size="xl" status={action.status} variant="primary">
-            <span className="num">{action.label}</span>
-          </KitButton>
-          {counting ? <KitButton className="swap" onClick={on.onUndo} size="xl">Undo</KitButton> : null}
-        </div>
+        <p className={styles.line} data-invalid={Boolean(slippageError) || undefined} data-strong={view.line?.strong || undefined} id={lineId} role="status">
+          {message ? <DiagnosticText message={message} /> : null}
+        </p>
+        <KitButton aria-describedby={lineId} aria-disabled={action.off || action.status === "done"} block data-trade="" onClick={on.onPress} size="xl" status={action.status} variant="primary">
+          <span className="num">{action.label}</span>
+        </KitButton>
         <span className="vh" role="status">{view.announce}</span>
       </div>
     </div>
@@ -414,9 +406,9 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
   );
 }
 
-function CoinButton({ coin, label, onClick, verified }: Readonly<{ coin: SwapCoin; label: string; onClick: () => void; verified?: boolean }>) {
+function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void; verified?: boolean }>) {
   return (
-    <KitButton aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb" onClick={onClick}>
+    <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb" onClick={onClick}>
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
       {verified ? <VerifiedMark /> : null}

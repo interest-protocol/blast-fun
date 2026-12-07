@@ -37,10 +37,6 @@ export const USDC_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType ===
 
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
-/** The board's count before a trade is sent, with Undo. */
-export const COUNT_SECONDS = 3;
-/** How long `Bought` shows before the dialog closes. */
-export const DONE_CLOSE_MS = 900;
 export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["100%", "max"]] as const;
 
 export const SLIPPAGE_ERROR = `Enter ${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%.`;
@@ -282,6 +278,7 @@ export function boardLine(cost: string, kind: SwapKind): string {
 export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; reason?: string }>;
   successful: boolean;
+  pending: boolean;
   waiting: boolean;
   review: string | null;
   warning: string | null;
@@ -296,7 +293,7 @@ export type ControlsState = Readonly<{
 export type SwapControls = ControlsState & Readonly<{
   locked: boolean;
   curveQuote?: Readonly<{ side: SwapSide; coinType: string }>;
-  /** The minimum payout shown before a curve trade starts its countdown. */
+  /** The minimum payout shown when a curve trade is pressed. */
   curveMinimumOut?: bigint;
   inCoin: WalletCoinView;
   inBalanceShown: boolean;
@@ -311,34 +308,42 @@ export type SwapControls = ControlsState & Readonly<{
 const ENTER_AMOUNT = "Enter an amount.";
 
 /** The button, its line and what is read out: the board's words over the V1 controller's state. */
-export function actionView(pair: SwapPair, controls: ControlsState, counting: number | null): Pick<SwapDialogView, "action" | "line" | "announce"> {
+export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDialogView, "action" | "line" | "announce"> {
   const kind = swapKind(pair);
   const [, doing, done] = SWAP_WORDS[kind];
-  if (pair.get === null) return { action: { label: "Select a coin", off: true, status: "idle", counting: false }, line: null, announce: "" };
-  if (controls.successful) return { action: { label: done, off: false, status: "done", counting: false }, line: null, announce: `${done}.` };
-  if (counting !== null) return { action: { label: `${doing} in ${counting}`, off: false, status: "idle", counting: true }, line: null, announce: `${doing} in ${counting} seconds. Undo to cancel.` };
-  if (controls.cta.busy || controls.waiting) return { action: { label: doing, off: false, status: "busy", counting: false }, line: null, announce: `${doing}.` };
+  if (pair.get === null) return { action: { label: "Select a coin", off: true, status: "idle" }, line: null, announce: "" };
+  if (controls.successful) return { action: { label: done, off: false, status: "done" }, line: null, announce: `${done}.` };
+  if (controls.pending) return {
+    action: { label: "Status unknown", off: true, status: "idle" },
+    line: { text: "Check your wallet or explorer before submitting again.", strong: false },
+    announce: "",
+  };
+  if (controls.cta.busy || controls.waiting) return { action: { label: doing, off: false, status: "busy" }, line: null, announce: `${doing}.` };
   const reason = controls.cta.reason ?? null;
   return { action: readyAction(pair, controls, reason), line: actionLine(controls, kind, reason), announce: "" };
 }
 
 /** The line under the amounts: a quote error, review or warning first, then the reason the button is off, else the money sentence. */
 function actionLine(controls: ControlsState, kind: SwapKind, reason: string | null): SwapDialogView["line"] {
-  const alert = controls.quoteError ?? controls.review ?? controls.warning;
-  if (alert !== null) return { text: alert, strong: true };
+  if (controls.quoteError !== null) return { text: controls.quoteError, strong: true };
+  if (controls.review !== null) {
+    const warning = controls.warning ?? "The minimum changed.";
+    const cost = controls.cost === null ? "" : ` ${boardLine(controls.cost, kind)}`;
+    return { text: `${warning}${cost} Press again to trade.`, strong: true };
+  }
+  if (controls.warning !== null) return { text: controls.warning, strong: true };
   if (reason === ENTER_AMOUNT) return null;
   if (reason !== null) return { text: reason, strong: true };
   return controls.cost === null ? null : { text: boardLine(controls.cost, kind), strong: false };
 }
 
-/** The button with nothing in flight: sign in, enter an amount, not enough, confirm a review, or the trade's verb. */
+/** The button with nothing in flight: sign in, enter an amount, not enough, or the trade's verb. */
 function readyAction(pair: SwapPair, controls: ControlsState, reason: string | null): SwapDialogView["action"] {
-  const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const, counting: false });
+  const idle = (label: string, off: boolean) => ({ label, off, status: "idle" as const });
   if (controls.cta.action === "sign-in") return idle("Sign in", false);
   if (controls.cta.action === "retry") return idle(controls.cta.label, !controls.cta.enabled);
   if (reason === ENTER_AMOUNT) return idle("Enter an amount", true);
   if (reason === `Not enough ${pair.pay.symbol} for this amount.`) return idle(`Not enough ${pair.pay.symbol}`, true);
-  if (controls.review !== null) return idle("Confirm", !controls.cta.enabled);
   return idle(swapTitle(pair, null).replace(/^Swap$/, SWAP_WORDS[swapKind(pair)][0]), !controls.cta.enabled);
 }
 

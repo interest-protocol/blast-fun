@@ -20,9 +20,11 @@ import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
-import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
+import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { findBrowserRoute } from "../../trade/trade-estimate.ts";
 import { requestTradeQuote } from "../../trades/trades-client.ts";
+
+import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
@@ -32,6 +34,8 @@ export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: Wall
 export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SocialTransferFee }> {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
+  const captureViewer = useCaptureViewerScope();
+  const showReceipt = useTradeReceiptToast();
   const tradeKit = useTradeKit();
   const queries = useAppQueryClient();
   const accountId = viewer.signedIn ? walletIdentityScope(viewer) : null;
@@ -58,9 +62,20 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     if (!viewer.signedIn || viewer.sessionPending || tradeKit === null || address === null || ask.quote.quote_id === null || ask.quote.amount_in === null || ask.quote.min_out === null) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }), code: "blast_wallet_missing" };
     }
-    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey });
+    const isCurrentViewer = captureViewer();
+    const result = await tradeKit.send({ quote: ask.quote, coins: { in: ask.inCoin, out: ask.outCoin }, walletAddress: address, acceptFee: ask.acceptFee, idempotencyKey: ask.idempotencyKey, receiptToast: "caller" });
     if (result.status === "fee_required") return result;
     if (result.status === "refused") return { status: "failed", message: result.message, code: result.code };
+    if (isCurrentViewer()) {
+      const side = ask.quote.side;
+      showReceipt({
+        id: `swap:${result.digest ?? ask.idempotencyKey}`,
+        coin: side === "sell" ? ask.inCoin : ask.outCoin,
+        side,
+        status: result.status === "traded" ? "confirmed" : "pending",
+        digest: result.digest,
+      });
+    }
     onEnd({ status: result.status, inCoin: ask.inCoin, outCoin: ask.outCoin, ask });
     return { status: result.status };
   };

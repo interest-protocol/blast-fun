@@ -17,6 +17,8 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import tradeStyles from "./DesktopQuickTrade.module.css";
 import { CoinActivity } from "../CoinActivity.tsx";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
@@ -30,6 +32,7 @@ export type DesktopCoinRowProps = Readonly<{
   lane: DesktopLaneKey;
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
+  quickSell?: QuickSellControl;
   /** This row's buy is on its way. */
   busy?: boolean;
   onQuickBuy: QuickBuyPress;
@@ -47,7 +50,7 @@ export type DesktopCoinRowProps = Readonly<{
  * board's hidden text so its markup matches the board.
  * The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, lane, quickBuy, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin, coin.tick ?? 0);
   useShake(wrap, pop);
@@ -55,7 +58,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, busy = false, onQuickBuy,
   const tick = coin.tick ?? 0;
   const bubble = pop ? popView(pop) : null;
   return (
-    <div className="k-qb" data-t={coin.symbol} ref={wrap}>
+    <div className={clsx("k-qb", quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
       {pop && bubble ? (
         // Keyed by the trade, so each new trade replays the bubble and an unrelated render never does.
         <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span>
@@ -68,6 +71,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, busy = false, onQuickBuy,
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
             onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+          {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
         </QuickBuyDock>
       ) : null}
     </div>

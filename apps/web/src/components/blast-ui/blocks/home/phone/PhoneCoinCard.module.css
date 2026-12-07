@@ -20,6 +20,9 @@
   --k-tile-fg: var(--c-ink-2, #d1d1d6);
 }
 
+[data-blast-ui] .img:has(> .logo[data-ready]) { background: transparent; }
+.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
 [data-blast-ui] .enter[data-enter="1"] {
   animation-delay: 28ms;
 }

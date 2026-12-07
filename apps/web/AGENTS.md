@@ -91,8 +91,11 @@ backend reads sign `SHARED_RENDER_ADDRESS`. See
 ## Loading UI
 
 Use shared skeletons for pending content and `LoadingIndicator` with
-accessible status labels for pending actions. Verify success and failure
-transitions. A successful empty read shows the empty state.
+accessible status labels for pending actions. Keep an action and its neighbors
+the same size and position through idle, pending, success and error. Reserve
+space for the label and overlay or swap feedback within that space. Verify
+pending, success and failure with a delayed response. A successful empty
+read shows the empty state.
 
 
 Chart context is judged by the visible move, never a candle-count target. Historical

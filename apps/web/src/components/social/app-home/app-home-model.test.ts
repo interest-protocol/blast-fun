@@ -417,17 +417,14 @@ test("HTTP can advance the presale clock without wiping the socket's confirmed D
   assert.equal(liveFigures({ ...daily, dex_swaps: { ...daily.dex_swaps, count: null } }, { window: "24h" }).dexTrades, null);
 });
 
-test("⚡: every route names what it spends, in the coin it is paid in", () => {
-  const quick = { amount: "2", pay: "sui", slippageBps: 300 } as const;
+test("Quick Buy spends the selected currency and amount on each Home route", () => {
   const trade = { coin_type: "0xa::c::C", symbol: "A", name: "A", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
-  const sui = coin("a", { quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 } });
-  const usdc = coin("b", { quote: { type: "0xu::usdc::USDC", symbol: "USDC", decimals: 6 } });
-  const other = coin("c", { quote: { type: "0xd::deep::DEEP", symbol: "DEEP", decimals: 6 } });
-  assert.deepEqual(quickBuyAction(sui, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
-  assert.deepEqual(quickBuyAction(usdc, "curve", trade, quick), { action: { side: "buy", coin: trade, amount: "5", slippageBps: 300 }, spend: { amount: "5", pay: "usdc" } }, "a USDC curve spends USDC's default, never the SUI amount");
-  assert.deepEqual(quickBuyAction(usdc, "swap", trade, quick), { action: { side: "buy", coin: trade, pay: "sui", amount: "2", slippageBps: 300 }, spend: { amount: "2", pay: "sui" } });
-  assert.deepEqual(quickBuyAction(usdc, "join", trade, quick), { action: { side: "buy", coin: trade, pay: "usdc", amount: "5" }, spend: { amount: "5", pay: "usdc" } });
-  assert.deepEqual(quickBuyAction(other, "curve", trade, quick), { action: { side: "buy", coin: trade }, spend: null }, "no quick amount for another quote coin");
-  const saved = { ...quick, amounts: { sui: "2", usdc: "40" } } as const;
-  assert.deepEqual(quickBuyAction(usdc, "curve", trade, saved).spend, { amount: "40", pay: "usdc" }, "a USDC curve spends USDC's own saved amount");
+  for (const [pay, amount] of [["usdc", "4"], ["sui", "2"]] as const) {
+    for (const route of ["curve", "swap", "join"] as const) {
+      const result = quickBuyAction(route, trade, { pay, amount, slippageBps: 300 });
+      assert.deepEqual(result.spend, { pay, amount });
+      assert.equal(result.action.pay, pay);
+      assert.equal(result.action.amount, amount);
+    }
+  }
 });

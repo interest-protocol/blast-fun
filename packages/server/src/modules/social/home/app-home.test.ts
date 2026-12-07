@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
-import { appHomeColumns, linksOf, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeColumns, linksOf, parseAppHomeRequest } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -87,12 +88,12 @@ test("a coin past the cut but ranked below Graduating's 20 rows stays out of New
 });
 
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
-  assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
-  assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
-  assert.equal(parseAppHomeWindow(new URLSearchParams("")), "1h");
-  assert.equal(parseAppHomeWindow(new URLSearchParams("window=24h&dex_swaps=1&live_metrics=1")), "24h");
+  assert.equal(parseAppHomeRequest(new URLSearchParams("window=5m")).window, "5m");
+  assert.equal(parseAppHomeRequest(new URLSearchParams("window=6h")).window, "6h");
+  assert.equal(parseAppHomeRequest(new URLSearchParams("")).window, "1h");
+  assert.equal(parseAppHomeRequest(new URLSearchParams("window=24h&dex_swaps=1&live_metrics=1")).window, "24h");
   for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest", "dex_swaps=0", "dex_swaps=1&dex_swaps=1", "live_metrics=0", "live_metrics=1&live_metrics=1"]) {
-    assert.throws(() => parseAppHomeWindow(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
+    assert.throws(() => parseAppHomeRequest(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
   }
 });
 
@@ -136,4 +137,30 @@ test("a row streams from its curve until it migrates, then from its DEX pool", (
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "bluefin", pool_id: id("c") }), `bluefin:${id("c")}`);
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "aftermath", pool_id: id("c") }), null, "a venue the stream does not carry");
   assert.equal(livePoolKey({ curve_lifecycle: null, launch_id: null, venue: "cetus", pool_id: null }), null);
+});
+
+test("Launches filters select from the candidate base before the 20-row response limit", () => {
+  const ordinary = Array.from({ length: 25 }, (_, index) => curve(`new-${index}`, 100, bounds.clockMs - index * 1_000, {
+    marketCapUsd: 3_000, holders: 5,
+  }));
+  const match = curve("matching", 100, bounds.clockMs - 40_000, { marketCapUsd: 4_000, holders: 250 });
+  const unpriced = curve("unpriced", 100, bounds.clockMs - 41_000, { marketCapUsd: null, holders: 1_000 });
+  const bases = { new: base([...ordinary, match, unpriced]), graduating: base([]), all: base([]) };
+  assert.ok(!names(appHomeColumns(bases, "24h").new).includes("matching"));
+  assert.deepEqual(names(appHomeColumns(bases, "24h", {
+    new: { min_cap: 4_000, max_cap: 5_000, min_holders: 250, age_minutes: 1 },
+  }).new), ["matching"]);
+  assert.deepEqual(names(appHomeColumns(bases, "24h", { new: { age_minutes: 0 } }).new), ["new-0"]);
+  assert.deepEqual(names(appHomeColumns(bases, "24h", { new: { verified: 1 } }).new), []);
+});
+
+test("Launches filter keys are canonical and reject unsuitable lane parameters", () => {
+  const first = parseAppHomeRequest(new URLSearchParams("window=24h&graduated_trade_seconds=60&new_min_cap=004000&new_max_cap=3000"));
+  const equivalent = parseAppHomeRequest(new URLSearchParams("new_max_cap=3000&new_min_cap=4000&window=24h&graduated_trade_seconds=60"));
+  assert.equal(appHomeFilterParams(first.filters).toString(), appHomeFilterParams(equivalent.filters).toString());
+  assert.deepEqual(first.filters, { new: { min_cap: 4_000, max_cap: 3_000 }, graduated: { trade_seconds: 60 } });
+  for (const bad of ["window=1h&new_min_cap=500", "window=24h&new_trade_seconds=60", "window=24h&graduating_min_holders=-1",
+    "window=24h&graduated_min_holders=1.5", "window=24h&new_min_cap=1&new_min_cap=2", "window=24h&new_max_cap=invalid"]) {
+    assert.throws(() => parseAppHomeRequest(new URLSearchParams(bad)), { code: "invalid_parameter" }, bad);
+  }
 });

@@ -7,12 +7,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
+import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub } from "../lib/home.ts";
-
-const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
 const lane = (page: Page, name: "New" | "Graduating" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
@@ -190,6 +189,40 @@ test("phone: a tab picked from the keyboard keeps focus on the tabs row", async 
   assert.equal(await trending.evaluate((el) => el === document.activeElement), true, "focus is on the tab just picked");
 });
 
+test("phone: returning from Trending keeps the last buy still and rolls only on a new buy", async (t) => {
+  const home = await openHome(t, { frame: "phone" });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+
+  const buy = page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
+  const first = await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  await buy.locator(".tk-a").waitFor();
+  await home.row("MOON").locator(".hm-pop").waitFor();
+
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  await page.getByRole("radiogroup", { name: "Timeframe" }).waitFor();
+  await page.getByRole("tab", { name: "Launches", exact: true }).click();
+  await home.row("MOON").waitFor();
+
+  assert.equal(await buy.count(), 1, "the last buy is there immediately");
+  assert.equal(await buy.locator(".tk-a, .tk-b").count(), 0, "the last buy does not roll again");
+  assert.equal(await home.row("MOON").locator(".hm-pop").count(), 0, "its row does not pop again");
+
+  await home.live();
+  const next = page.getByRole("link", { name: /bought 7 SUI of Pico/ });
+  await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
+  await next.locator(".tk-a, .tk-b").first().waitFor();
+  await home.row("PICO").locator(".hm-pop").waitFor();
+
+  // Replay the first buy and send a previously undelivered buy with an older chain position.
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, activityId: first.activity_id });
+  await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 3, activityId: "1000:0:1:0" });
+  await home.row("HALO").locator(".hm-pop").waitFor();
+  assert.equal(await home.row("MOON").locator(".hm-pop").count(), 0, "redelivery does not pop again");
+  assert.equal(await next.count(), 1, "older activity does not replace the most recent buy");
+});
+
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
@@ -237,7 +270,7 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
 });
 
-test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", async (t) => {
+test("phone: the Quick Buy sheet applies its currency and amount to curve and graduated coins", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const quotes: Request[] = [];
   await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
@@ -250,6 +283,7 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.waitFor();
+  await sheet.getByRole("radio", { name: /^Pay with USDC/ }).tap();
   const field = sheet.getByRole("textbox", { name: "Amount" });
   await field.fill("");
   assert.match(await sheet.getByRole("status").innerText(), /Enter an amount/);
@@ -257,16 +291,17 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
 
+  await home.row("MOON").getByRole("button", { name: "Quick buy 7 USDC of Paper Moon" }).waitFor();
   await lane(home.page, "Graduated").click();
   const buy = home.buyButton("AUG");
   await buy.waitFor();
-  assert.match((await buy.getAttribute("aria-label")) ?? "", /7 SUI/);
+  assert.match((await buy.getAttribute("aria-label")) ?? "", /7 USDC/);
   await buy.click();
   await assertEventually(() => quotes.length > 0, "the buy's quote request");
   const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string };
   assert.equal(body.side, "buy");
-  assert.equal(body.amount_in, "7000000000", "7 SUI in atoms");
-  assert.equal(body.in_coin.replace(/^0x0+/, "0x"), SUI_TYPE.replace(/^0x0+/, "0x"));
+  assert.equal(body.amount_in, "7000000", "7 USDC in atoms");
+  assert.equal(body.in_coin, USDC_COIN_TYPE);
   assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
 });
 

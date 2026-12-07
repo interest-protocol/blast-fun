@@ -22,7 +22,7 @@ const PHONE = "(max-width: 760px)";
 /** The board's toast lives 3.6 s; the pointer over it pauses the timer (sonner's own hover pause). */
 const LIFE_MS = 3600;
 
-export type KitToastAction = Readonly<{ label: string; href: string } | { label: string; onClick: () => void }>;
+export type KitToastAction = Readonly<{ label: string; href: string; target?: "_blank"; ariaLabel?: string } | { label: string; onClick: () => void }>;
 
 export type KitToastContent = Readonly<{
   /** The glyph's colour: `ok` green (the default), `err` red, `neutral` muted (a cancel: nothing happened, nothing failed). */
@@ -77,7 +77,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
       {glyph}
       <span className={clsx("k-toast-text", wrapText && styles.wrapped, num && "num")}>{text}</span>
       {action === undefined ? null : "href" in action ? (
-        <Link className="k-toast-act" href={action.href} onClick={onAction}>
+        <Link aria-label={action.ariaLabel} className="k-toast-act" href={action.href} onClick={onAction} rel={action.target && "noopener noreferrer"} target={action.target}>
           {action.label}
         </Link>
       ) : (

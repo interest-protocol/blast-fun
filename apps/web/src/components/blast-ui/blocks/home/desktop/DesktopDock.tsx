@@ -311,7 +311,7 @@ function HotkeysDialog({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
 
   return (
     <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
-      <KitDialogPopup className={styles.hotkeys} id={dialogId}>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop>
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
             <KitDialogTitle>Hotkeys</KitDialogTitle>

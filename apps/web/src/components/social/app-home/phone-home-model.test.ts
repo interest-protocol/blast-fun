@@ -53,14 +53,14 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 
 test("ticker: the latest real buy with the buyer's short address; none without a buy", () => {
   assert.equal(tickerBuy(null), null);
-  const pill = tickerBuy({ id: "t1", coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });
+  const pill = tickerBuy({ id: "t1", expiresAt: 8_000, coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });
   assert.equal(pill?.verb, "bought");
   assert.equal(pill?.coin.symbol, "CAT");
   assert.ok(pill?.who.name.startsWith("0x12") && pill.who.name.endsWith("cdef"), pill?.who.name);
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
-  const aggregate = { id: "43:1:4294967295:0", coin: coin(), actor: null, amount: 12, pay: "SUI", big: false };
+  const aggregate = { id: "43:1:4294967295:0", expiresAt: 8_000, coin: coin(), actor: null, amount: 12, pay: "SUI", big: false };
   const actor = "0x" + "1".repeat(64);
   const converted = latestHomeBuy(aggregate, { ...aggregate, actor, amount: 10, big: true, position: "43:1:3:0" });
   assert.equal(converted?.id, aggregate.id);
@@ -87,7 +87,7 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00" }, "1 SUI held, 2 wanted");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
-  assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null), null, "a quote we cannot pay has no ⚡");
+  assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null)?.pill.coin, "SUI");
 });
 
 test("trending: Gainers sorts by the move; other sorts keep the read's order; unknown sort falls back", () => {

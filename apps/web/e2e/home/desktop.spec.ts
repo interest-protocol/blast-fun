@@ -440,6 +440,32 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
 });
 
+test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {
+  const { page, context } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const toolbar = page.locator(".hm-lhd");
+  const controls = toolbar.locator(".hm-tabs, .hm-srch, .hm-view, .hm-lhd-r .k-ib");
+  await toolbar.waitFor();
+
+  for (const width of [1414, 1054, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const frames = await controls.evaluateAll((elements) => elements.map((element) => {
+      const { height, top, left, right } = element.getBoundingClientRect();
+      return { height, top, left, right, radius: getComputedStyle(element).borderTopLeftRadius };
+    }));
+    assert.equal(frames.length, 5);
+    assert.ok(frames.every(({ height, radius }) => height === 40 && radius === frames[0].radius));
+    assert.ok(frames.every(({ left, right }) => left >= 0 && right <= width));
+    const sameRow = width === 1414 ? frames : frames.slice(2);
+    assert.ok(sameRow.every(({ top }) => top === sameRow[0].top));
+  }
+
+  const session = await context.newCDPSession(page);
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  assert.ok(await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
+  const touchHeights = await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
+  assert.deepEqual(touchHeights, [44, 44, 44, 44, 44]);
+});
+
 test("desktop: Launches grid keeps market cap, social links, bonding and charts visible", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await row("MOON").waitFor();
@@ -565,7 +591,7 @@ test("desktop: legacy Launches lanes still show a migrated coin's live holders a
   await august.getByTitle("24h volume: $8.9K", { exact: true }).waitFor();
 });
 
-test("desktop: Trending Quick Buy stays beside the coin name and sends its quote", async (t) => {
+test("desktop: Trending quick actions stay beside the coin name and Quick Buy sends its quote", async (t) => {
   const { page, context, row: launchRow } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
@@ -594,16 +620,19 @@ test("desktop: Trending Quick Buy stays beside the coin name and sends its quote
       const cell = title.closest('[role="cell"]')!.getBoundingClientRect();
       const link = title.querySelector("a")!.getBoundingClientRect();
       const body = button.getBoundingClientRect();
+      const sell = title.querySelector('button[aria-label="Sell August"]')!.getBoundingClientRect();
       const surface = button.closest('[role="row"]')!.getBoundingClientRect();
       const content = button.firstElementChild!.getBoundingClientRect();
       return {
         besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
         fitsCell: body.right <= cell.right + 1,
+        sellBesideBuy: sell.left >= body.right && sell.y === body.y && sell.height === body.height && sell.right <= cell.right + 1,
         padding: Math.min(content.left - body.left, body.right - content.right),
         rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
+    assert.ok(layout.sellBesideBuy, "Sell fits beside Buy at " + width + "px");
     assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }
@@ -613,7 +642,9 @@ test("desktop: Trending Quick Buy stays beside the coin name and sends its quote
   const idleRow = await row.boundingBox();
   const idleCoin = await coin.boundingBox();
   await row.hover();
-  assert.equal(await opacity(), "1", "hover reveals the action");
+  assert.equal(await opacity(), "1", "hover reveals the actions");
+  assert.equal(await table.getByRole("button", { name: "Sell Sun", exact: true })
+    .evaluate((button) => getComputedStyle(button.parentElement!).opacity), "0", "the other coin's actions stay hidden");
   assert.deepEqual(await row.boundingBox(), idleRow);
   assert.deepEqual(await coin.boundingBox(), idleCoin);
 

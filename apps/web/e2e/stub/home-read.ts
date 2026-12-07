@@ -2,6 +2,7 @@
  * The stub's Home read (`GET /api/app/home`) and its live state: one mutable stats record per coin,
  * lane membership (seed rows plus coins a spec adds), and the frames that move them.
  */
+import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { ADDED_BASE, coinTypeOf, HOT_VOLUME, KIND_OF_LANE, LANE_ROWS, LANES, launchIdOf, poolOf, SEEDS, seedCoin, type BoardCoin, type Lane, type PresaleOf } from "./board.ts";
 
 export const WINDOWS = ["5m", "1h", "6h", "24h"] as const;
@@ -129,11 +130,15 @@ export class Board {
     };
   }
 
-  read(window: string, liveMetrics = false) {
-    return {
-      window, clock_ms: Date.now(), as_of: { checkpoint: 100, timestamp_ms: Date.now() - 1_000, lag_ms: 1_000 },
-      columns: Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane].map((n) => this.row(n, window, liveMetrics))])),
-    };
+  read(window: string, liveMetrics = false, filters: AppHomeFilters = {}) {
+    const clock = Date.now();
+    const columns = Object.fromEntries(LANES.map((lane) => [lane, this.lanes[lane]
+      .map((n) => this.row(n, window, liveMetrics))
+      .filter((coin) => matchesAppHomeLaneFilter(filters[lane], {
+        marketCapUsd: Number(coin.market_cap_usd), holders: coin.holders, volumeUsd: Number(coin.volume_usd),
+        verified: coin.known_deployer, launchedMs: coin.launched_ms, progressBps: coin.progress_bps, lastTradeMs: coin.last_trade_ms,
+      }, clock))]));
+    return { window, clock_ms: clock, as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 }, columns };
   }
 
   /** The coin_stats frame for one coin, after its stats moved. */

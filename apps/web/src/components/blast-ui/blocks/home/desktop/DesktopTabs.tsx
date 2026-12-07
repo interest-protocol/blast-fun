@@ -79,14 +79,14 @@ function observeTabHeight(node: HTMLDivElement | null) {
 
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
-    <div className="hm-lhd" ref={observeTabHeight}>
+    <div className={`hm-lhd ${styles.toolbar}`} ref={observeTabHeight}>
       <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
         items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], hotkey: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {search}
-      <div className="hm-lhd-r">
+      <div className={`hm-lhd-r ${styles.actions}`}>
         {view ? (
           <Seg aria-keyshortcuts={viewKey} aria-label="View" className="hm-view" fit hotkey={viewKey ? { key: viewKey, placement: "below" } : undefined}
-            onValueChange={(next) => onView?.(next)} size="sm" value={view}
+            onValueChange={(next) => onView?.(next)} value={view}
             items={[
               { value: "list", label: <span>List</span>, icon: <ListIcon /> },
               { value: "grid", label: <span>Grid</span>, icon: <GridIcon /> },

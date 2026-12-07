@@ -64,7 +64,7 @@ function Fixture() {
         setSends(n => n + 1); setLastActor(`${accountId}:privy:${input.quote.side}:${input.quote.amount_in}`);
         if (mode === "refused") return { status: "refused", code: "wallet_refused", message: "Controlled wallet refusal. No chain transaction." };
         await invalidateAfter(client, { kind: "trade" });
-        return { status: "traded", title: "Controlled fixture result. No chain transaction." };
+        return { status: "traded", title: "Controlled fixture result. No chain transaction.", digest: null };
       },
     };
   }, [signedIn, accountId, mode, client]);

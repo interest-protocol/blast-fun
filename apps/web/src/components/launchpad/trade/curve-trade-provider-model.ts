@@ -6,7 +6,7 @@ import { track } from "@vercel/analytics";
 import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/launchpad-telemetry/client.ts";
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
-import { createActionController, type ActionController, type CaptureConfirmation, type SignerSource } from "../transaction/controller";
+import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
@@ -53,14 +53,14 @@ export function createCurveTradeControllers({
   signers,
   launchId,
   commitOutcome = commitSignedOutcome,
-  captureConfirmation,
+  captureReceipt,
 }: Readonly<{
   canSubmit?: () => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
   commitOutcome?: (outcome: OutcomeReport) => void;
-  captureConfirmation?: (direction: TradeDirection, signer: LaunchpadSigner) => ReturnType<CaptureConfirmation>;
+  captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner) => ReturnType<CaptureReceipt>;
 }>): Controllers {
   const create = (direction: TradeDirection) =>
     createActionController({
@@ -70,7 +70,7 @@ export function createCurveTradeControllers({
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
-      captureConfirmation: (signer) => captureConfirmation?.(direction, signer),
+      captureReceipt: (signer) => captureReceipt?.(direction, signer),
       ...(direction === "buy" ? { onSigned: commitSignedBuy(commitOutcome) } : {}),
     });
   return { buy: create("buy"), sell: create("sell") };

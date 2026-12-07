@@ -122,13 +122,13 @@ test("a figure flashes only when it moves a cent, in its direction; first sight 
   assert.deepEqual(nextTicks(up, { today: 40 }).marks.today, { tick: 2, fx: "down" });
 });
 
-test("a holding's ⚡ spends like a board row's: the swap in the saved coin, a curve in its quote coin", () => {
+test("a holding's ⚡ spends like a board row's: the selected amount and currency for both routes", () => {
   const quick = { amount: "2", pay: "sui" as const, slippageBps: 100, amounts: { sui: "2", usdc: "10" } };
   const swap = heldBuy(COIN, { route: "swap" }, quick, { sui: "1000000000", usdc: "0" });
   assert.equal(swap?.route, "swap");
   assert.deepEqual(swap?.pill, { amount: "2", coin: "SUI", enough: false });
-  const curve = heldBuy(COIN, { route: "curve", launchId: "0x1", out: "usdc" }, quick, null);
-  assert.equal(curve?.amount, "10");
+  const curve = heldBuy(COIN, { route: "curve", launchId: "0x1" }, quick, null);
+  assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true });
   assert.equal(curve?.action.coin.launch_id, "0x1");
   assert.equal(heldBuy(COIN, { route: "sheet" }, quick, null), null);
 });

@@ -28,7 +28,7 @@ export type BridgeCoin = Readonly<{
   img: string | null;
   /** Drawn when there is no logo, or the logo fails. */
   tile: BridgeTile;
-  badge: BridgeTile | null;
+  chainLogo: string;
 }>;
 
 export type BridgeChainOption = Readonly<{ key: string; name: string; logo?: string; tile: BridgeTile; on: boolean }>;
@@ -404,17 +404,19 @@ function CoinMark({ coin, size }: Readonly<{ coin: BridgeCoin; size: 28 | 32 }>)
           <BrandTile hidden spanRef={fallback} start="hidden" tile={coin.tile} />
         </>
       ) : <BrandTile tile={coin.tile} />}
-      {coin.badge ? <BrandTile badge tile={coin.badge} /> : null}
+      {/* The coin's accessible label already includes the network. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- local chain mark */}
+      <img alt="" className="ws-bdg" height={16} key={coin.chainLogo} onError={(event) => { event.currentTarget.hidden = true; }}
+        src={coin.chainLogo} width={16} />
     </span>
   );
 }
 
 /** A letter tile on brand colours; the colours go on through the CSSOM, never an inline style. */
-function BrandTile({ tile, hidden = false, badge = false, start, spanRef }: Readonly<{
+function BrandTile({ tile, hidden = false, start, spanRef }: Readonly<{
   tile: BridgeTile;
   /** Decorative beside its name. */
   hidden?: boolean;
-  badge?: boolean;
   /** `hidden`: kept for a logo that may fail. */
   start?: "hidden";
   spanRef?: React.RefObject<HTMLSpanElement | null>;
@@ -426,7 +428,7 @@ function BrandTile({ tile, hidden = false, badge = false, start, spanRef }: Read
     ref.current?.style.setProperty("--k-tile-fg", tile.fg);
   }, [ref, tile.bg, tile.fg]);
   return (
-    <span aria-hidden={hidden || undefined} className={badge ? "k-tile ws-bdg" : "k-tile"} hidden={start === "hidden"} ref={ref}>
+    <span aria-hidden={hidden || undefined} className="k-tile" hidden={start === "hidden"} ref={ref}>
       {tile.letter}
     </span>
   );

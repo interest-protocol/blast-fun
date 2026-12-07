@@ -3,6 +3,7 @@
  * read and the filter button's name. The phone and desktop trees share the coin mapper
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -67,12 +68,13 @@ export function tickerBuy(buy: HomeBuy | null): PhoneTickerBuy | null {
   const { coin } = buy;
   return {
     id: buy.id,
+    expiresAt: buy.expiresAt,
     who: { name: buy.actor ? shortAddress(buy.actor, 4, 4) : "A trader", avatar: null },
     verb: "bought",
     amount: buy.amount,
     pay: buy.pay,
     big: buy.big,
-    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
 }
 
@@ -145,15 +147,13 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
- * A row's ⚡: none while trading is off or the coin has nothing to buy now, or when its quote coin is
- * neither SUI nor USDC. `enough` is false only when the wallet's balance is known and short.
+ * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when the wallet's balance is known and short.
  */
 export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, trading: boolean, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
   const home = coin as unknown as HomeCoin;
   const route = trading ? homeBuyRoute(home, nowMs) : null;
   if (route === null) return null;
-  const { action, spend } = quickBuyAction(coin, route, tradeCoinOf(home, route), quick);
-  if (!spend) return null;
+  const { action, spend } = quickBuyAction(route, tradeCoinOf(home, route), quick);
   const want = payAtoms(spend.amount, spend.pay);
   const held = balances?.[spend.pay];
   const enough = held === undefined || want === null || BigInt(held) >= want;

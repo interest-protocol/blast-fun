@@ -45,3 +45,28 @@ export const curveSponsoredBuildSchema = z.object({
 });
 export type CurveSponsorRequest = z.infer<typeof curveSponsorRequestSchema>;
 export type CurveSponsoredBuild = z.infer<typeof curveSponsoredBuildSchema>;
+
+/** A live curve sale that must settle in the selected Home currency. */
+export const curvePayoutRequestSchema = z.object({
+  launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  direction: z.literal("sell"),
+  meme_type: socialCoinTypeSchema,
+  payout: z.enum(["sui", "usdc"]),
+  amount: socialPositiveAtomsSchema,
+  slippage_bps: z.number().int().min(1).max(500),
+  sponsor: z.literal(true).optional(),
+}).strict();
+export const curvePayoutBuildSchema = z.object({
+  launch_id: z.string(),
+  sender: z.string(),
+  meme_type: socialCoinTypeSchema,
+  payout_type: socialCoinTypeSchema,
+  amount: socialPositiveAtomsSchema,
+  slippage_bps: z.number().int().min(1).max(500),
+  minimum_payout: socialPositiveAtomsSchema,
+  expires_at_ms: z.number().int().positive(),
+  transaction_kind_bytes: z.string().min(1).max(200_000),
+  sponsored: curveSponsoredBuildSchema.optional(),
+});
+export type CurvePayoutRequest = z.infer<typeof curvePayoutRequestSchema>;
+export type CurvePayoutBuild = z.infer<typeof curvePayoutBuildSchema>;

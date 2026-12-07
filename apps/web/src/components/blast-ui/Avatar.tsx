@@ -19,7 +19,8 @@ export function Avatar({
   avatarUrl,
   size = 32,
   ring,
-}: AvatarProps & Readonly<{ ring?: { edition: string; source: string } }>) {
+  relaxedCrop = false,
+}: AvatarProps & Readonly<{ ring?: { edition: string; source: string }; relaxedCrop?: boolean }>) {
   const { image: src, onFailed: failed } = useAvatarImage(avatarUrl);
   const avatar = src ? (
       // A remote avatar of any host; next/image would need every host configured.
@@ -32,6 +33,7 @@ export function Avatar({
         }}
         alt=""
         className={styles.avatar}
+        data-relaxed-crop={relaxedCrop || undefined}
         decoding="async"
         height={size}
         loading="lazy"

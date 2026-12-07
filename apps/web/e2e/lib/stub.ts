@@ -23,7 +23,7 @@ export const stub = {
   /** Whether each new socket gets the ticker's STONE buy 1.5 s after it opens (default on). */
   autoTicker: (on: boolean) => call<{ mode: StubMode }>("mode", { autoTicker: on }),
   /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
-  emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }) => call<{ activity_id: string }>("trade", input),
+  emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string; activityId?: string }) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
   rank: (symbols: readonly string[]) => call<{ ok: true }>("rank", { symbols }),

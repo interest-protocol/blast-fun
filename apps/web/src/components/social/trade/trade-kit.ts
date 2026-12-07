@@ -41,15 +41,17 @@ export type TradeSendInput = Readonly<{
   canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */
   trackPending?: boolean;
+  /** Home presents its own receipt after send returns. */
+  receiptToast?: "caller";
 }>;
 
 export type TradeSettlement = "confirmed" | "failed" | "pending";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
-  | Readonly<{ status: "traded"; title: string }>
+  | Readonly<{ status: "traded"; title: string; digest: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string; recheck?: () => Promise<TradeSettlement> }>
+  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */

@@ -15,6 +15,7 @@ import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
+import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
@@ -50,6 +51,7 @@ export type DesktopTrendingRow = Readonly<{
   trades: Readonly<{ text: string; buyPct: number | null; say: string }> | null;
   /** The bolt's amount; null leaves it out (the pay coin's own row). */
   quickBuy: QuickBuySetting | null;
+  quickSell?: QuickSellControl;
   busy?: boolean;
 }>;
 
@@ -143,7 +145,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
 }
 
 function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
-  const { coin, quickBuy, pop } = row;
+  const { coin, quickBuy, quickSell, pop } = row;
   const bubble = pop ? popView(pop) : null;
   return (
     <span className="tr-c1" role="cell">
@@ -154,9 +156,10 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           {row.blast ? <BlastTag /> : null}
           {coin.verified ? <VerifiedMark /> : null}
           {quickBuy ? (
-            <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)}>
+            <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
               <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
                 label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
+              {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
             </span>
           ) : null}
         </span>

@@ -1,4 +1,4 @@
-import { chainTile, coinTile, walletTile } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
+import { BRIDGE_LOGO, chainTile, coinTile, walletTile } from "#web/components/blast-ui/blocks/home/bridge/bridge-brands.ts";
 import type {
   BridgeCoin,
   BridgeFormStep,
@@ -18,7 +18,7 @@ export const PICK_ROWS = 50;
 
 /** A coin as the board draws it: logo or letter tile, with its chain's badge. */
 export function bridgeCoin(symbol: string, logo: string | null, chain: BridgeChain | "sui"): BridgeCoin {
-  return { symbol, chain: chainName(chain), img: logo, tile: coinTile(symbol), badge: chainTile(chain) };
+  return { symbol, chain: chainName(chain), img: logo, tile: coinTile(symbol), chainLogo: BRIDGE_LOGO[chain] };
 }
 
 export function chainName(chain: BridgeChain | "sui"): string {

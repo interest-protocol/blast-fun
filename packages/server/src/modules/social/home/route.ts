@@ -32,7 +32,8 @@ import {
 import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
-import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeFilterParams, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
+import { parseAppHomeRequest, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
@@ -81,6 +82,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     discoverBase?: ReadCache<HomeDiscoverBase>;
     /** The app Home's answer per window. */
     appHome?: ReadCache<AppHome>;
+    appHomeFiltered?: ReadCache<AppHome>;
     coins?: ReadCache<HomeCoinsByIds>;
     portfolios?: TraderLedger["cache"];
     activity?: ReadCache<HomeActivityStreamPage>;
@@ -133,7 +135,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
    * answer per window and visibility for the fleet. The flags match the web
    * Discover's, so a 1h or 24h New base is shared with it.
    */
-  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], includeLiveMetrics = false): readonly [string, ReadLoad<AppHome>] => {
+  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], includeLiveMetrics = false, filters: AppHomeFilters = {}): readonly [string, ReadLoad<AppHome>] => {
     const ctxRead: HomeReadContext = {
       nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
       includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeDexSwaps: true, includeCurve: true,
@@ -141,10 +143,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
-      const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
-      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
+      const [fresh, graduating, all] = await Promise.all([
+        discoverBase(db, window, filters.new ? "app_new_filtered" : "new", ctxRead, readAt),
+        discoverBase(db, window, filters.graduating ? "app_graduating_filtered" : APP_GRADUATING_BASE, ctxRead, readAt),
+        discoverBase(db, window, "all", ctxRead, readAt),
+      ]);
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all }, filters);
     };
-    const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : [])]);
+    const filterKey = appHomeFilterParams(filters).toString();
+    const key = JSON.stringify([window, hiddenKinds, ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []), ...(filterKey ? [filterKey] : [])]);
     return [key, sharedLoad(dependencies.shared, `app.home:v2:${key}`, load, now)];
   };
   return Object.freeze({
@@ -178,9 +185,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
-      const window = parseAppHomeWindow(params);
-      const [key, load] = appHome(window, ctx.hiddenKinds, params.has(HOME_LIVE_METRICS_PARAM));
-      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, {
+      const { window, filters } = parseAppHomeRequest(params);
+      const [key, load] = appHome(window, ctx.hiddenKinds, params.has(HOME_LIVE_METRICS_PARAM), filters);
+      const cache = Object.keys(filters).length ? dependencies.caches?.appHomeFiltered : dependencies.caches?.appHome;
+      return cachedResponse(ctx, cache, key, load, {
         now,
         project: params.has(HOME_DEX_SWAPS_PARAM) ? undefined : withoutDexSwaps,
       });

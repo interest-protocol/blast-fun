@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
+import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+
 import { CoinArtwork } from "./CoinArtwork";
 import { PAY_COIN_ICON } from "./coin-brand";
 
@@ -20,4 +22,11 @@ test("coin artwork uses the shared native marks and gives Sui a transparent slot
 
   const otherSui = renderToStaticMarkup(<CoinArtwork coinType="0x1::sui::SUI" fallbackId="sui" src={metadata} />);
   assert.ok(otherSui.includes(`src="${metadata}"`));
+});
+
+test("shared artwork uses the curated BLAST image even when metadata supplies another", () => {
+  const blast = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
+  const markup = renderToStaticMarkup(<CoinArtwork coinType={blast.coinType} fallbackId="blast" src="https://example.test/other-blast.png" />);
+  assert.ok(markup.includes(`href="${blast.logoUrl}"`));
+  assert.doesNotMatch(markup, /example\.test/);
 });

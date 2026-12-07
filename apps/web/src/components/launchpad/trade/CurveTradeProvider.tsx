@@ -2,6 +2,7 @@
 
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 
@@ -71,6 +72,7 @@ export function useCurveTrade(): CurveTradeSession {
  */
 export function CurveTradeProvider({
   canSubmit,
+  expectedWalletAddress,
   chain,
   launchId,
   coinIconUrl,
@@ -79,14 +81,17 @@ export function CurveTradeProvider({
   commitOutcome,
   ledger,
   onInvalidate,
+  showPendingReceipt = false,
   initialCurve,
   controllers: provided,
   children,
 }: Readonly<{
   canSubmit?: () => boolean;
+  expectedWalletAddress?: string;
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
+  showPendingReceipt?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -110,18 +115,25 @@ export function CurveTradeProvider({
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
   const [controllers] = useState(() => provided ?? createCurveTradeControllers({
-    canSubmit,
+    canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
+      const address = signers.current()?.address;
+      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
+    },
     chain,
     signers,
     launchId,
     commitOutcome,
-    captureConfirmation(direction, signer) {
+    captureReceipt(direction, signer) {
       const show = captureToast(signer);
-      return ({ digest, explorerUrl }) => {
-        if (show(direction === "buy" ? "Buy confirmed" : "Sell confirmed", {
+      return ({ digest, explorerUrl, status }) => {
+        if (status === "pending" && !showPendingReceipt) return;
+        const title = status === "pending" ? "Trade sent" : direction === "buy" ? "Buy confirmed" : "Sell confirmed";
+        const delivered = show(title, {
           href: explorerUrl ?? undefined,
           id: `curve-trade:${digest}`,
-        })) confirmationToasts.set(digest, show);
+          transaction: { digest, side: direction, status },
+        });
+        if (delivered && status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
   }));

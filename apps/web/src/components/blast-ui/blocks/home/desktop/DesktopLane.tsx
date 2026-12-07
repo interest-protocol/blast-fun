@@ -90,6 +90,7 @@ export type DesktopLaneProps = Readonly<{
   arrival?: number;
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
+  failed?: boolean;
   /** Filter rows the screen cannot apply: left out of the popover. */
   hidden?: readonly ChipField[];
   /**
@@ -107,10 +108,10 @@ export type DesktopLaneProps = Readonly<{
  * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, showEmptyDance = false, children }: DesktopLaneProps) {
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, children }: DesktopLaneProps) {
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
-  const dancing = empty && !loading && showEmptyDance && !on;
+  const dancing = empty && !loading && !failed && showEmptyDance && !on;
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
@@ -134,7 +135,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
           </KitPopover>
         </div>
       </div>
-      {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on} line={emptyLine} /> : null}
+      {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on && !failed} line={emptyLine} /> : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
           next page, and two rows are enough to say more is coming. */}
@@ -226,11 +227,9 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       {lane === "new" ? (
         <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
       ) : null}
-      {on ? (
-        <div className={`k-actions ${styles.actions}`}>
-          <KitButton className={`lead ${styles.reset}`} variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
-        </div>
-      ) : null}
+      <div className={`k-actions ${styles.actions}`}>
+        <KitButton aria-disabled={!on} className="lead" variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
+      </div>
     </>
   );
 }

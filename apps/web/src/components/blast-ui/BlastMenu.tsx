@@ -138,6 +138,7 @@ export function BlastSubmenu({ label, className, trigger, triggerClassName, chil
 
 export function BlastMenu<Payload>({
   handle,
+  actionsRef,
   trigger,
   anchored = false,
   label,
@@ -150,6 +151,7 @@ export function BlastMenu<Payload>({
 }: Readonly<{
   /** For detached triggers (`useMenuHandle`). */
   handle?: MenuHandle<Payload>;
+  actionsRef?: Menu.Root.Props<Payload>["actionsRef"];
   /** An inline trigger (a `BlastMenuTrigger`). */
   trigger?: ReactNode;
   /** Keep the popup beside its trigger on phones instead of docking it as a sheet. */
@@ -184,6 +186,7 @@ export function BlastMenu<Payload>({
 
   return (
     <Menu.Root<Payload>
+      actionsRef={actionsRef}
       handle={handle}
       highlightItemOnHover={false}
       modal={false}

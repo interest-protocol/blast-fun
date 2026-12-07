@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
+import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
 
 type FieldLook = {
@@ -213,8 +214,6 @@ export type AmountOutputProps = Readonly<{
   label: ReactNode;
   /** The top-right content, such as quick picks. */
   top?: ReactNode;
-  /** The quoted amount. */
-  value: ReactNode;
   /** No quote yet: the figure reads muted. */
   zero?: boolean;
   /** What sits right of the amount: the coin picker. */
@@ -225,13 +224,17 @@ export type AmountOutputProps = Readonly<{
   size?: "lg" | "m";
   /** Layout classes on the panel (`.k-amt`). */
   className?: string;
-}>;
+}> & (
+  | Readonly<{ fit: true; value: string }>
+  | Readonly<{ fit?: false; value: ReactNode }>
+);
 
 /**
  * The receiving side of swap and bridge: the same `.k-amt` panel as {@link AmountField}, with the
  * quote in an `<output>` instead of an input. The panel announces a new quote politely.
  */
-export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className }: AmountOutputProps) {
+export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className, fit }: AmountOutputProps) {
+  const amount = <output className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
   return (
     <div aria-live="polite" className={clsx("k-amt", size === "m" && "m", className)}>
       <div className="k-amt-top">
@@ -239,7 +242,7 @@ export function AmountOutput({ label, top, value, zero = false, trailing, sub, s
         {top}
       </div>
       <div className="k-amt-row">
-        <output className={styles.out} data-zero={zero || undefined}>{value}</output>
+        {fit ? <AmountFit value={value}>{amount}</AmountFit> : amount}
         {trailing}
       </div>
       {sub === undefined ? null : <div className="k-amt-sub">{sub}</div>}

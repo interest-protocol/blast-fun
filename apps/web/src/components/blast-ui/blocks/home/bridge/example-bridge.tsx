@@ -83,8 +83,8 @@ const short = (a: string) => (a.length > 12 ? a.slice(0, 6) + "…" + a.slice(-4
 const cut = (v: number, dp: number) => String(Math.floor(v * 10 ** dp + 1e-9) / 10 ** dp);
 const mmss = (n: number) => Math.floor(n / 60) + ":" + ("0" + (n % 60)).slice(-2);
 
-function coin(symbol: string, chain: string, chainName: string): BridgeCoin {
-  return { symbol, chain: chainName, img: LOGO[symbol] ?? null, tile: coinTile(symbol), badge: chainTile(chain) };
+function coin(symbol: string, chain: Exclude<keyof typeof BRIDGE_LOGO, "usdc">, chainName: string): BridgeCoin {
+  return { symbol, chain: chainName, img: LOGO[symbol] ?? null, tile: coinTile(symbol), chainLogo: BRIDGE_LOGO[chain] };
 }
 
 /** The board's numbers for a demo state (Main.dc.html, after "Bridge, rethought"). */
@@ -156,7 +156,7 @@ function statusView(job: BridgeDemoJob): Omit<BridgeStatusStep, "announce"> {
 function pickView(s: BridgeDemo, f: DemoFacts): Omit<BridgePickStep, "announce"> {
   const ext = s.pick === "ext";
   const list = ext ? f.extList : ["SUI", "USDC"];
-  const [pickChain, pickName] = ext ? [f.ck, f.chainName] : ["sui", "Sui"];
+  const [pickChain, pickName] = ext ? [f.ck, f.chainName] : ["sui", "Sui"] as const;
   const q = s.query.trim().toLowerCase();
   const rows = list.filter((t) => !q || t.toLowerCase().includes(q) || (NAME[t] ?? t).toLowerCase().includes(q));
   const current = ext ? f.et : s.sui;

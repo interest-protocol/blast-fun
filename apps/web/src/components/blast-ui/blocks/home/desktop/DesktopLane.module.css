@@ -16,4 +16,3 @@
 .anchor { position: relative; display: flex; }
 .empty { margin: 0; padding: 16px 10px; color: var(--c-muted, #98989F); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
-:global(.k-pop.lane-pop) > .actions > .reset { margin-left: -12px; }

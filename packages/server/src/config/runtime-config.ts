@@ -87,6 +87,8 @@ export type RuntimeConfig = Readonly<{
   suiNodeUrl: string;
   /** `BLAST_COIN_SUINS_MAX_CONCURRENCY`, else eight concurrent lookups. */
   coinSuinsMaxConcurrency: number;
+  /** `BLAST_SOCIAL_HOME_TERMS_MAX_CONCURRENCY`, else eight concurrent lookups. */
+  socialHomeTermsMaxConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `PRESALE_BRIDGE_FORWARDING` and `PRESALE_BRIDGE_RELAYER_ADDRESS`; unset keeps the bridge off. */
@@ -162,6 +164,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     presaleDeployment,
     suiNodeUrl: suiNodeUrl(environment),
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
+    socialHomeTermsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_SOCIAL_HOME_TERMS_MAX_CONCURRENCY", 8, 64),
     infra: infraSettings(environment),
     bridge: bridgeConfiguration(environment, presaleDeployment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",

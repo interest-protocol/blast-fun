@@ -110,37 +110,39 @@ const pair = input.pair;
 test("ready: the get line, the board's money sentence and Buy", () => {
   const controls = curveControls(input);
   assert.deepEqual(controls.out, { text: "655,290", muted: false });
-  assert.deepEqual(actionView(pair, controls, null), {
-    action: { label: "Buy MOON", off: false, status: "idle", counting: false },
+  assert.deepEqual(actionView(pair, controls), {
+    action: { label: "Buy MOON", off: false, status: "idle" },
     line: { text: "Buy at least 648,737 MOON for 10 SUI.", strong: false },
     announce: "",
   });
-  assert.equal(actionView({ pay: MOON, get: SUI_COIN }, curveControls({ ...input, pair: { pay: MOON, get: SUI_COIN }, direction: "sell", balance: null }), null).line?.text, "Sell 10 MOON for at least 648,737 SUI.");
+  assert.equal(actionView({ pay: MOON, get: SUI_COIN }, curveControls({ ...input, pair: { pay: MOON, get: SUI_COIN }, direction: "sell", balance: null })).line?.text, "Sell 10 MOON for at least 648,737 SUI.");
 });
 
 test("off: no amount, not enough, reading, closed curve", () => {
-  assert.equal(actionView(pair, curveControls({ ...input, typed: "", refusal: "Enter an amount.", amountAtoms: null, estimate: null }), null).action.label, "Enter an amount");
-  assert.equal(actionView(pair, curveControls({ ...input, balance: 1n }), null).action.label, "Not enough SUI");
+  assert.equal(actionView(pair, curveControls({ ...input, typed: "", refusal: "Enter an amount.", amountAtoms: null, estimate: null })).action.label, "Enter an amount");
+  assert.equal(actionView(pair, curveControls({ ...input, balance: 1n })).action.label, "Not enough SUI");
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);
   assert.deepEqual(reading.out, { text: "—", muted: true });
-  assert.deepEqual(actionView(pair, curveControls({ ...input, curve: { status: "ok", live: false }, estimate: null }), null).line, { text: CURVE_CLOSED, strong: true });
+  assert.deepEqual(actionView(pair, curveControls({ ...input, curve: { status: "ok", live: false }, estimate: null })).line, { text: CURVE_CLOSED, strong: true });
 });
 
-test("in flight: Buying; filled or sent: Bought, locked", () => {
+test("in flight: Buying; confirmed: Bought; pending: Trade sent", () => {
   const review = { id: "r", facts: [], signer: { kind: "privy" as const, address: "0x1", chain: null }, deploymentFingerprint: "f", transactionBytes: new Uint8Array() };
   for (const state of [{ phase: "preflighting", purpose: "submit", input: {}, attempt: 1 }, { phase: "signing", review, input: {}, attempt: 1 }, { phase: "choosing-signer", input: {}, attempt: 1 }] as ActionState<unknown>[]) {
-    assert.equal(actionView(pair, curveControls({ ...input, state }), null).action.status, "busy", state.phase);
+    assert.equal(actionView(pair, curveControls({ ...input, state })).action.status, "busy", state.phase);
   }
   const done = curveControls({ ...input, state: { phase: "succeeded", review, digest: "d", explorerUrl: null, input: {}, attempt: 1 } });
   assert.equal(done.locked, true);
-  assert.deepEqual(actionView(pair, done, null).action, { label: "Bought", off: false, status: "done", counting: false });
-  assert.equal(curveControls({ ...input, state: { phase: "ambiguous", review, digest: "d", reason: "confirmation-pending", message: "m", input: {}, attempt: 1 } }).successful, true);
+  assert.deepEqual(actionView(pair, done).action, { label: "Bought", off: false, status: "done" });
+  const pending = curveControls({ ...input, state: { phase: "ambiguous", review, digest: "d", reason: "confirmation-pending", message: "m", input: {}, attempt: 1 } });
+  assert.equal(pending.locked, true);
+  assert.deepEqual(actionView(pair, pending).action, { label: "Status unknown", off: true, status: "idle" });
 });
 
 test("curve read errors carry a support code and a moved price asks for another press", () => {
   const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. (code: x)", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
-  assert.equal(actionView(pair, failed, null).line?.strong, true);
+  assert.equal(actionView(pair, failed).line?.strong, true);
   assert.equal(failed.cta.enabled, true, "a failed press can be pressed again");
   const blocked = curveControls({ ...input, state: { phase: "blocked", block: { stage: "preview", code: "insufficient-balance", message: "Your wallet holds 1 SUI, less than this buy.", details: [] }, input: {}, attempt: 1 } });
   assert.equal(blocked.quoteError, "Your wallet holds 1 SUI, less than this buy.");

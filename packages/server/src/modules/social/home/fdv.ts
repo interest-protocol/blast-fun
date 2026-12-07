@@ -43,16 +43,20 @@ export async function readSupplies(
   terms: PresaleTermsReader,
   presaleIds: readonly string[],
   signal?: AbortSignal,
+  batchSize = Math.max(1, presaleIds.length),
 ): Promise<ReadonlyMap<string, PresaleSupplyTerms>> {
   const supplies = new Map<string, PresaleSupplyTerms>();
-  await Promise.all(presaleIds.map(async (presaleId) => {
-    try {
-      const answer = await terms(presaleId, signal);
-      if (answer) supplies.set(presaleId, answer);
-    } catch {
-      // Unavailable: the coin shows no FDV.
-    }
-  }));
+  const ids = [...new Set(presaleIds)];
+  for (let start = 0; start < ids.length; start += batchSize) {
+    await Promise.all(ids.slice(start, start + batchSize).map(async (presaleId) => {
+      try {
+        const answer = await terms(presaleId, signal);
+        if (answer) supplies.set(presaleId, answer);
+      } catch {
+        // Unavailable: the coin shows no FDV.
+      }
+    }));
+  }
   return supplies;
 }
 

@@ -3,8 +3,7 @@
 /*
  * The Swap dialog's controls for a coin on its bonding curve: the coin page's curve controller
  * (`CurveTradeProvider`, the path quick buy drives) instead of the swap's quotes. The get line is the
- * SDK preview from the last curve read; the press submits on the curve and confirms in the wallet,
- * after the dialog's own count with Undo.
+ * SDK preview from the last curve read; the press submits on the curve and confirms in the wallet.
  *
  * Requests: the curve read when it mounts (one launch object, and the wallet's two balances once a
  * wallet is attached), again after a trade; each press reads fresh, simulates and signs once.
@@ -15,6 +14,7 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 
 import { amtExact } from "@blast/core/web/exact-amount.ts";
 import { minimumOut } from "@blast/core/lib/bps.ts";
+import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
 import { CoinTradeSignerProvider } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
@@ -24,10 +24,12 @@ import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
+import { SWAP_SUCCESS_MS } from "../../coins/SwapForm.tsx";
 import { flippedField } from "../../coins/swap-model.ts";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import type { TradeAmount } from "../../trade/trade-ticket.ts";
+import { useTradeReceiptToast } from "../use-trade-receipt-toast.tsx";
 import { curveAssetMatches, curveControls, curvePairMatchesQuote, curveUsd, quoteCoinOf, type CurveControlsInput, type CurveDirection, type CurveEstimate } from "./swap-curve-model.ts";
 import { boardLine, swapKind, type SwapControls, type SwapPair } from "./swap-dialog-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
@@ -40,7 +42,8 @@ type CurveSwapProps = Readonly<{
   pair: SwapPair;
   field: TradeAmount;
   slippageBps: number | null;
-  countdownActive: boolean;
+  active: boolean;
+  onReset: () => void;
   /** The curve was read: its quote coin, and whether it still trades (a migrated coin goes to the swap). */
   onCurve: (curve: Curve) => void;
   onFlip: (next: TradeAmount) => void;
@@ -62,11 +65,19 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
   connection: Readonly<{ privyAppId: string | null; nonce: string }>;
 }>) {
   const chain = useLaunchpadChain(config);
+  const showReceipt = useTradeReceiptToast();
+  // The curve controller captures this route when it signs, so a receipt can still arrive after closing Swap.
+  const showCurveReceipt: ShowToast = (_title, options) => {
+    const transaction = options?.transaction;
+    if (transaction) showReceipt({ id: `swap:${transaction.digest}`, coin: props.coin, ...transaction });
+  };
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
-      <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive}>
-        <CurveSwapControls {...props} />
-      </CurveTradeProvider>
+      <ToastRoute show={showCurveReceipt}>
+        <CurveTradeProvider chain={chain} coinIconUrl={props.coin.iconUrl} launchId={props.launchId} onInvalidate={keepLive} showPendingReceipt>
+          <CurveSwapControls {...props} />
+        </CurveTradeProvider>
+      </ToastRoute>
     </CoinTradeSignerProvider>
   );
 }
@@ -74,7 +85,7 @@ function CurveSwapMount({ config, connection, ...props }: CurveSwapProps & Reado
 /** The screen's reads follow the market feed and the portfolio on their own; the session refreshes its own. */
 function keepLive() {}
 
-function CurveSwapControls({ direction, pair, field, slippageBps, countdownActive, coin, onCurve, onFlip, onEnd, retryRoute, children }: CurveSwapProps) {
+function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, onCurve, onFlip, onEnd, onReset, retryRoute, children }: CurveSwapProps) {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const session = useCurveTrade();
@@ -92,11 +103,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
   const syncCurve = useEffectEvent((readyCurve: Curve) => onCurve(readyCurve));
   useEffect(() => {
     // A chain refresh cannot replace the pair or controller during an unresolved trade.
-    if (!countdownActive && curve !== null && EDITABLE_PHASES.has(controller.getState().phase)) {
+    if (active && curve !== null && EDITABLE_PHASES.has(controller.getState().phase)) {
       // react-doctor-disable-next-line react-doctor/no-pass-data-to-parent -- The controller owns when changing the pair or leaving the curve is safe.
       syncCurve(curve);
     }
-  }, [countdownActive, curve, payType, getType, controller, state.phase]);
+  }, [active, curve, payType, getType, controller, state.phase]);
 
   // The controller follows the typed amount while nothing is in flight or done.
   useEffect(() => {
@@ -108,6 +119,15 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
 
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
+  const clearAmount = useEffectEvent(onReset);
+  useEffect(() => {
+    if (!active || state.phase !== "succeeded") return;
+    const timer = setTimeout(() => {
+      controller.edit({ launchId: state.input.launchId, direction, amount: "", slippageBps: state.input.slippageBps });
+      clearAmount();
+    }, SWAP_SUCCESS_MS);
+    return () => clearTimeout(timer);
+  }, [active, controller, direction, state]);
 
   const parsed = parseTradeAmount(field.typed, payDecimals(curve, direction, pair));
   const amountAtoms = parsed.ok ? parsed.atomic : null;
@@ -139,9 +159,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
         return;
       }
       if (!base.cta.enabled || bps === null || !matches || acceptedMinimumOut === undefined) return;
+      const current = controller.getState();
+      if (!EDITABLE_PHASES.has(current.phase)) return;
       clearMoved();
       controller.edit({
-        ...controller.getState().input,
+        ...current.input,
         direction,
         amount: field.typed,
         slippageBps: bps,
@@ -154,12 +176,11 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(withCurveQuoteFeedback(controls, { read, countdownActive, retryRoute, updated, pair }));
+  return children(withCurveQuoteFeedback(controls, { read, retryRoute, updated, pair }));
 }
 
-function withCurveQuoteFeedback(controls: SwapControls, { read, countdownActive, retryRoute, updated, pair }: Readonly<{
+function withCurveQuoteFeedback(controls: SwapControls, { read, retryRoute, updated, pair }: Readonly<{
   read: SelectedCurveRead;
-  countdownActive: boolean;
   retryRoute: (() => void) | null;
   updated: boolean;
   pair: SwapPair;
@@ -167,7 +188,7 @@ function withCurveQuoteFeedback(controls: SwapControls, { read, countdownActive,
   if (updated && controls.cost !== null) {
     return { ...controls, quoteError: `Quote updated. ${boardLine(controls.cost, swapKind(pair))}` };
   }
-  if (read.status === "ok" || read.status === "reading" || countdownActive || controls.locked || retryRoute === null) return controls;
+  if (read.status === "ok" || read.status === "reading" || controls.locked || retryRoute === null) return controls;
   return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
 
@@ -221,7 +242,7 @@ function useQuickBuySigning(controller: Controller, state: State) {
   return { moved: reviewed !== null && state.phase === "editing" && state.attempt === reviewed + 1, clearMoved: () => setReviewed(null) };
 }
 
-/** Tells the dialog once per digest that the trade filled or was sent. */
+/** Tells the dialog once per digest that the trade filled. */
 function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => void) {
   const ended = useRef<string | null>(null);
   const onEndRef = useRef(onEnd);
@@ -229,9 +250,9 @@ function useEndOnce(state: State, pair: SwapPair, onEnd: (end: SwapTradeEnd) => 
     onEndRef.current = onEnd;
   }, [onEnd]);
   useEffect(() => {
-    if ((state.phase !== "succeeded" && state.phase !== "ambiguous") || ended.current === state.digest || pair.get === null) return;
+    if (state.phase !== "succeeded" || ended.current === state.digest || pair.get === null) return;
     ended.current = state.digest;
-    onEndRef.current({ status: state.phase === "succeeded" ? "traded" : "pending", inCoin: pair.pay, outCoin: pair.get });
+    onEndRef.current({ status: "traded", inCoin: pair.pay, outCoin: pair.get });
   }, [state, pair]);
 }
 

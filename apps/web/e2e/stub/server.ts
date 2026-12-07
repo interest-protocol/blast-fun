@@ -1,3 +1,4 @@
+import { parseAppHomeFilters, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 /**
  * The loopback backend stub for the Home e2e specs (bun). It stands where backend-api stands: the app's
  * own relay signs and forwards `/api/*` here, and the browser's live socket connects here. The socket is
@@ -48,8 +49,8 @@ const OTHER_ACTOR = `0x${"7".repeat(63)}1`;
 const board = new Board();
 board.freeze = process.env.STUB_FREEZE === "1" || process.env.STUB_MODE === "freeze";
 
-function checkedRead(window: string, holderBaseline = false) {
-  const body = board.read(window, holderBaseline);
+function checkedRead(window: string, holderBaseline = false, filters?: AppHomeFilters) {
+  const body = board.read(window, holderBaseline, filters);
   const parsed = appHomeSchema.safeParse(body);
   if (!parsed.success) throw new Error(`stub Home read does not match appHomeSchema: ${JSON.stringify(parsed.error.issues.slice(0, 5))}`);
   return body;
@@ -107,10 +108,10 @@ const relay = new MarketStreamRelay(() => {
 }, { network: "mainnet", deployment: FINGERPRINT }, displayPrices, undefined, feed as never);
 
 const live: StubLive = {
-  trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR }) {
+  trade({ symbol, side = "buy", sui = 1, usd, actor = OTHER_ACTOR, activityId }) {
     const coin = board.bySymbol(symbol);
     checkpoint++;
-    const id = `${checkpoint}:0:${coin.n}:0`;
+    const id = activityId ?? `${checkpoint}:0:${coin.n}:0`;
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
     return id;
   },
@@ -284,7 +285,7 @@ Bun.serve({
     if (url.pathname.startsWith("/__e2e/")) return control(request, url.pathname.slice("/__e2e/".length));
     if (url.pathname === "/api/app/home") {
       if (homeHttpUnavailable) return json({ error: { code: "service_unavailable" } }, 503);
-      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1"));
+      return json(checkedRead(url.searchParams.get("window") ?? "1h", url.searchParams.get("live_metrics") === "1", parseAppHomeFilters(url.searchParams)));
     }
     ctx.log.push(`${request.method} ${url.pathname}${url.search}`);
     if (ctx.log.length > 500) ctx.log.shift();

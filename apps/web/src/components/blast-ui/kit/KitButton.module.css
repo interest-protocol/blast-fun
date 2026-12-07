@@ -1,0 +1,6 @@
+/* The kit's success mark fits the button's icon slot at every size. */
+:global([data-blast-ui] .k-btn.is-ok) > .success:global(.k-ok) {
+  inline-size: var(--ic);
+  block-size: var(--ic);
+  color: var(--up);
+}

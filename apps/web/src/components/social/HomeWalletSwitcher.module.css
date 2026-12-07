@@ -1,0 +1,42 @@
+[data-blast-ui] .trigger.trigger {
+  flex-shrink: 1;
+  max-inline-size: clamp(7rem, 17vw, 11rem);
+}
+.trigger [data-ui-chevron] { transition: transform var(--t1) var(--ease-std); }
+@media (prefers-reduced-motion: reduce) { .trigger [data-ui-chevron] { transition: none; } }
+
+.label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark,
+.copy > svg {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--ink-2);
+}
+.mark > :is(img, svg) { inline-size: 100%; block-size: 100%; }
+
+@media (max-width: 760px) {
+  [data-blast-ui] .trigger.trigger {
+    --control-height: 2.75rem;
+    --control-pad-start: 0.375rem;
+    --control-pad-end: 0.375rem;
+    --control-gap: 0.25rem;
+    --control-chevron: 0.75rem;
+    min-inline-size: 4.25rem;
+    max-inline-size: 8rem;
+    font-size: 0.75rem;
+  }
+
+  [data-blast-ui] .picker.picker {
+    inline-size: 100%;
+    max-block-size: calc(100dvh - 1rem - env(safe-area-inset-bottom, 0px));
+  }
+}

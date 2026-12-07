@@ -1,5 +1,6 @@
 import { optionalSource } from "../optional-source.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
@@ -30,8 +31,21 @@ import { readTrackedPoolLaunches, readTrackedPoolMarket } from "@blast/server/mo
  */
 export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
   optionalSource("home_presale_terms", () => processSingleton("social.home-terms", () => {
-    const { infra } = runtimeConfig();
-    return createPresaleTermsReader({ origin: () => infra.origin, fetch: blastInfraFetch({ infra }), timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000 });
+    const { infra, socialHomeTermsMaxConcurrency } = runtimeConfig();
+    const fetchTerms = blastInfraFetch({ infra });
+    const slots = createSemaphore(socialHomeTermsMaxConcurrency);
+    return createPresaleTermsReader({
+      origin: () => infra.origin,
+      fetch: async (input, init) => {
+        const release = await slots.acquire(250);
+        try {
+          return await fetchTerms(input, init);
+        } finally {
+          release();
+        }
+      },
+      timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000,
+    });
   })(presaleId, signal), null);
 
 /** Pin the rank, window bounds and covered-swap count to one cut on the public read replica. */
@@ -92,6 +106,7 @@ function homeReadCaches() {
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
     // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
+    appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
     portfolios: createReadCache<ReadonlyMap<string, TraderPortfolioRead>>(HOME_PAGE_READ_TTL_MS, 64),
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),

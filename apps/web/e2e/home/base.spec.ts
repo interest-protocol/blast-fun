@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -407,9 +407,11 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
     await home.row("MOON").locator(".hm-pop").waitFor();
     assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
+    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
-    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
+    assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
+      animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
 
     await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
     await home.page.getByRole("link", { name: /bought 7 SUI of Pico/ }).waitFor();
@@ -419,9 +421,14 @@ for (const frame of FRAMES) {
     const still = home.row("HALO").locator(".hm-pop");
     await still.waitFor();
     assert.equal(await still.evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm", "reduced motion: the pop fades in place");
-    await home.page.getByRole("link", { name: /bought 9 SUI of Halo/ }).waitFor();
+    const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
+    await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
+    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
+    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {
@@ -451,12 +458,25 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    await home.wallet.approve();
-    const fill = await waitForToast(home.page, /Traded\s*.+\s*for\s*[\d,.]+\s*AUG/, 15_000);
-    assert.ok(fill.text.replace(/\s+/g, " ").startsWith(`Traded ${spend} for `), "the fill confirms the amount shown before signing");
-    await home.row("AUG").locator(".hm-pop").waitFor();
+    const [, fill] = await Promise.all([
+      home.wallet.approve(),
+      expectTradeReceipt(home.page, /Bought AUG/, request),
+      home.row("AUG").locator(".hm-pop").waitFor({ timeout: 15_000 }),
+    ]);
+    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
+  });
+
+  test(`${frame}: a curve buy shows the signed transaction on the selected explorer`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision" });
+    await showRow(home.page, frame, "MOON");
+    await home.row("MOON").waitFor();
+    await home.live();
+    await home.quickBuy("MOON");
+    const request = await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await expectTradeReceipt(home.page, /Bought MOON/, request, "suivision");
   });
 
   test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {
@@ -500,8 +520,11 @@ test("phone: the filter sheet narrows New by launch time, and Trending's sorts b
   await home.row("PICO").waitFor();
   await page.getByRole("button", { name: "New filters" }).click();
   let sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+  const filteredRead = page.waitForResponse((response) =>
+    new URL(response.url()).searchParams.get("new_age_minutes") === "5" && response.ok());
   await sheet.getByRole("radiogroup", { name: "Launched within" }).getByRole("radio", { name: "5m", exact: true }).click();
   await sheet.getByRole("button", { name: "Apply" }).click();
+  await filteredRead;
   await sheet.waitFor({ state: "hidden" });
   await eventually(async () => (await home.row("PICO").count()) === 0, "PICO (6m old) filtered out");
   await home.row("MOON").waitFor();
@@ -548,16 +571,36 @@ test("desktop: list and grid switch the view", async (t) => {
   await view.getByRole("radio", { name: "List", checked: true }).waitFor();
 });
 
-test("desktop: a lane's filter narrows that lane by launch time", async (t) => {
+test("desktop: Launches shows loading, renders the API result and resets with aligned padding", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
+  const page = home.page;
   await home.row("PICO").waitFor();
-  await home.page.getByRole("button", { name: "Filters for New" }).click();
-  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Filters" }) }).filter({ visible: true });
+  await page.getByRole("button", { name: "Filters for New" }).click();
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Filters" }) }).filter({ visible: true });
+  const isFiltered = (url: URL) => url.pathname === "/api/app/home" && url.searchParams.get("new_age_minutes") === "5";
+  const gate = Promise.withResolvers<void>();
+  await page.route(isFiltered, async (route) => {
+    await gate.promise;
+    await route.fallback();
+  });
+  t.after(() => gate.resolve());
+  const rendered = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
   await pop.getByRole("group", { name: "Launched within" }).getByRole("button", { name: "5m", exact: true }).click();
-  await home.page.keyboard.press("Escape");
-  await eventually(async () => (await home.row("PICO").count()) === 0, "PICO (6m old) filtered out of New");
+  const reset = pop.getByRole("button", { name: "Reset" });
+  await reset.hover();
+  const titleBox = await pop.getByRole("heading", { name: "Filters" }).boundingBox();
+  const resetBox = await reset.boundingBox();
+  assert.ok(titleBox && resetBox && Math.abs(titleBox.x - resetBox.x) < 1, "Reset's hover area begins at the content inset");
+  await page.getByLabel("Loading New", { exact: true }).waitFor();
+  assert.equal(await home.row("SNOW").count(), 1, "a different lane stays present during the request");
+  gate.resolve();
+  await rendered;
   await home.row("MOON").waitFor();
-  await home.row("SNOW").waitFor();
+  assert.equal(await home.row("PICO").count(), 0, "PICO (6m old) filtered out of New");
+  await reset.click();
+  await home.row("PICO").waitFor();
+  assert.equal(await reset.getAttribute("aria-disabled"), "true");
+  await page.keyboard.press("Escape");
 });
 
 test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {

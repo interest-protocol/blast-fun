@@ -99,12 +99,13 @@ export const EMPTY_VIEW: SwapDialogView = {
   picker: null,
   pay: PAY,
   get: { coin: null, amount: "0", usd: "$0.00", quickPicks: [SWAP_COINS.USDC, SWAP_COINS.PRISM, SWAP_COINS.DRIFT, SWAP_COINS.MOON] },
-  flip: { off: true, turns: 0 },
+  flip: { off: true },
+  locked: false,
   presets: PRESETS,
   preset: null,
   slippage: { value: "0.5", error: null, readOnly: false },
   line: null,
-  action: { label: "Select a coin", off: true, status: "idle", counting: false },
+  action: { label: "Select a coin", off: true, status: "idle" },
   announce: "",
 };
 
@@ -114,9 +115,9 @@ export const BUY_VIEW: SwapDialogView = {
   title: "Buy STONE",
   price: { text: "$0.0000482", change: { text: "+2.9%", dir: "up" } },
   get: { coin: SWAP_COINS.STONE, amount: "661,909", usd: "$31.90", quickPicks: [] },
-  flip: { off: false, turns: 0 },
+  flip: { off: false },
   line: { text: "Buy at least 655,290 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
-  action: { label: "Buy STONE", off: false, status: "idle", counting: false },
+  action: { label: "Buy STONE", off: false, status: "idle" },
 };
 
 export const SWAP_VIEWS = {
@@ -131,17 +132,25 @@ export const SWAP_VIEWS = {
     pay: { ...PAY, amount: "200", usd: "$640.00" },
     get: { ...BUY_VIEW.get, amount: "13,238,174", usd: "$638.08" },
     line: { text: "Not enough SUI for this amount.", strong: true },
-    action: { label: "Not enough SUI", off: true, status: "idle", counting: false },
+    action: { label: "Not enough SUI", off: true, status: "idle" },
   },
-  counting: {
+  invalidSlippage: {
     ...BUY_VIEW,
     line: null,
-    flip: { off: true, turns: 0 },
-    action: { label: "Buying in 3", off: false, status: "idle", counting: true },
-    announce: "Buying in 3 seconds. Undo to cancel.",
+    slippage: { value: "99999999", error: "Enter 0.01–5%.", readOnly: false },
+    action: { ...BUY_VIEW.action, off: true },
   },
-  busy: { ...BUY_VIEW, line: null, flip: { off: true, turns: 0 }, action: { label: "Buying", off: false, status: "busy", counting: false } },
-  done: { ...BUY_VIEW, line: null, action: { label: "Bought", off: false, status: "done", counting: false }, announce: "Bought." },
+  busy: { ...BUY_VIEW, line: null, flip: { off: true }, locked: true, action: { label: "Buying", off: false, status: "busy" } },
+  done: {
+    ...BUY_VIEW,
+    pay: { ...PAY, amount: "", usd: "$0.00" },
+    get: { ...BUY_VIEW.get, amount: "0", usd: "$0.00" },
+    line: null,
+    locked: true,
+    flip: { off: true },
+    action: { label: "Bought", off: false, status: "done" },
+    announce: "Bought.",
+  },
 } satisfies Record<string, SwapDialogView>;
 
 /** The dialog, open on one board state (named, since a server example cannot hand a client file its data); the controls answer as no-ops so the frame stays put. */
@@ -151,6 +160,6 @@ export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS
   const none = () => undefined;
   return (
     <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-      onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} onUndo={none} open={open} view={view} />
+      onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
   );
 }

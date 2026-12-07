@@ -22,6 +22,7 @@ import styles from "./Toasts.module.css";
 export type ToastOptions = Readonly<{
   sub?: string;
   titleContent?: ReactNode;
+  transaction?: Readonly<{ digest: string; side: "buy" | "sell"; status: "confirmed" | "pending" }>;
   href?: string;
   link?: string;
   id?: string;

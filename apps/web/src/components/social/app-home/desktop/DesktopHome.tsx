@@ -21,7 +21,7 @@ import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blo
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
-import { AccountSwitchItems } from "../../AccountSwitchItems";
+import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
@@ -44,7 +44,7 @@ import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
-import { latestHomeBuy, useHomeBoard, type HomeBuy } from "../use-home-board";
+import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
@@ -106,17 +106,14 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  // Launches and Trending each read their displayed rows for the header ticker.
+  const tradeHistory = useHomeTradeHistory();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, viewed: viewed.rows });
+  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, viewed: viewed.rows, tradeHistory, trackTrades: tab !== "trending" && tab !== "following" });
   const onViewed = useCallback((rows: readonly string[]) => {
     const key = rows.join(",");
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
   }, []);
-
-  const [trendingBuy, setTrendingBuy] = useState<HomeBuy | null>(null);
-  const onTrendingBuy = useCallback((buy: HomeBuy) => setTrendingBuy((current) => latestHomeBuy(current, buy)), []);
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -133,6 +130,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const viewable = tab !== "following";
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
+    rowTrades: trading && tab !== "posts",
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   const dockAccount = useDockAccount(viewer.signedIn && !viewer.sessionPending, portfolio.desktop, balances);
@@ -169,7 +167,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
 
   const ctx: DesktopListContext = {
-    home, nowMs, trading, balances,
+    home, nowMs, trading, balances, quickSell: portfolio.quickSell,
     tap: (buy, coin, dialog) => dialog ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
   // A changed filter or timeframe starts the list again from its first rows (the board's).
@@ -194,12 +192,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
-          buy={desktopBuyOf(tickerBuy(tab === "trending" ? trendingBuy : trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
+          buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
             onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
-            walletLabel: activeWallet?.label, walletItems: (closeMenu) => <AccountSwitchItems closeMenu={closeMenu} home />,
           } : null}
         />
       </div>
@@ -231,8 +229,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
                 {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
-                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onLatestBuy={onTrendingBuy} onWindow={pickTimeframe} view={home.view} window={timeframe} />
-                    : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
+                  : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} tradeHistory={tradeHistory} onWindow={pickTimeframe} view={home.view} window={timeframe} />
+                    : <FollowingPanel tradeHistory={tradeHistory} {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
               </div>}
           </div>

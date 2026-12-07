@@ -47,7 +47,7 @@ test("closing mobile V1 Trade discards the pending quote and retains the draft",
     }
     return Response.json({ ...quote, quote_id: "q1.fixture-mobile-quote" });
   });
-  const send = t.mock.fn(async () => ({ status: "traded" as const, title: "Traded" }));
+  const send = t.mock.fn(async () => ({ status: "traded" as const, title: "Traded", digest: null }));
   const client = createTestQueryClient();
   const container = document.createElement("div");
   container.dataset.blastUi = "";

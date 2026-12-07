@@ -300,7 +300,7 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   const pending = built(quote, "blast", bytes);
   const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: { ...pending, transaction_bytes: null } });
   const result = await sendTrade(h.deps, { quote, coins: COINS_BUY });
-  assert.deepEqual(result, { status: "pending", title: "Trade sent" });
+  assert.deepEqual(result, { status: "pending", title: "Trade sent", digest: pending.digest });
   assert.equal(h.toasts[0]!.title, "Trade sent");
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");

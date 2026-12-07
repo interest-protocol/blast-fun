@@ -857,6 +857,8 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-dock.lg{min-height:60px}
 .k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.5*var(--c-scrim,1)));opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 .k-scrim.fixed{position:fixed}
+.k-scrim.strong{background:rgba(0,0,0,.65)}
+@media (prefers-contrast:more),(prefers-reduced-transparency:reduce){.k-scrim.strong{background:rgba(0,0,0,.75)}}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 .k-dialog{position:fixed;z-index:60;left:50%;top:50%;width:420px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);overflow:auto;padding:24px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:16px;opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .18s cubic-bezier(.23,1,.32,1),transform .22s cubic-bezier(.23,1,.32,1),visibility 0s}
 /* While the dialog is growing or shrinking into a new height (`useHeightSettle`), its content is
@@ -1364,7 +1366,8 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 @media (hover:hover) and (pointer:fine){.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
 .bb-swap .k-key{margin-left:2px}
 /* V60 Hotkeys panel: same chip-and-key flow as the Tabs panel. */
-.k-pop.ky-pop{width:300px;gap:8px;max-height:calc(100vh - 120px);overflow-y:auto;overscroll-behavior:contain}
+.k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
+.ky-hd{display:flex;align-items:center;gap:12px}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
@@ -1383,7 +1386,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ws-ic>.k-tile{--k-s:32px;--k-r:999px;font-size:14px}
 .ws-tk .ws-ic>img{width:28px;height:28px}
 .ws-tk .ws-ic>.k-tile{--k-s:28px;font-size:13px}
-.ws-ic>.k-tile.ws-bdg,.ws-tk .ws-ic>.k-tile.ws-bdg{--k-s:16px;--k-r:999px;position:absolute;right:-3px;bottom:-3px;font-size:9px;font-weight:700;box-shadow:0 0 0 2px var(--c-raised,#18181E)}
+.ws-ic>img.ws-bdg,.ws-tk .ws-ic>img.ws-bdg{width:16px;height:16px;position:absolute;right:-3px;bottom:-3px;background:var(--c-raised,#18181E);box-shadow:0 0 0 2px var(--c-raised,#18181E)}
 .ws-crn{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
 .ws-crn>b{font-size:15px;line-height:20px;font-weight:600}
 .ws-crn>span,.ws-crv>span{font-size:13px;line-height:18px;color:var(--c-muted,#98989F);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2267,10 +2270,17 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 </div>
 <div style="position: absolute; inset: 6px 8px 6px auto; width: 0">
-<sc-if value="{{kyOpen}}" hint-placeholder-val="{{ false }}">
-<button type="button" class="k-catch" tabindex="-1" aria-label="Close hotkeys" onClick="{{closeKeysFn}}"></button>
-<div class="{{kyCls}}" id="ky-pop" role="dialog" aria-labelledby="ky-t">
-<div class="tb-hd"><h3 class="k-pop-title" id="ky-t">Hotkeys</h3><button type="button" class="k-btn txt sm" aria-disabled="{{kySame}}" onClick="{{resetKeys}}">Reset</button></div>
+<span class="vh" role="status">{{kyLive}}</span>
+</div>
+</footer>
+</div>
+</div>
+
+
+<!-- Hotkeys use the same centered dialog as the other Home overlays. -->
+<button type="button" class="k-scrim fixed strong" tabindex="-1" aria-label="Close hotkeys" aria-hidden="{{kyHidden}}" onClick="{{closeKeysFn}}"></button>
+<div class="k-glass-thick is-solid k-dialog ky-dialog" id="ky-dialog" role="dialog" aria-modal="true" aria-labelledby="ky-t" aria-hidden="{{kyHidden}}">
+<div class="k-head"><div class="ky-hd"><h2 class="k-title" id="ky-t">Hotkeys</h2><button type="button" class="k-btn txt sm" aria-disabled="{{kySame}}" onClick="{{resetKeys}}">Reset</button></div><button type="button" class="k-x" aria-label="Close" onClick="{{closeKeysFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
 <sc-for list="{{kyGroups}}" as="g" hint-placeholder-count="2">
 <div class="ky-g">
 <span class="ky-gh" id="{{g.hid}}">{{g.title}}</span>
@@ -2283,13 +2293,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </sc-for>
 <span class="vh" role="status">{{kyMsg}}</span>
 </div>
-</sc-if>
-<span class="vh" role="status">{{kyLive}}</span>
-</div>
-</footer>
-</div>
-</div>
-
 
 <!-- Wallet: one solid modal with Deposit | Withdraw | Bridge tabs. Bridge follows Mayan's flow (docs.mayan.finance). -->
 <button type="button" class="k-scrim fixed" tabindex="-1" aria-label="Close" aria-hidden="{{wsHidden}}" onClick="{{closeWs}}"></button>
@@ -2333,7 +2336,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="ws-pkh"><button type="button" class="k-x ws-bk" aria-label="Back" onClick="{{brPickClose}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button><p class="ws-pkt">{{brPickT}}</p></div>
 <sc-if value="{{brPickChains}}" hint-placeholder-val="{{ true }}"><div class="ws-chg" role="radiogroup" aria-label="Chain"><sc-for list="{{brTiles}}" as="c" hint-placeholder-count="8"><button type="button" role="radio" class="ws-cht" aria-checked="{{c.on}}" onClick="{{c.pick}}"><span class="k-tile" aria-hidden="true" style="--k-tile-bg: {{c.bg}}; --k-tile-fg: {{c.fg}}">{{c.l}}</span><span>{{c.n}}</span></button></sc-for><sc-if value="{{brMoreOn}}" hint-placeholder-val="{{ true }}"><button type="button" class="ws-cht ws-more" aria-expanded="{{brAllX}}" onClick="{{brMore}}"><span class="ws-dots" aria-hidden="true">···</span><span>{{brMoreT}}</span></button></sc-if></div></sc-if>
 <sc-if value="{{brPickSearch}}" hint-placeholder-val="{{ true }}"><div class="k-field md ws-sr"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><input id="ws-br-q" type="search" autocomplete="off" spellcheck="false" placeholder="{{brPqPh}}" aria-label="Search coins" value="{{brPq}}" onInput="{{brOnPq}}"></div></sc-if>
-<ul class="ws-cl" aria-label="{{brListAria}}"><sc-for list="{{brToks}}" as="r" hint-placeholder-count="4"><li><button type="button" class="ws-cr" aria-current="{{r.cur}}" aria-label="{{r.aria}}" onClick="{{r.pick}}"><span class="ws-ic"><sc-if value="{{r.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{r.img}}" alt="" width="32" height="32"></sc-if><sc-if value="{{r.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}">{{r.letter}}</span></sc-if><sc-if value="{{r.hasCh}}" hint-placeholder-val="{{ true }}"><span class="k-tile ws-bdg" style="--k-tile-bg: {{r.cbg}}; --k-tile-fg: {{r.cfg}}">{{r.cl}}</span></sc-if></span><span class="ws-crn"><b>{{r.t}}</b><span>{{r.name}}</span></span><span class="num ws-crv"><b>{{r.usd}}</b><span>{{r.amt}}</span></span></button></li></sc-for></ul>
+<ul class="ws-cl" aria-label="{{brListAria}}"><sc-for list="{{brToks}}" as="r" hint-placeholder-count="4"><li><button type="button" class="ws-cr" aria-current="{{r.cur}}" aria-label="{{r.aria}}" onClick="{{r.pick}}"><span class="ws-ic"><sc-if value="{{r.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{r.img}}" alt="" width="32" height="32"></sc-if><sc-if value="{{r.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}">{{r.letter}}</span></sc-if><img class="ws-bdg" src="{{r.chainLogo}}" alt="" width="16" height="16"></span><span class="ws-crn"><b>{{r.t}}</b><span>{{r.name}}</span></span><span class="num ws-crv"><b>{{r.usd}}</b><span>{{r.amt}}</span></span></button></li></sc-for></ul>
 <sc-if value="{{brTokNone}}" hint-placeholder-val="{{ false }}"><p class="ws-note">No coin matches on {{brChN}}. Try the ticker.</p></sc-if>
 </sc-if>
 <sc-if value="{{brWalV}}" hint-placeholder-val="{{ false }}">
@@ -2344,13 +2347,13 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <sc-if value="{{brFormV}}" hint-placeholder-val="{{ true }}">
 <div class="k-amt">
 <div class="k-amt-top"><label for="ws-br-amt">From</label><span class="num ws-bl">{{brPayBal}}<sc-if value="{{brMaxOn}}" hint-placeholder-val="{{ false }}"><button type="button" class="ws-lk" onClick="{{brMax}}">Max</button></sc-if></span></div>
-<div class="k-amt-row"><input id="ws-br-amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="{{brAmt}}" aria-invalid="{{brAmtBad}}" aria-describedby="ws-br-line" onInput="{{brOnAmt}}"><button type="button" class="k-btn k-coin sw-cb ws-tk" aria-haspopup="dialog" aria-label="{{brPayAria}}" onClick="{{brPickPay}}"><span class="ws-ic"><sc-if value="{{brPay.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{brPay.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{brPay.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{brPay.bg}}; --k-tile-fg: {{brPay.fg}}">{{brPay.letter}}</span></sc-if><sc-if value="{{brPay.hasCh}}" hint-placeholder-val="{{ true }}"><span class="k-tile ws-bdg" style="--k-tile-bg: {{brPay.cbg}}; --k-tile-fg: {{brPay.cfg}}">{{brPay.cl}}</span></sc-if></span><span class="ws-tkn"><b>{{brPay.t}}</b><span>{{brPay.ch}}</span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+<div class="k-amt-row"><input id="ws-br-amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="{{brAmt}}" aria-invalid="{{brAmtBad}}" aria-describedby="ws-br-line" onInput="{{brOnAmt}}"><button type="button" class="k-btn k-coin sw-cb ws-tk" aria-haspopup="dialog" aria-label="{{brPayAria}}" onClick="{{brPickPay}}"><span class="ws-ic"><sc-if value="{{brPay.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{brPay.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{brPay.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{brPay.bg}}; --k-tile-fg: {{brPay.fg}}">{{brPay.letter}}</span></sc-if><img class="ws-bdg" src="{{brPay.chainLogo}}" alt="" width="16" height="16"></span><span class="ws-tkn"><b>{{brPay.t}}</b><span>{{brPay.ch}}</span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div>
 <div class="k-amt-sub"><span>{{brUsd}}</span><span class="num">{{brPayWal}}</span></div>
 </div>
 <div class="sw-flipw"><button type="button" class="sw-flip" aria-label="{{brFlipAria}}" aria-disabled="{{brFlipOff}}" onClick="{{brFlip}}" style="--r: {{brFlipDeg}}deg"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div>
 <div class="k-amt ws-get" aria-live="polite">
 <div class="k-amt-top"><span>To</span><span class="num">{{brGetBal}}</span></div>
-<div class="k-amt-row"><output style="color: {{brOutColor}}">{{brOut}}</output><button type="button" class="k-btn k-coin sw-cb ws-tk" aria-haspopup="dialog" aria-label="{{brGetAria}}" onClick="{{brPickGet}}"><span class="ws-ic"><sc-if value="{{brGet.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{brGet.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{brGet.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{brGet.bg}}; --k-tile-fg: {{brGet.fg}}">{{brGet.letter}}</span></sc-if><sc-if value="{{brGet.hasCh}}" hint-placeholder-val="{{ true }}"><span class="k-tile ws-bdg" style="--k-tile-bg: {{brGet.cbg}}; --k-tile-fg: {{brGet.cfg}}">{{brGet.cl}}</span></sc-if></span><span class="ws-tkn"><b>{{brGet.t}}</b><span>{{brGet.ch}}</span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div>
+<div class="k-amt-row"><output style="color: {{brOutColor}}">{{brOut}}</output><button type="button" class="k-btn k-coin sw-cb ws-tk" aria-haspopup="dialog" aria-label="{{brGetAria}}" onClick="{{brPickGet}}"><span class="ws-ic"><sc-if value="{{brGet.hasImg}}" hint-placeholder-val="{{ true }}"><img src="{{brGet.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{brGet.noImg}}" hint-placeholder-val="{{ false }}"><span class="k-tile" style="--k-tile-bg: {{brGet.bg}}; --k-tile-fg: {{brGet.fg}}">{{brGet.letter}}</span></sc-if><img class="ws-bdg" src="{{brGet.chainLogo}}" alt="" width="16" height="16"></span><span class="ws-tkn"><b>{{brGet.t}}</b><span>{{brGet.ch}}</span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button></div>
 <div class="k-amt-sub"><span>{{brOutUsd}}</span><span class="num">{{brGetWal}}</span></div>
 </div>
 <sc-if value="{{brRtOn}}" hint-placeholder-val="{{ false }}"><div class="ws-rt" aria-live="polite"><span class="ws-rtn"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg>Fast</span><span class="num ws-rte"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>{{brEta}}</span></div></sc-if>
@@ -2382,7 +2385,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <!-- Buy on a coin: the swap form opens over Home with the quick-buy coin in and this coin out. -->
 <button type="button" class="k-scrim fixed" tabindex="-1" aria-label="Close buy" aria-hidden="{{bdHidden}}" onClick="{{closeBuy}}"></button>
 <div class="k-glass-thick is-solid k-dialog sw-dlg" role="dialog" aria-modal="true" aria-labelledby="bd-t" aria-hidden="{{bdHidden}}" style="width: 460px; padding: 20px 12px 12px; gap: 12px">
-<div class="k-head" style="padding: 0 8px 0 12px"><div class="sw-hd"><sc-if value="{{swPicking}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-x sw-back" aria-label="Back" onClick="{{swBackFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button></sc-if><div><h2 class="k-title" id="bd-t">{{bdTitle}}</h2><sc-if value="{{bdShowPx}}" hint-placeholder-val="{{ true }}"><p class="num" style="margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--c-ink-3,#B4B4BB)"><span>{{bdCoin.price}}</span><span class="k-delta" data-dir="{{bdCoin.dir}}">{{bdCoin.chg}}</span></p></sc-if></div></div>
+<div class="k-head" style="padding: 0 8px 0 12px"><div class="sw-hd"><sc-if value="{{swPicking}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-x sw-back" aria-label="Back" onClick="{{swBackFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button></sc-if><div><h2 class="k-title" id="bd-t">{{bdTitle}}</h2><sc-if value="{{swForm}}" hint-placeholder-val="{{ true }}"><p class="num" style="min-height: 18px; margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--c-ink-3,#B4B4BB)"><sc-if value="{{bdShowPx}}" hint-placeholder-val="{{ true }}"><span>{{bdCoin.price}}</span><span class="k-delta" data-dir="{{bdCoin.dir}}">{{bdCoin.chg}}</span></sc-if></p></sc-if></div></div>
 <button type="button" class="k-x" aria-label="Close" onClick="{{closeBuy}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 </div>
 <sc-if value="{{swForm}}" hint-placeholder-val="{{ true }}">
@@ -2395,7 +2398,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 <div class="k-amt-sub"><span>{{bdPayUsd}}</span></div>
 </div>
-<div class="sw-flipw"><button type="button" class="sw-flip" aria-label="Flip pay and get" aria-disabled="{{swFlipOff}}" onClick="{{swFlip}}" style="--r: {{swFlipDeg}}deg"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div>
+<div class="sw-flipw"><button type="button" class="sw-flip" aria-label="Flip pay and get" aria-disabled="{{swFlipOff}}" onClick="{{swFlip}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></button></div>
 <div class="k-amt sw-get" aria-live="polite">
 <div class="k-amt-top"><span>You get</span><sc-if value="{{bdNoCoin}}" hint-placeholder-val="{{ false }}"><span class="sw-hp" role="group" aria-label="Quick picks"><sc-for list="{{swHover}}" as="c" hint-placeholder-count="5"><button type="button" class="sw-hpi" aria-label="{{c.aria}}" title="{{c.t}}" onClick="{{c.pick}}"><sc-if value="{{c.hasImg}}" hint-placeholder-val="{{ false }}"><img class="sw-ci" src="{{c.img}}" alt="" width="28" height="28"></sc-if><sc-if value="{{c.noImg}}" hint-placeholder-val="{{ true }}"><span class="k-tile" aria-hidden="true" style="background: {{c.bg}}; color: {{c.fg}}">{{c.letter}}</span></sc-if></button></sc-for></span></sc-if></div>
 <div class="k-amt-row">
@@ -2508,7 +2511,7 @@ class Component extends DCLogic {
     };
   }
   /* theme v1 end */
-  state = { qbAmt: { SUI: '2', USDC: '10' }, qbDraft: '', laneF: {}, lanePop: null, sndPop: false, sndOn: true, sndVol: 70, slip: '1', posFx: {}, view: 'list', gridLane: 'new', suiPx: 3.2, tab: null, rk: {}, waiting: 0, top: 0, topFresh: 0, filters: false, moreMenu: false, tabsPop: false, tabsIn: false, tbEdit: null, tbErr: null, tbMsg: '', fltIn: false, tabOrder: ['launches', 'trending', 'following', 'posts'], tabKeys: { launches: 'Q', trending: 'W', following: 'E', posts: 'R' }, keys: { search: '/', launch: 'L', blast: 'B', swap: 'S', pf: 'P', sound: 'M', pay: 'U', view: 'G', help: '?' }, kyPop: false, kyIn: false, kyEdit: null, kyErr: null, kyMsg: '', kyLive: '', srch: false, sq: '', sTopic: 'all', sAct: 0, sRecent: ['c:SNOW', 'c:AUG', 'p:kai'], trTf: '1h', trScope: 'all', trHot: null, verOnly: false, shook: null, touched: false, more: {}, fresh: null, warm: false, payCoin: 'SUI', busy: null, toast: null, openRow: 'SNOW', sort: null, buy: null, bdAmt: '10', bdPreset: null, count: 0, done: false };
+  state = { qbAmt: { SUI: '2', USDC: '10' }, qbDraft: '', laneF: {}, lanePop: null, sndPop: false, sndOn: true, sndVol: 70, slip: '1', posFx: {}, view: 'list', gridLane: 'new', suiPx: 3.2, tab: null, rk: {}, waiting: 0, top: 0, topFresh: 0, filters: false, moreMenu: false, tabsPop: false, tabsIn: false, tbEdit: null, tbErr: null, tbMsg: '', fltIn: false, tabOrder: ['launches', 'trending', 'following', 'posts'], tabKeys: { launches: 'Q', trending: 'W', following: 'E', posts: 'R' }, keys: { search: '/', launch: 'L', blast: 'B', swap: 'S', pf: 'P', sound: 'M', pay: 'U', view: 'G', help: '?' }, kyPop: false, kyEdit: null, kyErr: null, kyMsg: '', kyLive: '', srch: false, sq: '', sTopic: 'all', sAct: 0, sRecent: ['c:SNOW', 'c:AUG', 'p:kai'], trTf: '1h', trScope: 'all', trHot: null, verOnly: false, shook: null, touched: false, more: {}, fresh: null, warm: false, payCoin: 'SUI', busy: null, toast: null, openRow: 'SNOW', sort: null, buy: null, bdAmt: '10', bdPreset: null, count: 0, done: false };
 
   /* Posts is the feed (V92). The panel ref lets "N new posts" bring the top of the list into view;
      the spinner row at the end loads the next posts when it comes near the screen. */
@@ -2587,8 +2590,23 @@ class Component extends DCLogic {
       if (self.state.srch && self.srKey(e)) { return; }
       // Search field focused, panel shut: Down opens it, Escape leaves the field.
       if (self._srch && e.target === self._srch) { if (e.key === 'ArrowDown') { e.preventDefault(); self.openSrch(); } else if (e.key === 'Escape') { self._srch.blur(); } return; }
-      // Hotkeys panel open: Escape or its own key closes it; other keys wait.
-      if (self.state.kyPop) { if (e.key === 'Escape' || (e.key === self.state.keys.help && !e.ctrlKey && !e.metaKey && !e.altKey)) { e.preventDefault(); self.openKeys(false); } return; }
+      if (self.state.kyPop) {
+        if (e.key === 'Tab') {
+          var dialog = document.getElementById('ky-dialog');
+          var buttons = dialog && dialog.querySelectorAll('button:not([disabled])');
+          if (buttons && buttons.length) {
+            var first = buttons[0], last = buttons[buttons.length - 1], active = document.activeElement;
+            if (!dialog.contains(active) || active === (e.shiftKey ? first : last)) {
+              e.preventDefault();
+              (e.shiftKey ? last : first).focus();
+            }
+          }
+        } else if (e.key === 'Escape' || (e.key === self.state.keys.help && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+          e.preventDefault();
+          self.openKeys(false);
+        }
+        return;
+      }
       if (e.key === 'Escape' && (self.state.lanePop || self.state.sndPop)) { self.closePops(); return; }
       if (e.key === 'Escape' && self.state.tabsPop) { self.closeTabs(); return; }
       if (e.key === 'Escape' && self.state.filters) { self.setState({ filters: false }); self.tbFocus('.hm-flt'); return; }
@@ -3052,8 +3070,11 @@ class Component extends DCLogic {
     var SUIC = { k: 'sui', n: 'Sui', l: 'S', bg: '#4DA2FF', fg: '#FFFFFF' };
     function tok(t, ch) {
       var m = TK[t] || [t], img = COIN[m[4] || t] || '';
+      var root = '../../../../apps/web/public/blast-ui/';
+      var raster = ['linea', 'unichain', 'hyperevm', 'monad'].indexOf(ch.k) >= 0;
+      var chainLogo = root + (ch.k === 'sui' ? 'coins/sui.svg' : 'chains/' + ch.k + (raster ? '.png' : '.svg'));
       return { t: t, name: m[0], img: img, hasImg: !!img, noImg: !img, bg: m[1] || 'var(--c-fill-hi,#232329)', fg: m[2] || 'var(--c-ink,#F5F5F7)', letter: m[3] || t.charAt(0),
-        ch: ch.n, hasCh: true, cbg: ch.bg, cfg: ch.fg, cl: ch.l };
+        ch: ch.n, chainLogo: chainLogo };
     }
     var ck = CH[s.brCh] ? s.brCh : 'base', C = CH[ck], dir = s.brDir === 'out' ? 'out' : 'in';
     var extList = dir === 'in' ? (C.fam === 'sol' ? ['SOL', 'USDC', 'USDT', 'BONK', 'JUP'] : [C.nat, 'USDC', 'USDT', 'WBTC']) : [C.nat, 'USDC'];
@@ -3431,7 +3452,7 @@ class Component extends DCLogic {
     if (!s.buy || s.buy.none || s.count > 0) { return; }
     var pay = s.swPay && U[s.swPay] ? s.swPay : s.payCoin;
     if (!U[pay]) { return; }
-    this.setState({ swPay: s.buy.t, buy: U[pay], bdPreset: null, done: false, swFlips: (s.swFlips || 0) + 1 });
+    this.setState({ swPay: s.buy.t, buy: U[pay], bdPreset: null, done: false });
   }
   closeBuy() {
     clearInterval(this._tick); this._tick = null;
@@ -3860,8 +3881,8 @@ class Component extends DCLogic {
     return Object.keys(d).every(function (x) { return a[x] === d[x]; }) && Object.keys(DK).every(function (x) { return t[x] === DK[x]; });
   }
   openKeys(on) {
-    this.setState({ kyPop: on, kyIn: on, kyEdit: null, kyErr: null, kyMsg: '', sndPop: false, lanePop: null, srch: false, tabsPop: false, filters: false });
-    if (on) { this.settleIn('kyIn'); this.tbFocus('#ky-pop .tb-kb'); } else { this.tbFocus('.k-dock[data-fit~="sound"] .bb-swap, #ky-b'); }
+    this.setState({ kyPop: on, kyEdit: null, kyErr: null, kyMsg: '', sndPop: false, lanePop: null, srch: false, tabsPop: false, filters: false });
+    if (on) { this.tbFocus('#ky-dialog .tb-kb'); } else { this.tbFocus('.k-dock[data-fit~="sound"] .bb-swap, #ky-b'); }
   }
   // What each hotkey does. Returns false when there is nothing to do here (List / Grid on a tab without it).
   kyRun(act) {
@@ -3879,7 +3900,7 @@ class Component extends DCLogic {
   }
   // While a Hotkeys chip waits: the next letter, digit or symbol becomes that action's key.
   kyKey(e) {
-    var id = this.state.kyEdit, k = e.key, me = '#ky-pop [data-ky="' + id + '"] .tb-kb';
+    var id = this.state.kyEdit, k = e.key, me = '#ky-dialog [data-ky="' + id + '"] .tb-kb';
     if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta' || k === 'CapsLock') { return true; }
     if (k === 'Tab') { this.setState({ kyEdit: null, kyErr: null }); return false; }
     if (e.ctrlKey || e.metaKey) { return true; }
@@ -4928,7 +4949,7 @@ class Component extends DCLogic {
       swForm: !side, swPicking: !!side, swGroups: swGroups, swEmpty: swEmpty, swQ: s.swQ || '',
       swQuick: side ? qpT.map(function (t) { return qv(t, side); }) : [],
       swHover: noCoin ? hpT.filter(function (t) { return t !== pc; }).slice(0, 5).map(function (t) { return qv(t, 'get'); }) : [],
-      swFlipOff: noCoin || counting ? 'true' : 'false', swFlipDeg: (s.swFlips || 0) * 180,
+      swFlipOff: noCoin || counting ? 'true' : 'false',
       pickPay: function () { self.swOpen('pay'); }, pickGet: function () { self.swOpen('get'); },
       swBackFn: function () { self.swBack(); }, swFlip: function () { self.swFlipNow(); },
       swOnQ: function (e) { self.setState({ swQ: String((e && e.target && e.target.value) || '') }); },
@@ -5057,7 +5078,7 @@ class Component extends DCLogic {
       kSearch: AK.search, kSearchKs: ksOf(AK.search), kLaunch: AK.launch, kLaunchKs: ksOf(AK.launch), kBlast: AK.blast, kBlastKs: ksOf(AK.blast),
       kSwap: AK.swap, kSwapKs: ksOf(AK.swap), kSound: AK.sound, kSoundKs: ksOf(AK.sound), kPay: AK.pay, kPayKs: ksOf(AK.pay),
       kView: AK.view, kViewKs: ksOf(AK.view), kHelp: AK.help, kHelpKs: ksOf(AK.help),
-      kyOpen: !!s.kyPop, kyOpenStr: s.kyPop ? 'true' : 'false', kyCls: 'k-glass-thick is-solid k-pop from-br ky-pop' + (s.kyIn ? '' : ' tb-still'),
+      kyOpenStr: s.kyPop ? 'true' : 'false', kyHidden: s.kyPop ? 'false' : 'true',
       kyGroups: kyGroups, kyMsg: s.kyMsg || '', kyLive: s.kyLive || '', kySame: this.kySame() ? 'true' : 'false',
       toggleKeys: function () { self.openKeys(!self.state.kyPop); },
       closeKeysFn: function () { self.openKeys(false); },
@@ -5067,7 +5088,7 @@ class Component extends DCLogic {
         var D = self.kyDef(), P = Object.keys(D).map(function (x) { return ['a:' + x, D[x]]; }).concat([['t:launches', 'Q'], ['t:trending', 'W'], ['t:following', 'E'], ['t:posts', 'R']]);
         self.kySet(P);
         self.setState({ kyEdit: null, kyErr: null, kyMsg: 'Hotkeys reset' });
-        self.tbFocus('#ky-pop .tb-kb');
+        self.tbFocus('#ky-dialog .tb-kb');
       },
       sndOn: !!this.state.sndOn, sndMuted: !this.state.sndOn, sndOnStr: this.state.sndOn ? 'true' : 'false',
       sndAria: 'Sound, ' + (this.state.sndOn ? 'on' : 'off'), sndPop: !!this.state.sndPop, sndOpenStr: this.state.sndPop ? 'true' : 'false',

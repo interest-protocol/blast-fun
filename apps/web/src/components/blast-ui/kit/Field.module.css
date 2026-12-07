@@ -24,3 +24,12 @@
 .out.out[data-zero] {
   color: var(--c-muted-2, #8a8a92);
 }
+
+:global([data-blast-ui] .k-amt .k-amt-row) .fitted {
+  display: block;
+  font-size: max(1rem, var(--amount-font-size));
+  white-space: nowrap;
+  text-overflow: clip;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
