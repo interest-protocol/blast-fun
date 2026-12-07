@@ -47,9 +47,7 @@
   --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
   --thumb: #ffffff; --thumb-sh: 0 1px 0.1875rem rgba(15, 14, 19, .12), 0 0 0 .5px rgba(15, 14, 19, .16);
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
-  /* Floating glass (the rail and the phone tab bar) and the account ball. */
-  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(255, 255, 255, .6);
-  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(29, 29, 31, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .225);
+  /* The account ball. */
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff; --tip-link: #ff80b8;
@@ -105,8 +103,6 @@
     --field: #16161b; --chip: #1d1d23;
     --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-    --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
-    --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
     --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
@@ -141,8 +137,6 @@
   --field: #16161b; --chip: #1d1d23;
   --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
-  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
@@ -169,11 +163,11 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
