@@ -74,6 +74,8 @@
   background: var(--chip);
 }
 
+.mark:has(> [data-coin-brand]) { background: none; }
+
 .mark img { width: 100%; height: 100%; display: block; object-fit: cover; }
 
 /* A mark without an image: the sale's first letter on a quiet tile (OA-13). */

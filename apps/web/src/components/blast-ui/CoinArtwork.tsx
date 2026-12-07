@@ -1,6 +1,7 @@
 "use client";
 
 import { coinArtworkIdentity } from "./coin-artwork-identity";
+import { coinBrand } from "./coin-brand";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { IdentityGradient } from "./IdentityGradient";
@@ -11,11 +12,16 @@ export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, si
   coinType?: string; fallbackId: string; network?: string; src: string | null; size?: number;
 }>) {
   const images = useCoinImages();
+  const brand = coinBrand(coinType ?? fallbackId, network);
+  if (brand) {
+    const inset = brand.shape === "glyph" ? 7 : 0;
+    const edge = 48 - inset * 2;
+    return <svg aria-hidden="true" data-coin-brand={brand.shape} height={size} viewBox="0 0 48 48" width={size}>
+      <image height={edge} href={brand.src} width={edge} x={inset} y={inset} />
+    </svg>;
+  }
   const identity = coinArtworkIdentity(coinType, fallbackId, network);
   const canonical = network === "mainnet" ? coreCoin(coinType ?? fallbackId) : undefined;
-  if (canonical?.symbol === "SUI" || canonical?.symbol === "USDC") return <svg height={size} viewBox="0 0 48 48" width={size}>
-    {canonical.symbol === "SUI" ? <><rect fill="#fff" height="48" width="48" /><image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" /></> : <image height="48" href="/blast-ui/coins/usdc.svg" width="48" />}
-  </svg>;
   const url = coinLogoUrl(src, canonical?.logoUrl, images.failed);
   if (url) return (
     // Public metadata can use any HTTPS host; image dimensions are reserved by the mark.

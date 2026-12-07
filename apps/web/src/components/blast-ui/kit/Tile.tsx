@@ -1,5 +1,6 @@
 "use client";
 
+import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
 import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
@@ -62,7 +63,8 @@ export type TileProps = Readonly<{
  */
 export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
-  const url = coinLogoUrl(src, canonical, images.failed);
+  const brand = coinBrand(toneKey);
+  const url = coinLogoUrl(brand?.src ?? src, canonical, images.failed);
   const art = face ? tileFace(toneKey ?? symbol) : null;
   const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (
@@ -70,7 +72,7 @@ export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "defa
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
+        <img alt="" data-coin-img="" data-coin-brand={url === brand?.src ? brand?.shape : undefined} decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={(event) => { event.currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, url, images.fail)} />
       ) : (

@@ -9,6 +9,10 @@
 .tile[data-tone="warn"] { --k-tile-bg: rgba(244,192,99,0.14); --k-tile-fg: var(--c-warn,#F4D08F); }
 .tile[data-tone="neutral"] { --k-tile-bg: rgba(var(--c-fg-rgb,255,255,255),0.08); --k-tile-fg: var(--c-ink-2,#D1D1D6); }
 
+/* The icon owns its silhouette. Keep the letter's coloured tile until the image is ready. */
+:global([data-blast-ui]) .tile:has(> img[data-coin-brand][data-ready]) { background: none; }
+:global([data-blast-ui]) .tile > img[data-coin-brand="glyph"] { width: 70%; height: 70%; object-fit: contain; }
+
 .ring[data-ring="0"] { --ring: hsl(332 0% 62%); }
 .ring[data-ring="1"] { --ring: hsl(332 1% 62%); }
 .ring[data-ring="2"] { --ring: hsl(332 2% 62%); }

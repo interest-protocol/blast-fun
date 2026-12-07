@@ -44,24 +44,6 @@ export function StatusChip({ status }: Readonly<{ status: ProfilePresaleStatus }
   );
 }
 
-/** A coin's round mark (`.mk.round.mk-<key>`, 34): USDC's logo, or SUI's drop on white, as the design's marks draw them. */
-export function CoinMark({ coin }: Readonly<{ coin: "usdc" | "sui" }>) {
-  return (
-    <span aria-hidden="true" className={clsx(styles.mk, styles.round, `mk-${coin}`)}>
-      <svg height="34" viewBox="0 0 48 48" width="34">
-        {coin === "sui" ? (
-          <>
-            <rect fill="#fff" height="48" width="48" />
-            <image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" />
-          </>
-        ) : (
-          <image height="48" href="/blast-ui/coins/usdc.svg" width="48" />
-        )}
-      </svg>
-    </span>
-  );
-}
-
 /** The same reachable lifecycle as the sale page, without entrance motion in a list. */
 export function CompactStepper({ presale, nowMs }: Readonly<{ presale: ProfilePresale; nowMs: number }>) {
   // The line's fill (`--p`) is set after hydration, through the CSSOM: the site's CSP drops a server-written style attribute.

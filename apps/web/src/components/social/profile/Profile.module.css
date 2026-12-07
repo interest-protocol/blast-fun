@@ -322,14 +322,8 @@ a.prow:active { background: var(--hair); }
 /* Presale marks (`.mk`, 34). */
 .mk { position: relative; width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); flex: none; display: block; overflow: hidden; background: var(--chip); }
 .mk img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
-.mk.round { border-radius: 62.4375rem; overflow: visible; background: none; }
+.mk:has(> [data-coin-brand]) { background: none; }
 .mk > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
-/* SUI's mark is a white disc: a hairline keeps its edge on white surfaces. R3-07's
-   per-key class scopes it to SUI, as the reference does (`.mk-sui.round::after`);
-   USDC's blue disc takes no ring. The colour is the reference's literal, not
-   `var(--hair)`: the disc is white in both themes, and dark's hairline would ring it
-   in near-black (FEATURE-MAP-R3 §21.1 point 3). */
-.mk.round:global(.mk-sui)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(15, 14, 19, .1); pointer-events: none; }
 .chev { transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 
 /* One region reveals after selection or loading completes. */

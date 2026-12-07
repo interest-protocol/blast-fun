@@ -1,5 +1,7 @@
 import styles from "./icons-coin.module.css";
 
+export { PAY_COIN_ICON, type PayCoin } from "../coin-brand.ts";
+
 /**
  * The board's shared gradients, drawn once per screen: the gold of a tier-4 bonding ring
  * (`url(#lr-gold)`, its stops animated by kit.css), the muted sparkline fill (`url(#k-sf)`)
@@ -52,11 +54,3 @@ export function Flame({ size }: Readonly<{ size?: number }>) {
     </svg>
   );
 }
-
-/** The pay coins a quick buy can spend, with the board's own icons. */
-export type PayCoin = "SUI" | "USDC";
-
-export const PAY_COIN_ICON: Readonly<Record<PayCoin, string>> = {
-  SUI: "/blast-ui/coins/sui.svg",
-  USDC: "/blast-ui/coins/usdc.svg",
-};

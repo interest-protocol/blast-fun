@@ -575,6 +575,10 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
   stays for compact controls. Chip is the top bar's: 12px sides, 10px corners, 13px
   text and an 18px icon glyph; a primary chip has 16px sides. Coarse-pointer targets
   grow to 44 (lg 52).
+- Coin marks use the shared artwork selected by coin type. Keep a stable square slot and
+  preserve the artwork's aspect ratio. A standalone brand glyph sits directly on the surface.
+  A coin logo that includes its own disc keeps that disc. Colour behind a letter belongs to
+  the loading or missing-art fallback.
 - Geometry and state styling live in `Controls.module.css`: attached focus
   outlines (zero gap), field-group focus, icon insets, radii, disabled/busy activation,
   pointer targets and reduced-motion/forced-colors handling. Icon-only actions use

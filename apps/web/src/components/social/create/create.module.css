@@ -200,6 +200,8 @@
 :global([data-blast-ui]) .cr-qmark > :is(svg, img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 :global([data-blast-ui]) .cr-qmark > [data-coin-monogram] { box-shadow: none; font-size: calc(var(--qmark, 1.5rem) * .5); line-height: 1; }
 :global([data-blast-ui]) .cr-qmark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair-2); pointer-events: none; }
+:global([data-blast-ui]) .cr-qmark:has(> [data-coin-brand]) { background: none; }
+:global([data-blast-ui]) .cr-qmark:has(> [data-coin-brand])::after { content: none; }
 :global([data-blast-ui]) .cr-qsheet.cr-qsheet { width: min(28.75rem, 100%); gap: 1.0625rem; }
 /* R3-86: Raise in as an inset grouped list (oa41 8306–8322): the chosen coin is only the ink check (selection is never pink); hover a faint tint and press a firmer one, so neither reads as chosen. */
 :global([data-blast-ui]) .qp-group { display: flex; flex-direction: column; border-radius: var(--r-sm); background: var(--raised); overflow: hidden; }

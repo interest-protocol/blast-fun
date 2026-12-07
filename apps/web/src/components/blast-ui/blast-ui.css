@@ -815,13 +815,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 /* The owner kept the 40 px core coin marks round for Portfolio. */
 [data-coin-mark][data-coin-size="40"] { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; /* owner, 2026-10-07: coin marks keep 12px */ }
 [data-coin-mark][data-coin-round][data-coin-size="40"] { border-radius: 62.4375rem; }
-/* SUI's mark is a white disc: a hairline keeps its edge on white surfaces. R3-07's
-   per-key class scopes it to SUI, as the reference does (`.mk-sui[data-coin-round]::after`);
-   USDC's blue disc takes no ring. The colour is the reference's literal, not
-   `var(--hair)`: the disc is white in both themes, and dark's hairline would ring it
-   in near-black (FEATURE-MAP-R3 §21.1 point 3). */
-[data-coin-mark][data-coin-round].mk-sui::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(15, 14, 19, .1); pointer-events: none; }
-
 [data-coin-mark][data-coin-size="28"] { width: 1.75rem; height: 1.75rem; border-radius: var(--r-button); }
 [data-coin-mark][data-coin-size="30"] { width: 1.875rem; height: 1.875rem; border-radius: var(--r-button); }
 [data-coin-mark][data-coin-round][data-coin-size="30"] { border-radius: 62.4375rem; }

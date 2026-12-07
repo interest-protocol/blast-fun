@@ -1,3 +1,4 @@
+import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 import type { BridgeTile } from "./BridgeView.tsx";
 
 export const BRIDGE_LOGO = {
@@ -12,8 +13,8 @@ export const BRIDGE_LOGO = {
   unichain: "/blast-ui/chains/unichain.png",
   hyperevm: "/blast-ui/chains/hyperevm.png",
   monad: "/blast-ui/chains/monad.png",
-  usdc: "/blast-ui/coins/usdc.svg",
-  sui: "/blast-ui/coins/sui.svg",
+  usdc: PAY_COIN_ICON.USDC,
+  sui: PAY_COIN_ICON.SUI,
 } as const;
 
 /** A letter on the raised fill, for a coin with no brand colour or logo (the board's `tok` default). */
