@@ -10,8 +10,8 @@
 
 .panel :global(.hp-wrap) { justify-content: start; }
 .panel :global(.hp-rail) {
-  top: calc(64px + var(--home-tabs-height, 0px));
-  padding-top: 60px;
+  top: calc(4rem + var(--home-tabs-height, 0px));
+  padding-top: 3.75rem;
 }
 
 .phoneSort { display: flex; padding-block-end: 0.75rem; }
