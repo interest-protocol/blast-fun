@@ -122,7 +122,7 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
     return !signal.aborted && current.accountId === owner && current.editorEpoch === epoch && !current.saveConflict;
   };
   const fresh = freshDraftInHistory(owner);
-  const selected = fresh && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
+  const selected = fresh !== null && CREATE_DRAFT_ID_PATTERN.test(fresh) ? fresh : null;
   let draftId = selected;
   if (!draftId) {
     const latest = await fetchLaunchDrafts(api(signal));
@@ -134,16 +134,11 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   const draft = await fetchLaunchDraft(api(signal), draftId);
   if (!inEditor()) return;
   if (draft.status === "ok") adoptLaunchDraft(draft.body, "read");
-  else if (draft.status === "refused" && draft.code === "not_found" && selected !== null && fresh === selected) {
+  else if (draft.status === "refused" && draft.code === "not_found" && selected !== null) {
     // The URL keeps a fresh editor open across reloads. Once autosaved it
     // opens that same row by ID, even if an earlier attempt is still pending.
     launchStore.set({ phase: "ready", draftId, version: 0 });
-  } else {
-    const message = selected !== null && draft.code === "not_found"
-      ? "This draft isn’t available for this account."
-      : publicErrorCopy(draft.code, NOT_LOADED);
-    launchStore.set({ phase: "error", errorMessage: diagnosticMessage(message, draft) });
-  }
+  } else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
 export function useFreshLaunchReset(api: Api): () => void {
