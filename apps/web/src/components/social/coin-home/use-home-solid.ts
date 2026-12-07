@@ -41,8 +41,11 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
     if (!trade?.timestampMs || !trade.kind || !trade.quoteAtoms || !trade.quoteType) return;
     const row = coins.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) ||
       (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
-    // Launches and sales use the classified activity cursor; external pools use individual swaps.
-    if (!row || "rankOnly" in row || (row.launch_id === null && row.presale_id === null)) return;
+    if (!row) return;
+    // Curated pools use their swap stream. A rank-only launch can show its classified trade
+    // as soon as the rank arrives, before the HTTP row supplies a launch ID.
+    const usesPoolSwaps = "rankOnly" in row ? indexedPoolCoin(row.coin_type) !== undefined : row.launch_id === null;
+    if (row.presale_id === null && usesPoolSwaps) return;
     const quote = createQuoteOf(trade.quoteType);
     const amount = solidNativeAmount(trade.quoteAtoms, quote?.decimals ?? null, quote?.symbol ?? "");
     if (amount) push.current?.(homeCoinKey(row), {

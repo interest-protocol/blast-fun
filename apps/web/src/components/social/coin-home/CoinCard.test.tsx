@@ -598,6 +598,7 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   const hello = { type: "hello", home_rank: true, set: true, trade_cues: true, provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 1, timestamp_ms: 10, observed_ms: 10, lag_ms: 0 } };
   const join = (socket: typeof stream) => {
     socket.emit("hint", hello);
+    socket.emit("hint", { type: "pong", presale_checkpoint: 1 });
     const set = socket.sets().at(-1);
     if (set) socket.emit("set", { seq: set.seq, ok: true, held: { ...set, home_rank: true } });
     else assert.fail("a supported gateway must receive the home_rank set");
@@ -717,5 +718,15 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     ...offPool, cursor: "7:1:1:0", side: "buy", quote_type: `0x${"b".repeat(64)}::coin::QUOTE`,
   }));
   await waitFor(() => solid()?.endsWith("Buy"), "a verified swap with no known quote units shows its side", 3_000);
+  const recentLaunch: HomeCoin = { ...coin, coin_type: type("3"), symbol: "LAUNCH", venue: "blast_curve", lifecycle: "open" };
+  await act(() => next.emit("home_rank", snapshot(8, [row(recentLaunch, null), row(entrant, 5)])));
+  const compactLaunch = find(recentLaunch.coin_type);
+  assert.ok(compactLaunch, "the launch is visible as soon as the rank snapshot arrives");
+  assert.equal(compactLaunch.querySelector("button"), null, "the compact row still has no trade route");
+  await act(() => next.emit("hint", {
+    type: "activity", activity_id: "8:1:0:0", kind: "trade_buy", coin_type: recentLaunch.coin_type,
+    timestamp_ms: Date.now(), quote_type: SUI_POOL_QUOTE.coinType, quote_atoms: "3000000000", usd: "10", venue: "blast_curve",
+  }));
+  await waitFor(() => compactLaunch.querySelector("[data-solid-activity]")?.textContent?.includes("Buy"), "a newly ranked launch shows its confirmed buy before HTTP hydration", 3_000);
   assert.equal(reads, 0, "joining, receiving, reordering and reconnecting cause no per-rank HTTP read");
 });
