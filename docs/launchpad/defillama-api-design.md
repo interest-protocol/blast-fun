@@ -197,13 +197,14 @@ lookahead. Metadata bounds history to 10,000 published dates and fails closed
 beyond that bound.
 
 Daily publications also store the [partner launchpad stats](../security/partner-read-api.md#daily-launchpad-stats)
-in their summary. The scheduled publisher revisits yesterday when its stats
-are missing. To populate an earlier day after upgrading the publisher, rerun
-`npm run defillama:publish -- YYYY-MM-DD` for that date. Each successful
+in their summary. The replica schedule revisits yesterday when its stats are
+missing. A shared-primary schedule repairs the oldest eligible day first.
+If a repair repeatedly fails, later days wait. Correct the missing source evidence
+and run `npm run defillama:publish -- YYYY-MM-DD` for the affected day. Each successful
 republication creates a revision using the existing immutable reporting store.
 
-The offline publisher reads finalized native BCS from a **physical read
-replica**, enforces exact deployment identity, journal floor, successful
+The offline publisher normally reads finalized native BCS from a physical read
+replica. On a shared primary it assumes the restricted source role. It enforces exact deployment identity, journal floor, successful
 transactions, and the intake watermark/fault barrier inside one repeatable-read
 transaction. The cut is the first committed checkpoint at/after the day's end.
 It uses the pinned Blast SDK's event decoders and replays in checkpoint /
@@ -236,7 +237,7 @@ so an outage cannot replace a complete revision.
    [`2026-11-12-000000_defillama_source`](https://github.com/interest-protocol/blast-infra/tree/main/migrations/2026-11-12-000000_defillama_source)
    from `blast-infra` main. It adds a successful-native-
    receipt view and the NOLOGIN `blast_defillama_source` role. Grant that role to
-   a dedicated source login, then use the physical replica URL for the collector.
+   a dedicated source login. Use the physical replica URL by default.
    Existing native evidence/coverage migrations must already be present.
 2. Create a **separate reporting database** and apply
    [`schema.sql`](../../packages/core/src/modules/defillama/schema.sql) with its
@@ -285,6 +286,10 @@ so an outage cannot replace a complete revision.
    The feed identity includes this complete profile.
 4. On the collector only, set `DEFILLAMA_SOURCE_DATABASE_URL`,
    `DEFILLAMA_WRITE_DATABASE_URL`, and `DEFILLAMA_SUI_ARCHIVE_GRAPHQL_URL`.
+   For a single PostgreSQL server, point the source URL at the chain database and
+   the write URL at the separate reporting database on that server. Set
+   `DEFILLAMA_SOURCE_ALLOW_PRIMARY=true` only on the publisher. Its source login
+   must be allowed to set `blast_defillama_source` inside the read-only transaction.
    Supply `DEFILLAMA_FRONTEND_FEE_HISTORY` as a JSON array of ordered,
    non-overlapping checkpoint ranges. Each entry has numeric
    `first_checkpoint` and `end_checkpoint_exclusive`, plus `receivers`,
@@ -300,9 +305,17 @@ so an outage cannot replace a complete revision.
    a day's 24 hours from the same verified checkpoint floor. Compare the 24-hour
    range with the daily summary before switching the upstream adapter. Run
    `npm run defillama:publish -- --scheduled` at minute 15 every hour. It fills
-   missing hours in the last 24 completed hours and ensures the prior daily
-   summary exists.
+   missing hours in the last 24 completed hours. If fee coverage is incomplete until an
+   hour leaves that window, recover it with `npm run defillama:publish -- --hours YYYY-MM-DD`
+   after coverage is available. On a replica, the schedule also checks
+   the previous UTC day’s summary.
    Enable the production schedule only after verified backfill and provisioning.
+   On a shared primary, the publisher checks daily reports after successful hourly work
+   or when the hourly read reaches its event replay limit. In the latter case the
+   run reports the failed hour and a repaired day can advance the next run’s starting
+   point. Other hourly failures defer daily work. The publisher checks the latest daily revision for each UTC date
+   from the feed's first backfilled day through yesterday. Each run repairs at most
+   one day, starting with the oldest missing or incomplete summary.
    Retrying identical evidence is idempotent. Changed evidence
    inserts a new atomic revision; old pages remain readable. Run the collector
    under the shared host's heavy-job memory guard.
