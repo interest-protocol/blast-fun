@@ -3,11 +3,11 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 /**
- * What the dock gives up, cheapest first: the X and Telegram links, the hotkeys button, the sound
- * button, Deposit/Withdraw/Bridge, and last of all today's change. `kit.css` holds the matching
+ * What the dock gives up, cheapest first: the X and Telegram links, Sound,
+ * Deposit/Withdraw/Bridge, and last of all today's change. `kit.css` holds the matching
  * `[data-fit~="…"]` rules, and `load-bearing-rules.test.ts` holds this list to them.
  */
-export const DOCK_FIT_STEPS = ["links", "keys", "sound", "move", "today"] as const;
+export const DOCK_FIT_STEPS = ["links", "sound", "move", "today"] as const;
 
 /**
  * How much spare room the dock wants before it takes a control back. Today's change is redrawn as

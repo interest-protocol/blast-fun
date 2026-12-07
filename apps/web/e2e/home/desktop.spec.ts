@@ -141,19 +141,22 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  let pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+  const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  const footer = page.locator('footer[aria-label="Portfolio and quick buy"]');
+  assert.equal(await footer.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
+  await page.locator("body").press("?");
+  await pop.waitFor();
 
   // A symbol on a tab is refused: Search's "/" cannot go to Launches.
   await pop.getByRole("button", { name: "Search hotkey, /. Change" }).click();
   await page.keyboard.press("q");
-  assert.match(await page.locator(".ky-pop [role=status]").innerText(), /Q is Launches\. Pick another key/);
+  assert.match(await pop.getByRole("status").innerText(), /Q is Launches\. Pick another key/);
   await page.keyboard.press("Escape");
 
   // Sound takes K; its dock chip follows.
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
   await page.keyboard.press("k");
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
-  assert.equal(await dockButton(page, /^Sound, /).getAttribute("aria-keyshortcuts"), "K");
 
   // A letter held by another action swaps: List / Grid takes U, SUI / USDC gets G.
   await pop.getByRole("button", { name: "List / Grid hotkey, G. Change" }).click();
@@ -161,6 +164,8 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await pop.getByRole("button", { name: "SUI / USDC hotkey, G. Change" }).waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+
+  assert.equal(await dockButton(page, /^Sound, /).getAttribute("aria-keyshortcuts"), "K");
 
   // Every key fires.
   await page.locator("body").press("k");
@@ -177,7 +182,12 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
 
   // Saved: a reload keeps them.
   await page.reload({ waitUntil: "domcontentloaded" });
-  pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+  await page.getByRole("button", { name: "Preferences", exact: true }).waitFor();
+  await openPopover(page, page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search", exact: true }), "Search");
+  const search = page.getByRole("dialog", { name: "Search", exact: true });
+  await search.getByRole("button", { name: /Hotkeys/ }).click();
+  await search.waitFor({ state: "hidden" });
+  await pop.waitFor();
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
   // Blast mode stays hidden.
   assert.equal(await pop.getByRole("button", { name: /^Blast mode hotkey/ }).count(), 0);
@@ -193,7 +203,9 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   const page = home.page;
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   const field = search.getByRole("combobox", { name: "Search coins, people and posts" });
-  const pop = await openPopover(page, dockButton(page, "Hotkeys"), "Hotkeys");
+  const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  await page.locator("body").press("?");
+  await pop.waitFor();
 
   // Swap takes "/"; Search gets Swap's S without opening during the rebind.
   await pop.getByRole("button", { name: "Swap hotkey, S. Change" }).click();

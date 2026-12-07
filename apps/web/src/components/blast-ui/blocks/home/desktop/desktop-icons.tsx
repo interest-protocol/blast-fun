@@ -35,16 +35,6 @@ export function BlastModeBolt({ className }: IconProps) {
   );
 }
 
-/** Hotkeys (the dock's keyboard). */
-export function KeyboardIcon({ className }: IconProps) {
-  return (
-    <svg {...line} className={className}>
-      <rect height="12" rx="2.5" width="19" x="2.5" y="6" />
-      <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />
-    </svg>
-  );
-}
-
 /** Sound off (the dock's Sound button while muted); kit/icons.tsx has only Sound on. */
 export function SoundOffIcon({ className }: IconProps) {
   return (
