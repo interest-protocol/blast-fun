@@ -4,6 +4,7 @@ import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 import { useEffect, useRef, type RefObject } from "react";
 
+import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -42,13 +43,21 @@ export type PhoneCoinCardProps = Readonly<{
 export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin);
+  const images = useCoinImages();
+  const logo = coinLogoUrl(coin.logo, undefined, images.failed);
   useShake(wrap, bought);
   const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
   return (
     <div className="lg-cw" ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
-          <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>
+          {logo ? (
+            // Public metadata can use any HTTPS host; the square reserves the size.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
+              onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
+              ref={(image) => settledImage(image, logo, images.fail)} />
+          ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
           {hasSpark(coin.spark) ? <Sparkline form="image" values={coin.spark} /> : null}
           {coin.hot ? <HotTag form="image" /> : null}
         </span>

@@ -1,19 +1,5 @@
 .bar { position: sticky; top: 0; z-index: 20; }
 .in { max-width: 1180px; height: 64px; margin: 0 auto; padding: 12px 40px 0; display: flex; align-items: flex-start; justify-content: space-between; }
 .logo { width: 34px; height: 23px; }
+.ticker { position: relative; }
 .ball > svg { width: 16px; height: 16px; }
-
-[data-blast-ui] .walletAccount.walletAccount {
-  width: auto;
-  padding-inline-start: 0.75rem;
-  gap: 0.5rem;
-}
-
-.walletLabel {
-  max-inline-size: clamp(6rem, 11vw, 10rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--c-ink-2, #d1d1d6);
-  font-size: 0.8125rem;
-}

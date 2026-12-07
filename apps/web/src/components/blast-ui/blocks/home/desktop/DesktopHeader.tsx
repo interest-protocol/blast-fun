@@ -6,6 +6,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { PlusIcon } from "../../../kit/icons.tsx";
 import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
@@ -26,6 +27,7 @@ import { useLandFocus } from "./land-focus.ts";
 export type DesktopBuy = Readonly<{
   /** The trade's own id: a new id slides the pill in once and flashes it. */
   id: string;
+  expiresAt?: number;
   who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
   /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
   amount: string;
@@ -53,8 +55,6 @@ export type DesktopHeaderProps = Readonly<{
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
-    walletLabel?: string;
-    walletItems?: (closeMenu: () => void) => ReactNode;
     /** The reader's own picture; the person glyph stands in without one. */
     avatar?: string | null;
     avatarCard?: AccountFaceCard;
@@ -62,6 +62,7 @@ export type DesktopHeaderProps = Readonly<{
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
+  walletSwitcher?: ReactNode;
   guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
@@ -75,16 +76,18 @@ export function DesktopHeader({
   buy,
   launch,
   account,
+  walletSwitcher,
   guestMenu,
   onSignIn,
 }: DesktopHeaderProps) {
+  const ticker = useFocusedBuy(buy);
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
         <Link aria-label="Blast home" className="press hm-logo" href={homeHref}>
           <HelmetMark className={styles.logo} />
         </Link>
-        {buy ? <BuyPill buy={buy} /> : null}
+        {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         <div className="hd-r">
           <KitButtonLink
             aria-keyshortcuts={launch.hotkey}
@@ -98,7 +101,7 @@ export function DesktopHeader({
             <span>Launch</span>
           </KitButtonLink>
           {account ? (
-            <AccountMenu account={account} />
+            <>{walletSwitcher}<AccountMenu account={account} /></>
           ) : (
             <>
               <KitButton size="sm" variant="primary" onClick={onSignIn}>
@@ -134,17 +137,11 @@ function AccountMenu({
       >
         <KitMenuTrigger
           aria-label={label}
-          aria-description={account.walletLabel ? "Active wallet " + account.walletLabel : undefined}
-          className={clsx("am-b press", styles.ball, account.walletLabel && styles.walletAccount)}
+          className={clsx("am-b press", styles.ball)}
         >
-          {account.walletLabel ? <span className={styles.walletLabel} title={account.walletLabel}>{account.walletLabel}</span> : null}
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
         <KitMenuPopup aria-label={label} className="am" id={id}>
-          {account.walletItems?.(() => {
-            setOwn(false);
-            account.onMenuOpenChange?.(false);
-          })}
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
             : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
@@ -171,7 +168,7 @@ function useArrivals(id: string): number {
   return seen.count;
 }
 
-function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
+function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
   const count = useArrivals(buy.id);
   const half = count % 2 ? "a" : "b";
   const said = buy.presale
@@ -180,9 +177,11 @@ function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
   return (
     <Link
       aria-label={`${buy.who.name} ${said} ${buy.coin.name}. Open ${buy.coin.symbol}`}
-      className="tk press"
+      className={clsx("tk press", styles.ticker)}
       data-fx={count ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
+      onBlur={onBlur}
+      onFocus={onFocus}
     >
       {/* A new key remounts the inner line, so its slide replays on every buy. */}
       <span
@@ -211,6 +210,7 @@ function BuyPill({ buy }: Readonly<{ buy: DesktopBuy }>) {
         />
         <b className="tk-t">{buy.coin.symbol}</b>
       </span>
+      <BuyLifetime expiresAt={buy.expiresAt} />
     </Link>
   );
 }

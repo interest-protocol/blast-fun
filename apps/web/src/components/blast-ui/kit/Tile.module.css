@@ -13,6 +13,9 @@
 :global([data-blast-ui]) .tile[data-brand-shape][data-brand-ready] { background: none; }
 :global([data-blast-ui]) .tile > img[data-coin-brand="glyph"] { width: 70%; height: 70%; object-fit: contain; }
 
+:global([data-blast-ui]) .tile[data-unframed]:has(> img[data-ready]) { background: none; }
+:global([data-blast-ui]) .tile[data-unframed] > img:not([data-coin-brand]) { object-fit: contain; }
+
 .ring[data-ring="0"] { --ring: hsl(332 0% 62%); }
 .ring[data-ring="1"] { --ring: hsl(332 1% 62%); }
 .ring[data-ring="2"] { --ring: hsl(332 2% 62%); }

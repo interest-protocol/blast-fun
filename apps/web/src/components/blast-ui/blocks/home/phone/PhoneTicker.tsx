@@ -6,12 +6,14 @@ import { useState } from "react";
 import { BoltIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import styles from "./PhoneTicker.module.css";
 
 /** One real buy, the latest on Blast. A new `id` rolls the pill to it. */
 export type PhoneTickerBuy = Readonly<{
   /** The trade's id: the pill rolls only when it changes. */
   id: string;
+  expiresAt?: number;
   who: Readonly<{ name: string; avatar: string | null; tone?: TileTone }>;
   /** "bought" on a curve, "backed" for a presale commit. */
   verb: "bought" | "backed";
@@ -54,7 +56,8 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
  * Each new buy slides in over the last one and flashes the pill green (gold for a big buy);
  * the first one shown sits still. kit.css drops the motion under reduced motion.
  */
-export function PhoneTicker({ buy }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
+  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
   const { current, previous, count } = useRoll(buy);
   // Before the first buy the slot is still drawn at the pill's height (kit's `.tk-hit` min-height),
   // so the buy lands in place instead of pushing the tabs and list down. It says what the slot
@@ -78,8 +81,9 @@ export function PhoneTicker({ buy }: PhoneTickerProps) {
   const pill = live ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   return (
     <div className={styles.wrap}>
-      <Link aria-label={`${buy.who.name} ${buy.verb} ${paid(buy)} of ${buy.coin.name}. Open ${buy.coin.symbol}`} className="tk-hit press" href={buy.coin.href}>
+      <Link aria-label={`${buy.who.name} ${buy.verb} ${paid(buy)} of ${buy.coin.name}. Open ${buy.coin.symbol}`} className="tk-hit press" href={buy.coin.href} onBlur={onBlur} onFocus={onFocus}>
         <span className={pill}>
+          <BuyLifetime expiresAt={buy.expiresAt} />
           <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} />
           {live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
         </span>

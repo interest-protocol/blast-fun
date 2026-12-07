@@ -21,7 +21,7 @@ import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blo
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
-import { AccountSwitchItems } from "../../AccountSwitchItems";
+import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
@@ -191,12 +191,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
+          walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
             onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
-            walletLabel: activeWallet?.label, walletItems: (closeMenu) => <AccountSwitchItems closeMenu={closeMenu} home />,
           } : null}
         />
       </div>

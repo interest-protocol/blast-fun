@@ -1,5 +1,7 @@
 "use client";
 
+import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
+
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -46,7 +48,7 @@ const MAX_RECENT_TRADES = 512;
 const TRADE_POP_MS = 1_000;
 
 /** The latest real buy on a coin this Home lists, for the phone's ticker. */
-export type HomeBuy = Readonly<{ id: string; coin: AppHomeCoin; actor: string | null; amount: number; pay: string; big: boolean }>;
+export type HomeBuy = Readonly<{ id: string; coin: AppHomeCoin; actor: string | null; amount: number; pay: string; big: boolean; expiresAt: number }>;
 
 type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
 const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
@@ -55,9 +57,15 @@ export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
 /** Keep trade IDs and the ticker's last buy when Home switches lists. Row pops belong to the mounted list. */
 export function useHomeTradeHistory() {
-  const [buy, setBuy] = useState<HomeBuy | null>(null);
+  const [latest, setBuy] = useState<HomeBuy | null>(null);
+  const [expired, setExpired] = useState<string | null>(null);
   const [seen] = useState(() => new Set<string>());
-  return { buy, setBuy, seen };
+  useEffect(() => {
+    if (!latest) return;
+    const timer = window.setTimeout(() => setExpired(latest.id), Math.max(0, latest.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [latest]);
+  return { buy: latest?.id === expired ? null : latest, setBuy, seen };
 }
 
 export type HomeBoardInput = Readonly<{
@@ -196,12 +204,15 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
   const push = (row: AppHomeCoin, cursor: string, side: "buy" | "sell", usd: string | null | undefined,
-    quoteType: string | null | undefined, quoteAtoms: string | null | undefined, buy: Omit<HomeBuy, "coin"> | null) => {
+    quoteType: string | null | undefined, quoteAtoms: string | null | undefined, buy: Omit<HomeBuy, "coin" | "expiresAt"> | null) => {
     const key = homeCoinKey(row);
     const trade = `${key}:${side}:${cursor}`;
     // A market cue can pop a row first. Admit its later activity hint only if it advances the ticker.
-    if (buy) setBuy((previous) => previous && compareEventCursors(previous.id, buy.id) >= 0
-      ? previous : { ...buy, coin: row });
+    if (buy) {
+      const expiresAt = Date.now() + BUY_TICKER_MS;
+      setBuy((previous) => previous && compareEventCursors(previous.id, buy.id) >= 0
+        ? previous : { ...buy, coin: row, expiresAt });
+    }
     if (seen.has(trade)) return;
     seen.add(trade);
     const oldest = seen.values().next().value;

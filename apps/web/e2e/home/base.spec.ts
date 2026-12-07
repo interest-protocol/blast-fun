@@ -205,9 +205,11 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
     await home.row("MOON").locator(".hm-pop").waitFor();
     assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
+    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
-    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
+    assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
+      animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
 
     await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
     await home.page.getByRole("link", { name: /bought 7 SUI of Pico/ }).waitFor();
@@ -217,9 +219,14 @@ for (const frame of FRAMES) {
     const still = home.row("HALO").locator(".hm-pop");
     await still.waitFor();
     assert.equal(await still.evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm", "reduced motion: the pop fades in place");
-    await home.page.getByRole("link", { name: /bought 9 SUI of Halo/ }).waitFor();
+    const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
+    await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
+    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
+    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {

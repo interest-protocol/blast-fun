@@ -156,11 +156,13 @@ function CardImage({ coin, quickBuy, busy, onQuickBuy }: Readonly<{
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   const face = tileFace(coin.key);
   return (
-    <span className={`gc-img ${face.className}`} data-face={face["data-face"]}>
+    <span className={`gc-img ${styles.art} ${face.className}`} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} />
+        <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
+          onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
+          ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
         <span>{[...coin.symbol][0] ?? ""}</span>
       )}

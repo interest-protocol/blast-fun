@@ -52,7 +52,7 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 
 test("ticker: the latest real buy with the buyer's short address; none without a buy", () => {
   assert.equal(tickerBuy(null), null);
-  const pill = tickerBuy({ id: "t1", coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });
+  const pill = tickerBuy({ id: "t1", expiresAt: 8_000, coin: coin(), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false });
   assert.equal(pill?.verb, "bought");
   assert.equal(pill?.coin.symbol, "CAT");
   assert.ok(pill?.who.name.startsWith("0x12") && pill.who.name.endsWith("cdef"), pill?.who.name);

@@ -67,6 +67,7 @@ export function tickerBuy(buy: HomeBuy | null): PhoneTickerBuy | null {
   const { coin } = buy;
   return {
     id: buy.id,
+    expiresAt: buy.expiresAt,
     who: { name: buy.actor ? shortAddress(buy.actor, 4, 4) : "A trader", avatar: null },
     verb: "bought",
     amount: buy.amount,

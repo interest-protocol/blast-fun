@@ -56,7 +56,7 @@ import {
 import { hasCurrentHomeLane, useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
-import { AccountSwitchItems } from "../AccountSwitchItems";
+import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useHomeTradingPortfolio, useHomeWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage } from "./use-trending-page.ts";
@@ -255,7 +255,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
     <KitDefs />
     <PhoneHeader
       homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => openWallet()} unread={unread}
-      activeWallet={activeWallet}
+      walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={viewer.signedIn || viewer.sessionPending ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
     {ticker}
@@ -275,7 +275,6 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} onQuickBuySettings={() => run("openQuickBuy")} open={menu}
           avatar={avatar.src} avatarCard={avatar.card}
-          walletLabel={activeWallet?.label} walletItems={<AccountSwitchItems closeMenu={() => setMenu(false)} home />}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
         />}
       />

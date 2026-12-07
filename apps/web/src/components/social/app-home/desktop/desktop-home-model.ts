@@ -349,6 +349,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
   const figure = buy.amount >= 100 ? Math.round(buy.amount).toLocaleString("en-US") : String(Math.round(buy.amount * 10) / 10);
   return {
     id: buy.id,
+    expiresAt: buy.expiresAt,
     who: { name: buy.who.name, avatar: buy.who.avatar },
     amount: `${figure} ${buy.pay}`,
     presale: buy.verb === "backed",

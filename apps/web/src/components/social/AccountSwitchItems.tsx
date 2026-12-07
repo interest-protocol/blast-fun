@@ -1,14 +1,18 @@
 "use client";
 
+import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import styles from "#web/components/blast-ui/AppShell.module.css";
 import {
+  BlastMenu,
   BlastMenuItem,
+  BlastMenuSeparator,
+  BlastMenuTrigger,
   BlastMenuLinkItem,
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
@@ -16,7 +20,12 @@ import {
   BlastSubmenu,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, CopyIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts";
+import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs";
+import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -42,24 +51,89 @@ const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
   receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
 };
 
-export function AccountSwitchItems({ closeMenu, home = false }: Readonly<{ closeMenu: () => void; home?: boolean }>) {
+export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => void }>) {
   const viewer = useSocialViewer();
   const privyAvailable = usePrivySessionMounted();
   const wallet = useWalletSession();
 
-  if (!viewer.signedIn || viewer.sessionPending || !wallet.available || (!home && !privyAvailable)) {
+  if (!viewer.signedIn || viewer.sessionPending || !wallet.available || !privyAvailable) {
     return null;
   }
 
   const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
-  return <AccountChoices active={active} closeMenu={closeMenu} home={home} privyAvailable={privyAvailable} walletScope={walletScope} />;
+  return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
 
-function AccountChoices({ active, closeMenu, home, privyAvailable, walletScope }: Readonly<{
+export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: HomeWallet }>) {
+  const viewer = useSocialViewer();
+  const wallet = useWalletSession();
+  const privy = usePrivySession();
+  const privyAvailable = usePrivySessionMounted();
+  const phone = usePhoneLayout();
+  const menu = useRef<Menu.Root.Actions>(null);
+  const toast = useToast();
+
+  if (!viewer.signedIn || viewer.sessionPending || !wallet.available) return null;
+
+  const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(privy.user);
+  const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
+  const label = phone && activeWallet && activeWallet.label === shortAddress(activeWallet.address)
+    ? shortAddress(activeWallet.address, 4, 4)
+    : activeWallet?.label ?? "Wallets";
+  const description = activeWallet ? `${name} · ${activeWallet.address}` : name;
+
+  async function copyAddress(address: string) {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast("Address copied");
+    } catch {
+      toast("Couldn’t copy the address.", { tone: "error" });
+    }
+  }
+
+  return (
+    <BlastMenu actionsRef={menu} anchored={!phone} className={clsx(styles.menu, styles.accountSubmenu, walletStyles.picker)}
+      label="Wallets" placement={accountMenuPlacement} trigger={
+        <BlastMenuTrigger aria-label={activeWallet ? `Wallets, active: ${activeWallet.label}` : "Wallets"}
+          aria-description={description} className={walletStyles.trigger} title={activeWallet?.address ?? name}
+          render={<DisclosureButton leadingIcon={<ProviderMark name={name} />} size="sm">
+            <span className={walletStyles.label}>{label}</span>
+          </DisclosureButton>} />
+      }>
+      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
+      {activeWallet && <>
+        <BlastMenuSeparator className={styles.menuSep} />
+        <BlastMenuItem className={clsx(styles.mitem, walletStyles.copy)} onClick={() => { void copyAddress(activeWallet.address); }}>
+          <CopyIcon /> Copy address
+        </BlastMenuItem>
+      </>}
+    </BlastMenu>
+  );
+}
+
+const providerMarks: Readonly<Record<string, React.ReactNode>> = {
+  x: <XLogo />,
+  google: <GoogleLogo />,
+  "blast account": <HelmetMark />,
+  slush: <SlushLogo />,
+  nightly: <NightlyLogo />,
+  scallop: <ScallopLogo />,
+  mahalo: <MahaloLogo />,
+};
+
+function ProviderMark({ name }: Readonly<{ name: string }>) {
+  const key = name.toLowerCase();
+  const provider = Object.hasOwn(providerMarks, key) ? key : key.split(" ", 1)[0] ?? "";
+  const mark = Object.hasOwn(providerMarks, provider) ? providerMarks[provider] : null;
+  return <span aria-hidden="true" className={walletStyles.mark}>{mark ?? <WalletIcon />}</span>;
+}
+
+function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
-  home: boolean;
+  home?: boolean;
   privyAvailable: boolean;
   walletScope: string;
 }>) {
@@ -71,7 +145,6 @@ function AccountChoices({ active, closeMenu, home, privyAvailable, walletScope }
   const toast = useToast();
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
   const pending = pendingSession !== null;
-  const label = home ? "Wallets" : "Accounts";
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
@@ -137,23 +210,29 @@ function AccountChoices({ active, closeMenu, home, privyAvailable, walletScope }
     });
   }
 
-  return (
-    <BlastSubmenu
-      className={clsx(styles.menu, styles.accountSubmenu)}
-      label={label}
-      trigger={<span className={styles.mtext}><b>{label}</b></span>}
-      triggerClassName={clsx(styles.mitem, styles.accountsTrigger)}
-    >
+  const choices = (
+    <>
       <BlastMenuRadioGroup value={active}>
         {(privy.authenticated || active === "privy") && (
-          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} showProvider={home} pendingSession={pendingSession} onSelect={select} />
         )}
         {wallet.active && (
-          <AccountRow session="wallet" name={walletName} address={walletAddress} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="wallet" name={walletName} address={walletAddress} showProvider={home} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
         privySignedIn={privy.authenticated} walletSignedIn={wallet.active} walletCount={account?.wallets.length ?? 0} onSignIn={signIn} />
+    </>
+  );
+
+  return home ? choices : (
+    <BlastSubmenu
+      className={clsx(styles.menu, styles.accountSubmenu)}
+      label="Accounts"
+      trigger={<span className={styles.mtext}><b>Accounts</b></span>}
+      triggerClassName={clsx(styles.mitem, styles.accountsTrigger)}
+    >
+      {choices}
     </BlastSubmenu>
   );
 }
@@ -191,10 +270,11 @@ async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>):
   }
 }
 
-function AccountRow({ session, name, address, pendingSession, onSelect }: Readonly<{
+function AccountRow({ session, name, address, showProvider, pendingSession, onSelect }: Readonly<{
   session: AccountSession;
   name: string;
   address?: string | null;
+  showProvider: boolean;
   pendingSession: AccountSession | null;
   onSelect: (session: AccountSession) => void;
 }>) {
@@ -206,10 +286,12 @@ function AccountRow({ session, name, address, pendingSession, onSelect }: Readon
       closeOnClick={false}
       disabled={pendingSession !== null}
       onClick={() => onSelect(session)}
+      title={address ?? undefined}
       value={session}
     >
+      {showProvider ? <ProviderMark name={name} /> : null}
       <span className={styles.mtext}>
-        <b><span className="nm">{suiName ?? name}</span></b>
+        <b><span className={clsx("nm", showProvider && walletStyles.label)}>{suiName ?? name}</span></b>
         {address && (
           <span className={styles.accountMenuDetails}>
             {suiName && <span className="nm">{name} ·</span>}

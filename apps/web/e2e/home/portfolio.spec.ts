@@ -149,16 +149,16 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   });
   await page.reload({ waitUntil: "domcontentloaded" });
 
-  const profile = page.getByRole("button", { name: "Account", exact: true });
-  await profile.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
-  await profile.click();
-  await page.getByRole("menuitem", { name: "Wallets", exact: true }).click();
+  const wallet = page.getByRole("button", { name: /^Wallets, active:/ });
+  await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
+  assert.equal(await wallet.getAttribute("title"), VIEWER.address);
+  await wallet.click();
   const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
   assert.equal(await wallets.getByRole("menuitem", { name: "Link wallet" }).getAttribute("href"), "/settings#settings-wallets");
   assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  await wallets.waitFor({ state: "hidden" });
   const pay = page.getByRole("radiogroup", { name: "Pay with" });
   await pay.getByRole("radio", { name: "Pay with SUI, balance 140.1" }).waitFor();
   await pay.getByRole("radio", { name: "Pay with USDC, balance 25" }).waitFor();
@@ -328,8 +328,14 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.page.setViewportSize({ width: 320, height: 844 });
-  const copy = home.page.locator("header").getByRole("button", { name: /Copy active wallet address/ });
-  await copy.click({ timeout: 20_000 });
+  const trigger = home.page.locator("header").getByRole("button", { name: /^Wallets, active:/ });
+  await trigger.click();
+  assert.equal(await trigger.getAttribute("title"), VIEWER.address);
+  const picker = home.page.getByRole("menu", { name: "Wallets", exact: true });
+  const bounds = await picker.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
+  await picker.getByRole("menuitem", { name: "Copy address" }).click();
+  await waitForToast(home.page, /Address copied/);
   assert.equal(await home.readClipboard(), VIEWER.address);
   const pill = home.page.locator("header .mp");
   await pill.locator(".mp-d").waitFor();
