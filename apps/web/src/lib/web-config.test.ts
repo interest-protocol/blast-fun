@@ -136,6 +136,31 @@ test("the live socket needs a wss:// /v1/socket URL and the hints upstream", () 
   assert.throws(() => parseWebConfig({ ...preview, BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket" }), /needs BLAST_BACKEND_HINTS_ORIGIN/);
 });
 
+test("an alternate live gateway is complete and confined to Dev", () => {
+  const shared = {
+    BLAST_LIVE_SOCKET_URL: "wss://live.blast.test/v1/socket",
+    BLAST_BACKEND_HINTS_ORIGIN: "https://shared-hints.blast.test",
+    BLAST_BACKEND_HINTS_GATEWAY_SECRET: "h".repeat(32),
+  };
+  const alternate = {
+    BLAST_DEV_LIVE_SOCKET_URL: "wss://dev-live.blast.test/v1/socket",
+    BLAST_DEV_HINTS_ORIGIN: "https://dev-live.blast.test",
+    BLAST_DEV_HINTS_GATEWAY_SECRET: "d".repeat(32),
+  };
+  const dev = { ...preview, VERCEL_TARGET_ENV: "dev", ...shared };
+  assert.equal(parseWebConfig(dev).liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
+  assert.throws(() => parseWebConfig({ ...dev, BLAST_DEV_LIVE_SOCKET_URL: alternate.BLAST_DEV_LIVE_SOCKET_URL }), /Dev live activity needs/);
+  const configured = parseWebConfig({ ...dev, ...alternate });
+  assert.equal(configured.liveSocket?.url, alternate.BLAST_DEV_LIVE_SOCKET_URL);
+  assert.deepEqual(configured.relay.hints, { origin: alternate.BLAST_DEV_HINTS_ORIGIN, secret: alternate.BLAST_DEV_HINTS_GATEWAY_SECRET });
+
+  for (const deployment of [production, preview]) {
+    const config = parseWebConfig({ ...deployment, ...shared, ...alternate });
+    assert.equal(config.liveSocket?.url, shared.BLAST_LIVE_SOCKET_URL);
+    assert.equal(config.relay.hints?.secret, shared.BLAST_BACKEND_HINTS_GATEWAY_SECRET);
+  }
+});
+
 // This fails if `next dev` loses its per-process gate key (every API call would
 // answer 503) or the dev server's CSP allowances.
 test("a local development run gets a per-process gate key", () => {
