@@ -2,6 +2,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -316,9 +317,15 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
   return stats;
 }
 
-function newerVolume(current: LiveVolume | undefined, incoming: LiveVolume | undefined): LiveVolume | undefined {
+export function newerVolume(current: LiveVolume | undefined, incoming: LiveVolume | undefined): LiveVolume | undefined {
   if (!incoming || (current && (incoming.checkpoint < current.checkpoint || incoming.atMs < current.atMs))) return current;
   return incoming;
+}
+
+export function recentVolumeOf(observation: HomeRecentVolume | undefined): LiveVolume | undefined {
+  return observation && {
+    usd: observation.usd, complete: observation.usd_complete, checkpoint: observation.market_checkpoint, atMs: observation.as_of_ms,
+  };
 }
 
 /**

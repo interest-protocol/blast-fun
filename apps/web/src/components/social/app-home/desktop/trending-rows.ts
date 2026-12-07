@@ -109,8 +109,8 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
   };
 }
 
-export function rankedTrendingRow(row: RankedTrendingCoin, rank: number): DesktopTrendingRow {
-  const coin = rankedHomeCoinView(row);
+export function rankedTrendingRow(row: RankedTrendingCoin, rank: number, nowMs: number): DesktopTrendingRow {
+  const coin = rankedHomeCoinView(row, nowMs);
   const volume = coin.activity?.volume;
   const count = row.metrics.trades;
   const sides = row.metrics.trade_sides;

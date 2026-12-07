@@ -1,6 +1,7 @@
 /** The spec's handle on the loopback stub: its control routes under `/__e2e/` (see stub/server.ts). */
 import type { Lane } from "../stub/board.ts";
 import type { StubLaneMode, StubLive } from "../stub/route.ts";
+import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3918";
 export const STUB_URL = process.env.E2E_STUB_URL ?? "http://127.0.0.1:4518";
@@ -26,7 +27,9 @@ export const stub = {
   emitTrade: (input: Parameters<StubLive["trade"]>[0]) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
-  rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number }>>) => call<{ ok: true }>("rank", { symbols, splits }),
+  rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number }>>,
+    volumes?: Readonly<Record<string, NonNullable<CoinStatsFrame["volume_5m"]>>>) =>
+    call<{ ok: true }>("rank", { symbols, splits, volumes }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */

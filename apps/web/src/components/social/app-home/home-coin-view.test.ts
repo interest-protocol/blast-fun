@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
+import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
@@ -56,13 +58,25 @@ test("view: elapsed holder history expires even when the stream is quiet", () =>
 });
 
 test("view: the latest five-minute volume is dated, discloses partial coverage and expires", () => {
-  const row = coin("a");
-  const figures = { ...liveFigures(row), recentVolume: { usd: "14.25", complete: false, checkpoint: 100, atMs: NOW } };
+  const row = coin("a", {
+    lifecycle: "live", venue: "blast_curve", tradable: true, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+    volume_5m: { usd: "14.25", usd_complete: false, market_checkpoint: 100, as_of_ms: NOW },
+  });
+  const figures = liveFigures(row);
+  const stat = laneStat(homeLaneCoinOf(row, 0, "24h", NOW).s);
+  assert.ok(stat);
+  assert.deepEqual(stat.recentVolume, figures.recentVolume);
   const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
   assert.equal(view(NOW)?.text, "$14+");
   assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
   assert.equal(view(NOW + 60_000), undefined);
   assert.equal(view(NOW - 60_000), undefined);
+  assert.equal(liveFigures(row, { stat: {
+    ...stat, recentVolume: { usd: "0", complete: true, checkpoint: 101, atMs: NOW + 100 },
+  } }).recentVolume?.usd, "0", "a newer covered zero clears the old positive figure");
+  assert.equal(liveFigures(row, { stat: {
+    ...stat, recentVolume: { usd: "9", complete: true, checkpoint: 99, atMs: NOW - 100 },
+  } }).recentVolume?.usd, "14.25", "an older frame cannot regress the indexed value");
 });
 
 test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {

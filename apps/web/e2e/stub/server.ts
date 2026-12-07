@@ -217,14 +217,17 @@ type ControlBody = {
   homeHttpUnavailable?: boolean;
   empty?: boolean;
   splits?: Readonly<Record<string, { buys: number; sells: number }>>;
+  volumes?: Readonly<Record<string, NonNullable<Parameters<StubLive["tick"]>[0]["recentVolume"]>>>;
 } & Record<string, unknown>;
 
-function stubRank(symbols: unknown, splits: ControlBody["splits"]): Response {
+function stubRank({ symbols, splits, volumes }: ControlBody): Response {
   if (!Array.isArray(symbols) || !symbols.every((symbol) => typeof symbol === "string")) {
     return json({ error: "rank needs symbols" }, 400);
   }
+  const asOfMs = Date.now();
   const rows = symbols.map((symbol, index) => {
     const sides = splits?.[symbol];
+    const volume = volumes?.[symbol];
     const trades = sides ? sides.buys + sides.sells : null;
     const coin = board.bySymbol(symbol);
     const row = appHomeCoinSchema.parse(board.row(coin.n, "24h"));
@@ -235,6 +238,7 @@ function stubRank(symbols: unknown, splits: ControlBody["splits"]): Response {
       activity_events: row.activity.events, participants: row.activity.participants,
       trade_scope: sides ? "cetus_bluefin" : null, trades, traders: trades === 0 ? 0 : null,
       ...(sides && { trade_sides: sides }),
+      ...(volume && { volume_5m: { ...volume, market_checkpoint: checkpoint, as_of_ms: asOfMs } }),
     } as const;
   });
   rankWire = encodeHomeRankSnapshot({
@@ -273,7 +277,7 @@ async function control(request: Request, path: string): Promise<Response> {
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
-    case "rank": return stubRank(body.symbols, body.splits);
+    case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));

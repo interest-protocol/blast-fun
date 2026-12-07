@@ -125,6 +125,14 @@ test("short-window volume keeps its own observation and only reaches clients tha
   const recent = { ...stat(0), rv: ["14.25", false, 9, 10] } satisfies HomeLaneStat;
   const current = mergeHomeLaneStat(recent, stat(1));
   assert.deepEqual(current.rv, recent.rv);
+  const earlierWindow = { ...stat(1), k: current.k + 1, rv: ["3", true, 10, 9] } satisfies HomeLaneStat;
+  const earlierCheckpoint = { ...earlierWindow, rv: ["4", true, 8, 11] } satisfies HomeLaneStat;
+  const later = { ...earlierWindow, rv: ["15", true, 10, 11] } satisfies HomeLaneStat;
+  for (const crossed of [earlierWindow, earlierCheckpoint]) {
+    assert.deepEqual(withHomeLaneObservations(current, crossed).rv, recent.rv);
+    assert.deepEqual(mergeHomeLaneStat(current, crossed).rv, recent.rv);
+  }
+  assert.deepEqual(mergeHomeLaneStat(current, later).rv, later.rv);
   const variants = encodeHomeLaneVariants("new", 1, {
     add: [{ ...coins[0]!, s: current }],
     stat: [{ ...recent, i: coins[1]!.i }],
