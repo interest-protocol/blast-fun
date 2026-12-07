@@ -6,3 +6,17 @@
 .figures.figures { flex: 0 0 auto; }
 
 .balances.balances { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+.walletScope {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 1.75rem;
+}
+
+.walletScope > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -33,6 +33,20 @@
 
 .sheet.sheet { block-size: min(35rem, calc(100dvh - 4rem)); }
 .list.list { flex: 1; min-block-size: 0; }
+.walletScope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  min-block-size: 1.75rem;
+}
+
+.walletScope > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .sellMenu {
   min-inline-size: 5rem;

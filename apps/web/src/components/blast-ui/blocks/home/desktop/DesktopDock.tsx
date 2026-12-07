@@ -66,7 +66,7 @@ export type DesktopDockProps = Readonly<{
    * portfolio, and the pay switch names the coins instead.
    */
   account: Readonly<{
-    portfolio: Omit<DesktopPortfolioProps, "hotkey">;
+    portfolio: Omit<DesktopPortfolioProps, "hotkey"> | null;
     /** Each pay coin's balance as shown ("140.1", "1,930"). */
     balances: Readonly<Record<PayCoin, string>>;
   }> | null;
@@ -75,6 +75,7 @@ export type DesktopDockProps = Readonly<{
   onPay: (coin: PayCoin) => void;
   quickBuy: DesktopDockQuickBuy;
   onSwap: () => void;
+  onWallet?: () => void;
   sound: DesktopDockSound;
   hotkeys: DesktopDockHotkeys;
   links: Readonly<{ docs: string; x: string; telegram: string }>;
@@ -90,16 +91,16 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
  * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
  * the board's own toast region is left out.
  */
-export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotkeys, links, announce }: DesktopDockProps) {
+export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
-  const portfolio = account ? { ...account.portfolio, hotkey: keys.portfolio } : null;
+  const portfolio = account?.portfolio ? { ...account.portfolio, hotkey: keys.portfolio } : null;
   const dock = useRef<HTMLElement>(null);
   // Every figure the dock draws: when one gets longer the row needs more room, and the dock's own
   // box does not move, so a resize alone would miss it.
   useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
     <div className={clsx("gut gut-dock", styles.gut)}>
-      <DesktopPortfolio portfolio={portfolio}>
+      <DesktopPortfolio onWallet={account ? onWallet : undefined} portfolio={portfolio}>
         {(left) => (
         <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer ref={dock} />}>
           {left}

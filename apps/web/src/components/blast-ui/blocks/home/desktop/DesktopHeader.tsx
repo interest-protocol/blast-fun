@@ -53,6 +53,8 @@ export type DesktopHeaderProps = Readonly<{
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
+    walletLabel?: string;
+    walletItems?: (closeMenu: () => void) => ReactNode;
     /** The reader's own picture; the person glyph stands in without one. */
     avatar?: string | null;
     avatarCard?: AccountFaceCard;
@@ -132,11 +134,17 @@ function AccountMenu({
       >
         <KitMenuTrigger
           aria-label={label}
-          className={`am-b press ${styles.ball}`}
+          aria-description={account.walletLabel ? "Active wallet " + account.walletLabel : undefined}
+          className={clsx("am-b press", styles.ball, account.walletLabel && styles.walletAccount)}
         >
+          {account.walletLabel ? <span className={styles.walletLabel} title={account.walletLabel}>{account.walletLabel}</span> : null}
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
         <KitMenuPopup aria-label={label} className="am" id={id}>
+          {account.walletItems?.(() => {
+            setOwn(false);
+            account.onMenuOpenChange?.(false);
+          })}
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
             : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}

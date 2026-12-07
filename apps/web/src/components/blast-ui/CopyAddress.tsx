@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Fragment, type ReactNode } from "react";
 
 import { shortCoinType } from "@blast/core/web/format.ts";
@@ -17,11 +18,12 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropagation }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, tabIndex, stopPropagation }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
   name?: string | null;
+  className?: string;
   tabIndex?: number;
   stopPropagation?: boolean;
 }>) {
@@ -31,7 +33,7 @@ export function CopyAddress({ value, label, copyLabel, name, tabIndex, stopPropa
 
   return (
     <CopyButton
-      className={styles.control}
+      className={clsx(styles.control, className)}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       tabIndex={tabIndex}
