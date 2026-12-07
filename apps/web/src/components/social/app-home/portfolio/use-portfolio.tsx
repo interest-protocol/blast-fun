@@ -449,13 +449,13 @@ function useHoldings(input: Readonly<{
   const { token, signedIn, open, walletOpen, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
   const wanted = signedIn && (open || walletOpen) && token !== undefined && summary !== null;
-  const full = useQuery({ ...portfolioQuery(token ?? noToken, undefined, false), enabled: wanted, retry: false }, client);
-  const { data, dataUpdatedAt, isError, isFetching, refetch } = full;
-  // A refresh can finish the two reads in either order. While the sheet is open, catch the full read up once.
-  const behind = wanted && !isError && !isFetching && Boolean(data) && dataUpdatedAt < (summaryUpdatedAt ?? 0);
-  useEffect(() => {
-    if (behind) void refetch();
-  }, [behind, refetch]);
+  const { data, dataUpdatedAt, isError } = useQuery({
+    ...portfolioQuery(token ?? noToken, undefined, false),
+    // A summary refresh also enables the full read if the open sheet still has an older copy.
+    enabled: (query) => wanted && (!query.state.data || query.state.dataUpdatedAt < (summaryUpdatedAt ?? 0)),
+    staleTime: 0,
+    retry: false,
+  }, client);
   const holdings = data ?? (isError ? summary : null);
   return { holdings, owned: holdings ?? summary, dataUpdatedAt };
 }
