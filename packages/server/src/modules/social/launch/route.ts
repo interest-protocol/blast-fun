@@ -24,6 +24,7 @@ import {
   INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
+  LAUNCH_DRAFT_RECOVERY_CAPABILITY,
   launchCreationStampSchema,
   launchGasReserve,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
@@ -59,6 +60,7 @@ import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/re
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
+  abandonLaunchDraft,
   changeLaunchFirstBuy,
   deleteLaunchDraft,
   listLaunchDrafts,
@@ -375,6 +377,14 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   throw new SocialRouteError(code);
 }
 
+function firstStepForReopening(row: LaunchDraftRow) {
+  const publication = row.publication;
+  const saved = publication?.steps.publish_coin;
+  if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null
+    || publication.steps.register_currency || publication.steps.create_launch) return null;
+  return { saved, creator: publication.creator };
+}
+
 /**
  * The Launch routes (contract in `contracts/launch.ts`): the signed-in
  * account's own drafts only, keyed by the account the kit resolved, every
@@ -406,12 +416,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function respond(context: Context, row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
     const current = known ?? await rules();
     const draft = storedDraftOf(row.body, current);
+    const { searchParams } = new URL(context.request.url);
     return {
       draft_id: row.draftId,
       version: row.version,
       created_at_ms: row.createdAtMs,
-      ...(new URL(context.request.url).searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1"
-        ? { creation_stamp: row.creationStamp } : {}),
+      ...(searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1" ? { creation_stamp: row.creationStamp } : {}),
+      ...(searchParams.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1" && firstStepForReopening(row) ? { can_request_edit: true } : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -423,8 +434,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     };
   }
 
-  async function ownedDraft(context: Context): Promise<LaunchDraftRow> {
-    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request)));
+  async function ownedDraft(context: Context, includeAbandoned = false): Promise<LaunchDraftRow> {
+    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request), includeAbandoned));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
@@ -458,20 +469,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
+  async function editAfterFailure(context: Context, version: number, creationStamp?: string): Promise<LaunchDraftResponse> {
     const row = await ownedDraft(context);
+    if (creationStamp !== undefined && creationStamp !== row.creationStamp) throw new SocialRouteError("draft_conflict");
     if (!row.publication && row.publishedLaunchId === null) return respond(context, row);
     if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
-    const publication = row.publication;
-    const saved = publication?.steps.publish_coin;
-    if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
-      throw new SocialRouteError("draft_published");
-    }
+    const first = firstStepForReopening(row);
+    if (!first) throw new SocialRouteError("draft_published");
+    const { saved, creator } = first;
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    const status = await dependencies.publicationStatus(saved, publication.creator, accountKey, true);
+    const status = await dependencies.publicationStatus(saved, creator, accountKey, true);
     if (status !== "failed") throw new SocialRouteError("draft_published");
     const reopened = await context.transaction(
-      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved, row.creationStamp, LAUNCH_DRAFT_LIMIT),
       { label: "social.launch_reopen" },
     );
     if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
@@ -648,7 +658,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * reservation was dropped cost the creator the launch.
    */
   async function stepPersisted(context: Context, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<boolean> {
-    return ownedDraft(context).then(
+    return ownedDraft(context, true).then(
       (row) => row.publication?.steps[step]?.digest === proposed.digest,
       (error: unknown) => !(error instanceof SocialRouteError && error.code === "not_found"));
   }
@@ -777,9 +787,15 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
+        if (body.abandon === true) {
+          exactKeys(body, ["abandon"], ["creation_stamp"]);
+          const stamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
+          await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+          return context.json({ abandoned: true as const });
+        }
         if (body.edit_after_failure === true) {
-          exactKeys(body, ["version", "edit_after_failure"]);
-          return context.json(await editAfterFailure(context, versionOf(body.version)));
+          exactKeys(body, ["version", "edit_after_failure"], ["creation_stamp"]);
+          return context.json(await editAfterFailure(context, versionOf(body.version), socialInput(launchCreationStampSchema.optional(), body.creation_stamp)));
         }
         exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset", "creation_stamp"]);
         const version = versionOf(body.version);
@@ -896,7 +912,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
     published: Object.freeze({
       POST: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_PUBLISHED_ROUTE, bucket: "social_create" }, async (context) => {
-        const row = await ownedDraft(context);
+        const row = await ownedDraft(context, true);
         const body = await readJson(context.request, 1_024);
         exactKeys(body, ["launch_id"]);
         const launchId = socialInput(z.string().regex(SUI_OBJECT_ID_PATTERN), body.launch_id);

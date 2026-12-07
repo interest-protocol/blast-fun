@@ -5,7 +5,7 @@ import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
+import { fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
 
 const id = "00000000-0000-4000-8000-000000000101";
@@ -29,9 +29,9 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   if (result.status === "ok") assert.deepEqual(result.body, draft);
   const bad = await fetchLaunchDraft(api({ ...draft, rules: { ...rules, creation_fee: 1 } }), id);
   assert.equal(bad.status, "error");
-  const latest = await fetchLatestLaunchDraftId(api({ drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] }));
+  const latest = await fetchLaunchDrafts(api({ drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] }));
   assert.equal(latest.status, "ok");
-  if (latest.status === "ok") assert.equal(latest.body, id);
+  if (latest.status === "ok") assert.equal(latest.body.drafts[0]?.draft_id, id);
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 

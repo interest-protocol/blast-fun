@@ -76,6 +76,7 @@ export type LaunchState = Readonly<{
   pendingReset: string | null;
   coinType: string | null;
   publishing: boolean;
+  checkingDraftEdit: boolean;
   accountId: string | null;
   /** The account's publishing wallet and who pays its network fees. */
   selfAddress: string | null;
@@ -146,6 +147,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     pendingReset: null,
     coinType: null,
     publishing: false,
+    checkingDraftEdit: false,
     accountId: null,
     selfAddress: null,
     networkFees: null,
@@ -200,7 +202,7 @@ export const launchStore = Object.freeze({
     emit();
   },
   edit(change: (draft: LaunchDraft) => LaunchDraft): void {
-    if (state.publishedLaunchId !== null) return;
+    if (state.checkingDraftEdit || state.publishedLaunchId !== null) return;
     const draft = change(state.draft);
     // A publishing draft's coin is on chain: only the creator's own first buy
     // can still change (owner ruling 2026-12-05), which is how a creator who
@@ -299,7 +301,7 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
 
 /**
  * Whether the step's fields are closed to editing. Launching freezes the
- * draft, because its coin is on chain — except on Review, which holds the one
+ * draft while its coin may be on chain, except on Review, which holds the one
  * field a publishing draft keeps: the creator's own first buy, which a creator
  * who cannot fund the amount they picked lowers there to finish launching.
  * Review's own fieldset closes that field once the launch exists.
@@ -433,6 +435,18 @@ function canRestoreLaunchDraft(current: DraftEditAvailability): boolean {
 export function canRestartLaunchDraft(current: DraftEditAvailability & Pick<LaunchState, "saveConflict" | "logoPreview" | "coverPreview" | "coverRemoving">): boolean {
   return !current.saveConflict && !current.logoPreview && !current.coverPreview && !current.coverRemoving
     && canRestoreLaunchDraft(current);
+}
+
+export function canRequestLaunchEdit(current: LaunchState): boolean {
+  return current.phase === "ready" && current.publishing && current.publishedLaunchId === null
+    && current.stored?.can_request_edit === true && !current.staleDraft && !current.saveConflict && !current.dirty
+    && (!current.sheetOpen || (current.publishError !== null && current.publishStep === "publish_coin"));
+}
+
+export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
+  return current.phase === "ready" && current.accountId !== null && current.draftId !== null && !current.checkingDraftEdit
+    && (!current.sheetOpen || current.publishError !== null)
+    && (current.publishing || current.staleDraft || current.saveConflict || current.publishedLaunchId !== null || current.sheetOpen);
 }
 
 function stageLaunchImages(images: LaunchDraftImages): void {

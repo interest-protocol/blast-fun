@@ -84,9 +84,10 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
 const acceptedRecipient = (param: number) => `($${param}::boolean OR NOT (body ? 'creator_fee_recipient'))`;
 
 const READ_SQL = `SELECT ${COLUMNS} FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2`;
+const READ_ACTIVE_SQL = `${READ_SQL} AND abandoned_at IS NULL`;
 
-export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string, supportsRecipient = true): Promise<LaunchDraftRow | null> {
-  const { rows } = await db.read<RawRow>(`${READ_SQL} AND ${acceptedRecipient(3)}`, [draftId, accountId, supportsRecipient]);
+export async function readLaunchDraft(db: ReadableDatabase, accountId: string, draftId: string, supportsRecipient = true, includeAbandoned = false): Promise<LaunchDraftRow | null> {
+  const { rows } = await db.read<RawRow>(`${includeAbandoned ? READ_SQL : READ_ACTIVE_SQL} AND ${acceptedRecipient(3)}`, [draftId, accountId, supportsRecipient]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
@@ -114,7 +115,7 @@ export async function readLaunchCreatorXRecipient(db: ReadableDatabase, launchId
 
 const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
     (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms
-  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND ${acceptedRecipient(3)}
+  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND abandoned_at IS NULL AND ${acceptedRecipient(3)}
   ORDER BY updated_at DESC, draft_id DESC LIMIT $2`;
 
 /** The account's unpublished drafts, most recently saved first. */
@@ -124,7 +125,27 @@ export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, 
 }
 
 const LOCK_ACCOUNT = `SELECT pg_advisory_xact_lock(hashtext('${TABLE}'), hashtext($1))`;
-const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL`;
+// An interrupted publication stays recoverable and does not occupy an editable draft slot.
+const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1
+  AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL`;
+
+/** Reset hides the draft from the editor without touching the publication or its transaction references. */
+export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp?: string): Promise<void> {
+  if (stamp === undefined) {
+    // A lost first-save response can leave the browser without a creation stamp.
+    // Reserve its draft ID so even a late first insert cannot bring it back.
+    await social.write(TABLE, `INSERT INTO ${TABLE} (draft_id, account_id, version, body, abandoned_at)
+      SELECT $1, $2, 1, '{}'::jsonb, clock_timestamp()
+      WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
+      ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
+      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.abandoned_at IS NULL`,
+    [draftId, accountId]);
+    return;
+  }
+  await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
+    WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND abandoned_at IS NULL
+      AND ${creationStamp} = $3::numeric`, [draftId, accountId, stamp]);
+}
 /**
  * A draft id is one draft's across both draft tables: Create (presale) drafts share the
  * `draft-covers/<draft_id>` cover folder (`sales/cover.ts`), so an id a presale draft holds is not found here.
@@ -167,7 +188,7 @@ const updateSql = (editImages: boolean) => `UPDATE ${TABLE} SET body = $4::jsonb
     AND ($8::numeric IS NULL OR ${creationStamp} = $8::numeric)
     AND (version = $3 OR ($7::uuid IS NOT NULL AND version::bigint = $3::int::bigint + 1
       AND reset_receipt = jsonb_build_object('id', $7::uuid, 'version', version)))
-    AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
+    AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL AND abandoned_at IS NULL
     AND ${acceptedRecipient(5)}${editImages ? `
     AND NOT ($10::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
   RETURNING ${COLUMNS}`;
@@ -179,7 +200,7 @@ export type LaunchSaveOutcome =
 
 /**
  * Creates (`version` 0) or replaces (`version` = the stored one) a draft in
- * one transaction; a create beyond `limit` unpublished drafts is `draft_limit`.
+ * one transaction; a create beyond `limit` editable drafts is `draft_limit`.
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
@@ -233,7 +254,7 @@ const FIRST_BUY_SQL = `UPDATE ${TABLE}
          FROM jsonb_each((publication #- '{steps,create_launch}') -> 'steps') AS kept(step, saved))
     ),
     version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND version = $3
+  WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND abandoned_at IS NULL
     AND publication IS NOT NULL AND published_launch_id IS NULL
     AND publication #> '{steps,create_launch}' IS NOT DISTINCT FROM $5::jsonb
     AND ${creationStamp} = $6::numeric
@@ -260,7 +281,7 @@ export async function changeLaunchFirstBuy(
 
 const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_media - 'logo_url', '{}'::jsonb),
   ${carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND version = $5
+  WHERE draft_id = $1 AND account_id = $2 AND version = $5 AND abandoned_at IS NULL
     AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)}
     AND ${creationStamp} = $6::numeric
     AND (NOT $7::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
@@ -302,7 +323,7 @@ export async function setLaunchCover(
   version: number,
 ): Promise<LaunchCoverOutcome> {
   const { rows: before } = await social.read<RawRow>(
-    `${READ_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`,
+    `${READ_ACTIVE_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`,
     [draftId, accountId, supportsRecipient],
   );
   if (!before[0]) return { kind: "not_found" };
@@ -328,7 +349,7 @@ const COIN_SQL = `UPDATE ${TABLE} SET coin_type = $3, updated_at = clock_timesta
  * different coin is a conflict: one draft never launches two coins.
  */
 export async function recordLaunchCoin(social: ModuleTransaction<"social">, accountId: string, draftId: string, coinType: string): Promise<"recorded" | "already" | "conflict" | "not_found"> {
-  const { rows: before } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const { rows: before } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const current = before[0];
   if (!current) return "not_found";
   if (current.coin_type === coinType) return "already";
@@ -365,19 +386,22 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
 }
 
 /** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */
-export async function reopenLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, saved: LaunchStepPlan): Promise<LaunchDraftRow | null> {
+export async function reopenLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, saved: LaunchStepPlan, expectedCreationStamp: string, limit: number): Promise<LaunchDraftRow | null> {
+  await social.read(LOCK_ACCOUNT, [accountId]);
+  const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [accountId]);
+  if ((counted[0]?.drafts ?? 0) >= limit) throw new SocialRouteError("draft_limit");
   const { rows } = await social.write<RawRow>(TABLE, `UPDATE ${TABLE}
     SET publication = NULL, creator_x_subject = NULL, creator_x_commitment = NULL,
       version = version + 1, updated_at = clock_timestamp()
-    WHERE draft_id = $1 AND account_id = $2 AND version = $3
+    WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND abandoned_at IS NULL
       AND coin_type IS NULL AND published_launch_id IS NULL
-      AND publication #> '{steps,publish_coin}' = $4::jsonb
+      AND publication #> '{steps,publish_coin}' = $4::jsonb AND ${creationStamp} = $5::numeric
       AND NOT (publication->'steps' ?| array['register_currency', 'create_launch'])
-    RETURNING ${COLUMNS}`, [draftId, accountId, version, JSON.stringify(saved)]);
+    RETURNING ${COLUMNS}`, [draftId, accountId, version, JSON.stringify(saved), expectedCreationStamp]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
-const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(3)}`;
+const DELETE_SQL = `DELETE FROM ${TABLE} WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL AND ${acceptedRecipient(3)}`;
 
 /** Removes a draft whose coin was never published; a published coin's draft stays as its record. */
 export async function deleteLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, supportsRecipient: boolean): Promise<boolean> {
@@ -386,7 +410,7 @@ export async function deleteLaunchDraft(social: ModuleTransaction<"social">, acc
 
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
 export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: string | null, creatorX: LaunchCreatorX | null): Promise<LaunchStepPlan> {
-  const { rows } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const row = rows[0];
   if (!row) throw new SocialRouteError("not_found");
   if (row.version !== version || row.published_launch_id !== null) throw new SocialRouteError("draft_conflict");

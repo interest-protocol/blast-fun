@@ -503,7 +503,7 @@ test("An advanced server version after a lost ordinary autosave holds but does n
   assert.equal(launchStore.get().draft.description, "New unsaved words");
   assert.equal(launchStore.get().dirty, true);
   assert.equal(launchStore.get().saveConflict, true);
-  assert.equal(page.action(), null);
+  assert.ok(page.action(), "a save conflict still allows opening a separate blank draft");
   const alert = dom.document.querySelector('[data-launch-page] [role="alert"]');
   assert.match(alert?.textContent ?? "", /Your edits are still on this page/);
   assert.equal(alert?.querySelector("button")?.textContent, "Reload saved draft");
@@ -1401,11 +1401,11 @@ test("Reset draft stays away from a coin the creator has not started", async (t)
   assert.ok(priced.draft.graduation_target > 0, "the price filled the raise target");
   assert.equal(untouched.action(), null, "which is the page's default, not the creator's coin");
 
-  const launching = await mountPage(t, typed({ publishing: true, step: "review" }));
-  assert.equal(launching.action(), null, "a coin on its way to the chain is fixed");
+  const launching = await mountPage(t, typed({ publishing: true, step: "review", sheetOpen: true }));
+  assert.equal(launching.action(), null, "the running launch stays active");
 
   const launched = await mountPage(t, typed({ publishedLaunchId: "00000000-0000-4000-8000-0000000002aa", step: "review" }));
-  assert.equal(launched.action(), null, "and a coin already on the chain takes no edit at all");
+  assert.ok(launched.action(), "the creator can start another draft after launching");
 });
 
 test("Leaving a raise amount is not typing one", async (t) => {
@@ -1521,7 +1521,7 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   );
 });
 
-test("Reset draft and Undo cannot change a draft until publishing state is known", async (t) => {
+test("A stale launch can reset to a fresh draft without changing the saved attempt", async (t) => {
   const page = await mountPage(t, typed());
   await page.press();
   const offer = await page.offer();
@@ -1530,10 +1530,25 @@ test("Reset draft and Undo cannot change a draft until publishing state is known
   await act(async () => launchStore.set({ sheetOpen: true }));
   await offer.press();
   assert.equal(launchStore.get().draft.name, "", "Undo cannot change a draft during a publish attempt");
-  await act(async () => launchStore.reset(typed({ staleDraft: true })));
-  assert.equal(page.action(), null, "a failed reconciliation keeps Reset draft hidden after the sheet closes");
-  assert.equal(startLaunchAgain(), null, "the store also refuses a stale draft");
-  assert.equal(launchStore.get().draft.name, "Pip");
+  const initial = typed({ staleDraft: true });
+  const stored = await draftResponse(initial, initial.draft, initial.version).json() as LaunchDraftResponse;
+  await act(async () => launchStore.reset({ ...initial, stored }));
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  assert.ok(page.action());
+  assert.equal(startLaunchAgain(), null, "an in-place reset still refuses a stale draft");
+  await page.press();
+  const reset = launchStore.get();
+  assert.notEqual(reset.draftId, initial.draftId);
+  assert.equal(reset.version, 0);
+  assert.equal(reset.draft.name, "");
+  assert.equal(reset.step, "coin");
+  assert.equal(reset.stored, null);
+  assert.equal(new URL(dom.window.location.href).searchParams.get("new_draft"), reset.draftId);
+  const saved = await draftResponse(reset, { ...reset.draft, name: "New coin" }, 1).json() as LaunchDraftResponse;
+  await act(async () => { assert.equal(adoptLaunchDraft(saved, "save"), true); });
+  assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false);
 });
 
 test("An image-only draft can reset and Undo", async (t) => {

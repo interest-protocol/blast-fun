@@ -190,3 +190,50 @@ test("Focusing Undo after clicking Reset draft also holds the offer", async () =
     await pointer.close();
   }
 });
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`${viewport.width}px: resetting a paused second step opens a blank draft`, async () => {
+    const target = await browser.newPage({ viewport, hasTouch: viewport.width === 390, reducedMotion: "reduce" });
+    try {
+      await isolateFixtureApi(target);
+      await target.goto(origin.href, { waitUntil: "domcontentloaded", timeout: 120_000 });
+      await target.waitForFunction(() => Boolean(globalThis.launchFixture));
+      const previous = await target.evaluate(() => {
+        const { store } = globalThis.launchFixture;
+        const { draft, draftId, logoUrl, rules, version } = store.get();
+        store.set({
+          sheetOpen: true, publishing: true, publishStep: "register_currency",
+          stored: { draft, draft_id: draftId, logo_url: logoUrl, rules, version, updated_at_ms: 0, publishing: true, published_launch_id: null },
+        });
+        return draftId;
+      });
+      const sheet = target.getByRole("dialog");
+      const reset = sheet.getByRole("button", { name: "Reset draft", exact: true });
+      await sheet.waitFor();
+      assert.equal(await reset.count(), 0, "an active transaction stays in progress");
+      await target.evaluate(() => globalThis.launchFixture.store.set({ publishError: "Blast couldn’t prepare this launch step. Try again." }));
+      const resume = sheet.getByRole("button", { name: "Resume launching", exact: true });
+      await resume.waitFor();
+      if (viewport.width === 1440) {
+        await target.evaluate(() => globalThis.launchFixture.store.set({ selfAddress: null }));
+        await sheet.getByText("Verify your selected wallet to resume launching.").waitFor();
+        assert.equal(await resume.isDisabled(), true);
+      }
+      await reset.waitFor();
+      await target.screenshot({ path: `${output}/launch-paused-${viewport.width}.png` });
+      if (viewport.width === 390) await reset.tap();
+      else {
+        await reset.focus();
+        await target.keyboard.press("Enter");
+      }
+      await sheet.waitFor({ state: "hidden" });
+      await target.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Coin");
+      assert.equal(await target.locator("[data-launch-page]").getAttribute("data-step"), "coin");
+      assert.equal(await target.getByRole("combobox", { name: "Saved drafts" }).count(), 0);
+      assert.notEqual(await target.evaluate(() => globalThis.launchFixture.store.get().draftId), previous);
+      assert.equal(await target.evaluate(() => globalThis.launchFixture.store.get().draft.name), "");
+    } finally {
+      await target.close();
+    }
+  });
+}

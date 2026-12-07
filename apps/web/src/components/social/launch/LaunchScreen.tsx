@@ -32,9 +32,9 @@ import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, saveWithReloadWarning, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -125,8 +125,8 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
   if (!state.publishing) return null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
   return state.step === "review"
-    ? "Launching has started. Everything here is fixed except your first buy: lower it if you can\u2019t fund it, then launch again."
-    : "Launching has started. These settings are saved; resume from Review.";
+    ? "Launching has started. You can lower your first buy and resume."
+    : "These settings are saved. Resume from Review.";
 }
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
@@ -208,7 +208,12 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
 }
 
 /** The shared page header and body for all four draft steps. */
-export function LaunchPageFrame({ state, save, off, children, before, after }: Readonly<{ state: LaunchState; save?: SaveLaunch; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
+export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, off, children, before, after }: Readonly<{
+  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
+}>) {
+  const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
+    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
+    : <ResetDraft save={save} state={state} />;
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
@@ -216,11 +221,16 @@ export function LaunchPageFrame({ state, save, off, children, before, after }: R
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
       </div>
       {off ? null : <StepBar state={state} />}
-      <PageHeader actions={<ResetDraft save={save} state={state} />} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
+      <PageHeader actions={<>
+        {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
+          <Button disabled={state.checkingDraftEdit} onClick={edit} size="chip" variant="secondary">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</Button>
+        ) : null}
+        {reset}
+      </>} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
       <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
           <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
-            Your edits are still on this page. Copy anything you want to keep before reloading the saved draft. Images can’t change until you reload.
+            Your edits are still on this page. Copy anything you want to keep before reloading or resetting. Images can’t change until you reload.
           </EmptyState>
         ) : null}
         {children}
@@ -301,6 +311,8 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);
+  const edit = useLaunchDraftEdit(api);
+  const resetFresh = useFreshLaunchReset(api);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -319,7 +331,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} save={save} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} off={off !== null} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
           {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}
