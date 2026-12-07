@@ -6,6 +6,7 @@ import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CREATE_QUOTES } from "@blast/core/web/contracts/create.ts";
+import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, switchDraftQuote } from "@blast/core/modules/social/create/model.ts";
@@ -39,7 +40,8 @@ import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePick
 /** The shared artwork for a quote coin, sized to its field or picker row. */
 export function QuoteMark({ symbol, size = 24 }: Readonly<{ symbol: string; size?: 18 | 24 | 28 | 34 }>) {
   const coin = CREATE_QUOTES.find(quote => quote.symbol === symbol || quoteDisplaySymbol(quote.symbol) === symbol);
-  return <span aria-hidden="true" className={cx("cr-qmark")} data-size={size}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
+  const brand = coinBrand(coin?.quote_type);
+  return <span aria-hidden="true" className={cx("cr-qmark")} data-brand-shape={brand?.shape} data-size={size}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
 }
 
 export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {

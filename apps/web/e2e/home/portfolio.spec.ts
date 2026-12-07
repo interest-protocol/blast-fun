@@ -94,6 +94,27 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+test("desktop: the Sui holding keeps its placeholder while loading and uses a monogram after failure", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  const imageResponse = Promise.withResolvers<void>();
+  await page.route("**/blast-ui/coins/sui.svg", async (route) => {
+    await imageResponse.promise;
+    await route.abort();
+  });
+  const tile = holding(page, "SUI").locator(".k-tile");
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openSheet(page);
+    await tile.locator("img:not([data-ready])").waitFor();
+    assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
+  } finally {
+    imageResponse.resolve();
+  }
+  await tile.getByText("S", { exact: true }).waitFor();
+  assert.equal(await tile.locator("img").count(), 0);
+  assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
+});
+
 test("desktop: no coins yet shows the empty line", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);

@@ -64,17 +64,28 @@ export type TileProps = Readonly<{
 export function Tile({ symbol, src, canonical, toneKey, tone, face, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
   const brand = coinBrand(toneKey);
-  const url = coinLogoUrl(brand?.src ?? src, canonical, images.failed);
+  const url = coinLogoUrl(brand?.src ?? src, brand ? undefined : canonical, images.failed);
+  const brandShape = url === brand?.src ? brand?.shape : undefined;
+  const syncBrandReadiness = (image: HTMLImageElement | null) => {
+    if (brandShape && image) image.parentElement?.toggleAttribute("data-brand-ready", image.hasAttribute("data-ready"));
+  };
   const art = face ? tileFace(toneKey ?? symbol) : null;
   const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (
-    <span aria-hidden={decorative || undefined} className={classes} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
+    <span aria-hidden={decorative || undefined} className={classes} data-brand-shape={brandShape} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" data-coin-img="" data-coin-brand={url === brand?.src ? brand?.shape : undefined} decoding="async" key={url} referrerPolicy="no-referrer" src={url}
-          onError={() => images.fail(url)} onLoad={(event) => { event.currentTarget.dataset.ready = ""; }}
-          ref={(image) => settledImage(image, url, images.fail)} />
+        <img alt="" data-coin-img="" data-coin-brand={brandShape} decoding="async" key={url} referrerPolicy="no-referrer" src={url}
+          onError={() => images.fail(url)}
+          onLoad={({ currentTarget: image }) => {
+            image.dataset.ready = "";
+            syncBrandReadiness(image);
+          }}
+          ref={(image) => {
+            settledImage(image, url, images.fail);
+            syncBrandReadiness(image);
+          }} />
       ) : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...symbol][0] ?? ""}</span>

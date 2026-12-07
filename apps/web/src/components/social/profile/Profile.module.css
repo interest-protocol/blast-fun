@@ -322,7 +322,7 @@ a.prow:active { background: var(--hair); }
 /* Presale marks (`.mk`, 34). */
 .mk { position: relative; width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); flex: none; display: block; overflow: hidden; background: var(--chip); }
 .mk img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
-.mk:has(> [data-coin-brand]) { background: none; }
+.mk[data-brand-shape] { background: none; }
 .mk > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
 .chev { transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 
