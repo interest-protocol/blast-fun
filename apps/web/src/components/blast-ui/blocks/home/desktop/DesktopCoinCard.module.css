@@ -66,7 +66,7 @@
   inline-size: 100%;
   block-size: .25rem;
   border: 0;
-  border-radius: var(--rd-xs, .25rem);
+  border-radius: var(--r-xs);
   overflow: hidden;
   background: var(--c-track, #2C2C33);
 }
