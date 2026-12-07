@@ -126,12 +126,12 @@ test("in flight: Buying; filled or sent: Bought, locked", () => {
   assert.equal(curveControls({ ...input, state: { phase: "ambiguous", review, digest: "d", reason: "confirmation-pending", message: "m", input: {}, attempt: 1 } }).successful, true);
 });
 
-test("errors are said once, without their code; a moved price says press again", () => {
+test("curve read errors carry a support code and a moved price asks for another press", () => {
   const failed = curveControls({ ...input, state: { phase: "failed", stage: "execution", message: "The curve refused. (code: x)", digest: null, explorerUrl: null, input: {}, attempt: 1 } });
   assert.equal(actionView(pair, failed, null).line?.strong, true);
   assert.equal(failed.cta.enabled, true, "a failed press can be pressed again");
   const blocked = curveControls({ ...input, state: { phase: "blocked", block: { stage: "preview", code: "insufficient-balance", message: "Your wallet holds 1 SUI, less than this buy.", details: [] }, input: {}, attempt: 1 } });
   assert.equal(blocked.quoteError, "Your wallet holds 1 SUI, less than this buy.");
   assert.equal(curveControls({ ...input, moved: true }).quoteError, CURVE_MOVED);
-  assert.equal(curveControls({ ...input, curve: { status: "unavailable", message: "The launch could not be read from Sui." }, estimate: null }).quoteError, "The launch could not be read from Sui.");
+  assert.equal(curveControls({ ...input, curve: { status: "unavailable" }, estimate: null }).quoteError, "The launch could not be read from Sui. Code: service_unavailable.");
 });

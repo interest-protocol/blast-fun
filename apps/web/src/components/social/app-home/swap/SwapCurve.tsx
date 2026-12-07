@@ -152,10 +152,10 @@ function CurveSwapControls({ direction, pair, field, slippageBps, countdownActiv
       onFlip(flippedField(estimate?.out ?? null, outDecimals));
     },
   };
-  return children(withCachedCurveRetry(controls, { read: session.curve, countdownActive, retryRoute }));
+  return children(withCurveRetry(controls, { read: session.curve, countdownActive, retryRoute }));
 }
 
-function withCachedCurveRetry(controls: SwapControls, { read, countdownActive, retryRoute }: Readonly<{
+function withCurveRetry(controls: SwapControls, { read, countdownActive, retryRoute }: Readonly<{
   read: Session["curve"];
   countdownActive: boolean;
   retryRoute: (() => void) | null;
@@ -215,7 +215,7 @@ function payBalance(balances: Session["balances"], direction: CurveDirection, pa
 
 function curveStatus(read: Session["curve"]): CurveControlsInput["curve"] {
   if (read.status === "ok") return { status: "ok", live: read.curve.launch.lifecycle === "Live" };
-  return read.status === "unavailable" ? { status: "unavailable", message: read.message } : { status: "reading" };
+  return read.status === "unavailable" ? { status: "unavailable" } : { status: "reading" };
 }
 
 /** The SDK preview for the amount on the last curve read: what you get and the fewest you accept. */

@@ -8,6 +8,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ActionState } from "#web/components/launchpad/transaction/action-machine.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
@@ -113,7 +114,7 @@ export type CurveControlsInput = Readonly<{
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
-  curve: Readonly<{ status: "reading" }> | Readonly<{ status: "unavailable"; message: string }> | Readonly<{ status: "ok"; live: boolean }>;
+  curve: Readonly<{ status: "reading" }> | Readonly<{ status: "unavailable" }> | Readonly<{ status: "ok"; live: boolean }>;
   estimate: CurveEstimate | null;
   state: ActionState<unknown>;
   /** A press the curve stopped before signing because its price moved. */
@@ -158,7 +159,7 @@ function curveReason({ refusal, amountAtoms, balance, pair, curve }: CurveContro
 
 /** What went wrong, said once: the curve read, the press's refusal or failure, or the price moving. */
 function curveError({ curve, state, moved }: CurveControlsInput): string | null {
-  if (curve.status === "unavailable") return shortMessage(curve.message);
+  if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
     case "rejected": return shortMessage(state.message);

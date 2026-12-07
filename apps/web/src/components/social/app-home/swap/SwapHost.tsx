@@ -211,9 +211,9 @@ function useCurveRoute(
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, useCachedLaunch, retry } = useCurveSelection(coinType, request, active, migrated);
+  const { selection, retry } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
-  const canRetry = coinType !== null && !migrated.has(coinType) && (selection?.launchId === null || useCachedLaunch);
+  const canRetry = coinType !== null && !migrated.has(coinType) && selection !== null;
   const retryRoute = canRetry ? retry : null;
   return { route, retryRoute };
 }
@@ -227,12 +227,13 @@ function useCurveSelection(
   const [retryCoin, setRetryCoin] = useState<string | null>(null);
   if (retryCoin !== null && retryCoin !== coinType) setRetryCoin(null);
   const alreadySelected = selection?.coinType === coinType;
-  const given = coinType !== null && !alreadySelected ? givenLaunchId(request, coinType) : null;
+  const retrying = retryCoin !== null && retryCoin === coinType;
+  const given = coinType !== null && !alreadySelected && !retrying ? givenLaunchId(request, coinType) : null;
   const lookup = useQuery({
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coinType ?? "", presale_id: null }),
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
-  const read = curveLookupResult(lookup, retryCoin !== null && retryCoin === coinType);
+  const read = curveLookupResult(lookup, retrying);
   const next = keepCurveSelection(selection, coinType, given, read);
   if (next !== selection) setSelection(next);
   const retry = () => {
@@ -240,14 +241,13 @@ function useCurveSelection(
     setRetryCoin(coinType);
     setSelection(null);
   };
-  return { selection: next, useCachedLaunch: read.useCachedLaunch, retry };
+  return { selection: next, retry };
 }
 
 /** Prefer a usable aggregator quote after a failed summary. Retry may take a cached launch to the chain. */
 function curveLookupResult(lookup: UseQueryResult<string | null>, retried: boolean) {
   const useCachedLaunch = lookup.isRefetchError && retried;
   return {
-    useCachedLaunch,
     pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
     launchId: lookup.isSuccess || useCachedLaunch ? lookup.data ?? null : null,
   };
@@ -281,11 +281,11 @@ function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
   });
   // Recheck the launch after an unavailable quote only on an explicit press, with no trade in progress.
   const idle = state.counting === null && !controls.locked && !controls.waiting;
-  const noQuote = !controls.hasQuote && (controls.rateState === "failed" || controls.noRoute);
+  const noQuote = !controls.hasQuote && (controls.rateState === "failed" || controls.routeError !== null);
   const canRetry = retryRoute !== null && idle && noQuote && !controls.cta.enabled;
   const shown = canRetry ? {
     ...controls,
-    quoteError: controls.quoteError ?? (controls.noRoute ? "No market found." : null),
+    quoteError: controls.quoteError ?? controls.routeError,
     cta: { label: "Retry", enabled: true, busy: false, action: "retry" as const },
     press: retryRoute,
   } : controls;

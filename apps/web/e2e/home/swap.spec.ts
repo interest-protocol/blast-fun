@@ -164,6 +164,9 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
     await retry.waitFor({ timeout: 15_000 });
     assert.ok(resolved > 0, "the picker used the dedicated route read before quoting");
     assert.ok(failedQuotes > 0, "Retry appeared after the aggregator reported no usable quote");
+    if (scenario !== "quote request failure") {
+      await dialog.getByText("Code: no_pool.", { exact: true }).waitFor();
+    }
     const readsBeforeRetry = resolved;
     showCurve = true;
     const curveObject = /\/sui\.rpc\.v2\.LedgerService\/BatchGetObjects$/;
@@ -183,6 +186,30 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
     assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
   });
 }
+
+test("desktop: Retry replaces an unreadable launch with the fresh market summary", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+  let lookups = 0;
+  await home.page.route((url) => url.pathname.includes("/market/coins/")
+    && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
+    lookups++;
+    if (lookups > 1) return route.fallback();
+    const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
+    const response = await fetch(url);
+    assert.ok(response.ok, "the loopback market fixture answered");
+    const summary = await response.json();
+    const oldPool = `blast_curve:0x${"f".repeat(64)}`;
+    return route.fulfill({ json: { ...summary, current_pool: oldPool, pools: [oldPool] } });
+  });
+
+  const dialog = swapDialog(await swapFor(home, CURVE_COIN));
+  await dialog.getByText("Code: service_unavailable.", { exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Retry", exact: true }).click();
+  await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
+  assert.equal(lookups, 2, "Retry resolved a fresh launch for the same coin");
+  assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
+});
 
 test("desktop: an unavailable launch summary still allows an aggregator quote", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });

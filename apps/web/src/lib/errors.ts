@@ -77,6 +77,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   withdraw_build_failed: "The withdrawal could not be prepared. Try again.",
   execution_failed: "The transaction failed on Sui. Its changes were reverted; network fees may have been spent.",
   price_moved: "The price moved beyond your quote. Refresh the quote and retry.",
+  no_pool: "No market found.",
   pool_unavailable: "The trade pool is temporarily unavailable. Refresh and retry.",
   claim_unreachable: "The claim could not reach Blast. Try again.",
   claim_pending: "Your claim is awaiting confirmation. Check its transaction before claiming again.",
