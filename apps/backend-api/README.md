@@ -146,6 +146,12 @@ and build the web deployment with `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED=tr
 and `NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW=24h`.
 The other window continues to use the HTTP ranking.
 
+For an isolated standalone Dev preview with its own disposable quota store,
+`BLAST_DEV_EPHEMERAL_QUOTA=1` permits a store without journaling. TLS,
+authentication and the no-eviction requirement still apply. The Dev store
+loses quotas and used ticket nonces when it restarts. Production requires
+journaling and capacity after one hints process fails.
+
 The primary verifies partner keys on every admitted use; public reads never
 verify or touch user sessions. Ordinary public SQL reads use the
 existing reader. There is no authorization cache or fallback to a different

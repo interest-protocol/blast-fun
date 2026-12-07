@@ -238,6 +238,31 @@ test("private replay has a distinct durable connection using the existing quota 
 });
 
 
+test("ephemeral hosted quotas are restricted to standalone Dev", (t) => {
+  const env = {
+    BLAST_DEV_EPHEMERAL_QUOTA: "1",
+    BLAST_QUOTA_REDIS_URL: "rediss://synthetic:synthetic@quota.example",
+    BLAST_DEPLOYMENT_TARGET: "production",
+  };
+  const keys = [...Object.keys(env), "VERCEL", "VERCEL_ENV", "VERCEL_TARGET_ENV"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, env);
+  delete process.env.VERCEL;
+  delete process.env.VERCEL_ENV;
+  assert.throws(() => configuredRedis("quota"), /requires a standalone Dev backend/);
+  process.env.BLAST_DEPLOYMENT_TARGET = "dev";
+  process.env.VERCEL = "1";
+  process.env.VERCEL_ENV = "preview";
+  process.env.VERCEL_TARGET_ENV = "dev";
+  assert.throws(() => configuredRedis("private-replay"), /requires a standalone Dev backend/);
+});
+
 test("operational quota refusal preserves Redis retry and leaves commercial denial distinct", async () => {
   const limiter = (reply: number[]) => new RedisRateLimitEnforcer({
     redis: { execute: async () => reply }, namespace: "test", subjectPepper: "p".repeat(32),

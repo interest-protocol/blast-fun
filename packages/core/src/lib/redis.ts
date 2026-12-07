@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient, ErrorReply } from "@redis/client";
 import { waitUntil } from "@vercel/functions";
 
+import { deploymentIdentity } from "./config/deployment-identity.ts";
 import { isLoopbackHostname } from "./loopback.ts";
 import { recordMetric, timed } from "./metrics.ts";
 import { processSingleton } from "./process-singleton.ts";
@@ -29,8 +30,20 @@ export function configuredRedis(purpose: "cache" | "quota" | "private-replay") {
     });
     return null;
   }
+  const ephemeralDev = purpose !== "cache" && process.env.BLAST_DEV_EPHEMERAL_QUOTA === "1";
+  if (ephemeralDev) {
+    const identity = deploymentIdentity(process.env);
+    if (
+      identity.production ||
+      identity.target !== "dev" ||
+      process.env.VERCEL === "1" ||
+      process.env.BLAST_DEPLOYMENT_TARGET !== "dev"
+    ) {
+      throw new Error("BLAST_DEV_EPHEMERAL_QUOTA requires a standalone Dev backend.");
+    }
+  }
   return processSingleton(`redis.${purpose}`, () =>
-    createRedisConnection(url, purpose),
+    createRedisConnection(url, purpose, { ephemeralDev }),
   );
 }
 
@@ -63,6 +76,7 @@ function sameHostedStore(cacheUrl: string, quotaUrl: string): boolean {
 export function createRedisConnection(
   connectionUrl: string,
   purpose: "cache" | "quota" | "private-replay",
+  { ephemeralDev = false } = {},
 ) {
   if (typeof window !== "undefined") throw new Error("Redis is server-only.");
   validateRedisUrl(connectionUrl);
@@ -111,7 +125,7 @@ export function createRedisConnection(
                     500,
                   ),
               },
-              new URL(connectionUrl).protocol === "rediss:",
+              !ephemeralDev && new URL(connectionUrl).protocol === "rediss:",
             );
           }
         })
