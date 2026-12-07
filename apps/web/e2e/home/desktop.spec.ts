@@ -439,6 +439,32 @@ test("desktop: List and Grid switch the view and the choice is kept", async (t) 
   await home.page.getByRole("radio", { name: "Grid" }).and(home.page.locator('[aria-checked="true"]')).waitFor();
 });
 
+test("desktop: List and Grid match the Home toolbar control height and corners", async (t) => {
+  const { page, context } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const toolbar = page.locator(".hm-lhd");
+  const controls = toolbar.locator(".hm-tabs, .hm-srch, .hm-view, .hm-lhd-r .k-ib");
+  await toolbar.waitFor();
+
+  for (const width of [1414, 1054, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const frames = await controls.evaluateAll((elements) => elements.map((element) => {
+      const { height, top, left, right } = element.getBoundingClientRect();
+      return { height, top, left, right, radius: getComputedStyle(element).borderTopLeftRadius };
+    }));
+    assert.equal(frames.length, 5);
+    assert.ok(frames.every(({ height, radius }) => height === 40 && radius === frames[0].radius));
+    assert.ok(frames.every(({ left, right }) => left >= 0 && right <= width));
+    const sameRow = width === 1414 ? frames : frames.slice(2);
+    assert.ok(sameRow.every(({ top }) => top === sameRow[0].top));
+  }
+
+  const session = await context.newCDPSession(page);
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  assert.ok(await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
+  const touchHeights = await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
+  assert.deepEqual(touchHeights, [44, 44, 44, 44, 44]);
+});
+
 test("desktop: Launches grid keeps market cap, social links, bonding and charts visible", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
   await row("MOON").waitFor();

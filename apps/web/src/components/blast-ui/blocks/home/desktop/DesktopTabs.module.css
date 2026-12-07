@@ -1,3 +1,31 @@
+.toolbar {
+  --toolbar-control-height: 2.5rem;
+}
+
+.toolbar :is(:global(.hm-tabs), :global(.hm-view)) {
+  border-radius: var(--rd-m, 0.5rem);
+}
+
+.toolbar :is(:global(.hm-tabs), :global(.hm-view)) > :is(button, :global(.k-thumb)) {
+  height: calc(var(--toolbar-control-height) - 2 * var(--pad, 0.1875rem));
+}
+
+.toolbar > :global(.hm-srch.md) {
+  height: var(--toolbar-control-height);
+}
+
+.toolbar .actions > :global(.k-ib),
+.toolbar .actions > * > :global(.k-ib) {
+  width: var(--toolbar-control-height);
+  height: var(--toolbar-control-height);
+}
+
+@media (pointer: coarse) {
+  .toolbar {
+    --toolbar-control-height: max(2.5rem, 44px);
+  }
+}
+
 /* Glue for the board's inline styles on the list row (the CSP drops inline style attributes). */
 .tabs.tabs.tabs { flex: 0 1 520px; min-width: 0; }
 .anchor { position: relative; }
