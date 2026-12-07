@@ -17,8 +17,7 @@ import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { startHomeLanesPublisher } from "./home-lanes.ts";
-import { startHomeRankPublisher } from "./home-rank.ts";
+import { startHomePublisher } from "./home-publisher.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
@@ -85,15 +84,15 @@ export function startBackend() {
     },
   });
 
-  const workerScope = Effect.runSync(Scope.make("parallel"));
+  const workerScope = Scope.makeUnsafe("parallel");
   Effect.runSync(
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
-      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
+      yield* startHomePublisher("rank", redis, config.namespace, config.homeRankEnabled);
+      yield* startHomePublisher("lanes", redis, config.namespace, config.homeLanesEnabled);
       if (launchAssets) {
         const sweep = () =>
           drainRetiredLaunchMedia(

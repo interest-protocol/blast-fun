@@ -189,12 +189,12 @@ function upstreamFailure(status: number): Response {
 
 /** The query, refused when it repeats a key or holds one `allowed` does not name. */
 function query(params: URLSearchParams, allowed: readonly string[]): ReadonlyMap<string, string> {
-  const keys = [...params.keys()];
-  if (keys.length !== new Set(keys).size) throw new InvalidParameter("a query parameter is repeated");
-  const allowedKeys = new Set(allowed);
-  const unknown = keys.find((key) => !z.string().refine((value) => allowedKeys.has(value)).safeParse(key).success);
-  if (unknown !== undefined) throw new InvalidParameter(`${unknown} is not a parameter of this route`);
-  return new Map(params);
+  const values = new Map(params);
+  if (values.size !== params.size) throw new InvalidParameter("a query parameter is repeated");
+  for (const key of values.keys()) {
+    if (!allowed.includes(key)) throw new InvalidParameter(`${key} is not a parameter of this route`);
+  }
+  return values;
 }
 
 function number(value: string | undefined, pattern: RegExp, name: string): number | undefined {
@@ -310,10 +310,6 @@ function answeredAt(body: unknown): number | null {
 
 function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
   return at === undefined || (answeredAt(body) ?? -1) >= at;
-}
-
-export function checkpointCache(at: number | undefined): (body: unknown) => string {
-  return (body) => reachedCheckpoint(body, at) ? MARKET_CACHE_CONTROL : PRIVATE_NO_STORE;
 }
 
 /**
@@ -576,26 +572,30 @@ export function createAdmittedMarketRead(
   };
 }
 
-/** Fetch implementation used by standalone consumers without the backend HttpApi. */
-export function createMarketRoutes(dependencies: MarketRoutesDependencies) {
+/** Resolve an admitted market read to its upstream path, checkpoint and cache policy. */
+export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
   const relay = createMarketRelay(dependencies);
+  return async (url: URL, authorize?: (route: MarketRouteName) => Promise<Response | null>): Promise<Response> => {
+    const segments = segmentsOf(url.pathname);
+    const matched = segments && match(segments, url.searchParams);
+    if (!matched) return refusal(404, "not_found", "Not found.");
+    const refused = await authorize?.(matched.route);
+    if (refused) return refused;
+    let path: string;
+    try {
+      path = matched.path();
+    } catch (error) {
+      return marketParameterFailure(error);
+    }
+    return relay(matched.route, path, matched.cache, matched.at?.());
+  };
+}
 
+export function createMarketRoutes(dependencies: MarketRoutesDependencies) {
+  const read = createMarketRead(dependencies);
   return Object.freeze({
-    async handle(request: Request, client: ClientAddress): Promise<Response> {
-      const url = new URL(request.url);
-      const segments = segmentsOf(url.pathname);
-      const matched = segments && match(segments, url.searchParams);
-      if (!matched) return refusal(404, "not_found", "Not found.");
-      const refused = await marketQuotaRefusal(dependencies.limiter, matched.route, client);
-      if (refused) return refused;
-      let path: string;
-      try {
-        path = matched.path();
-      } catch (error) {
-        return marketParameterFailure(error);
-      }
-      return relay(matched.route, path, matched.cache, matched.at?.());
-    },
+    handle: (request: Request, client: ClientAddress) =>
+      read(new URL(request.url), (route) => marketQuotaRefusal(dependencies.limiter, route, client)),
   });
 }
 

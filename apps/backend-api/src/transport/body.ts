@@ -1,29 +1,37 @@
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
 
+import { refusal } from "./responses.ts";
+
 /** Route-specific byte and time caps apply even to undeclared/chunked bodies. */
-export async function boundedPrivateBody(
+export function boundedPrivateBody(
   request: Request,
   maximum: number,
   outerSignal: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const reject = (status: number, code: string) =>
-    Response.json(
-      { error: { code } },
-      { status, headers: { "Cache-Control": "private, no-store" } },
-    );
+  return readBody(
+    request,
+    maximum,
+    AbortSignal.any([outerSignal, AbortSignal.timeout(privateBodyDeadlineMs(maximum))]),
+    "private",
+  );
+}
+
+export async function readBody(
+  request: Request,
+  maximum: number,
+  signal: AbortSignal,
+  kind: "operator" | "private",
+): Promise<Uint8Array<ArrayBuffer>> {
   const declared = request.headers.get("content-length");
   const invalidLength = declared && (!/^\d+$/.test(declared) || Number(declared) > maximum);
+  const tooLarge = () => refusal(413, "body_too_large");
+  if (invalidLength && (kind === "operator" || !request.body)) {
+    throw tooLarge();
+  }
   if (!request.body) {
-    if (invalidLength) {
-      throw reject(413, "body_too_large");
-    }
     return new Uint8Array();
   }
   const reader = request.body.getReader();
-  const signal = AbortSignal.any([
-    outerSignal,
-    AbortSignal.timeout(privateBodyDeadlineMs(maximum)),
-  ]);
   let cancellation: Promise<void> | undefined;
   const cancel = () => (cancellation ??= reader.cancel(signal.reason).catch(() => {}));
   const abort = () => {
@@ -35,7 +43,7 @@ export async function boundedPrivateBody(
   signal.addEventListener("abort", abort, { once: true });
   try {
     if (invalidLength) {
-      throw reject(413, "body_too_large");
+      throw tooLarge();
     }
     for (;;) {
       signal.throwIfAborted();
@@ -47,23 +55,19 @@ export async function boundedPrivateBody(
       }
       size += next.value.byteLength;
       if (size > maximum) {
-        void cancel();
-        throw reject(413, "body_too_large");
+        throw tooLarge();
       }
       chunks.push(next.value);
     }
   } finally {
     signal.removeEventListener("abort", abort);
     if (!complete) {
-      await cancel();
+      const pending = cancel();
+      if (kind === "private") {
+        await pending;
+      }
     }
     reader.releaseLock();
   }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
+  return Buffer.concat(chunks, size);
 }

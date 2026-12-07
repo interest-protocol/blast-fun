@@ -13,12 +13,7 @@ import {
   type MarketTradeCue,
   type MarketCoinSwap,
   type MarketCoinTapeFrame,
-  marketStreamPools,
-  marketStreamActivity,
-  marketStreamDiscovery,
-  marketStreamHomeRank,
-  marketStreamPriceCoins,
-  marketStreamPresale,
+  marketStreamSubscription,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import {
   deploymentMismatch,
@@ -347,15 +342,6 @@ function validateCandle(frame: Frame): void {
     parseUsdString(candle.volume_usd, "candle.volume_usd");
 }
 
-/** One private market socket per process; subscription and downstream byte budgets are finite. */
-function parseSubscription(request: Request): MarketSet | null {
-  try {
-    return { pools: marketStreamPools(request), priceCoins: marketStreamPriceCoins(request), presale: marketStreamPresale(request), discovery: marketStreamDiscovery(request), homeRank: marketStreamHomeRank(request) };
-  } catch {
-    return null;
-  }
-}
-
 /** Whether the frame's latest trade lacks a price; undefined when the frame says nothing about it. */
 function priceMissing(frame: Frame): boolean | undefined {
   if (frame.type === "snapshot" && Array.isArray(frame.trades)) {
@@ -492,8 +478,11 @@ export class MarketStreamRelay {
   }
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
-    const parsed = parseSubscription(request);
-    if (!parsed || (parsed.homeRank && !options.homeRank)) {
+    let parsed: ReturnType<typeof marketStreamSubscription>;
+    try {
+      parsed = marketStreamSubscription(request);
+      if (parsed.homeRank && !options.homeRank) throw new Error("Home rank is unavailable.");
+    } catch {
       return publicErrorResponse(
         "invalid_parameter",
         "Invalid subscription to market pools or coin prices.",
@@ -520,7 +509,7 @@ export class MarketStreamRelay {
       lanes: [],
       sendLane: frame => this.#send(client, frame),
       priceCoins: [],
-      activity: marketStreamActivity(request) || presale !== null,
+      activity: parsed.activity || presale !== null,
       cuePools: [],
       cueCoins: [],
       presale: null,

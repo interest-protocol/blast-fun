@@ -45,6 +45,26 @@ async function consumed(response: Response) {
   return response.status;
 }
 
+test("gateway refusals hold ordinary capacity until their response body settles", async () => {
+  const { backend } = fixture({ maxInflight: 1 });
+  const denied = () =>
+    backend.fetch(
+      new Request("https://backend.test/api/v1/prices", {
+        headers: { "x-blast-gateway-signature": "invalid" },
+      }),
+      "127.0.0.1",
+    );
+  try {
+    const first = await denied();
+    assert.equal(first.status, 403);
+    assert.equal(await consumed(await denied()), 503);
+    assert.equal(await consumed(first), 403);
+    assert.equal(await consumed(await denied()), 403);
+  } finally {
+    await backend.drain();
+  }
+});
+
 test("coalesced readiness has bounded reserved capacity and retains dependency/draining failures", async () => {
   const owner = deferred();
   const entered = deferred();

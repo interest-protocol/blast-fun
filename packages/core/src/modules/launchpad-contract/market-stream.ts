@@ -181,74 +181,40 @@ export function marketStreamEnabled(
   return value === "true";
 }
 
-export function marketStreamActivity(request: Request): boolean {
-  const values = new URL(request.url).searchParams.getAll("activity");
-  if (values.length > 1 || (values.length === 1 && values[0] !== "true"))
-    throw new Error("Invalid activity subscription.");
-  return values.length === 1;
-}
+const distinctTopics = (topics: string[]) => new Set(topics).size === topics.length;
 
-/** A tab can follow both first-page Bonding views without opening a second socket. */
-export function marketStreamDiscovery(request: Request): boolean {
-  const values = new URL(request.url).searchParams.getAll("discovery");
-  if (values.length > 1 || (values.length === 1 && values[0] !== "true")) {
-    throw new Error("Invalid discovery subscription.");
-  }
-  return values.length === 1;
-}
+/** Topic bounds apply to both the opening query and every live set frame. */
+export const marketStreamTopics = {
+  pools: z.array(poolKey).max(MARKET_STREAM_BUDGET.maxPoolsPerClient).refine(distinctTopics),
+  price_coins: z.array(displayPriceCoinSchema).max(MARKET_STREAM_BUDGET.maxPriceCoinsPerClient).refine(distinctTopics),
+  presale: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
+};
+const topics = z.object(marketStreamTopics);
+const streamKeys = new Set(["pool", "cursor", "activity", "price_coin", "presale", "discovery", "home_rank"]);
 
-export function marketStreamHomeRank(request: Request): boolean {
-  const values = new URL(request.url).searchParams.getAll("home_rank");
-  if (values.length > 1 || (values.length === 1 && values[0] !== "true")) {
-    throw new Error("Invalid Home rank subscription.");
-  }
-  return values.length === 1;
-}
-
-/** A tab may stream one presale alongside its regular market subscriptions. */
-export function marketStreamPresale(request: Request): string | null {
-  const values = new URL(request.url).searchParams.getAll("presale");
-  if (values.length > 1 || (values.length === 1 && !SUI_OBJECT_ID_PATTERN.test(values[0]!))) {
-    throw new Error("Invalid presale subscription.");
-  }
-  return values[0] ?? null;
-}
-
-/** The shared market query. The browser WebSocket transport parses per-pool resume cursors separately. */
-export function marketStreamPools(request: Request): readonly string[] {
+export function marketStreamSubscription(request: Request) {
   const params = new URL(request.url).searchParams;
-  if (
-    [...params.keys()].some(
-      (key) => key !== "pool" && key !== "cursor" && key !== "activity" && key !== "price_coin" && key !== "presale" && key !== "discovery" && key !== "home_rank",
-    )
-  )
+  if ([...params.keys()].some(key => !streamKeys.has(key))) throw new Error("Invalid market stream query.");
+  function single(key: string) {
+    const values = params.getAll(key);
+    if (values.length > 1) throw new Error("Invalid market stream query.");
+    return values[0] ?? null;
+  }
+  function flag(key: string) {
+    const value = single(key);
+    if (value !== null && value !== "true") throw new Error("Invalid market stream flag.");
+    return value === "true";
+  }
+  const { pools, price_coins: priceCoins, presale } = topics.parse({
+    pools: params.getAll("pool"), price_coins: params.getAll("price_coin"), presale: single("presale"),
+  });
+  const activity = flag("activity");
+  const discovery = flag("discovery");
+  const homeRank = flag("home_rank");
+  const cursors = [single("cursor"), request.headers.get("last-event-id")];
+  if ((!pools.length && !presale && !activity && !discovery && !homeRank) ||
+      cursors.some(cursor => cursor !== null && !EVENT_CURSOR.test(cursor))) {
     throw new Error("Invalid market stream query.");
-  marketStreamActivity(request);
-  const discovery = marketStreamDiscovery(request);
-  const homeRank = marketStreamHomeRank(request);
-  const pools = params.getAll("pool");
-  const presale = marketStreamPresale(request);
-  const cursor = params.getAll("cursor");
-  const lastId = request.headers.get("last-event-id");
-  if (
-    (!pools.length && !presale && !marketStreamActivity(request) && !discovery && !homeRank) ||
-    pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
-    new Set(pools).size !== pools.length ||
-    pools.some((pool) => !POOL_KEY.test(pool)) ||
-    cursor.length > 1 ||
-    (cursor.length && !EVENT_CURSOR.test(cursor[0]!)) ||
-    (lastId !== null && !EVENT_CURSOR.test(lastId))
-  )
-    throw new Error("Invalid market stream query.");
-  return pools;
-}
-
-export function marketStreamPriceCoins(request: Request): readonly string[] {
-  const coins = new URL(request.url).searchParams.getAll("price_coin");
-  if (
-    coins.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient ||
-    new Set(coins).size !== coins.length ||
-    coins.some((coin) => !displayPriceCoinSchema.safeParse(coin).success)
-  ) throw new Error("Invalid market price subscription.");
-  return coins;
+  }
+  return { pools, priceCoins, presale, activity, discovery, homeRank };
 }

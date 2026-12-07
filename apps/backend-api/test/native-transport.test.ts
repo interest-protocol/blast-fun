@@ -314,7 +314,8 @@ test(
   { timeout: 10_000 },
   async (t) => {
     let complete!: (response: Response) => void;
-    let lateBodyCancelled = false;
+    const cancellationStarted = Promise.withResolvers<void>();
+    const cancellationFinished = Promise.withResolvers<void>();
     let observedSignal: AbortSignal | undefined;
     const runtime = createBackendServer({
       redis,
@@ -345,15 +346,20 @@ test(
       new Response(
         new ReadableStream({
           cancel() {
-            lateBodyCancelled = true;
+            cancellationStarted.resolve();
+            return cancellationFinished.promise;
           },
         }),
       ),
     );
-    for (let attempt = 0; !lateBodyCancelled && attempt < 100; attempt++) {
-      await pause(10);
+    await cancellationStarted.promise;
+    try {
+      const cancelling = await fetch(base + "/api/v1/prices");
+      assert.equal(cancelling.status, 503);
+      await cancelling.body?.cancel();
+    } finally {
+      cancellationFinished.resolve();
     }
-    assert.equal(lateBodyCancelled, true);
     const recovered = await fetch(base + "/api/v1/prices");
     assert.equal(recovered.status, 200);
     await recovered.body?.cancel();

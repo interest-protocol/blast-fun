@@ -45,7 +45,6 @@ export function hintsConfig(environment: Environment = process.env) {
   const fleet = validateBackendFleet(environment, {
     role: "hints",
     maxHintStreams: transport.maxHintStreams,
-    maxInflight: transport.maxInflight,
   });
   if (!blastInfraApiKey(environment)) {
     throw new Error("Hints backend requires an infra API key.");
@@ -63,21 +62,14 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  if (
-    homeRankEnabled &&
-    (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
-  ) {
-    throw new Error(
-      "Home rank streaming requires a live host and public social and trading visibility.",
-    );
-  }
   const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
   if (
-    homeLanesEnabled &&
+    (homeRankEnabled || homeLanesEnabled) &&
     (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
   ) {
+    const feature = homeRankEnabled ? "rank" : "lanes";
     throw new Error(
-      "Home lanes streaming requires a live host and public social and trading visibility.",
+      `Home ${feature} streaming requires a live host and public social and trading visibility.`,
     );
   }
   const siteOrigin = requiredSiteOrigin(environment);

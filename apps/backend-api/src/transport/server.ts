@@ -1,3 +1,4 @@
+import { refusal } from "./responses.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import type { Server } from "bun";
 import { gzipResponse } from "./compression.ts";
@@ -53,18 +54,9 @@ export function serveBackend(
         .then((response) => gzipResponse(request, response));
     },
     error() {
-      return Response.json(
-        { error: { code: "service_unavailable" } },
-        {
-          status: 503,
-          headers: {
-            "Cache-Control": "private, no-store",
-            "Retry-After": "5",
-            "X-Content-Type-Options": "nosniff",
-            "X-Request-ID": crypto.randomUUID(),
-          },
-        },
-      );
+      const response = refusal(503, "service_unavailable", 5);
+      response.headers.set("X-Request-ID", crypto.randomUUID());
+      return response;
     },
   });
   let stopped: Promise<void> | undefined;

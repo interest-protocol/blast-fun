@@ -90,7 +90,7 @@ export function createTransportHttp(
       return probe(request);
     }
     if (options.preparePartner && target.path.startsWith("/api/v1/")) {
-      return executePartnerRequest(request, context, options, admission);
+      return executePartnerRequest(request, context, options, admission, options.preparePartner);
     }
     return executeOrdinaryRequest(request, target, context, options, admission, background);
   }
