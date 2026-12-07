@@ -1,3 +1,4 @@
+import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
 import { TRADER_PROFILES_PATH, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readTraderProfiles } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -34,7 +35,7 @@ import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modu
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { appHomeFilterParams, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { parseAppHomeRequest, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";

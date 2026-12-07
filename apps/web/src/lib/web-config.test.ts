@@ -106,6 +106,12 @@ test("the dev catalog is on everywhere but production", () => {
   assert.equal(parseWebConfig({}).catalog, true);
 });
 
+test("the legacy Launches filter response is enabled only on Dev", () => {
+  assert.equal(parseWebConfig({ ...preview, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, true);
+  assert.equal(parseWebConfig(preview).legacyDevLaunchFilters, false);
+  assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, false);
+});
+
 test("reverse Bridge requires both flags and the exact dev site", () => {
   const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
   const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };

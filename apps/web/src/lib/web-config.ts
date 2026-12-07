@@ -62,6 +62,8 @@ export type WebConfig = Readonly<{
   catalog: boolean;
   /** The dev.blast.fun custom environment stays out of search results. */
   searchIndexingAllowed: boolean;
+  /** New filters can use the published board until the shared Home API accepts them. */
+  legacyDevLaunchFilters: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -103,6 +105,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     bridgeOut: bridge && relay.siteOrigin === MAYAN_BRIDGE_OUT_DEV_ORIGIN && environment.NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV === "1",
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
+    legacyDevLaunchFilters: target === "dev" && !production,
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
     timingDrain: timingDrainConfig(environment),

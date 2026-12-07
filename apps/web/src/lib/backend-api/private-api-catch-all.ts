@@ -1,5 +1,7 @@
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
+import { webConfig } from "#web/lib/server-config.ts";
+import { readDevLaunchFilters } from "./dev-launch-filters.ts";
 
 /** Routes arrive in Next's path priority order, with static segments first. */
 export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePath, readonly string[]]>) {
@@ -24,6 +26,6 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: { Allow: match.allow } });
     }
-    return backendPrivateRequest(request);
+    return readDevLaunchFilters(request, backendPrivateRequest, () => webConfig().legacyDevLaunchFilters);
   };
 }

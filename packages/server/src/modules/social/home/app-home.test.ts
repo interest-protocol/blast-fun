@@ -1,9 +1,10 @@
+import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
-import { appHomeColumns, linksOf, parseAppHomeRequest } from "@blast/server/modules/social/home/app-home.ts";
+import { appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
