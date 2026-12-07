@@ -5,40 +5,54 @@ import {
   createHomeRankPublisher,
   HOME_RANK_POLL_MS,
 } from "@blast/server/modules/social/home/rank-publisher.ts";
-import { readPublicHomeRank } from "@blast/server/modules/social/home/runtime.ts";
+import { HOME_LANES_PUBLISH_MS } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { createHomeLanesPublisher } from "@blast/server/modules/social/home/lanes-publisher.ts";
+import {
+  readPublicAppHome,
+  readPublicHomeRank,
+} from "@blast/server/modules/social/home/runtime.ts";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
 /** Own the shared publisher fiber for the lifetime of this API process. */
-export function startHomeRankPublisher(
+export function startHomePublisher(
+  kind: "rank" | "lanes",
   redis: RedisCommands,
   namespace: string,
   enabled: boolean,
-  read = readPublicHomeRank,
 ) {
   const visible = () => enabled && isSocialEnabled() && isTradingVisible();
   if (!visible()) {
     return Effect.void;
   }
-  const publisher = createHomeRankPublisher({ redis, namespace, read, visible });
+  const options = { redis, namespace, visible };
+  const [publisher, interval] =
+    kind === "rank"
+      ? ([
+          createHomeRankPublisher({ ...options, read: readPublicHomeRank }),
+          HOME_RANK_POLL_MS,
+        ] as const)
+      : ([
+          createHomeLanesPublisher({ ...options, read: readPublicAppHome }),
+          HOME_LANES_PUBLISH_MS,
+        ] as const);
+  const metric = `social.home.${kind}` as const;
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
-      Effect.sync(() => observeMetric("social.home.rank", { outcome }, { sampleRate: 0.05 })),
+      Effect.sync(() => observeMetric(metric, { outcome }, { sampleRate: 0.05 })),
     ),
-    Effect.catch((error) =>
-      Effect.sync(() => observeMetric("social.home.rank", { outcome: "failed", error })),
-    ),
+    Effect.catch((error) => Effect.sync(() => observeMetric(metric, { outcome: "failed", error }))),
   );
   return Effect.acquireUseRelease(
     Effect.succeed(publisher),
-    () => Effect.repeat(pass, Schedule.spaced(HOME_RANK_POLL_MS)),
+    () => Effect.repeat(pass, Schedule.spaced(interval)),
     () =>
       Effect.promise(async () => {
         try {
           await publisher.stop();
         } catch (error) {
           // The lease expires if Redis is unavailable during drain.
-          observeMetric("social.home.rank", {
+          observeMetric(metric, {
             outcome: "release_failed",
             error: errorLabel(error),
           });

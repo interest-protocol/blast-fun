@@ -37,102 +37,50 @@ const candleContract = {
 } as const;
 
 // Preserve the provider's JSON wire data. The SDK validates each read's domain contract.
-const relayContract = { success: Schema.Json, error: marketErrors } as const;
+function read<
+  Id extends string,
+  Path extends `/${string}`,
+  Query extends Schema.Top,
+  Params extends Schema.Top = never,
+>(id: Id, path: Path, query: Query, params?: Params) {
+  return HttpApiEndpoint.get(id, path, {
+    params,
+    query,
+    success: Schema.Json,
+    error: marketErrors,
+  });
+}
 
 export const MarketApi = HttpApiGroup.make("market")
   .add(
-    HttpApiEndpoint.get("status", "/api/launchpad/market/status", {
+    HttpApiEndpoint.get("status", "/status", {
       query: Schema.Record(Schema.String, Schema.Never),
       success: MarketStatus,
       error: marketErrors,
     }),
-    HttpApiEndpoint.get("coinCandles", "/api/launchpad/market/coins/:coinType/candles", {
+    HttpApiEndpoint.get("coinCandles", "/coins/:coinType/candles", {
       ...candleContract,
       params: CoinParams,
     }),
-    HttpApiEndpoint.get("poolCandles", "/api/launchpad/market/pools/:venue/:poolId/candles", {
+    HttpApiEndpoint.get("poolCandles", "/pools/:venue/:poolId/candles", {
       ...candleContract,
       params: PoolParams,
     }),
-    HttpApiEndpoint.get("coin", "/api/launchpad/market/coins/:coinType", {
-      ...relayContract,
-      params: CoinParams,
-      query: CheckpointQuery,
-    }),
-    HttpApiEndpoint.get("holders", "/api/launchpad/market/coins/:coinType/holders", {
-      ...relayContract,
-      params: CoinParams,
-      query: HoldersQuery,
-    }),
-    HttpApiEndpoint.get("activity", "/api/launchpad/market/launches/:launchId/activity", {
-      ...relayContract,
-      params: LaunchParams,
-      query: ActivityQuery,
-    }),
-    HttpApiEndpoint.get("pool", "/api/launchpad/market/pools/:venue/:poolId", {
-      ...relayContract,
-      params: PoolParams,
-      query: CheckpointQuery,
-    }),
-    HttpApiEndpoint.get("trades", "/api/launchpad/market/pools/:venue/:poolId/trades", {
-      ...relayContract,
-      params: PoolParams,
-      query: TradesQuery,
-    }),
-    HttpApiEndpoint.get("rewards", "/api/launchpad/market/launches/:launchId/rewards", {
-      ...relayContract,
-      params: LaunchParams,
-      query: CheckpointQuery,
-    }),
-    HttpApiEndpoint.get("rewardRounds", "/api/launchpad/market/launches/:launchId/reward-rounds", {
-      ...relayContract,
-      params: LaunchParams,
-      query: PageQuery,
-    }),
-    HttpApiEndpoint.get("walletLaunches", "/api/launchpad/market/wallets/:address/launches", {
-      ...relayContract,
-      params: WalletParams,
-      query: PageQuery,
-    }),
-    HttpApiEndpoint.get(
-      "walletLaunchRewards",
-      "/api/launchpad/market/wallets/:address/launch-rewards",
-      {
-        ...relayContract,
-        params: WalletParams,
-        query: PageQuery,
-      },
-    ),
-    HttpApiEndpoint.get(
-      "walletHolderRewards",
-      "/api/launchpad/market/wallets/:address/launch-holder-rewards",
-      {
-        ...relayContract,
-        params: WalletParams,
-        query: PageQuery,
-      },
-    ),
-    HttpApiEndpoint.get("creatorClaims", "/api/launchpad/market/creator-claims", {
-      ...relayContract,
-      query: CreatorClaimsQuery,
-    }),
-    HttpApiEndpoint.get("partners", "/api/launchpad/market/partners", {
-      ...relayContract,
-      query: PageQuery,
-    }),
-    HttpApiEndpoint.get("partner", "/api/launchpad/market/partners/:partnerId", {
-      ...relayContract,
-      params: PartnerParams,
-      query: CheckpointQuery,
-    }),
-    HttpApiEndpoint.get("partnerLaunches", "/api/launchpad/market/partners/:partnerId/launches", {
-      ...relayContract,
-      params: PartnerParams,
-      query: PageQuery,
-    }),
-    HttpApiEndpoint.get("policy", "/api/launchpad/market/launchpad/policy", {
-      ...relayContract,
-      query: CheckpointQuery,
-    }),
+    read("coin", "/coins/:coinType", CheckpointQuery, CoinParams),
+    read("holders", "/coins/:coinType/holders", HoldersQuery, CoinParams),
+    read("activity", "/launches/:launchId/activity", ActivityQuery, LaunchParams),
+    read("pool", "/pools/:venue/:poolId", CheckpointQuery, PoolParams),
+    read("trades", "/pools/:venue/:poolId/trades", TradesQuery, PoolParams),
+    read("rewards", "/launches/:launchId/rewards", CheckpointQuery, LaunchParams),
+    read("rewardRounds", "/launches/:launchId/reward-rounds", PageQuery, LaunchParams),
+    read("walletLaunches", "/wallets/:address/launches", PageQuery, WalletParams),
+    read("walletLaunchRewards", "/wallets/:address/launch-rewards", PageQuery, WalletParams),
+    read("walletHolderRewards", "/wallets/:address/launch-holder-rewards", PageQuery, WalletParams),
+    read("creatorClaims", "/creator-claims", CreatorClaimsQuery),
+    read("partners", "/partners", PageQuery),
+    read("partner", "/partners/:partnerId", CheckpointQuery, PartnerParams),
+    read("partnerLaunches", "/partners/:partnerId/launches", PageQuery, PartnerParams),
+    read("policy", "/launchpad/policy", CheckpointQuery),
   )
+  .prefix("/api/launchpad/market")
   .middleware(MarketDecodeErrors);

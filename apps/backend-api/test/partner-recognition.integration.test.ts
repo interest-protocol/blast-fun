@@ -504,13 +504,11 @@ test(
         const second = new PartnerRecognition(pool, store);
         await second.reconcile();
         assert.deepEqual(
-          (
-            await second.classify({
-              digest: store.digest(hashPartnerApiKey(issued)),
-              ip: "198.18.0.2",
-            })
-          ).identity,
-          { tenant: "quiet", keyId: id },
+          await second.classify({
+            digest: store.digest(hashPartnerApiKey(issued)),
+            ip: "198.18.0.2",
+          }),
+          { kind: "known", identity: { tenant: "quiet", keyId: id } },
         );
         assert.equal((await reader.verify(issued))?.keyId, id);
         await coordinator.write(async (transaction) => {

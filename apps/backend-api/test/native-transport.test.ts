@@ -314,7 +314,8 @@ test(
   { timeout: 10_000 },
   async (t) => {
     let complete!: (response: Response) => void;
-    let lateBodyCancelled = false;
+    const cancellationStarted = Promise.withResolvers<void>();
+    const cancellationFinished = Promise.withResolvers<void>();
     let observedSignal: AbortSignal | undefined;
     const runtime = createBackendServer({
       redis,
@@ -345,15 +346,20 @@ test(
       new Response(
         new ReadableStream({
           cancel() {
-            lateBodyCancelled = true;
+            cancellationStarted.resolve();
+            return cancellationFinished.promise;
           },
         }),
       ),
     );
-    for (let attempt = 0; !lateBodyCancelled && attempt < 100; attempt++) {
-      await pause(10);
+    await cancellationStarted.promise;
+    try {
+      const cancelling = await fetch(base + "/api/v1/prices");
+      assert.equal(cancelling.status, 503);
+      await cancelling.body?.cancel();
+    } finally {
+      cancellationFinished.resolve();
     }
-    assert.equal(lateBodyCancelled, true);
     const recovered = await fetch(base + "/api/v1/prices");
     assert.equal(recovered.status, 200);
     await recovered.body?.cancel();
@@ -367,6 +373,7 @@ test("raw HTTP framing, parsed header and chunked-body bounds refuse work before
     namespace,
     gatewaySecret: secret,
     adminToken,
+    maxInflight: 1,
     ready: async () => true,
     async handle() {
       calls++;
@@ -391,6 +398,14 @@ test("raw HTTP framing, parsed header and chunked-body bounds refuse work before
   );
   assert.match(chunked, /^HTTP\/1\.1 413/);
   assert.equal(calls, 0);
+  const next = await fetch(`http://127.0.0.1:${port}/api/admin/partner-keys`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${adminToken}` },
+    body: "{}",
+  });
+  assert.equal(next.status, 200);
+  assert.deepEqual(await next.json(), { accepted: true });
+  assert.equal(calls, 1);
 });
 
 test("readiness is bounded and deduplicated while liveness stays independent", async (t) => {

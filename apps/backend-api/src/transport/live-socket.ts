@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
@@ -8,11 +9,8 @@ import {
   displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
   MARKET_STREAM_PATH,
-  marketStreamDiscovery,
-  marketStreamHomeRank,
-  marketStreamPools,
-  marketStreamPresale,
-  marketStreamPriceCoins,
+  marketStreamSubscription,
+  marketStreamTopics,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import {
@@ -29,6 +27,7 @@ import {
   type MarketSet,
   type MarketSubscription,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
+import { z } from "zod";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { TrustedSite } from "./contracts.ts";
 import { randomUUID } from "node:crypto";
@@ -171,19 +170,9 @@ export type LiveSocketData = {
   sets: number[];
   /** This socket was refused `rate` in the current window; one more over-rate `set` closes it. */
   rateRefused: boolean;
-  /** What the socket holds now; always matches the address tables. */
-  pools: readonly string[];
-  priceCoins: readonly string[];
-  presale: string | null;
-  discovery?: boolean;
-  homeRank?: boolean;
-  homeLanes?: readonly AppHomeColumn[];
-  tradeCues?: boolean;
-  swapCoin?: string;
+  held: MarketSet;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
   relay?: MarketSubscription;
-  /** The relay took this socket; its pools are let go however it closes. */
-  streamed?: boolean;
   /** Pools (rows or cue pools) this socket paid churn for; only these get a let-go stamp when it stops holding them or closes. */
   paid?: Set<string>;
   /** Pools this open reserved in the churn budget while Redis answers; cleared once, by close or settle. */
@@ -215,13 +204,21 @@ const NO_STORE = { "Cache-Control": "private, no-store" };
 const decoder = new TextDecoder();
 /** One frame's bytes are shared by every subscriber; decode them once. */
 const texts = new WeakMap<Uint8Array, string>();
-const text = (chunk: Uint8Array) => {
-  let value = texts.get(chunk);
-  if (value === undefined) {
-    texts.set(chunk, (value = decoder.decode(chunk)));
+const text = (chunk: Uint8Array) => mapEntry(texts, chunk, () => decoder.decode(chunk));
+
+function mapEntry<K, V>(
+  table: { get(key: K): V | undefined; set(key: K, value: V): unknown },
+  key: K,
+  create: () => V,
+): V {
+  const found = table.get(key);
+  if (found !== undefined) {
+    return found;
   }
+  const value = create();
+  table.set(key, value);
   return value;
-};
+}
 
 /** The market stream query plus `resume=<pool>~<cursor>`; `cursor` is refused. */
 export function liveSocketQuery(url: URL): Query {
@@ -232,9 +229,7 @@ export function liveSocketQuery(url: URL): Query {
     throw new Error("Invalid live query.");
   }
   const request = new Request(`https://live.internal${MARKET_STREAM_PATH}?${params}`);
-  const pools = marketStreamPools(request);
-  const priceCoins = marketStreamPriceCoins(request);
-  const presale = marketStreamPresale(request);
+  const { pools, priceCoins, presale, discovery, homeRank } = marketStreamSubscription(request);
   const resume = new Map<string, string>();
   for (const value of resumes) {
     const [pool = "", cursor = "", ...rest] = value.split("~");
@@ -255,8 +250,8 @@ export function liveSocketQuery(url: URL): Query {
     priceCoins,
     presale,
     resume,
-    ...(marketStreamDiscovery(request) ? { discovery: true } : {}),
-    ...(marketStreamHomeRank(request) ? { homeRank: true } : {}),
+    ...(discovery ? { discovery: true } : {}),
+    ...(homeRank ? { homeRank: true } : {}),
   };
 }
 
@@ -278,81 +273,36 @@ const lanesKept = (
   const kept = (held ?? []).filter((lane) => next?.includes(lane));
   return kept.length ? { homeLanes: kept } : {};
 };
-/** At most the three lanes, each once. */
-const homeLaneList = (value: unknown): value is AppHomeColumn[] =>
-  Array.isArray(value) &&
-  value.length <= APP_HOME_COLUMNS.length &&
-  new Set(value).size === value.length &&
-  value.every((lane) => APP_HOME_COLUMNS.includes(lane));
-const sameLanes = (
-  a: readonly AppHomeColumn[] | undefined,
-  b: readonly AppHomeColumn[] | undefined,
-) => (a ?? []).join() === (b ?? []).join();
+const clientFrame = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("ping"), t: z.int() }),
+  z.strictObject({
+    op: z.literal("set"),
+    seq: z.int(),
+    ...marketStreamTopics,
+    discovery: z.boolean().optional(),
+    home_rank: z.boolean().optional(),
+    home_lanes: z
+      .array(z.enum(APP_HOME_COLUMNS))
+      .max(APP_HOME_COLUMNS.length)
+      .refine((lanes) => new Set(lanes).size === lanes.length)
+      .optional(),
+    trade_cues: z.boolean().optional(),
+    swap_coin: displayPriceCoinSchema.refine((coin) => !!indexedPoolCoin(coin)).nullish(),
+  }),
+]);
 
-const SET_KEYS = ["op", "seq", "pools", "price_coins", "presale"].sort().join();
-const strings = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
+type SetFrame = Extract<z.infer<typeof clientFrame>, { op: "set" }>;
 
-/** The optional `set` fields: each, when present, has its type. */
-const optionalFlagsValid = (frame: Record<string, unknown>) =>
-  (!("discovery" in frame) || typeof frame.discovery === "boolean") &&
-  (!("home_rank" in frame) || typeof frame.home_rank === "boolean") &&
-  (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
-  (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
-
-/**
- * A client `set`: the whole wanted set, checked by the same parsers as the URL so the rules
- * cannot drift. `activity` stays as the socket opened. Throws on anything else.
- */
-export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
-  const {
-    discovery,
-    home_rank: homeRank,
-    home_lanes: homeLanes,
-    trade_cues: tradeCues,
-    swap_coin: swapCoin,
-    ...required
-  } = frame;
-  const { seq, pools, price_coins: coins, presale } = required;
-  const keys = Object.keys(required).sort().join();
-  if (
-    keys !== SET_KEYS ||
-    !optionalFlagsValid(frame) ||
-    !Number.isSafeInteger(seq) ||
-    !strings(pools) ||
-    !strings(coins) ||
-    (presale !== null && typeof presale !== "string")
-  ) {
-    throw new Error("Invalid live set.");
-  }
-  const parsedSwapCoin = displayPriceCoinSchema.optional().safeParse(swapCoin ?? undefined);
-  if (
-    !parsedSwapCoin.success ||
-    (parsedSwapCoin.data !== undefined && !indexedPoolCoin(parsedSwapCoin.data))
-  ) {
-    throw new Error("Invalid live swap coin.");
-  }
-  const params = new URLSearchParams({ activity: "true" });
-  for (const pool of pools) {
-    params.append("pool", pool);
-  }
-  for (const coin of coins) {
-    params.append("price_coin", coin);
-  }
-  if (presale !== null) {
-    params.set("presale", presale);
-  }
-  const request = new Request(`https://live.internal${MARKET_STREAM_PATH}?${params}`);
+function subscription(frame: SetFrame, rankAllowed: boolean, lanesAllowed: boolean): MarketSet {
   return {
-    seq: seq as number,
-    pools: marketStreamPools(request),
-    priceCoins: marketStreamPriceCoins(request),
-    presale: marketStreamPresale(request),
-    ...(discovery === true ? { discovery: true } : {}),
-    ...(homeRank === true ? { homeRank: true } : {}),
-    ...(homeLaneList(homeLanes) && homeLanes.length ? { homeLanes } : {}),
-    ...(tradeCues === true ? { tradeCues: true } : {}),
-    ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
+    pools: frame.pools,
+    priceCoins: frame.price_coins,
+    presale: frame.presale,
+    ...(frame.discovery && { discovery: true }),
+    ...(rankAllowed && frame.home_rank && { homeRank: true }),
+    ...(lanesAllowed && frame.home_lanes?.length && { homeLanes: frame.home_lanes }),
+    ...(frame.trade_cues && { tradeCues: true }),
+    ...(frame.swap_coin && { swapCoin: frame.swap_coin }),
   };
 }
 
@@ -426,18 +376,14 @@ export function createLiveSocket(options: LiveSocketOptions) {
       }
       sweepLetGo(now);
     }
-    let times = churn.get(rateKey);
-    if (!times) {
-      churn.set(rateKey, (times = []));
-    }
-    return recent(times, now);
+    return recent(
+      mapEntry(churn, rateKey, () => []),
+      now,
+    );
   };
 
   const reserve = (rateKey: string, pools: readonly string[], step: 1 | -1) => {
-    let table = pending.get(rateKey);
-    if (!table) {
-      pending.set(rateKey, (table = new Map()));
-    }
+    const table = mapEntry(pending, rateKey, () => new Map<string, number>());
     count(table, pools, step);
     if (!table.size) {
       pending.delete(rateKey);
@@ -453,7 +399,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
   /** Charges new topics to the address's minute; the rows and cue pools it paid for go in `paid`. */
   const charge = (data: LiveSocketData, joins: readonly string[], now: number) => {
     addedPools(data.rateKey, now).push(...joins.map(() => now));
-    const held = creditTopics(data);
+    const held = creditTopics(data.held);
     for (const pool of joins) {
       if (held.has(pool)) {
         data.paid?.add(pool);
@@ -475,10 +421,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!stamped.length) {
       return;
     }
-    let table = letGo.get(rateKey);
-    if (!table) {
-      letGo.set(rateKey, (table = new Map()));
-    }
+    const table = mapEntry(letGo, rateKey, () => new Map<string, number>());
     const now = clock();
     for (const pool of stamped) {
       table.set(pool, now);
@@ -487,7 +430,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
   /** Pools no streaming socket of the address holds now, as pools, cue pools or tape topics: what a `set` or open pays for. */
   const unheld = (rateKey: string, pools: readonly string[]) => {
     const held = new Set(
-      [...(addresses.get(rateKey)?.streams ?? [])].flatMap((other) => [...poolTopics(other)]),
+      [...(addresses.get(rateKey)?.streams ?? [])].flatMap((other) => [...poolTopics(other.held)]),
     );
     return pools.filter((pool) => !held.has(pool));
   };
@@ -507,16 +450,17 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const ipKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
     `${data.site.namespace}:live-ip:${kind}:${data.rateKey}`;
-  const address = (key: string) => {
-    let entry = addresses.get(key);
-    if (!entry) {
-      addresses.set(
-        key,
-        (entry = { sockets: 0, streams: new Set(), pools: new Map(), priceCoins: new Map() }),
-      );
-    }
-    return entry;
-  };
+  const address = (key: string) =>
+    mapEntry(
+      addresses,
+      key,
+      (): Address => ({
+        sockets: 0,
+        streams: new Set(),
+        pools: new Map(),
+        priceCoins: new Map(),
+      }),
+    );
 
   const count = (table: Map<string, number>, keys: readonly string[], step: 1 | -1) => {
     for (const key of keys) {
@@ -598,12 +542,12 @@ export function createLiveSocket(options: LiveSocketOptions) {
     relay?.stop();
     if (data.admitted) {
       const entry = address(data.rateKey);
-      count(entry.pools, data.pools, -1);
-      count(entry.priceCoins, data.priceCoins, -1);
+      count(entry.pools, data.held.pools, -1);
+      count(entry.priceCoins, data.held.priceCoins, -1);
       entry.streams.delete(data);
-      if (data.streamed) {
+      if (data.paid) {
         // Only a socket that streamed, however it closed: a refused open's pools stay unpaid, so new.
-        letPoolsGo(data.rateKey, [...creditTopics(data)], data.paid);
+        letPoolsGo(data.rateKey, [...creditTopics(data.held)], data.paid);
       }
       if (--entry.sockets === 0) {
         addresses.delete(data.rateKey);
@@ -627,10 +571,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const sink = (ws: Socket): HintSink => ({
     send(chunk) {
-      if (ws.data.closing) {
-        return false;
-      }
-      if (ws.send(text(chunk)) === 0) {
+      if (ws.data.closing || ws.send(text(chunk)) === 0) {
         return false;
       }
       if (ws.getBufferedAmount() > MARKET_STREAM_BUDGET.queueBytesPerClient) {
@@ -658,25 +599,18 @@ export function createLiveSocket(options: LiveSocketOptions) {
   /** Moves this socket's share of the address tables from what it holds to `next`. */
   const take = (data: LiveSocketData, next: MarketSet) => {
     const entry = address(data.rateKey);
-    count(entry.pools, data.pools, -1);
-    count(entry.priceCoins, data.priceCoins, -1);
+    count(entry.pools, data.held.pools, -1);
+    count(entry.priceCoins, data.held.priceCoins, -1);
     // Stamped only once the socket holds a pool neither as a row nor as a cue pool.
     const nextHeld = creditTopics(next);
-    const dropped = [...creditTopics(data)].filter((pool) => !nextHeld.has(pool));
+    const dropped = [...creditTopics(data.held)].filter((pool) => !nextHeld.has(pool));
     letPoolsGo(data.rateKey, dropped, data.paid);
     for (const pool of dropped) {
       data.paid?.delete(pool);
     }
     count(entry.pools, next.pools, 1);
     count(entry.priceCoins, next.priceCoins, 1);
-    data.pools = next.pools;
-    data.priceCoins = next.priceCoins;
-    data.presale = next.presale;
-    data.discovery = next.discovery;
-    data.homeRank = next.homeRank;
-    data.homeLanes = next.homeLanes;
-    data.tradeCues = next.tradeCues;
-    data.swapCoin = next.swapCoin;
+    data.held = next;
   };
 
   /** Removes stale topics first so refused additions cannot leave the old page subscribed. */
@@ -685,37 +619,24 @@ export function createLiveSocket(options: LiveSocketOptions) {
     relay: MarketSubscription,
     next: MarketSet,
   ): MarketSet {
+    const held = data.held;
     const kept: MarketSet = {
-      pools: data.pools.filter((pool) => next.pools.includes(pool)),
-      priceCoins: data.priceCoins.filter((coin) => next.priceCoins.includes(coin)),
-      presale: next.presale === data.presale ? data.presale : null,
-      ...(next.discovery && data.discovery ? { discovery: true } : {}),
-      ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
-      ...lanesKept(data.homeLanes, next.homeLanes),
-      ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
-      ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
+      pools: held.pools.filter((pool) => next.pools.includes(pool)),
+      priceCoins: held.priceCoins.filter((coin) => next.priceCoins.includes(coin)),
+      presale: next.presale === held.presale ? held.presale : null,
+      ...(next.discovery && held.discovery ? { discovery: true } : {}),
+      ...(next.homeRank && held.homeRank ? { homeRank: true } : {}),
+      ...lanesKept(held.homeLanes, next.homeLanes),
+      ...(next.tradeCues && held.tradeCues ? { tradeCues: true } : {}),
+      ...(next.swapCoin && next.swapCoin === held.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
-    if (
-      kept.pools.length !== data.pools.length ||
-      kept.priceCoins.length !== data.priceCoins.length ||
-      kept.presale !== data.presale ||
-      kept.discovery !== data.discovery ||
-      kept.homeRank !== data.homeRank ||
-      !sameLanes(kept.homeLanes, data.homeLanes) ||
-      kept.tradeCues !== data.tradeCues ||
-      kept.swapCoin !== data.swapCoin
-    ) {
+    if (!isDeepStrictEqual(held, kept)) {
       take(data, kept);
       relay.set(kept);
     }
     return kept;
   }
 
-  const hold = (data: LiveSocketData, query: Query) => {
-    data.admitted = true;
-    address(data.rateKey).sockets++;
-    take(data, query);
-  };
   /** The fleet-wide part, in one Redis step: null admits, otherwise the close code. */
   const claim = async (data: LiveSocketData, ticket: { nonce: string; expiresAtMs: number }) => {
     // Set before the call: a close while Redis answers still removes the entry.
@@ -776,12 +697,15 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (churnUsed(data.rateKey, clock(), reserving) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
       return shut(ws, LIVE_CLOSE.perIp);
     }
+    const { request, resume, ...held } = query;
     let refused: number | null;
     try {
       reserve(data.rateKey, reserving, 1);
       data.reserved = reserving;
       // Hold this address's pools and coins while Redis answers, so parallel opens cannot overrun them.
-      hold(data, query);
+      data.admitted = true;
+      address(data.rateKey).sockets++;
+      take(data, held);
       refused = await claim(data, ticket);
     } finally {
       unreserve(data);
@@ -803,27 +727,29 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (churnUsed(data.rateKey, now, joins) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
       return shut(ws, LIVE_CLOSE.perIp);
     }
-    stream(ws, query, joins, now);
+    stream(ws, request, resume, joins, now);
   }
 
   /** Hands an admitted socket to the relay; charges its new pools only once the relay takes it. */
-  function stream(ws: Socket, query: Query, joins: readonly string[], now: number) {
+  function stream(
+    ws: Socket,
+    request: Request,
+    resume: Query["resume"],
+    joins: readonly string[],
+    now: number,
+  ) {
     const data = ws.data;
-    const result = options.relay.subscribe(query.request, sink(ws), {
-      resume: query.resume,
+    const result = options.relay.subscribe(request, sink(ws), {
+      resume,
       homeRank: siteRank(data.site),
     });
     if (result instanceof Response) {
-      if (!data.closing) {
-        shut(ws, result.status === 400 ? LIVE_CLOSE.query : LIVE_CLOSE.busy);
-      }
-      return;
+      return shut(ws, result.status === 400 ? LIVE_CLOSE.query : LIVE_CLOSE.busy);
     }
     if (data.closing) {
       return result.stop();
     }
     data.relay = result;
-    data.streamed = true;
     data.paid = new Set();
     charge(data, joins, now);
     address(data.rateKey).streams.add(data);
@@ -840,40 +766,29 @@ export function createLiveSocket(options: LiveSocketOptions) {
    * per-IP added-pool churn, then the relay's shared tables. The answer goes out before the relay
    * joins added pools, so it precedes their catch-up. No Redis: a `set` opens nothing.
    */
-  function changeSet(ws: Socket, frame: Record<string, unknown>, now: number) {
+  function changeSet(ws: Socket, seq: number, next: MarketSet, now: number) {
     const data = ws.data;
-    let seq: number;
-    let next: MarketSet;
-    try {
-      ({ seq, ...next } = liveSetMessage(frame));
-      if (next.homeRank && !siteRank(data.site)) {
-        next = { ...next, homeRank: undefined };
-      }
-      if (next.homeLanes && !options.homeLanes) {
-        next = { ...next, homeLanes: undefined };
-      }
-    } catch {
-      return shut(ws, LIVE_CLOSE.message);
-    }
     const relay = data.relay;
     if (!relay || data.closing) {
       return shut(ws, LIVE_CLOSE.message);
     }
-    const answer = (refusal?: SetRefusal, retryMs?: number) => {
+    const answer = (...result: [] | [SetRefusal, number]) => {
+      const held = data.held;
       ws.send(
         `event: set\ndata: ${JSON.stringify({
           seq,
-          ok: !refusal,
-          ...(refusal ? { reason: refusal, retry_ms: retryMs } : {}),
+          ok: result.length === 0,
+          reason: result[0],
+          retry_ms: result[1],
           held: {
-            pools: data.pools,
-            price_coins: data.priceCoins,
-            presale: data.presale,
-            ...(data.discovery ? { discovery: true } : {}),
-            ...(data.homeRank ? { home_rank: true } : {}),
-            ...(data.homeLanes?.length ? { home_lanes: data.homeLanes } : {}),
-            ...(data.tradeCues ? { trade_cues: true } : {}),
-            ...(data.swapCoin ? { swap_coin: data.swapCoin } : {}),
+            pools: held.pools,
+            price_coins: held.priceCoins,
+            presale: held.presale,
+            discovery: held.discovery,
+            home_rank: held.homeRank,
+            home_lanes: held.homeLanes,
+            trade_cues: held.tradeCues,
+            swap_coin: held.swapCoin,
           },
         })}\n\n`,
       );
@@ -938,26 +853,20 @@ export function createLiveSocket(options: LiveSocketOptions) {
       if (typeof message !== "string" || message.length > LIVE_SOCKET.maxClientMessage.set) {
         return shut(ws, LIVE_CLOSE.message);
       }
-      let frame: unknown;
+      let frame: z.infer<typeof clientFrame>;
       try {
-        frame = JSON.parse(message);
+        frame = clientFrame.parse(JSON.parse(message));
       } catch {
         return shut(ws, LIVE_CLOSE.message);
       }
-      if (!frame || typeof frame !== "object" || Array.isArray(frame)) {
-        return shut(ws, LIVE_CLOSE.message);
+      if (frame.op === "set") {
+        const next = subscription(frame, !!siteRank(ws.data.site), !!options.homeLanes);
+        return changeSet(ws, frame.seq, next, now);
       }
-      const fields = frame as Record<string, unknown>;
-      if (fields.op === "set") {
-        return changeSet(ws, fields, now);
-      }
-      const { op, t, ...rest } = fields;
+      const { t } = frame;
       if (
-        op !== "ping" ||
         message.length > LIVE_SOCKET.maxClientMessage.ping ||
-        now - ws.data.lastPing < LIVE_SOCKET.minPingIntervalMs ||
-        !Number.isSafeInteger(t) ||
-        Object.keys(rest).length
+        now - ws.data.lastPing < LIVE_SOCKET.minPingIntervalMs
       ) {
         return shut(ws, LIVE_CLOSE.message);
       }
@@ -1024,9 +933,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
         lastPing: 0,
         sets: [],
         rateRefused: false,
-        pools: [],
-        priceCoins: [],
-        presale: null,
+        held: { pools: [], priceCoins: [], presale: null },
       };
       // Echo only the protocol name, never the ticket entry.
       return server.upgrade(request, {

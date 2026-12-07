@@ -43,13 +43,12 @@ const LIMIT_SCOPES: readonly RecognitionLimit[] = [
   "preflight",
   "preflight-ip",
 ];
-export type RecognitionDecision = Readonly<{
-  kind: "known" | "unknown" | "origin" | "limited";
-  identity?: RecognitionIdentity;
-  retryAfter?: number;
-  recognized?: boolean;
-  limit?: RecognitionLimit;
-}>;
+export type RecognitionDecision = Readonly<
+  | { kind: "known"; identity: RecognitionIdentity }
+  | { kind: "unknown" }
+  | { kind: "origin" }
+  | { kind: "limited"; retryAfter: number; recognized: boolean; limit: RecognitionLimit }
+>;
 export class RecognitionUnavailable extends Error {
   override name = "RecognitionUnavailable";
   constructor() {
@@ -230,19 +229,21 @@ function limitedDecision(reply: unknown[]): RecognitionDecision {
   const [, retryAfter, recognized, scope] = reply;
   if (
     reply.length !== 4 ||
+    typeof retryAfter !== "number" ||
     !Number.isInteger(retryAfter) ||
-    (retryAfter as number) < 1 ||
-    (retryAfter as number) > 60 ||
+    retryAfter < 1 ||
+    retryAfter > 60 ||
     (recognized !== 0 && recognized !== 1) ||
+    typeof scope !== "number" ||
     !Number.isInteger(scope) ||
-    !LIMIT_SCOPES[scope as number]
+    !LIMIT_SCOPES[scope]
   )
     throw new RecognitionIntegrityError();
   return {
     kind: "limited",
-    retryAfter: retryAfter as number,
+    retryAfter,
     recognized: recognized === 1,
-    limit: LIMIT_SCOPES[scope as number],
+    limit: LIMIT_SCOPES[scope],
   };
 }
 function knownDecision(reply: unknown[]): RecognitionDecision {

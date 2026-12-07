@@ -1,3 +1,4 @@
+import { integerInRange } from "@blast/core/lib/config/bounded-integer.ts";
 import { optionalSecret } from "@blast/core/lib/config/secret.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import {
@@ -15,10 +16,7 @@ export function backendConfig(environment: Environment = process.env) {
   const config = backendTransportConfig(environment, "api");
   const rawMediaJobs = environment.BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS;
   const maxLaunchMediaJobs = rawMediaJobs === undefined ? undefined : Number(rawMediaJobs);
-  if (
-    maxLaunchMediaJobs !== undefined &&
-    (!Number.isInteger(maxLaunchMediaJobs) || maxLaunchMediaJobs < 1 || maxLaunchMediaJobs > 4)
-  ) {
+  if (maxLaunchMediaJobs !== undefined && !integerInRange(maxLaunchMediaJobs, 1, 4)) {
     throw new Error("BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS must be an integer from 1 to 4.");
   }
   // Render (which sets `RENDER`) kills an instance at most 300 s after SIGTERM. The API drains for its
@@ -40,7 +38,6 @@ export function backendConfig(environment: Environment = process.env) {
   }
   const fleet = validateBackendFleet(environment, {
     role: "api",
-    maxHintStreams: config.maxHintStreams,
     maxInflight: config.maxInflight,
     maxApiReplicas: capacity.maxReplicas,
   });
