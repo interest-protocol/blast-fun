@@ -60,7 +60,7 @@ test("a replay-limited hourly pass attempts one daily repair and reports the fai
     return { date: "2026-12-03", checkpoint: "250" };
   }), (error) => error === limit);
   assert.equal(repairs, 1);
-  assert.match(failureLine(limit), /replay limit reached/);
+  assert.match(failureLine(limit), /replay limit reached.*2026-12-04 UTC ending 2026-12-05T00:00:00/);
 });
 
 test("a completed older daily repair reports when it cannot advance the failed hour", async (t) => {

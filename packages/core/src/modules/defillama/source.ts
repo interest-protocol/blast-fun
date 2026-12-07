@@ -24,8 +24,9 @@ export class ReplayLimitReached extends Error {
   readonly fromCheckpoint: string;
 
   constructor(endMs: number, fromCheckpoint: string) {
-    super("DefiLlama event replay limit reached for this interval");
-    this.date = new Date(endMs - 1).toISOString().slice(0, 10);
+    const date = new Date(endMs - 1).toISOString().slice(0, 10);
+    super(`DefiLlama event replay limit reached for the interval on ${date} UTC ending ${new Date(endMs).toISOString()}`);
+    this.date = date;
     this.fromCheckpoint = fromCheckpoint;
   }
 }
