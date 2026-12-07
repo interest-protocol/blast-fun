@@ -43,6 +43,7 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
     pops={new Map()}
     presses={0}
     read={read}
+    staleLaneBoard={false}
     tap={noop}
     trading={false}
     view="grid"
@@ -91,6 +92,7 @@ test("a failed refresh needs a live result for the selected lane", () => {
     trails: new Map(),
     arrivals: { seq: 0, items: [] },
     laneless: false,
+    laneReady: true,
     legacyMetrics: false,
   };
 

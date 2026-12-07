@@ -46,7 +46,7 @@ import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
-import { HomeRetry } from "./HomeRetry";
+import { canRetryLaunches, HomeRetry, LaunchesStaleNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
@@ -333,7 +333,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // On a relay without lanes, the shown lane's first rows stream on their pools (kept by key, so a
   // board with the same rows changes nothing).
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, followed, viewed: viewed.rows });
+  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, followed, viewed: viewed.rows });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
@@ -412,6 +412,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     ticker={<PhoneTicker buy={tickerBuy(trades.buy)} />}
   >
     <span className="vh" ref={announcement} role="status" />
+    <LaunchesStaleNotice visible={staleLaneBoard} />
     <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
         empty={empty} heading="Launches" loading={!hasLane && !read.isError}
@@ -419,7 +420,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
     </div>
-    <HomeRetry className={styles.retry} failed={failed} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
+    <HomeRetry className={styles.retry} failed={canRetryLaunches(read.isError, hasLane, staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </PhoneScreen>;
 }
 

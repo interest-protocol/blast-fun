@@ -18,6 +18,8 @@ export type HomeLive = Readonly<{
   /** The latest batch of arrivals, and its number (each batch glows and sounds once). */
   arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
   health: StreamHealth;
+  /** The current connection has a fresh source and a complete snapshot for each followed lane. */
+  laneReady: boolean;
   /** True while the relay serves no lanes (an older relay, or the lane feed off): Home streams the rows in view on the pool path instead. */
   laneless: boolean;
   /** The relay sends lane order but lacks dated holder counts and covered volume. */
@@ -110,7 +112,7 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [laneKey]);
-  return { ...flush, health: laneHealth(laneState), laneless };
+  return { ...flush, health: laneHealth(laneState), laneReady: laneState === "live", laneless };
 }
 
 const tick = (() => {

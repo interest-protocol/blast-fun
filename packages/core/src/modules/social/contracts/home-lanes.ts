@@ -84,6 +84,8 @@ export const homeLaneStatSchema = z.strictObject({
   hk: ms.optional(),
   /** Checkpoint that installed this holder snapshot. */
   hs: ms.optional(),
+  /** Five-minute holder baseline: [current, at window start, checkpoint, observation time, expiry]. */
+  hb: z.tuple([ms, ms, ms, ms, ms]).optional(),
   /** Covered 24h market volume: [USD, complete, checkpoint, checkpoint time]. */
   dv: z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]).optional(),
 });
@@ -180,10 +182,11 @@ const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
-type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "dv">;
+type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv">;
 
 function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObservations {
-  const holder = coin.holder_observation ?? coin.holder_baseline_5m;
+  const baseline = coin.holder_baseline_5m;
+  const holder = coin.holder_observation ?? baseline;
   const volume = window === "24h" && coin.activity.window === window ? coin.dex_volume : undefined;
   const volumeAt = coin.dex_swaps;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
@@ -192,6 +195,7 @@ function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObserv
     ...(holder && { ht: holder.as_of_ms, hk: holder.market_checkpoint }),
     // A standalone observation does not establish continuity with a tab's older baseline.
     ...(coin.holder_observation?.holders != null && { hs: coin.holder_observation.market_checkpoint }),
+    ...(baseline && { hb: [baseline.holders, baseline.holders_at_start, baseline.market_checkpoint, baseline.as_of_ms, baseline.valid_until_ms] }),
     ...(volume && volumeAt && dayUsd.success && { dv: [dayUsd.data, volume.usd_complete, volumeAt.market_checkpoint, volumeAt.to_ms] }),
   };
 }
@@ -315,8 +319,14 @@ export function withHomeLaneObservations(stat: HomeLaneStat, other: HomeLaneObse
   const otherFence = holder === stat ? other.hs : stat.hs;
   const since = holder.h !== null && otherFence !== undefined && otherFence <= (holder.hk ?? -1) && otherFence > (holder.hs ?? -1)
     ? otherFence : holder.hs;
-  if (holder === stat && volume === stat.dv && since === stat.hs) return stat;
-  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, dv: volume };
+  const candidate = newestHolderBaseline(stat.hb, other.hb);
+  const baseline = candidate && holder.h !== null && (since ?? 0) <= candidate[2] ? candidate : undefined;
+  if (holder === stat && volume === stat.dv && since === stat.hs && baseline === stat.hb) return stat;
+  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, hb: baseline, dv: volume };
+}
+
+function newestHolderBaseline(a: HomeLaneStat["hb"], b: HomeLaneStat["hb"]): HomeLaneStat["hb"] {
+  return b && (!a || b[2] > a[2] || (b[2] === a[2] && b[3] > a[3])) ? b : a;
 }
 
 /**
@@ -385,24 +395,37 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   return frameHomeLane(lane, seq, body, maxBytes).map((frame) => encodeLaneFrame(frame));
 }
 
-export type HomeLaneFrames = Readonly<{ current: readonly Uint8Array[]; legacy: readonly Uint8Array[] }>;
+export type HomeLaneFormat = "legacy" | "current" | "holderBaseline";
+export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array[]>>;
 
-/** Both socket formats share sequence numbers and snapshot part boundaries. */
+/** Socket formats share sequence numbers and snapshot part boundaries. */
 export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
   const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
+  const holderBaseline = frames.map(encodeLaneFrame);
   return {
-    current: frames.map((frame) => encodeLaneFrame(frame)),
-    legacy: frames.map((frame) => encodeLaneFrame({
-      ...frame,
-      ...(frame.add ? { add: frame.add.map((coin) => ({ ...coin, s: withoutLaneMetrics(coin.s) })) } : {}),
-      ...(frame.stat ? { stat: frame.stat.map(withoutLaneMetrics) } : {}),
-    })),
+    holderBaseline,
+    current: frames.map((frame, index) => frame.add?.some((coin) => coin.s.hb) || frame.stat?.some((stat) => stat.hb)
+      ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaseline)) : holderBaseline[index]!),
+    legacy: frames.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
   };
 }
 
-function withoutLaneMetrics<T extends HomeLaneStat>(stat: T) {
-  const { ht, hk, hs, dv, ...legacy } = stat;
-  return ht === undefined && hk === undefined && hs === undefined && dv === undefined ? stat : legacy;
+function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => HomeLaneStat): WireLaneFrame {
+  return {
+    ...frame,
+    ...(frame.add && { add: frame.add.map((coin) => ({ ...coin, s: project(coin.s) })) }),
+    ...(frame.stat && { stat: frame.stat.map((stat) => ({ ...project(stat), i: stat.i })) }),
+  };
+}
+
+function withoutHolderBaseline(stat: HomeLaneStat): HomeLaneStat {
+  const { hb, ...compatible } = stat;
+  return hb === undefined ? stat : compatible;
+}
+
+function withoutLaneMetrics(stat: HomeLaneStat): HomeLaneStat {
+  const { ht, hk, hs, hb, dv, ...legacy } = stat;
+  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined ? stat : legacy;
 }
 
 type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;

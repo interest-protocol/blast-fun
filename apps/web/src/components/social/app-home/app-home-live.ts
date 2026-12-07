@@ -13,12 +13,12 @@ export const TRAIL_STEP_MS = 10_000;
 const TRAIL_POINTS = 60;
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
-type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null }>;
+type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number }>;
 type LiveDayVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 
 export type LiveStat = Readonly<{
   checkpoint: number;
-  /** The frame's checkpoint time: newer than a read or price observed before it. */
+  /** The last market observation's time. Holder-only and volume-only frames cannot re-date it. */
   atMs: number;
   lifecycle: string | null;
   marketCapUsd: string | null;
@@ -28,6 +28,7 @@ export type LiveStat = Readonly<{
   holdersAtMs: number | null;
   holdersCheckpoint?: number;
   holdersSinceCheckpoint?: number;
+  holderBaseline5m?: NonNullable<AppHomeCoin["holder_baseline_5m"]>;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
@@ -55,10 +56,10 @@ const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : 
  */
 export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame): LiveStat {
   if (current && current.checkpoint > frame.checkpoint) return current;
-  const windows: Partial<Record<HomeWindow, LiveWindow>> = {};
+  const windows: Partial<Record<HomeWindow, LiveWindow>> = { ...current?.windows };
   for (const window of HOME_WINDOWS) {
     const flow = frame.windows?.[window];
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps) };
+    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
   }
   const day = frame.volume_24h;
   const dayVolume = day?.usd === undefined ? current?.dayVolume : {
@@ -68,10 +69,14 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const observedHolders = holders != null || frame.holders_unavailable === true;
   const holdersCheckpoint = observedHolders ? frame.checkpoint : current?.holdersCheckpoint;
   const holdersSinceCheckpoint = observedHolders ? frame.holders_since_checkpoint : current?.holdersSinceCheckpoint;
+  const cap = frame.market?.market_cap_usd;
+  const change = frame.market?.change_24h_bps;
   return {
-    checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
+    checkpoint: frame.checkpoint,
+    atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
-    marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
+    marketCapUsd: cap ?? current?.marketCapUsd ?? null,
+    changeBps: change === undefined ? current?.changeBps ?? null : bpsOrNull(change),
     holders: observedHolders ? holders ?? null : current?.holders ?? null,
     holdersAtMs: observedHolders ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
@@ -183,6 +188,10 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     const flow = stat.w[window];
     if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
   }
+  const holderBaseline5m = stat.hb && {
+    holders: stat.hb[0], holders_at_start: stat.hb[1], market_checkpoint: stat.hb[2],
+    as_of_ms: stat.hb[3], valid_until_ms: stat.hb[4],
+  };
   const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
   const market = marketLive
     ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
@@ -191,6 +200,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     checkpoint: stat.k, ...market, holders: stat.h, holdersAtMs: stat.ht ?? null, windows,
     ...(stat.hk === undefined ? {} : { holdersCheckpoint: stat.hk }),
     ...(stat.hs === undefined ? {} : { holdersSinceCheckpoint: stat.hs }),
+    ...(holderBaseline5m === undefined ? {} : { holderBaseline5m }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
   };
 }
@@ -220,22 +230,33 @@ export function laneStats(views: LaneViews): LiveStats {
   return stats;
 }
 
-/** Keep the legacy lane's market fields and use dated observations from its visible pools. */
-export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats): LiveStats {
+/** Basic lanes own market fields while connected. With no lanes, newer visible-pool frames own them. */
+export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOwnsMarket = false): LiveStats {
   const stats = new Map(lanes);
   for (const [key, pool] of pools) {
-    if (pool.holdersAtMs === null && !pool.dayVolume) continue;
     const lane = lanes.get(key) ?? {
       checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
       holders: null, holdersAtMs: null, progressBps: null, windows: {},
     };
+    const observedPoolHolders = pool.holdersAtMs !== null && (lane.holdersAtMs === null ||
+      (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
+    const poolVolume = pool.dayVolume && (!lane.dayVolume ||
+      (pool.dayVolume.checkpoint >= lane.dayVolume.checkpoint && pool.dayVolume.atMs >= lane.dayVolume.atMs));
+    const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs;
+    if (!observedPoolHolders && !poolVolume && !usePoolMarket) continue;
+    const market = usePoolMarket ? {
+      checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),
+      marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
+      progressBps: pool.progressBps ?? lane.progressBps, windows: pool.windows,
+    } : {};
     stats.set(key, {
       ...lane,
-      ...(pool.holdersAtMs !== null && {
+      ...market,
+      ...(observedPoolHolders && {
         holders: pool.holders, holdersAtMs: pool.holdersAtMs,
         holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
       }),
-      ...(pool.dayVolume && { dayVolume: pool.dayVolume }),
+      ...(poolVolume && { dayVolume: pool.dayVolume }),
     });
   }
   return stats;
@@ -261,7 +282,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
     graduated_ms: coin.g ?? null, quote,
     price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: s.ht ?? null, fdv_usd: null,
-    activity: { scope: "pool", window, from_ms: s.t, to_ms: s.t, ...NO_ACTIVITY },
+    activity: { scope: "pool", window, from_ms: 0, to_ms: 0, ...NO_ACTIVITY },
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
     market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
     links: { x: null, telegram: null, website: null }, pool_key: coin.pool,
@@ -399,8 +420,7 @@ export function visibleArrivals(items: readonly Arrival[], lanes: Readonly<Recor
 export type StreamHealth = "live" | "stale" | "down";
 
 /**
- * The lanes' stream as the reader sees it: `down` while the socket reconnects, `stale` while the
- * relay lags. A relay that serves no lanes (`unavailable`) is not stale: Home streams pools instead.
+ * The lane stream's transport health. Waiting for the first lane snapshot does not trigger a retry.
  */
 export function laneHealth(state: MarketStreamState | null): StreamHealth {
   if (state === "reconnecting") return "down";

@@ -10,6 +10,7 @@ import type { ElementHandle, Locator, Page } from "playwright-core";
 
 import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
+import { poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
@@ -27,6 +28,18 @@ const checkedLane = (page: Page) => lanePill(page).locator('[role="radio"][aria-
 /** The selected Home list's name (a desktop tab also shows its key, on its own line); other tab rows on the screen do not count. */
 const selectedTab = async (page: Page) =>
   (await page.getByRole("tablist", { name: "Home lists" }).getByRole("tab", { selected: true }).innerText()).split("\n")[0]!.trim();
+
+test("desktop: Launches offers Retry when only one lane comes through", async (t) => {
+  const home = await openHome(t, { frame: "desktop", homeHttpUnavailable: true, laneMode: "new-only" });
+  await home.row("MOON").waitFor();
+  await home.page.getByText("Home did not load", { exact: true }).first().waitFor();
+  const retry = home.page.getByRole("button", { name: "Retry Launches", exact: true });
+  await retry.waitFor();
+  const newRead = home.page.waitForRequest((request) => new URL(request.url()).pathname === "/api/app/home");
+  await retry.click();
+  await newRead;
+  await home.row("MOON").waitFor();
+});
 
 /** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 async function rowText(row: Locator): Promise<string> {
@@ -77,6 +90,14 @@ for (const frame of FRAMES) {
     await moon.waitFor();
     await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
     await moon.locator('[data-holder-count="321"]').waitFor();
+    await moon.locator('[data-holder-change="281"]').waitFor();
+    await moon.locator('[title="24h volume: $723"]').waitFor();
+    const cap = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
+    await eventually(async () => {
+      const shown = marketCap(await rowText(moon));
+      return shown !== undefined && Math.abs(shown - cap.cap) / cap.cap < 0.006;
+    }, "the price-only update changes market cap");
+    await moon.locator('[data-holder-change="281"]').waitFor();
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
@@ -88,6 +109,27 @@ for (const frame of FRAMES) {
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await moon.locator('[data-holder-count="322"]').waitFor();
     await moon.locator('[title="24h volume: $724"]').waitFor();
+
+    await stub.laneMode("no-lanes");
+    await home.context.setOffline(true);
+    await home.page.waitForFunction(() => !navigator.onLine);
+    const fallback = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
+    await home.context.setOffline(false);
+    await fallback;
+    await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
+    await home.page.getByText("Showing last available launches", { exact: true }).waitFor();
+    await moon.locator('[data-holder-count="322"]').waitFor();
+    await moon.locator('[title="24h volume: $724"]').waitFor();
+  });
+
+  test(`${frame}: a cold retained Launches snapshot says its data is stale`, async (t) => {
+    const home = await openHome(t, { frame, homeHttpUnavailable: true, laneMode: "stale" });
+    await home.row("MOON").waitFor();
+    const stale = home.page.getByText("Showing last available launches", { exact: true });
+    await stale.waitFor();
+    await stub.laneMode("full");
+    await stale.waitFor({ state: "hidden" });
+    await home.row("MOON").waitFor();
   });
 
   test(`${frame}: the Launches, Trending, Following and Posts tabs each open their list`, async (t) => {

@@ -179,6 +179,7 @@ export type LiveSocketData = {
   homeRank?: boolean;
   homeLanes?: readonly AppHomeColumn[];
   homeLaneMetrics?: boolean;
+  homeLaneHolderBaseline?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -300,6 +301,7 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
   (!("home_rank" in frame) || typeof frame.home_rank === "boolean") &&
   (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
   (!("home_lane_metrics" in frame) || typeof frame.home_lane_metrics === "boolean") &&
+  (!("home_lane_holder_baseline" in frame) || typeof frame.home_lane_holder_baseline === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
 /**
@@ -312,6 +314,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     home_rank: homeRank,
     home_lanes: homeLanes,
     home_lane_metrics: homeLaneMetrics,
+    home_lane_holder_baseline: homeLaneHolderBaseline,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -353,7 +356,10 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
-    ...(homeLaneList(homeLanes) && homeLanes.length ? { homeLanes, ...(homeLaneMetrics === true ? { homeLaneMetrics: true } : {}) } : {}),
+    ...(homeLaneList(homeLanes) && homeLanes.length ? {
+      homeLanes, ...(homeLaneMetrics === true && { homeLaneMetrics: true }),
+      ...(homeLaneHolderBaseline === true && { homeLaneHolderBaseline: true }),
+    } : {}),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
@@ -679,6 +685,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeRank = next.homeRank;
     data.homeLanes = next.homeLanes;
     data.homeLaneMetrics = next.homeLaneMetrics;
+    data.homeLaneHolderBaseline = next.homeLaneHolderBaseline;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
@@ -698,6 +705,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       ...(next.homeRank && data.homeRank ? { homeRank: true } : {}),
       ...lanes,
       ...(lanes.homeLanes && data.homeLaneMetrics ? { homeLaneMetrics: true } : {}),
+      ...(lanes.homeLanes && data.homeLaneHolderBaseline ? { homeLaneHolderBaseline: true } : {}),
       ...(next.tradeCues && data.tradeCues ? { tradeCues: true } : {}),
       ...(next.swapCoin && next.swapCoin === data.swapCoin ? { swapCoin: next.swapCoin } : {}),
     };
@@ -856,7 +864,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
         next = { ...next, homeRank: undefined };
       }
       if (next.homeLanes && !options.homeLanes) {
-        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined };
+        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined, homeLaneHolderBaseline: undefined };
       }
     } catch {
       return shut(ws, LIVE_CLOSE.message);

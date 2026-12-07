@@ -2,11 +2,13 @@
 import type { BoardCoin, Lane } from "./board.ts";
 import type { Board, Stats } from "./home-read.ts";
 
+export type StubLaneMode = "full" | "legacy" | "stale" | "new-only" | "no-lanes";
+
 export type StubLive = {
   /** An activity hint (ticker line, row pop): someone's buy or sell of a board coin. Answers the activity id. */
   trade(input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }): string;
   /** A coin_stats frame: price, market cap, change, holders or progress move. */
-  tick(input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; holderSnapshot?: "unavailable" | "reinstalled"; progress?: number; volume?: number }): Stats;
+  tick(input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; holderSnapshot?: "unavailable" | "reinstalled"; progress?: number; volume?: number; marketOnly?: boolean }): Stats;
   /** A new coin at the top of a lane; the lanes' membership frame follows. */
   addCoin(input: { lane: Lane; symbol: string; name?: string; cap?: number }): BoardCoin;
   checkedRead(window: string): ReturnType<Board["read"]>;

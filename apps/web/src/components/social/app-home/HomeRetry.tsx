@@ -5,6 +5,14 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import retryStyles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
 
+export function LaunchesStaleNotice({ visible, className }: Readonly<{ visible: boolean; className?: string }>) {
+  return visible ? <p className={clsx("k-row-sub", className)} role="status">Showing last available launches</p> : null;
+}
+
+export function canRetryLaunches(failed: boolean, current: boolean, retained: boolean): boolean {
+  return failed && (!current || retained);
+}
+
 /** Keep the same focusable action while refetch puts an empty query back into loading. */
 export function HomeRetry({ className, failed, fetching, name, onRetry, waiting = false }: Readonly<{
   className?: string;

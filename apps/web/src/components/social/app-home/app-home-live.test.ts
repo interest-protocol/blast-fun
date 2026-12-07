@@ -83,6 +83,38 @@ test("a quiet lane can update holders and volume before receiving any live price
   assert.deepEqual([figures.marketCapUsd, figures.asOfMs, figures.holders, figures.holderChange?.count, figures.volume.usd], ["90.00", NOW - 2_000, 7, 1, "12.34"]);
 });
 
+test("without HTTP a launch keeps indexed volume and holder change through a price-only tick and a pool fallback", () => {
+  const observed = stat({ k: 15, t: NOW, h: 43, ht: NOW, hk: 15, hb: [43, 40, 15, NOW, NOW + 60_000], dv: ["23", true, 15, NOW] });
+  const advanced = stat({ k: 16, t: NOW + 1_000, m: "10000.00", h: null, w: {} });
+  const views = { new: view([laneCoin(1, 0, { s: advanced })]), graduating: view([laneCoin(1, 0, { s: observed })]) };
+  const [row] = laneBoard({ new: [], graduating: [], graduated: [] }, views, "24h").new;
+  assert.ok(row);
+  const key = statKey(row.coin_type);
+  const lanes = laneStats(views);
+  const olderPool = mergeStat(undefined, frame(1, {
+    checkpoint: 14, timestamp_ms: NOW - 1_000, holders: 42, volume_24h: { usd: "22", usd_complete: true },
+  }));
+  const newerPool = mergeStat(undefined, frame(1, {
+    checkpoint: 17, timestamp_ms: NOW + 2_000, market: { market_cap_usd: "11000.00" }, holders: undefined,
+  }));
+  const holderOnly = mergeStat(newerPool, frame(1, {
+    checkpoint: 18, timestamp_ms: NOW + 3_000, market: undefined, windows: undefined, holders: 44,
+  }));
+  assert.equal(holderOnly.atMs, newerPool.atMs);
+  assert.deepEqual(holderOnly.windows, newerPool.windows);
+  for (const [merged, cap] of [
+    [lanes, "10000.00"],
+    [withLegacyPoolMetrics(lanes, new Map([[key, olderPool]]), true), "10000.00"],
+    [withLegacyPoolMetrics(lanes, new Map([[key, newerPool]]), true), "11000.00"],
+  ] as const) {
+    const figures = liveFigures(row, { window: "24h", stat: merged.get(key) });
+    assert.deepEqual([figures.marketCapUsd, figures.holders, figures.holderChange?.count, figures.volume.usd], [cap, 43, 3, "23"]);
+  }
+  const combined = withLegacyPoolMetrics(lanes, new Map([[key, holderOnly]]), true);
+  const figures = liveFigures(row, { window: "24h", stat: combined.get(key) });
+  assert.deepEqual([figures.marketCapUsd, figures.holders, figures.holderChange?.count, figures.volume.usd], ["11000.00", 44, 4, "23"]);
+});
+
 test("a dated lane snapshot never supplies prices to another lane's stream", () => {
   const row = coin(1, { market_cap_usd: "100.00", price_as_of_ms: NOW - 1_000 });
   const snapshot = laneCoin(1, 0, { s: stat({ k: 0, t: NOW - 2_000, m: "90.00", h: 7, ht: NOW, hk: 110 }) });
@@ -197,13 +229,13 @@ test("lane board: a read row takes the lane's newer unstreamed numbers, never ol
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
   const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");
   assert.equal(next.holdersAtMs, first.holdersAtMs);
   assert.equal(next.holdersCheckpoint, first.holdersCheckpoint);
-  assert.deepEqual(next.windows, {});
+  assert.deepEqual(next.windows, first.windows, "a missing flow cannot clear or re-date its last sample");
   const migrated = { ...first, lifecycle: "migrated" };
   assert.equal(mergeStat(migrated, frame(1, { checkpoint: 102, lifecycle: "live" })).lifecycle, "migrated");
 });
@@ -334,7 +366,7 @@ test("lane health: the socket down, the relay lagging, else live", () => {
   assert.equal(laneHealth("reconnecting"), "down");
   assert.equal(laneHealth("stale"), "stale");
   assert.equal(laneHealth("unavailable"), "live", "a relay without lanes: Home streams pools instead");
-  assert.equal(laneHealth("recovering"), "live", "joining is not a drop");
+  assert.equal(laneHealth("recovering"), "live", "joining is not a transport drop");
   assert.equal(laneHealth(null), "live");
 });
 
@@ -342,5 +374,5 @@ test("a change past the bps range reads as unknown, not a huge number", () => {
   const huge = "99999999999999999999";
   const merged = mergeStat(undefined, frame(1, { market: { market_cap_usd: "9000.00", change_24h_bps: huge }, windows: { "1h": { volume_usd: "40.00", change_bps: huge } } }));
   assert.equal(merged.changeBps, null);
-  assert.deepEqual(merged.windows, { "1h": { volumeUsd: "40.00", changeBps: null } });
+  assert.deepEqual(merged.windows, { "1h": { volumeUsd: "40.00", changeBps: null, atMs: NOW } });
 });

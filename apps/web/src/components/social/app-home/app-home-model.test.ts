@@ -268,6 +268,15 @@ test("an HTTP refresh clears a missed holder reset until a newer observation arr
   assert.deepEqual([corrected.holders, corrected.holderChange], [0, undefined]);
 });
 
+test("the newer holder baseline wins when the HTTP and socket checkpoints tie", () => {
+  const baseline = { holders: 50, holders_at_start: 45, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
+  const row = coin("a", { holder_baseline_5m: baseline });
+  const older = { ...baseline, holders_at_start: 40, as_of_ms: NOW - 200, valid_until_ms: NOW - 1 };
+  const newer = { ...baseline, holders_at_start: 48, as_of_ms: NOW + 1 };
+  assert.deepEqual(liveFigures(row, { stat: stat({ holderBaseline5m: older }) }).holderChange, { count: 5, expiresAtMs: NOW + 1000 });
+  assert.deepEqual(liveFigures(row, { stat: stat({ holderBaseline5m: newer }) }).holderChange, { count: 2, expiresAtMs: NOW + 1000 });
+});
+
 test("recent holder change uses committed counts and stops at the next baseline boundary", () => {
   const snapshot = { holders: 20, holders_at_start: 17, market_checkpoint: 50, as_of_ms: NOW, valid_until_ms: NOW + 1000 };
   const row = coin("a", { holder_baseline_5m: snapshot });
@@ -369,6 +378,8 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   const curve = coin("a", { activity: { ...coin("a").activity, window: "24h", to_ms: NOW - 100 },
     live_inputs: { price_checkpoint: 52 } });
   assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723+", "a price-only checkpoint cannot fence a curve volume");
+  const socialOnly = { ...curve, activity: { ...curve.activity, to_ms: NOW + 1 } };
+  assert.equal(liveFigures(socialOnly, { window: "24h", stat: flow }).volume.text, "$723+", "a newer social summary has no indexed volume of its own");
 });
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {

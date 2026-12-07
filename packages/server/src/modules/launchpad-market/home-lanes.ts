@@ -8,7 +8,7 @@ import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@bla
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
   homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat, withHomeLaneObservations,
-  type HomeLaneCoin, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
+  type HomeLaneCoin, type HomeLaneFormat, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -116,7 +116,7 @@ type Lane = {
   /** Launches the discovery stream added before the API's lanes had them: id to launch time. */
   launched: Map<number, number>;
   newestBorn: number;
-  listeners: Map<Send, "current" | "legacy">;
+  listeners: Map<Send, HomeLaneFormat>;
   snapshot?: { seq: number; frames: HomeLaneFrames };
 };
 
@@ -133,7 +133,7 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
-const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.p, stat.w, stat.a, stat.dv]);
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.hb, stat.p, stat.w, stat.a, stat.dv]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
@@ -210,10 +210,9 @@ export class HomeLanes {
     return [...pools];
   }
 
-  join(name: AppHomeColumn, send: Send, metrics = false): void {
+  join(name: AppHomeColumn, send: Send, format: HomeLaneFormat = "legacy"): void {
     const lane = this.#lanes[name];
     if (!lane.listeners.size) this.#clean(lane);
-    const format = metrics ? "current" : "legacy";
     lane.listeners.set(send, format);
     if (lane.loaded) for (const frame of this.#snapshot(name, lane)[format]) send(frame);
     // A refused send can stop the tab (and leave) while the snapshot goes out.

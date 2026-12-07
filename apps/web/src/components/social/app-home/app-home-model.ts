@@ -367,7 +367,7 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
-  const streamed = live.stat && live.stat.atMs >= latest ? live.stat.windows[window]?.changeBps : null;
+  const streamed = windowFlow(live.stat, window, latest)?.changeBps;
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
@@ -403,9 +403,14 @@ function holdersOf(row: AppHomeCoin, { metric, stat }: LiveInputs): number | nul
 }
 
 function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "holders" | "holderChange"> {
-  const snapshot = row.holder_baseline_5m;
-  if (!snapshot) return { holders: holdersOf(row, live) };
   const stat = live.stat;
+  const indexed = row.holder_baseline_5m;
+  const streamed = stat?.holderBaseline5m;
+  const snapshot = streamed && (!indexed || streamed.market_checkpoint > indexed.market_checkpoint ||
+    (streamed.market_checkpoint === indexed.market_checkpoint && streamed.as_of_ms >= indexed.as_of_ms)) ? streamed : indexed;
+  if (!snapshot || (row.holder_observation && row.holder_observation.market_checkpoint >= snapshot.market_checkpoint)) {
+    return { holders: holdersOf(row, live) };
+  }
   const newer = hasNewerHolders(stat, snapshot);
   const holders = newer ? stat.holders : snapshot.holders;
   if (holders === null || (newer && (stat.holdersSinceCheckpoint ?? 0) > snapshot.market_checkpoint)) return { holders };
@@ -448,7 +453,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
   const dexRead = sameWindow ? row.dex_swaps : undefined;
   const hasDexRead = sameWindow && row.dex_volume !== undefined;
   const dayVolume = currentDayVolume(row, live, window, dexRead);
-  const currentFlow = (live.stat?.atMs ?? -1) >= row.activity.to_ms ? live.stat?.windows[window] : undefined;
+  const currentFlow = windowFlow(live.stat, window, row.activity.to_ms);
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
   const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
@@ -469,9 +474,16 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
   };
 }
 
+function windowFlow(stat: LiveStat | undefined, window: HomeWindow, observedAt: number) {
+  const flow = stat?.windows[window];
+  return flow && (flow.atMs ?? stat?.atMs ?? -1) >= observedAt ? flow : undefined;
+}
+
 function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeWindow, dexRead: AppHomeCoin["dex_swaps"]) {
   const volume = live.stat?.dayVolume;
   if (window !== "24h" || !volume) return undefined;
+  // The social activity clock cannot replace an indexed volume sample.
+  if (!dexRead && row.dex_volume === undefined) return volume;
   const checkpoint = dexRead?.market_checkpoint ?? (row.dex_volume !== undefined ? row.live_inputs?.price_checkpoint : undefined);
   const observedAt = dexRead?.to_ms ?? row.activity.to_ms;
   return volume.checkpoint >= (checkpoint ?? 0) && volume.atMs >= observedAt ? volume : undefined;

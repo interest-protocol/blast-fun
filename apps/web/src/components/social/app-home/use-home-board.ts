@@ -103,24 +103,25 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
   const laneless = lanesLive.laneless;
   const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
   const usesPools = followed.length > 0 && (laneless || legacyMetrics);
-  const hasLaneBoard = !laneless && followed.some((lane) => lanesLive.views[lane] !== undefined);
+  const hasLaneBoard = followed.some((lane) => lanesLive.views[lane] !== undefined);
   // Basic lanes still own the order. The visible pools supply dated holder and volume observations.
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools((data !== undefined || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
   const live = laneless ? pools : lanesLive;
   // Prefer HTTP during a socket outage when it has answered. Otherwise keep the last lane view while reconnecting.
-  const showLaneBoard = hasLaneBoard && (lanesLive.health === "live" || data === undefined);
+  const showLaneBoard = hasLaneBoard && (data === undefined || lanesLive.laneReady);
+  const staleLaneBoard = showLaneBoard && !lanesLive.laneReady;
   const stats = useMemo(() => {
-    if (laneless) return pools.stats;
     const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
+    if (laneless) return showLaneBoard ? withLegacyPoolMetrics(lane, pools.stats, true) : pools.stats;
     // Keep accepted observations across reconnects. A newer HTTP snapshot can replace them independently.
     return legacyMetrics ? withLegacyPoolMetrics(lane, pools.stats) : lane;
   }, [laneless, showLaneBoard, lanesLive.views, legacyMetrics, pools.stats]);
   const board = useMemo(() => {
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
-    if (laneless) return liveBoard(columns, pools.launches, stats);
-    return liveBoard(showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns, [], stats);
+    const membership = showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns;
+    return liveBoard(membership, laneless ? pools.launches : [], stats);
   }, [data, laneless, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
 
@@ -156,7 +157,7 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
   }), [prices, laneless, curves, stats]);
 
   return {
-    read, data, board, live, laneless, stats, cues, announcement, figuresOf, streamWord,
+    read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,
     /** Watches a row (by `data-stat`) so its pool streams while visible on a relay with limited lane data. */
     observe: usesPools ? observeRow : undefined,
     trades: trades.state,

@@ -158,7 +158,7 @@ type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }
 type Connection = {
   pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Map<string, DisplayPriceFrame>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: Pick<HomeRankSnapshot, "kind" | "revision">; rankSnapshot?: HomeRankSnapshot;
-  homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
+  homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; homeLaneHolderBaselineSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
   /** The relay said the lanes' membership stopped updating (`status` with `home_lanes`). */
   lanesStale?: boolean;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
@@ -772,6 +772,7 @@ export class MarketStreamHub {
       ...(connection.homeRankSupported ? { home_rank: !!next.homeRank } : {}),
       ...(connection.homeLanesSupported ? { home_lanes: next.homeLanes ?? [] } : {}),
       ...(connection.homeLaneMetricsSupported && next.homeLanes?.length ? { home_lane_metrics: true } : {}),
+      ...(connection.homeLaneHolderBaselineSupported && next.homeLanes?.length ? { home_lane_holder_baseline: true } : {}),
       ...(connection.discoverySupported ? { discovery: !!next.discovery } : {}),
       ...(connection.tradeCuesSupported ? { trade_cues: !!next.tradeCues } : {}),
       ...(connection.coinTapeSupported ? { swap_coin: next.swapCoin ?? null } : {}),
@@ -1120,6 +1121,7 @@ export class MarketStreamHub {
     connection.rankSnapshot = undefined;
     connection.homeLanesSupported = false;
     connection.homeLaneMetricsSupported = false;
+    connection.homeLaneHolderBaselineSupported = false;
     connection.laneStates.clear();
     connection.discoverySupported = false;
     connection.tradeCuesSupported = false;
@@ -1353,6 +1355,7 @@ export class MarketStreamHub {
           connection.homeRankSupported = hint.home_rank === true;
           connection.homeLanesSupported = hint.home_lanes === true;
           connection.homeLaneMetricsSupported = connection.homeLanesSupported && hint.home_lane_metrics === true;
+          connection.homeLaneHolderBaselineSupported = hint.home_lane_holder_baseline === true;
           connection.discoverySupported = hint.discovery === true;
           connection.tradeCuesSupported = hint.trade_cues === true;
           connection.coinTapeSupported = hint.coin_tape === true;

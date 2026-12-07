@@ -101,17 +101,27 @@ test("tabs on a lane share one upstream topic per coin and the same encoded fram
   b.sub.stop();
 });
 
-test("lane metric subscribers receive dated holders and covered volume with the same sequence as legacy tabs", (t) => {
+test("lane subscribers receive the same sequence in all three metric formats", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, publish } = harness();
   const legacy = join();
   const current = join();
+  const baseline = join();
   hello(sockets[0]!);
   assert.equal(current.frames("hint")[0]?.home_lane_metrics, true);
-  publish(membership(1, [1]));
+  assert.equal(baseline.frames("hint")[0]?.home_lane_holder_baseline, true);
+  const seed = membership(1, [1]);
+  const launch = seed.lanes.new.coins[0]!;
+  const holderBaseline = [40, 35, 18, 18_000, 30_000] as const;
+  seed.lanes.new.coins[0] = { ...launch, s: { ...launch.s, h: 40, ht: 18_000, hk: 18, hb: [...holderBaseline] } };
+  publish(seed);
   const wanted = { pools: [], priceCoins: [], presale: null, homeLanes: ["new"] as const };
   legacy.sub.set(wanted);
   current.sub.set({ ...wanted, homeLaneMetrics: true });
+  baseline.sub.set({ ...wanted, homeLaneMetrics: true, homeLaneHolderBaseline: true });
+  assert.deepEqual(baseline.frames("home_lane").at(-1).add[0].s.hb, holderBaseline);
+  assert.ok(!("hb" in current.frames("home_lane").at(-1).add[0].s));
+  assert.ok(!("hb" in legacy.frames("home_lane").at(-1).add[0].s));
   const first = { ...stats(1, 21, "11.00"), health: { holders: 42 }, volume_24h: { usd: "0.004", usd_complete: false } };
   sockets[0]!.receive(first);
   t.mock.timers.tick(HOME_LANE_FLUSH_MS);
@@ -122,6 +132,10 @@ test("lane metric subscribers receive dated holders and covered volume with the 
   assert.equal(updated.stat[0].ht, 21_000);
   assert.equal(updated.stat[0].hk, 21);
   assert.deepEqual(updated.stat[0].dv, ["0.004", false, 21, 21_000]);
+  const richer = baseline.frames("home_lane").at(-1);
+  assert.equal(richer.seq, updated.seq);
+  assert.deepEqual(richer.stat[0].hb, holderBaseline);
+  assert.ok(!("hb" in updated.stat[0]));
   assert.ok(!("ht" in old.stat[0]) && !("hk" in old.stat[0]) && !("dv" in old.stat[0]));
 
   sockets[0]!.receive({ ...stats(1, 22, "12.00"), holders: null });
@@ -149,9 +163,10 @@ test("lane metric subscribers receive dated holders and covered volume with the 
   t.mock.timers.tick(HOME_LANE_FLUSH_MS);
   const unavailable = reconnect.frames("home_lane").at(-1).stat[0];
   assert.deepEqual([unavailable.h, unavailable.ht, unavailable.hk], [null, 24_000, 24]);
+  assert.ok(!("hb" in baseline.frames("home_lane").at(-1).stat[0]));
   const staleRead = membership(2, [1]);
   const coin = staleRead.lanes.new.coins[0]!;
-  staleRead.lanes.new.coins[0] = { ...coin, s: { ...coin.s, h: 42, m: "30.00" } };
+  staleRead.lanes.new.coins[0] = { ...coin, s: { ...coin.s, h: 40, ht: 18_000, hk: 18, hb: [...holderBaseline], m: "30.00" } };
   publish(staleRead);
   t.mock.timers.tick(HOME_LANE_FLUSH_MS);
   const laterTab = join();
@@ -162,10 +177,12 @@ test("lane metric subscribers receive dated holders and covered volume with the 
   t.mock.timers.tick(HOME_LANE_FLUSH_MS);
   const reinstalled = reconnect.frames("home_lane").at(-1).stat[0];
   assert.deepEqual([reinstalled.h, reinstalled.hk, reinstalled.hs], [51, 25, 25]);
+  assert.ok(!("hb" in baseline.frames("home_lane").at(-1).stat[0]));
   assert.ok(!("hs" in legacy.frames("home_lane").at(-1).stat[0]));
   laterTab.sub.stop();
   legacy.sub.stop();
   current.sub.stop();
+  baseline.sub.stop();
   reconnect.sub.stop();
 });
 
@@ -190,7 +207,7 @@ test("a lane that takes a topic a coin page already holds gets that topic's late
 test("indexed membership refreshes holder counts and volume on quiet pools", () => {
   const lanes = new HomeLanes(() => {});
   const sent: Uint8Array[] = [];
-  lanes.join("new", (bytes) => sent.push(bytes), true);
+  lanes.join("new", (bytes) => sent.push(bytes), "current");
   const sample = (revision: number, holders: number | null, checkpoint: number, volume: string): HomeLanesSnapshot => {
     const snapshot = membership(revision, [1]);
     const coin = snapshot.lanes.new.coins[0]!;

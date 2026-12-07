@@ -109,7 +109,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, followed, viewed: viewed.rows });
+  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, followed, viewed: viewed.rows });
   const onViewed = useCallback((rows: readonly string[]) => {
     const key = rows.join(",");
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });
@@ -227,7 +227,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} onViewed={onViewed} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
                   : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>

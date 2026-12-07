@@ -39,6 +39,7 @@ export type HomeOptions = {
   /** Keep the stub's automatic ticker buy on each new socket (default false under freeze, true under walk). */
   autoTicker?: boolean;
   legacyLaneMetrics?: boolean;
+  laneMode?: "stale" | "new-only";
   homeHttpUnavailable?: boolean;
 };
 
@@ -215,7 +216,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   await lockStub();
   await stub.reset(mode, {
     autoTicker: options.autoTicker ?? mode === "walk",
-    legacyLaneMetrics: options.legacyLaneMetrics,
+    laneMode: options.laneMode ?? (options.legacyLaneMetrics ? "legacy" : "full"),
     homeHttpUnavailable: options.homeHttpUnavailable,
   });
 

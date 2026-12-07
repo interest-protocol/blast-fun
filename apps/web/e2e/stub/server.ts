@@ -21,7 +21,7 @@ import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
 import { resetTrades, tradeLog, tradeRoutes } from "./trades.ts";
-import { json, matchRoute, type Route, type StubContext, type StubLive } from "./route.ts";
+import { json, matchRoute, type Route, type StubContext, type StubLaneMode, type StubLive } from "./route.ts";
 
 declare const Bun: { serve(options: Record<string, unknown>): unknown };
 
@@ -62,13 +62,22 @@ let lanesRevision = 1;
 let rankRevision = 0;
 let rankWire = "";
 let lanesListener: ((snapshot: unknown) => void) | null = null;
+let lanesStaleness: ((stale: boolean) => void) | null = null;
+let laneMode: StubLaneMode = "full";
 const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
 const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify(frame) });
 const lanesSnapshot = () => {
-  const home = checkedRead(APP_HOME_LAUNCHES_WINDOW);
+  const home = checkedRead(APP_HOME_LAUNCHES_WINDOW, true);
   return { kind: "home_lanes", revision: lanesRevision, clock_ms: home.clock_ms, lanes: homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: home }, home.clock_ms) };
 };
-const feed = { subscribe(listener: (snapshot: unknown) => void) { lanesListener = listener; listener(lanesSnapshot()); }, stop() { lanesListener = null; } };
+const feed = {
+  subscribe(listener: (snapshot: unknown) => void, onStale: (stale: boolean) => void) {
+    lanesListener = listener;
+    lanesStaleness = onStale;
+    listener(lanesSnapshot());
+  },
+  stop() { lanesListener = null; lanesStaleness = null; },
+};
 
 // Display prices for the tab's held coins (the wallet pill, portfolio rows): the board coins' current price, SUI and
 // USDC fixed. A walking board moves them each second, as the hints process's committed reader does. The price is the
@@ -105,7 +114,7 @@ const live: StubLive = {
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
     return id;
   },
-  tick({ symbol, capPct, cap, change, holders, holderSnapshot, progress, volume }) {
+  tick({ symbol, capPct, cap, change, holders, holderSnapshot, progress, volume, marketOnly }) {
     const coin = board.bySymbol(symbol);
     const s = board.stats.get(coin.n)!;
     if (cap !== undefined) s.cap = Math.round(cap);
@@ -117,7 +126,8 @@ const live: StubLive = {
     if (volume !== undefined) s.vol = volume;
     checkpoint++;
     const frame = board.statsFrame(coin.n, checkpoint, provenance(checkpoint));
-    if (holderSnapshot === "unavailable") receive({ ...frame, holders: null, holders_unavailable: true });
+    if (marketOnly) receive({ ...frame, holders: undefined, volume_24h: undefined, windows: undefined });
+    else if (holderSnapshot === "unavailable") receive({ ...frame, holders: null, holders_unavailable: true });
     else if (holderSnapshot === "reinstalled") receive({ ...frame, holders_since_checkpoint: checkpoint });
     else receive(frame);
     return { ...s };
@@ -157,7 +167,6 @@ setInterval(() => {
 }, 1_000);
 
 let admissionOffsetMs = 0;
-let legacyLaneMetrics = false;
 let homeHttpUnavailable = false;
 const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
   args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
@@ -169,15 +178,18 @@ const socket = createLiveSocket({
     admits: relay.admits.bind(relay),
     fits: relay.fits.bind(relay),
     subscribe(request: Request, sink: HintSink, options: object) {
-      if (!legacyLaneMetrics) return relay.subscribe(request, sink, options);
+      if (laneMode === "full" || laneMode === "stale") return relay.subscribe(request, sink, options);
       const decoder = new TextDecoder();
       const encoder = new TextEncoder();
       return relay.subscribe(request, {
         ...sink,
         send(chunk: Uint8Array) {
           const wire = decoder.decode(chunk);
+          if (laneMode === "new-only" && wire.startsWith("event: home_lane\n") && !wire.includes('"lane":"new"')) return true;
           if (!wire.startsWith("event: hint\n") || !wire.includes('"type":"hello"')) return sink.send(chunk);
-          return sink.send(encoder.encode(wire.replace(',"home_lane_metrics":true', "")));
+          if (laneMode === "new-only") return sink.send(chunk);
+          const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "");
+          return sink.send(encoder.encode(laneMode === "no-lanes" ? basic.replace(',"home_lanes":true', "") : basic));
         },
       }, options);
     },
@@ -191,7 +203,12 @@ const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.op
 const sessions = new Set<string>([VIEWER.sessionToken]);
 const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes()];
 
-type ControlBody = { mode?: string; autoTicker?: boolean; legacyLaneMetrics?: boolean; homeHttpUnavailable?: boolean; empty?: boolean } & Record<string, unknown>;
+function setLaneMode(next: StubLaneMode) {
+  laneMode = next;
+  lanesStaleness?.(next === "stale");
+}
+
+type ControlBody = { mode?: string; autoTicker?: boolean; laneMode?: StubLaneMode; homeHttpUnavailable?: boolean; empty?: boolean } & Record<string, unknown>;
 
 /** Spec control: loopback HTTP, JSON in and out. */
 async function control(request: Request, path: string): Promise<Response> {
@@ -204,7 +221,7 @@ async function control(request: Request, path: string): Promise<Response> {
       board.reset();
       board.freeze = body.mode !== "walk";
       autoTicker = body.autoTicker ?? true;
-      legacyLaneMetrics = body.legacyLaneMetrics === true;
+      setLaneMode(body.laneMode ?? "full");
       homeHttpUnavailable = body.homeHttpUnavailable === true;
       rankWire = "";
       lanesRevision++;
@@ -215,7 +232,11 @@ async function control(request: Request, path: string): Promise<Response> {
       resetFullnode();
       setPortfolioEmpty(false);
       return json({ ok: true });
-    case "mode": board.freeze = body.mode === "freeze"; if (body.autoTicker !== undefined) autoTicker = Boolean(body.autoTicker); return json({ mode: board.freeze ? "freeze" : "walk" });
+    case "mode":
+      if (body.mode !== undefined) board.freeze = body.mode === "freeze";
+      autoTicker = body.autoTicker ?? autoTicker;
+      if (body.laneMode !== undefined) setLaneMode(body.laneMode);
+      return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
     case "rank": {

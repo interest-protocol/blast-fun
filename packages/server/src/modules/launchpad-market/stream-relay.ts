@@ -44,6 +44,7 @@ import { projectDiscovery } from "../launchpad-discovery/live.ts";
 import type { HomeRankFeed } from "./home-rank-feed.ts";
 import { HomeLanes, type HomeLaneFeed } from "./home-lanes.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { HomeLaneFormat } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
 
 /** Only the upstream operations this read-only relay needs. */
@@ -72,6 +73,7 @@ export type MarketSet = Readonly<{
   /** The app Home lanes this socket follows (`home:<lane>`); hello says `home_lanes` when served. */
   homeLanes?: readonly AppHomeColumn[];
   homeLaneMetrics?: boolean;
+  homeLaneHolderBaseline?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
 }>;
@@ -94,7 +96,7 @@ type Client = {
   wantsHomeRank: boolean;
   sendHomeRank: (frame: Uint8Array) => void;
   lanes: readonly AppHomeColumn[];
-  laneMetrics?: boolean;
+  laneFormat?: HomeLaneFormat;
   sendLane: (frame: Uint8Array) => void;
   resume: Map<string, string>;
   /** Ring bytes this socket's resumes may still replay; past it, a pool gets a fresh fence instead. */
@@ -624,7 +626,8 @@ export class MarketStreamRelay {
     this.#setDiscovery(client, next.discovery === true);
     client.wantsHomeRank = next.homeRank === true;
     this.#syncHomeRank(client);
-    this.#setLanes(client, next.homeLanes ?? [], next.homeLaneMetrics === true);
+    const laneFormat = next.homeLaneHolderBaseline ? "holderBaseline" : next.homeLaneMetrics ? "current" : "legacy";
+    this.#setLanes(client, next.homeLanes ?? [], laneFormat);
     if (!this.#clients.has(client)) return;
     if (next.presale !== client.presale) {
       this.#leavePresale(client);
@@ -655,20 +658,20 @@ export class MarketStreamRelay {
   }
 
   /** A socket's lanes: a lane it joins sends it whole at once (the shared encoded snapshot). */
-  #setLanes(client: Client, lanes: readonly AppHomeColumn[], metrics = false): void {
+  #setLanes(client: Client, lanes: readonly AppHomeColumn[], format: HomeLaneFormat = "legacy"): void {
     const home = this.#lanes;
     if (!home) return;
     const wanted = this.#clients.has(client) ? lanes : [];
-    const formatChanged = (client.laneMetrics ?? false) !== metrics;
+    const formatChanged = (client.laneFormat ?? "legacy") !== format;
     for (const lane of client.lanes) if (formatChanged || !wanted.includes(lane)) home.leave(lane, client.sendLane);
     const added = wanted.filter((lane) => formatChanged || !client.lanes.includes(lane));
     // A tab that starts on the lanes hears whether their membership is current (a tab may have heard `stale` before).
     if (!client.lanes.length && wanted.length) this.#send(client, this.#lanesStatus());
     client.lanes = wanted;
-    client.laneMetrics = metrics;
+    client.laneFormat = format;
     for (const lane of added) {
       if (!this.#clients.has(client)) break;
-      home.join(lane, client.sendLane, metrics);
+      home.join(lane, client.sendLane, format);
     }
     this.#syncLanePools();
     this.#syncDiscovery();
@@ -1303,7 +1306,7 @@ export class MarketStreamRelay {
     this.#ready = true;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true } : {}) };
+    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true } : {}) };
     const hello = event("hint", this.#hello);
     const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
     for (const client of this.#clients) {

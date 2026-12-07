@@ -1,5 +1,6 @@
 /** The spec's handle on the loopback stub: its control routes under `/__e2e/` (see stub/server.ts). */
 import type { Lane } from "../stub/board.ts";
+import type { StubLaneMode, StubLive } from "../stub/route.ts";
 
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3918";
 export const STUB_URL = process.env.E2E_STUB_URL ?? "http://127.0.0.1:4518";
@@ -15,7 +16,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const stub = {
   /** Back to the seed board (the board's first frame) in `mode` (default freeze); clears the request log and sessions. */
-  reset: (mode: StubMode = "freeze", options: { autoTicker?: boolean; legacyLaneMetrics?: boolean; homeHttpUnavailable?: boolean } = {}) => call<{ ok: true }>("reset", { mode, ...options }),
+  reset: (mode: StubMode = "freeze", options: { autoTicker?: boolean; laneMode?: StubLaneMode; homeHttpUnavailable?: boolean } = {}) => call<{ ok: true }>("reset", { mode, ...options }),
+  laneMode: (laneMode: StubLaneMode) => call<{ mode: StubMode }>("mode", { laneMode }),
   freeze: () => call<{ mode: StubMode }>("mode", { mode: "freeze" }),
   walk: () => call<{ mode: StubMode }>("mode", { mode: "walk" }),
   /** Whether each new socket gets the ticker's STONE buy 1.5 s after it opens (default on). */
@@ -23,7 +25,7 @@ export const stub = {
   /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
   emitTrade: (input: { symbol: string; side?: "buy" | "sell"; sui?: number; usd?: number; actor?: string }) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
-  tick: (input: { symbol: string; capPct?: number; cap?: number; change?: number; holders?: number; holderSnapshot?: "unavailable" | "reinstalled"; progress?: number; volume?: number }) => call<StubCoinState>("tick", input),
+  tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
   rank: (symbols: readonly string[]) => call<{ ok: true }>("rank", { symbols }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
   addCoin: (input: { lane: Lane; symbol: string; name?: string; cap?: number }) => call<{ symbol: string; coinType: string; lane: Lane }>("coin", input),
