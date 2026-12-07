@@ -320,6 +320,7 @@ for (const frame of FRAMES) {
     let watching = false;
     let revealWallet: (() => void) | undefined;
     let sendAggregateBuy: (() => void) | undefined;
+    let sendResidualBuy: (() => void) | undefined;
     let sendOlderBuy: (() => void) | undefined;
     await home.page.routeWebSocket((url) => url.host === socketHost && url.pathname === "/v1/socket", (socket) => {
       const server = socket.connectToServer();
@@ -361,10 +362,14 @@ for (const frame of FRAMES) {
         send(cue);
         const actorHint = { ...hint, quote_atoms: undefined, quote_type: undefined, usd: undefined };
         const sendHint = (value: typeof hint) => socket.send(`event: hint\ndata: ${JSON.stringify(value)}\n\n`);
-        revealWallet = () => sendHint(actorHint);
+        revealWallet = () => sendHint(hint.fees ? hint : actorHint);
         sendAggregateBuy = () => sendHint({
           ...hint, activity_id: `${cue.cursor.split(":").slice(0, 2).join(":")}:4294967295:0`,
           quote_atoms: "4000000000",
+        });
+        sendResidualBuy = () => sendHint({
+          ...hint, activity_id: `${cue.cursor.split(":").slice(0, 2).join(":")}:4294967295:1`,
+          quote_atoms: "3000000000", fees: undefined,
         });
         const checkpoint = BigInt(cue.cursor.split(":", 1)[0]!);
         sendOlderBuy = () => send({ ...cue, cursor: `${checkpoint - 1n}:0:0:0`, quote_atoms: "5000000000" });
@@ -380,7 +385,7 @@ for (const frame of FRAMES) {
     await trending.getByRole("link", { name: /August/ }).first().waitFor();
     await eventually(() => watching, "Trending has subscribed to August trade cues");
 
-    await stub.emitTrade({ symbol: "AUG", side: "buy", sui: 0.000000001 });
+    await stub.emitTrade({ symbol: "AUG", side: "buy", sui: 0.000000001, fees: { quote: "0", meme: "10000000" } });
     const ticker = home.page.getByRole("link", { name: /bought 0\.000000001 SUI of August/ });
     await ticker.waitFor();
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
@@ -393,6 +398,7 @@ for (const frame of FRAMES) {
     assert.ok(revealWallet);
     revealWallet();
     await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.01 AUG$/);
     assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
     assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
     assert.ok(sendAggregateBuy);
@@ -402,11 +408,18 @@ for (const frame of FRAMES) {
     await pop.waitFor();
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^0x77…7771 bought/, "an aggregate or an older trade cannot replace the physical buy");
 
+    assert.ok(sendResidualBuy);
+    sendResidualBuy();
+    const residual = home.page.getByRole("link", { name: /bought 3 SUI of August/ });
+    await residual.waitFor();
+    assert.match((await residual.getAttribute("aria-description")) ?? "", /Trade fee unavailable$/);
+    assert.equal(await ticker.count(), 0, "the independent residual has its own amount and fee coverage");
+
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 7 });
     const sale = home.page.getByRole("link", { name: /^0x77…7771 sold August for 7 SUI/ });
     await sale.waitFor();
     const details = /^(Cetus|Bluefin) · .+ UTC$/;
-    assert.match((await sale.getAttribute("aria-description")) ?? "", details);
+    assert.match((await sale.getAttribute("aria-description")) ?? "", /^(Cetus|Bluefin) · .+ UTC\. Trade fee unavailable$/);
     assert.equal(await ticker.count(), 0, "the newer sell replaces the buy");
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
@@ -414,6 +427,7 @@ for (const frame of FRAMES) {
       await trigger.click();
       const popover = home.page.getByRole("dialog", { name: "Trade details" });
       await popover.getByText(details).waitFor();
+      await popover.getByText("Trade fee unavailable").waitFor();
       await eventually(async () => {
         const [panel, button] = await Promise.all([popover.boundingBox(), trigger.boundingBox()]);
         return !!(panel && button && panel.width >= 200 && panel.x >= 0 && panel.x + panel.width <= 320 && panel.y >= button.y + button.height);
@@ -425,12 +439,12 @@ for (const frame of FRAMES) {
       await home.page.keyboard.press("Escape");
       await popover.waitFor({ state: "hidden" });
     } else {
-      assert.match((await sale.getAttribute("title")) ?? "", details);
+      assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
     }
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 9 });
     const later = home.page.getByRole("link", { name: /^0x77…7771 sold August for 9 SUI/ });
     await later.waitFor();
-    assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC$/);
+    assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC\. Trade fee unavailable$/);
   });
 
   test(`${frame}: the trade pop fires only on a real trade and the ticker rolls on buys and sells`, async (t) => {
@@ -443,11 +457,12 @@ for (const frame of FRAMES) {
     await home.page.waitForTimeout(800);
     assert.equal(await pops.count(), 0, "a price frame alone pops nothing");
 
-    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     await home.row("MOON").locator(".hm-pop").waitFor();
     assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.003 SUI$/);
     assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });

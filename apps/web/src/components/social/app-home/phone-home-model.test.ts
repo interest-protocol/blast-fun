@@ -61,6 +61,11 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   const sale = tickerTrade({ ...fill, side: "sell", venue: "cetus" });
   assert.equal(sale?.verb, "sold");
   assert.match(sale?.details ?? "", /^Cetus · Dec 7.*18:00 UTC$/);
+  assert.equal(sale?.fee, "Trade fee unavailable");
+  const exact = tickerTrade({ ...fill, side: "sell", fees: { quote: "1", meme: "2500000", quoteDecimals: 6, quoteSymbol: "USDC" } });
+  assert.equal(exact?.fee, "Trade fee 0.000001 USDC + 0.0025 CAT");
+  const free = tickerTrade({ ...fill, side: "buy", fees: { quote: "0", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" } });
+  assert.equal(free?.fee, "Trade fee 0");
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
@@ -71,8 +76,12 @@ test("ticker: an alias keeps its animation and a second physical fill can take i
   assert.equal(converted?.actor, actor);
   assert.equal(converted?.amount, 10);
   assert.equal(converted?.big, aggregate.big, "the current cue retains its animation");
+  const fees = { quote: "1", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" };
+  const enriched = latestHomeTickerTrade(converted, { ...aggregate, position: "43:1:3:0", fees });
+  assert.equal(enriched?.fees, fees, "a matching positioned fill can add its fee later");
+  assert.equal(enriched?.amount, 10);
   const secondFill = { ...aggregate, id: "43:1:4:0", side: "sell" as const, amount: 2, actor };
-  assert.equal(latestHomeTickerTrade(converted, secondFill), secondFill);
+  assert.equal(latestHomeTickerTrade(enriched, secondFill), secondFill);
 });
 
 test("pay atoms: decimals per pay coin; junk is null", () => {

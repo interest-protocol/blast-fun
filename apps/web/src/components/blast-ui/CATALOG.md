@@ -675,7 +675,7 @@ Home's tab row on the phone: the four lists with a pink underline that slides to
 
 [blocks/home/phone/PhoneTicker.tsx](blocks/home/phone/PhoneTicker.tsx) · examples [blocks/home/phone/PhoneTicker.example.tsx](blocks/home/phone/PhoneTicker.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTicker`
 
-The phone Home's live buy pill (`tk`): who bought how much of which coin, linking to the coin.
+The phone Home ticker links to the traded coin.
 
 | Example | Title | Frame |
 | --- | --- | --- |

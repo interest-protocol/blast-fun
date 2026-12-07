@@ -25,6 +25,7 @@ export type PhoneTickerBuy = Readonly<{
   /** Over 100 SUI's worth: the pill flashes gold instead of green. */
   big: boolean;
   details?: string;
+  fee?: string;
   coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; tone?: TileTone }>;
 }>;
 
@@ -79,27 +80,31 @@ export function PhoneTicker({ buy }: PhoneTickerProps) {
   const sell = buy.verb === "sold";
   const pill = live && !sell ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   const amount = tickerAmount(buy.amount, buy.pay);
+  const description = [buy.details, buy.fee].filter(Boolean).join(". ");
   const action = sell ? `sold ${buy.coin.name} for ${amount}` : `${buy.verb} ${amount} of ${buy.coin.name}`;
   return (
     <div className={`${styles.wrap} ${styles.live}`}>
-      <Link aria-description={buy.details} aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`} className={`tk-hit press ${styles.trade}`} href={buy.coin.href}>
+      <Link aria-description={description || undefined} aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`} className={`tk-hit press ${styles.trade}`} href={buy.coin.href}>
         <span className={pill}>
           <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} />
           {live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
         </span>
       </Link>
-      {buy.details ? <TradeDetails action={`${buy.who.name} ${action}`} details={buy.details} /> : null}
+      {buy.details ? <TradeDetails action={`${buy.who.name} ${action}`} details={buy.details} fee={buy.fee} /> : null}
     </div>
   );
 }
 
-function TradeDetails({ action, details }: Readonly<{ action: string; details: string }>) {
-  const [selected, setSelected] = useState<Readonly<{ action: string; details: string }> | null>(null);
-  return <KitPopover onOpenChange={(open) => { if (open) setSelected({ action, details }); }}>
+type TradeDetails = Readonly<{ action: string; details: string; fee?: string }>;
+
+function TradeDetails({ action, details, fee }: TradeDetails) {
+  const [selected, setSelected] = useState<TradeDetails | null>(null);
+  return <KitPopover onOpenChange={(open) => { if (open) setSelected({ action, details, fee }); }}>
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
     <KitPopoverPopup className={styles.detail} aria-label="Trade details" solid>
       <strong>{selected?.action}</strong>
       <span>{selected?.details}</span>
+      {selected?.fee ? <span>{selected.fee}</span> : null}
     </KitPopoverPopup>
   </KitPopover>;
 }

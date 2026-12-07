@@ -44,6 +44,17 @@ test("a classified trade works on its own and shares one cue with the first phys
   assert.deepEqual(reconcileHomeTrade(physical.group, "43:1:4:1", false), { group: physical.group, id: laterFill });
 });
 
+test("a residual without an event slot keeps its own cue in either arrival order", () => {
+  const fill = "43:1:3:0";
+  const residual = "43:1:4294967295:1";
+  const direct = reconcileHomeTrade(undefined, fill, true);
+  assert.deepEqual(reconcileHomeTrade(direct.group, residual, false), { group: direct.group, id: residual });
+
+  const inferred = reconcileHomeTrade(undefined, residual, false);
+  assert.equal(inferred.id, residual);
+  assert.equal(reconcileHomeTrade(inferred.group, fill, true).id, fill);
+});
+
 function frame(n: number, over: Partial<CoinStatsFrame> = {}): CoinStatsFrame {
   return {
     type: "coin_stats", coin: `${ID(n)}::c::C`, pool_key: `blast_curve:${ID(n + 1000)}`, checkpoint: 100, timestamp_ms: NOW, cursor: "100:0:0", provenance: null,
