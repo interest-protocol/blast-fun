@@ -133,26 +133,39 @@ function assertDistinctRenderLogin(name: string, login: string, environment: Env
   }
 }
 
+function assertConfiguredRenderEndpoint(name: string, endpoint: Endpoint, environment: Environment): void {
+  if (!endpoint.render || endpoint.host !== environment.BLAST_RENDER_POSTGRES_HOST) {
+    throw new Error(`${name} must name the configured Render database host.`);
+  }
+  if (name === "DATABASE_REPLICA_URL" && endpoint.login !== environment.BLAST_RENDER_READER_LOGIN) {
+    throw new Error("DATABASE_REPLICA_URL must use the dedicated Render read login.");
+  }
+  if (serviceCredentials.some((key) => key === name && key !== "DATABASE_REPLICA_URL")
+      && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
+    throw new Error(`${name} must use a different login from the dedicated Render reader.`);
+  }
+  assertDistinctRenderLogin(name, endpoint.login, environment);
+  const reporting = name === "DEFILLAMA_READ_DATABASE_URL" || name === "DEFILLAMA_WRITE_DATABASE_URL";
+  const database = reporting ? environment.BLAST_RENDER_REPORTING_DATABASE : environment.BLAST_RENDER_APP_DATABASE;
+  if (!database || endpoint.database !== database ||
+      (reporting && database === environment.BLAST_RENDER_APP_DATABASE)) {
+    throw new Error(`${name} must name its configured Render database.`);
+  }
+}
+
+function assertRenderConnection(name: string, endpoint: Endpoint, url: URL): void {
+  if (endpoint.port !== "5432" || !endpoint.login || !url.password || !endpoint.database || url.hash) {
+    throw new Error(`${name} must name a Render database and login on port 5432.`);
+  }
+  if (url.searchParams.size !== 1 || url.searchParams.get("sslmode") !== "verify-full") {
+    throw new Error(`${name} must use sslmode=verify-full as its only Render connection option.`);
+  }
+}
+
 function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment: Environment): void {
   const neon = endpoint.neon;
   if (environment.BLAST_RENDER_POSTGRES_HOST !== undefined) {
-    if (!endpoint.render || endpoint.host !== environment.BLAST_RENDER_POSTGRES_HOST) {
-      throw new Error(`${name} must name the configured Render database host.`);
-    }
-    if (name === "DATABASE_REPLICA_URL" && endpoint.login !== environment.BLAST_RENDER_READER_LOGIN) {
-      throw new Error("DATABASE_REPLICA_URL must use the dedicated Render read login.");
-    }
-    if (serviceCredentials.some((key) => key === name && key !== "DATABASE_REPLICA_URL")
-        && endpoint.login === environment.BLAST_RENDER_READER_LOGIN) {
-      throw new Error(`${name} must use a different login from the dedicated Render reader.`);
-    }
-    assertDistinctRenderLogin(name, endpoint.login, environment);
-    const reporting = name === "DEFILLAMA_READ_DATABASE_URL" || name === "DEFILLAMA_WRITE_DATABASE_URL";
-    const database = reporting ? environment.BLAST_RENDER_REPORTING_DATABASE : environment.BLAST_RENDER_APP_DATABASE;
-    if (!database || endpoint.database !== database ||
-        (reporting && database === environment.BLAST_RENDER_APP_DATABASE)) {
-      throw new Error(`${name} must name its configured Render database.`);
-    }
+    assertConfiguredRenderEndpoint(name, endpoint, environment);
   } else if (isProduction(environment)) {
     if (!neon) throw new Error(`${name} must be a Neon endpoint in production.`);
     if (endpoint.region !== NEON_REGION) {
@@ -162,12 +175,7 @@ function assertEndpoint(name: string, endpoint: Endpoint, url: URL, environment:
     }
   }
   if (endpoint.render) {
-    if (endpoint.port !== "5432" || !endpoint.login || !url.password || !endpoint.database || url.hash) {
-      throw new Error(`${name} must name a Render database and login on port 5432.`);
-    }
-    if (url.searchParams.size !== 1 || url.searchParams.get("sslmode") !== "verify-full") {
-      throw new Error(`${name} must use sslmode=verify-full as its only Render connection option.`);
-    }
+    assertRenderConnection(name, endpoint, url);
   }
   if (neon) {
     if (url.searchParams.has("uselibpqcompat")) {
