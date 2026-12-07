@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useState, type HTMLAttributes, type ReactNode, type RefCallback } from "react";
 
 import { avatarSource } from "../../../avatar-source.ts";

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import type { ReactNode } from "react";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";

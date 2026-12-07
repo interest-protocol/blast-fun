@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";

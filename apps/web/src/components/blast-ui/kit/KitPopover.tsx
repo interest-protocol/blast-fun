@@ -3,7 +3,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../NavigationLink.tsx";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";

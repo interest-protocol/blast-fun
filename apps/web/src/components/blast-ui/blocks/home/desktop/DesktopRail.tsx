@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { DotsIcon, MoonIcon, SunIcon } from "../../../Icons.tsx";

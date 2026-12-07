@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";

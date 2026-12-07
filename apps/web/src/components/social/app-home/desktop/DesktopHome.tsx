@@ -27,7 +27,8 @@ import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/deskt
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH, VESTING_PATH } from "#web/components/blast-ui/nav.ts";
+import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
+import { CLAIMS_PATH, HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
@@ -147,7 +148,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     { id: "home", label: "Home", icon: <HomeIcon />, href: HOME_PATH },
     { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: openHomeSearch },
     { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
-    { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: VESTING_PATH },
+    { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: CLAIMS_PATH },
   ];
   const preferences: readonly DesktopAccountItem[] = [
     { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
@@ -276,13 +277,13 @@ type HomeKeysInput = Readonly<{
  * Returns what the last key did, for the dock to read out.
  */
 function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
-  const router = useRouter();
+  const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
   const [said, setSaid] = useState("");
   const act = (action: HomeAction): string | null => {
     switch (action) {
-      case "launch": router.push(LAUNCH_PATH); return "Launch";
+      case "launch": pushRoute(LAUNCH_PATH); return "Launch";
       case "swap": onSwap(); return "Swap";
       case "portfolio":
         if (!sheet) return null;

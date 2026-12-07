@@ -572,25 +572,16 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
   [data-blast-ui] .icon-btn:active:not([disabled], [aria-disabled="true"]) { transform: none; opacity: .7; }
 }
 
-/* ---------- native page and theme transitions (OA-41); snapshots keep fixed/sticky children anchored ---------- */
+/* ---------- native theme and layout transitions ---------- */
 /* These pseudo-elements inherit from html, outside the scoped motion tokens. */
 html:has([data-blast-ui])::view-transition { pointer-events: none; }
-/* Both directions share this timing. Only the incoming image drifts, leaving the shell anchored. */
-::view-transition-group(.blast-route) { animation-duration: .12s; animation-timing-function: cubic-bezier(.23, 1, .32, 1); }
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-new(blast-home) { animation-name: blast-route-settle; --route-offset: -.25rem; }
-  ::view-transition-new(blast-asset) { animation-name: blast-route-settle; --route-offset: .25rem; }
-}
-@keyframes blast-route-settle { from { opacity: 0; translate: 0 var(--route-offset); } }
 html:has([data-blast-ui])::view-transition-old(root),
 html:has([data-blast-ui])::view-transition-new(root),
 html.blast-theming::view-transition-old(root),
 html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 @media (prefers-reduced-motion: reduce) {
-  html:has([data-blast-ui])::view-transition-group(root),
-  ::view-transition-group(.blast-route),
-  ::view-transition-old(.blast-route), ::view-transition-new(.blast-route) { animation: none; }
+  html:has([data-blast-ui])::view-transition-group(root) { animation: none; }
 }
 
 /* The charts' required attribution sits at the end of the page on the content edge, never under the rail or the phone tab bar. */
@@ -603,9 +594,6 @@ html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode:
 html[data-blast-input="keyboard"] [data-blast-ui] :is(.seg-ind, [data-tab-indicator], button, button *, summary, summary::before) { transition: none !important; }
 html[data-blast-input="keyboard"] [data-blast-ui] button:active { transform: none; }
 
-html[data-blast-input="keyboard"]::view-transition-group(.blast-route),
-html[data-blast-input="keyboard"]::view-transition-old(.blast-route),
-html[data-blast-input="keyboard"]::view-transition-new(.blast-route) { animation: none; }
 html[data-blast-input="keyboard"] { scroll-behavior: auto; }
 
 /*

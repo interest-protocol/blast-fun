@@ -32,13 +32,15 @@ const requestNow = cache((): number => Date.now());
  */
 export default async function SocialHomePage() {
   await connection();
-  const { trading } = await requestLaunchFlags();
   const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
-  // Only the tab Home reopens on is read; the browser reads another tab when the reader opens it.
-  const initial = prefs.tab !== "launches" ? null : await seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal));
+  // Only the opening tab is seeded. The browser reads the other tabs on demand.
   const trendingRead = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
-  const trending = prefs.tab !== "trending" ? null : await seedRead("trending", (signal) => readTrendingFromBackend(trendingRead, signal));
-  const posts = prefs.tab !== "posts" ? null : await seedRead("posts", readHomePostsFromBackend);
+  const [{ trading }, initial, trending, posts] = await Promise.all([
+    requestLaunchFlags(),
+    prefs.tab === "launches" ? seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)) : null,
+    prefs.tab === "trending" ? seedRead("trending", (signal) => readTrendingFromBackend(trendingRead, signal)) : null,
+    prefs.tab === "posts" ? seedRead("posts", readHomePostsFromBackend) : null,
+  ]);
   const at = requestNow();
   const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
   return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} seeds={seeds} trading={trading} />;
