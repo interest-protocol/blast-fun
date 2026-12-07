@@ -150,16 +150,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
     { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: CLAIMS_PATH },
   ];
-  const preferences: readonly DesktopAccountItem[] = [
-    { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
-    { label: "Feedback", icon: <FeedbackIcon />, onPress: () => setFeedback(true) },
-  ];
-  const account: readonly DesktopAccountItem[] = [
-    ...(viewer.callsign ? [{ label: "Profile", href: profilePath(viewer.callsign), icon: <ProfileIcon /> }] : []),
-    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
-    { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
-    ...preferences,
-  ];
+  const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true));
   const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
 
   const ctx: DesktopListContext = {
@@ -257,6 +248,20 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     {runner}
     {portfolio.runner}
   </div>;
+}
+
+function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void) {
+  const preferences: readonly DesktopAccountItem[] = [
+    { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
+    { label: "Feedback", icon: <FeedbackIcon />, onPress: () => openFeedback() },
+  ];
+  const account: readonly DesktopAccountItem[] = [
+    ...(callsign ? [{ label: "Profile", href: profilePath(callsign), icon: <ProfileIcon /> }] : []),
+    { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
+    { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
+    ...preferences,
+  ];
+  return { preferences, account };
 }
 
 type HomeKeysInput = Readonly<{

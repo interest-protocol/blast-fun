@@ -66,15 +66,20 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
       {lane === "graduated"
         ? <LineRow arrived={arrived} before={before} coin={coin} tick={tick} />
         : <RichRow arrived={arrived} before={before} coin={coin} showAge={lane === "new"} tick={tick} />}
-      {quickBuy ? (
-        <QuickBuyDock place="row">
-          <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-            disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
-            onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
-          {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
-        </QuickBuyDock>
-      ) : null}
+      <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
     </div>
+  );
+}
+
+function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<DesktopCoinRowProps, "busy" | "coin" | "onQuickBuy" | "quickBuy" | "quickSell">) {
+  if (!quickBuy) return null;
+  return (
+    <QuickBuyDock place="row">
+      <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
+        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+        onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+      {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
+    </QuickBuyDock>
   );
 }
 

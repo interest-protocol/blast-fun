@@ -178,7 +178,7 @@ function TopbarEnd({ account, current, error, handle, loading, onRetry, onSignIn
   return (
     <>
       {account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}
-      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} size="chip" variant="primary">
+      <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} href={LAUNCH_PATH} prefetch size="chip" variant="primary">
         <PlusIcon />
         Launch
       </ButtonLink>
