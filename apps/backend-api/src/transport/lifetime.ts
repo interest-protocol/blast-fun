@@ -121,7 +121,6 @@ export function requestLifetime(
   };
 
   function failed(error: unknown) {
-    finish();
-    return error instanceof Response ? error : refusal(503, code, 5);
+    return responseBody(error instanceof Response ? error : refusal(503, code, 5));
   }
 }

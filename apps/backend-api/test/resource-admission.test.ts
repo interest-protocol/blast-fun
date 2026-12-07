@@ -66,40 +66,52 @@ test("gateway refusals hold ordinary capacity until their response body settles"
   }
 });
 
-test("operator body refusals retain admission until upload cancellation finishes", async () => {
-  const cleanup = deferred();
-  const token = "test-operator-token-for-resource-admission";
-  const { backend } = fixture({
-    maxInflight: 1,
-    adminToken: token,
-    handle: async () => new Response("ok"),
-  });
-  const request = (body?: ReadableStream<Uint8Array>) =>
-    backend.fetch(
-      new Request("https://backend.test/api/admin/partner-keys", {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}` },
-        body,
-      }),
-      "127.0.0.1",
-    );
-  try {
-    const upload = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array(TRANSPORT_LIMITS.adminBodyBytes + 1));
-      },
-      cancel: () => cleanup.promise,
+for (const first of ["response", "upload"] as const) {
+  test(`operator refusals retain admission when the ${first} settles first`, async () => {
+    const cleanup = deferred();
+    const token = "test-operator-token-for-resource-admission";
+    const { backend } = fixture({
+      maxInflight: 1,
+      adminToken: token,
+      handle: async () => new Response("ok"),
     });
-    assert.equal(await consumed(await request(upload)), 413);
-    assert.equal(await consumed(await request()), 503);
-    cleanup.resolve();
-    await pause(0);
-    assert.equal(await consumed(await request()), 200);
-  } finally {
-    cleanup.resolve();
-    await backend.drain();
-  }
-});
+    const request = (body?: ReadableStream<Uint8Array>) =>
+      backend.fetch(
+        new Request("https://backend.test/api/admin/partner-keys", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+          body,
+        }),
+        "127.0.0.1",
+      );
+    try {
+      const upload = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(TRANSPORT_LIMITS.adminBodyBytes + 1));
+        },
+        cancel: () => cleanup.promise,
+      });
+      const refusal = await request(upload);
+      assert.equal(refusal.status, 413);
+      if (first === "response") {
+        await consumed(refusal);
+      } else {
+        cleanup.resolve();
+        await pause(0);
+      }
+      assert.equal(await consumed(await request()), 503);
+      cleanup.resolve();
+      if (first === "upload") {
+        await consumed(refusal);
+      }
+      await pause(0);
+      assert.equal(await consumed(await request()), 200);
+    } finally {
+      cleanup.resolve();
+      await backend.drain();
+    }
+  });
+}
 
 test("coalesced readiness has bounded reserved capacity and retains dependency/draining failures", async () => {
   const owner = deferred();
