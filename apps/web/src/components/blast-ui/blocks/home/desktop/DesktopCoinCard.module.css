@@ -20,16 +20,28 @@
 .social:global(.gc-so) { inline-size: 1.5rem; block-size: 1.5rem; }
 .social:global(.gc-so)::after { content: none; }
 
-.socials { display: contents; }
+.byline:global(.gc-m):has(> .socials:not(:empty)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  overflow: visible;
+}
+
+.byline:global(.gc-m) > .socials:not(:empty) {
+  display: flex;
+  gap: .25rem;
+  overflow: visible;
+}
+.socials:empty { display: none; }
 
 @media (pointer: coarse) {
-  .byline:global(.gc-m) { flex-wrap: wrap; overflow: visible; }
+  .byline:global(.gc-m):has(> .socials:not(:empty)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
   .byline:global(.gc-m) > .socials:not(:empty) {
-    display: flex;
-    flex: 0 0 100%;
-    order: 1;
-    gap: .25rem;
-    overflow: visible;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: center;
   }
   .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
 }
@@ -60,25 +72,29 @@
   align-items: center;
   gap: .375rem;
   block-size: 1.75rem;
-  margin-block: .25rem;
+  margin-block: .125rem;
 }
 .chart > svg { display: block; inline-size: 100%; block-size: 100%; }
 .chartPeriod { color: var(--c-muted, #98989F); font-size: .75rem; }
 
 .bonding {
   display: grid;
-  gap: .25rem;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: .375rem;
   color: var(--c-muted, #98989F);
   font-size: .75rem;
   line-height: 1rem;
+  font-variant-numeric: tabular-nums;
 }
-.bonding strong { color: var(--c-ink, #F5F5F7); font-weight: 600; }
+
+.bonding > span { justify-self: end; }
 
 .track {
   appearance: none;
   display: block;
   inline-size: 100%;
-  block-size: .25rem;
+  block-size: .125rem;
   border: 0;
   border-radius: var(--r-xs);
   overflow: hidden;

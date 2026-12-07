@@ -419,9 +419,17 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   assert.equal(await pico.getByRole("link", { name: "Pico website" }).getAttribute("href"), "https://pico.example");
   await pico.getByRole("link", { name: "Pico website" }).click({ trial: true });
   await pico.getByRole("link", { name: "Pico on X" }).click({ trial: true });
-  const image = await pico.locator(".gc-img").boundingBox();
-  const track = await pico.locator("progress").boundingBox();
-  assert.ok(image && track && track.y > image.y + image.height);
+  const [card, x, telegram, image, track, bonding] = await Promise.all([
+    pico.boundingBox(),
+    pico.getByRole("link", { name: "Pico on X" }).boundingBox(),
+    pico.getByRole("link", { name: "Pico on Telegram" }).boundingBox(),
+    pico.locator(".gc-img").boundingBox(),
+    pico.locator("progress").boundingBox(),
+    pico.locator("progress + span").boundingBox(),
+  ]);
+  assert.ok(card && x && telegram && Math.abs((x.x + telegram.x + telegram.width) / 2 - card.x - card.width / 2) <= 1);
+  assert.ok(image && track && bonding && track.y > image.y + image.height);
+  assert.ok(track.height <= 3 && Math.abs(track.y + track.height / 2 - bonding.y - bonding.height / 2) <= 1);
 
   await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduated" }).click();
   const august = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });

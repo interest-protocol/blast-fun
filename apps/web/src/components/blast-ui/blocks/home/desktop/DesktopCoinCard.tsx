@@ -122,7 +122,7 @@ function BondingTrack({ progress }: Readonly<{ progress: number }>) {
   return (
     <span aria-hidden="true" className={clsx(styles.bonding, ring.className)} data-ring={ring["data-ring"]}>
       <progress className={styles.track} max={100} value={percent} />
-      <span>Bonding <strong className="num">{percent}%</strong></span>
+      <span>{percent}%</span>
     </span>
   );
 }
