@@ -1,0 +1,20 @@
+.wallet,
+.avatar.avatar {
+  box-sizing: border-box;
+  block-size: var(--header-action-height);
+  inline-size: 100%;
+  animation: none;
+}
+
+.wallet {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-button);
+  background: var(--chip);
+}
+
+.wallet .address {
+  inline-size: 55%;
+  block-size: 0.625rem;
+  animation: none;
+}

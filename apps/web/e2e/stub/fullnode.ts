@@ -4,7 +4,7 @@
  * browser's calls to it here (lib/home.ts); nothing reaches a real node, and nothing executes.
  *
  * - NameService/LookupName: `SUI_NAMES` (a SuiNS name typed in an address field); others NOT_FOUND.
- * - NameService/ReverseLookupName: NOT_FOUND (no wallet has a default name).
+ * - NameService/ReverseLookupName: the alternate header-test wallet’s name, or NOT_FOUND.
  * - StateService/GetBalance and ListOwnedObjects (coins): the viewer's wallet coins (`walletCoins`, with what the
  *   stub chain moved), one coin object each; USDC sits in the address balance (Sui's gasless transfer draws from
  *   it). Any other owner or coin holds nothing. Trades and withdrawals build their transactions from these.
@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase58, toBase64 } from "@mysten/sui/utils";
 
 import { VIEWER } from "./board.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_NAME } from "./header-account.ts";
 import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
 import type { StubLive } from "./route.ts";
 import { heldAtoms, walletCoins } from "./trades.ts";
@@ -123,8 +124,9 @@ const handlers: Record<string, Handler> = {
     if (!target) throw new GrpcStatus(STATUS.NOT_FOUND, "name not found");
     return { record: { id: idOf(`name:${name}`), name, targetAddress: target } };
   },
-  "sui.rpc.v2.NameService/ReverseLookupName"() {
-    throw new GrpcStatus(STATUS.NOT_FOUND, "no default name");
+  "sui.rpc.v2.NameService/ReverseLookupName"({ address }: { address?: string }) {
+    if (address !== ALTERNATE_ADDRESS) throw new GrpcStatus(STATUS.NOT_FOUND, "no default name");
+    return { record: { id: idOf(`name:${ALTERNATE_NAME}`), name: ALTERNATE_NAME, targetAddress: address } };
   },
   "sui.rpc.v2.StateService/GetBalance"(input: { owner?: string; coinType?: string }, live) {
     const coin = coinsOf(live, input.owner ?? "").find((c) => sameType(c.coinType, input.coinType ?? ""));
