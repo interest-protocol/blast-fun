@@ -360,6 +360,12 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
   return [celebration, land] as const;
 }
 
+/** Keep the same footprint during progress and wallet funding, including a retry. */
+function launchSheetClass(state: LaunchState) {
+  const active = state.publishedLaunchId === null && (state.publishError === null || state.deposit !== null);
+  return `${cx("cr-sheet")} ${lcx("lc-launch-sheet", active && "lc-active-sheet")}`;
+}
+
 /** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
 export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; onLaunch: () => void }>) {
   const done = state.publishedLaunchId !== null;
@@ -379,7 +385,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   const note = state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
-    <Sheet className={`${cx("cr-sheet")} ${lcx("lc-launch-sheet")}`} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
