@@ -77,6 +77,7 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   const coin = row("PICO");
   const count = coin.locator("[data-holder-count]");
   await count.locator("svg").waitFor();
+  assert.ok(await count.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
   for (const ticker of ["PICO", "MOON"]) {
     assert.ok(await row(ticker).locator(".lr-l1 .lr-tk").evaluate((node) => node.scrollWidth <= node.clientWidth), ticker);
   }

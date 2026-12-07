@@ -114,7 +114,6 @@
   [data-blast-ui] .row .holderCount {
     inline-size: 2.375rem;
     gap: .125rem;
-    font-size: .6875rem;
   }
 
   [data-blast-ui] .row .holderCount > svg {
