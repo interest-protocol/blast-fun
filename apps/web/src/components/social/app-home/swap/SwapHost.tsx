@@ -142,7 +142,7 @@ function SwapSession(props: SessionProps) {
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
-  const { route, routeFailure } = useCurveRoute(pair, request, active, migrated);
+  const { route, routeFailure, retryRoute } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
@@ -179,7 +179,7 @@ function SwapSession(props: SessionProps) {
     );
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair, routeFailure)} state={state} />;
-  return <AggregatorSwap ended={ended} flipTo={flipTo} state={state} />;
+  return <AggregatorSwap ended={ended} flipTo={flipTo} retryRoute={retryRoute} state={state} />;
 }
 
 /** Both Swap entry points observe the same Home ranking and its retry state. */
@@ -208,21 +208,22 @@ type RouteFailure = Readonly<{ message: string; retry: () => void }>;
 /** Resolve the selected coin from a known launch or the shared curve lookup before allowing a trade. */
 function useCurveRoute(
   pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
-): Readonly<{ route: CurveRoute; routeFailure: RouteFailure | null }> {
+): Readonly<{ route: CurveRoute; routeFailure: RouteFailure | null; retryRoute: (() => void) | null }> {
   const setup = use(CurveTradeSetupContext);
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, lookup } = useCurveSelection(coinType, request, active, migrated);
+  const { selection, lookup, retry } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
   const routeFailure = route.kind === "pending" && lookup.fetchStatus === "idle" && lookup.isError ? {
     message: publicErrorMessage(lookup.error, "Trade route didn’t load."),
-    retry: () => { void lookup.refetch({ cancelRefetch: false }); },
+    retry,
   } : null;
-  return { route, routeFailure };
+  const retryRoute = selection?.launchId === null && coinType !== null && !migrated.has(coinType) ? retry : null;
+  return { route, routeFailure, retryRoute };
 }
 
-/** A known launch or successful lookup fixes the route until the selected coin changes. */
+/** Hold a resolved route for the selected coin until the trader rechecks an unavailable quote. */
 function useCurveSelection(
   coinType: string | null, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
 ) {
@@ -239,7 +240,11 @@ function useCurveSelection(
     launchId: lookup.data ?? null,
   });
   if (next !== selection) setSelection(next);
-  return { selection: next, lookup };
+  const retry = () => {
+    void lookup.refetch({ cancelRefetch: false });
+    setSelection(null);
+  };
+  return { selection: next, lookup, retry };
 }
 
 /** Draw the pair without allowing execution until the route is known. */
@@ -253,7 +258,12 @@ function waitingControls(pair: SwapPair, failure: RouteFailure | null): SwapCont
 }
 
 /** The V1 swap controller over the dialog's pair: the aggregator's quotes and the one trade path. */
-function AggregatorSwap({ state, ended, flipTo }: Readonly<{ state: ViewState; ended: (end: SwapTradeEnd) => void; flipTo: (next: TradeAmount) => void }>) {
+function AggregatorSwap({ state, ended, flipTo, retryRoute }: Readonly<{
+  state: ViewState;
+  ended: (end: SwapTradeEnd) => void;
+  flipTo: (next: TradeAmount) => void;
+  retryRoute: (() => void) | null;
+}>) {
   const { amountsHidden } = useShellPrefs();
   const { active, pair, field, setField } = state;
   const { trading, walletFee } = useSwapTrading(active, ended);
@@ -263,7 +273,16 @@ function AggregatorSwap({ state, ended, flipTo }: Readonly<{ state: ViewState; e
     slippageBps: state.slippageBps ?? undefined,
     focus: focusKey(pair), onFlip: flipTo, onPick: () => undefined, trading, walletFee, hidden: amountsHidden, focusAmount: false,
   });
-  return <SwapView controls={controls} state={state} />;
+  // Recheck the launch after an unavailable quote only on an explicit press, with no trade in progress.
+  const idle = state.counting === null && !controls.locked && !controls.waiting;
+  const quoteFailed = controls.rateState === "failed" && !controls.hasQuote;
+  const canRetry = retryRoute !== null && idle && quoteFailed && !controls.cta.enabled;
+  const shown = canRetry ? {
+    ...controls,
+    cta: { label: "Retry", enabled: true, busy: false, action: "retry" as const },
+    press: retryRoute,
+  } : controls;
+  return <SwapView controls={shown} state={state} />;
 }
 
 function SwapView({ controls, state }: Readonly<{ controls: SwapControls; state: ViewState }>) {

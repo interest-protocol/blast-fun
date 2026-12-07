@@ -113,19 +113,38 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
 });
 
-test("desktop: a coin picked from Swap uses its resolved bonding curve", async (t) => {
+test("desktop: Retry discovers a picker coin's curve after an unavailable swap quote", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-  const [page] = await Promise.all([
-    swapFor(home, CURVE_COIN),
-    home.page.waitForResponse((response) => {
-      const path = new URL(response.url()).pathname;
-      return path.includes("/market/coins/") && sameType(decodeURIComponent(path.split("/").at(-1)!), coin.coinType) && response.ok();
-    }),
-  ]);
-  await swapDialog(page).getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
-  await swapDialog(page).getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
-  assert.deepEqual(home.wallet.requests(), [], "reading the curve asks nothing of the wallet");
+  await aggregatorDown(home);
+  let failedQuotes = 0;
+  await home.page.route("**/api/social/trades/quote", (route) => {
+    failedQuotes++;
+    return route.fulfill({ status: 422, json: { error: { code: "pool_unavailable", message: "No route available." } } });
+  });
+  let showCurve = false;
+  let resolved = 0;
+  await home.page.route((url) => url.pathname.includes("/market/coins/")
+    && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
+    resolved++;
+    if (showCurve) return route.fallback();
+    const response = await route.fetch();
+    const summary = await response.json();
+    const pool = summary.current_pool.replace(/^blast_curve:/, "cetus:");
+    return route.fulfill({ response, json: { ...summary, current_pool: pool, pools: [pool] } });
+  });
+
+  const dialog = swapDialog(await swapFor(home, CURVE_COIN));
+  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+  await retry.waitFor({ timeout: 15_000 });
+  assert.equal(resolved, 1, "the picker used the dedicated route read before quoting");
+  assert.ok(failedQuotes > 0, "Retry appeared after the aggregator rejected the quote");
+  showCurve = true;
+  await retry.click();
+  await dialog.getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
+  await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
+  assert.equal(resolved, 2, "Retry refreshed the route for the same selected coin");
+  assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
 });
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
