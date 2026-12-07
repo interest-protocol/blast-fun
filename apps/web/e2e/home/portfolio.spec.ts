@@ -279,10 +279,20 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
+  await home.page.setViewportSize({ width: 320, height: 844 });
   const copy = home.page.locator("header").getByRole("button", { name: /Copy active wallet address/ });
   await copy.click({ timeout: 20_000 });
   assert.equal(await home.readClipboard(), VIEWER.address);
-  await home.page.locator("header .mp").click({ timeout: 20_000 });
+  const pill = home.page.locator("header .mp");
+  await pill.locator(".mp-d").waitFor();
+  assert.ok(await pill.evaluate((button) => {
+    const { left, right } = button.getBoundingClientRect();
+    return [...button.querySelectorAll(".mp-v, .mp-d")].every((part) => {
+      const bounds = part.getBoundingClientRect();
+      return bounds.left >= left && bounds.right <= right && part.scrollWidth <= Math.ceil(bounds.width);
+    });
+  }), "the balance and 24-hour change fit in the pill");
+  await pill.click();
   const wallet = home.page.locator("#wl-sheet");
   await wallet.locator(".wl-tot").waitFor();
   assert.match(await wallet.locator(".wl-v").innerText(), /^\$[\d,]+\.\d\d$/);

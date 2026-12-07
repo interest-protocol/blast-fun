@@ -34,6 +34,26 @@
   text-overflow: ellipsis;
 }
 
+[data-blast-ui] .bar.bar :global(.mp.num) {
+  flex-shrink: 0;
+  max-inline-size: 55%;
+}
+
+[data-blast-ui] .bar.bar :global(.mp.num > .mp-v) {
+  min-inline-size: 0;
+}
+
+@media (max-width: 360px) {
+  [data-blast-ui] .bar.bar {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+
+  [data-blast-ui] .bar.bar :global(.mp.num) {
+    padding-inline: 8px;
+  }
+}
+
 [data-blast-ui] .dock.dock {
   flex: 0 0 auto;
   gap: 2px;
