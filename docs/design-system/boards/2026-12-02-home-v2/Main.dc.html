@@ -1613,7 +1613,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
    of all today's change, because it is the only figure here, and a trader can still read it in the
    sheet. */
 .k-dock[data-fit~="links"] .bb-tools>a{display:none}
-.k-dock[data-fit~="keys"] .bb-tools>div:nth-of-type(2){display:none}
 .k-dock[data-fit~="sound"] .bb-tools{display:none}
 .k-dock[data-fit~="move"] .pf-io{display:none}
 .k-dock[data-fit~="today"] .pf-d{display:none}
@@ -2210,7 +2209,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </ul>
 </section>
 </sc-if>
-<footer class="k-glass k-dock" aria-label="Portfolio and quick buy" style="padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px">
+<footer class="k-glass k-dock" aria-label="Portfolio and quick buy" style="position: relative; padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px">
 <div class="pf-l">
 <button type="button" id="pf-b" class="pf-b" aria-label="{{pfAria}}" aria-expanded="{{pfOpenStr}}" aria-controls="pf-sheet" aria-keyshortcuts="{{kPfKs}}" onClick="{{togglePf}}"><span class="k-key kt-b" aria-hidden="true">{{kPf}}</span><span class="num pf-v" aria-hidden="true">{{pfWhole}}<small>{{pfCents}}</small></span><span class="k-delta num pf-d" aria-hidden="true" data-dir="{{pfDir}}" data-fx="{{pfFx}}">{{pfChg}}</span><svg class="pf-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button>
 <div class="pf-io">
@@ -2262,6 +2261,12 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 <div>
 <button type="button" class="k-ib xs muted" id="ky-b" aria-label="Hotkeys" title="Hotkeys" aria-haspopup="dialog" aria-expanded="{{kyOpenStr}}" aria-keyshortcuts="{{kHelpKs}}" onClick="{{toggleKeys}}"><span class="k-key kt-b" aria-hidden="true">{{kHelp}}</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"></path></svg></button>
+</div>
+<a class="k-ib xs muted" href="#" aria-label="X" title="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a>
+<a class="k-ib xs muted" href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.5M21 4l-3 16-9-6.5M21 4 9 13.5V19l3-3"></path></svg></a>
+</div>
+</div>
+<div style="position: absolute; inset: 6px 8px 6px auto; width: 0">
 <sc-if value="{{kyOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close hotkeys" onClick="{{closeKeysFn}}"></button>
 <div class="{{kyCls}}" id="ky-pop" role="dialog" aria-labelledby="ky-t">
@@ -2280,10 +2285,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 </sc-if>
 <span class="vh" role="status">{{kyLive}}</span>
-</div>
-<a class="k-ib xs muted" href="#" aria-label="X" title="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a>
-<a class="k-ib xs muted" href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.5M21 4l-3 16-9-6.5M21 4 9 13.5V19l3-3"></path></svg></a>
-</div>
 </div>
 </footer>
 </div>
@@ -2565,7 +2566,7 @@ class Component extends DCLogic {
   dockFit() {
     var dock = document.querySelector('.k-dock');
     if (!dock) { return; }
-    var steps = ['links', 'keys', 'sound', 'move', 'today'];
+    var steps = ['links', 'sound', 'move', 'today'];
     var was = dock.getAttribute('data-fit') || '', dropped = was === '' ? 0 : was.split(' ').length;
     for (var n = 0; n <= steps.length; n++) {
       dock.setAttribute('data-fit', steps.slice(0, n).join(' '));
@@ -3860,7 +3861,7 @@ class Component extends DCLogic {
   }
   openKeys(on) {
     this.setState({ kyPop: on, kyIn: on, kyEdit: null, kyErr: null, kyMsg: '', sndPop: false, lanePop: null, srch: false, tabsPop: false, filters: false });
-    if (on) { this.settleIn('kyIn'); this.tbFocus('#ky-pop .tb-kb'); } else { this.tbFocus('#ky-b'); }
+    if (on) { this.settleIn('kyIn'); this.tbFocus('#ky-pop .tb-kb'); } else { this.tbFocus('.k-dock[data-fit~="sound"] .bb-swap, #ky-b'); }
   }
   // What each hotkey does. Returns false when there is nothing to do here (List / Grid on a tab without it).
   kyRun(act) {

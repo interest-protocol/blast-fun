@@ -17,7 +17,7 @@ export type HomeSearchProps = Readonly<{
   coins: readonly HomeCoinView[];
   /** The page clock, for post ages. */
   nowMs: number;
-  /** The Hotkeys panel's key and opener, for the footer's Hotkeys button. */
+  /** The Hotkeys panel's key and opener, for the shortcut guide in Search. */
   helpKey?: string;
   onHotkeys?: () => void;
 }>;

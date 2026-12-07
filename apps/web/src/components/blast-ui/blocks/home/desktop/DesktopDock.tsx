@@ -10,10 +10,11 @@ import { IconButton, IconButtonLink } from "../../../kit/IconButton.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { SoundIcon, SwapIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { DocsIcon, KeyboardIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { DocsIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import { useDockFit } from "./dock-fit.ts";
 import styles from "./DesktopDock.module.css";
 import { DesktopPortfolio, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
@@ -48,14 +49,14 @@ export type DesktopDockSound = Readonly<{
 
 export type DesktopDockHotkeys = Readonly<{
   keys: HomeHotkeys;
-  /** The tabs in the user's order: the popover's Tabs group follows it. */
+  /** The tabs in the user's order: the dialog's Tabs group follows it. */
   tabOrder: readonly DesktopHomeTab[];
   /** The keys after a change or Reset; the screen keeps them (the board saves "blast.keys"). */
   onChange: (keys: HomeHotkeys) => void;
   /** Actions the screen does not offer yet (Blast mode): their rows stay out; their keys still clash. */
   hidden?: readonly HomeAction[];
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }>;
 
 export type DesktopDockProps = Readonly<{
@@ -85,7 +86,7 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
  * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
- * then the quick-buy amount, the pay coin with your balances, Swap, Sound, Hotkeys and links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys popover
+ * then the quick-buy amount, the pay coin with your balances, Swap, Sound and links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys dialog
  * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
  * the board's own toast region is left out.
  */
@@ -125,9 +126,6 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                 <div>
                   <SoundButton hotkey={keys.sound} sound={sound} />
                 </div>
-                <div>
-                  <HotkeysButton hotkeys={hotkeys} />
-                </div>
                 <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
                 <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
               </div>
@@ -137,6 +135,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
         </Glass>
         )}
       </DesktopPortfolio>
+      <HotkeysDialog hotkeys={hotkeys} />
       <span className="vh" role="status">{announce}</span>
     </div>
   );
@@ -259,25 +258,19 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
   );
 }
 
-function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
+function HotkeysDialog({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
   const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
-  const [own, setOwn] = useState(false);
   const [editing, setEditing] = useState<HotkeyId | null>(null);
   const [error, setError] = useState<Readonly<{ id: HotkeyId; text: string }> | null>(null);
   const [message, setMessage] = useState("");
   const uid = useId();
-  const popId = `${uid}-pop`;
-  const shown = hotkeys.open ?? own;
-  // The board lands on the first key when the popover opens.
-  useLandFocus(shown, popId, ".tb-kb");
-  const help = keys.actions.help;
+  const dialogId = `${uid}-dialog`;
 
   const setOpen = (open: boolean) => {
-    setOwn(open);
     setEditing(null);
     setError(null);
     setMessage("");
-    hotkeys.onOpenChange?.(open);
+    hotkeys.onOpenChange(open);
   };
 
   const capture = (id: HotkeyId) => (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -316,24 +309,21 @@ function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
   ];
 
   return (
-    <KitPopover onOpenChange={setOpen} open={shown}>
-      <KitPopoverTrigger render={
-        <IconButton aria-keyshortcuts={keyShortcuts(help)} aria-label="Hotkeys" hotkey={{ key: help }} size="xs" title="Hotkeys" tone="muted">
-          <KeyboardIcon />
-        </IconButton>
-      } />
-      <KitPopoverPopup className="ky-pop" id={popId} placement="above-end" solid>
-        <div className="tb-hd">
-          <KitPopoverTitle>Hotkeys</KitPopoverTitle>
-          <KitButton aria-disabled={!hotkeysChanged(keys)} size="sm" variant="text"
-            onClick={() => {
-              onChange(DEFAULT_HOTKEYS);
-              setEditing(null);
-              setError(null);
-              setMessage("Hotkeys reset");
-              document.getElementById(popId)?.querySelector<HTMLElement>(".tb-kb")?.focus();
-            }}>Reset</KitButton>
-        </div>
+    <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId}>
+        <KitDialogHeader>
+          <div className={styles.hotkeysHeader}>
+            <KitDialogTitle>Hotkeys</KitDialogTitle>
+            <KitButton aria-disabled={!hotkeysChanged(keys)} size="sm" variant="text"
+              onClick={() => {
+                onChange(DEFAULT_HOTKEYS);
+                setEditing(null);
+                setError(null);
+                setMessage("Hotkeys reset");
+                document.getElementById(dialogId)?.querySelector<HTMLElement>(".tb-kb")?.focus();
+              }}>Reset</KitButton>
+          </div>
+        </KitDialogHeader>
         {groups.map((group, index) => (
           <div className="ky-g" key={group.title}>
               <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
@@ -363,7 +353,7 @@ function HotkeysButton({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
           </div>
         ))}
         <span className="vh" role="status">{message}</span>
-      </KitPopoverPopup>
-    </KitPopover>
+      </KitDialogPopup>
+    </KitDialog>
   );
 }
