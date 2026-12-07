@@ -113,7 +113,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, sound, hotk
                   // A local static icon at a fixed size.
                   // eslint-disable-next-line @next/next/no-img-element
                   icon: <img alt="" className={styles.payIcon} height={16} src={PAY_COIN_ICON[coin]} width={16} />,
-                  label: <span className={styles.payLabel}>{coin}{balance ? <span>{balance}</span> : null}</span>,
+                  label: <span className={styles.payLabel}>{coin}{balance ? <span title={balance}>{balance}</span> : null}</span>,
                   "aria-label": balance ? `Pay with ${coin}, balance ${balance}` : `Pay with ${coin}`,
                   className: "num",
                 };

@@ -245,6 +245,35 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
   }
 });
 
+test("desktop: long footer balances leave Swap reachable at the desktop breakpoint", async (t) => {
+  const { page } = await openHome(t, {
+    frame: "desktop",
+    signedIn: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "999999999.999999", pay: "sui" })) },
+  });
+  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
+  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
+  const balances = ["0.000000001", "18,446.74B"];
+  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
+  await assertEventually(async () => await options.count() === 2, "both currency balances");
+  await footer.getByRole("button", { name: /^Quick buy amount: 999999999\.999999/ }).waitFor();
+  // Exercise the layout with the longest displayed balances near the wallet's atom limits.
+  await options.evaluateAll((buttons, values) => buttons.forEach((button, index) => {
+    const balance = button.querySelector(":scope > span > span");
+    if (!balance) throw new Error("Missing balance");
+    balance.textContent = values[index]!;
+  }), balances);
+  await page.setViewportSize({ width: 761, height: 900 });
+  const swap = footer.getByRole("button", { name: "Swap", exact: true });
+  await assertEventually(() => swap.evaluate((button) => {
+    const dock = button.closest("footer")!;
+    return dock.scrollWidth <= dock.clientWidth + 1
+      && button.getBoundingClientRect().right <= dock.getBoundingClientRect().right;
+  }), "the narrow footer fits including Swap");
+  await swap.click();
+  await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
+});
+
 test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes: Request[] = [];
