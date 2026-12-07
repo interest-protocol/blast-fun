@@ -18,7 +18,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
-import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
+import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { HOME_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
@@ -232,29 +232,6 @@ function windowOf(row: CoinRow, bands: readonly BandRow[], index: number, name: 
 }
 
 const ATOMS = /^(0|[1-9][0-9]*)$/;
-
-const PRICE = /^(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
-
-/**
- * The USD value of each `[atoms, price, decimals]` side, summed exactly, to
- * two places, half up: `Σ atoms × price ÷ 10^decimals`. Null when a side is
- * unpriced or malformed.
- */
-export function usdOfSides(sides: readonly (readonly [string | null, string | null, number])[]): string | null {
-  const terms: { numerator: bigint; scale: number }[] = [];
-  for (const [atoms, price, decimals] of sides) {
-    if (atoms === null || !ATOMS.test(atoms) || price === null || !Number.isInteger(decimals) || decimals < 0) return null;
-    const match = PRICE.exec(price);
-    if (!match) return null;
-    const fraction = match[2] ?? "";
-    terms.push({ numerator: BigInt(match[1]! + fraction) * BigInt(atoms), scale: fraction.length + decimals });
-  }
-  const scale = Math.max(0, ...terms.map((term) => term.scale));
-  const numerator = terms.reduce((sum, term) => sum + term.numerator * 10n ** BigInt(scale - term.scale), 0n) * 100n;
-  const divisor = 10n ** BigInt(scale);
-  const text = ((2n * numerator + divisor) / (2n * divisor)).toString().padStart(3, "0");
-  return `${text.slice(0, -2)}.${text.slice(-2)}`;
-}
 
 /** The pool's reserves from the coin's row; null until blast-infra has read the pool. */
 function poolOf(row: CoinRow): HomeCoinMarket["pool"] {

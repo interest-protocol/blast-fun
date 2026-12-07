@@ -1,3 +1,4 @@
+import { addExact, exactAtoms, exactDecimal, exactText, fixedExact, multiplyExact, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 
 /**
@@ -14,6 +15,21 @@ import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presa
 export { fdvOf } from "@blast/core/modules/social/prices/valuation.ts";
 
 const ATOMS = /^(0|[1-9][0-9]*)$/;
+
+/** USD value of each reserve and its unit price. Round the sum only when requested. */
+export function usdOfSides(
+  sides: readonly (readonly [string | null, string | null, number])[],
+  precision: "cents" | "exact" = "cents",
+): string | null {
+  let total = ZERO_EXACT;
+  for (const [atoms, price, decimals] of sides) {
+    const balance = exactAtoms(atoms, decimals);
+    const unitPrice = exactDecimal(price);
+    if (!balance || !unitPrice) return null;
+    total = addExact(total, multiplyExact(balance, unitPrice));
+  }
+  return precision === "cents" ? fixedExact(total, 2) : exactText(total);
+}
 
 type PresaleSupplyTerms = Pick<PresaleTerms, "supply" | "burnable">;
 

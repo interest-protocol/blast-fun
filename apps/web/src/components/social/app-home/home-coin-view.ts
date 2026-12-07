@@ -132,6 +132,20 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
 }
 
+export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
+  const liquidity = row.pool_liquidity;
+  return liquidity?.pool_key === row.pool_key ? liquidity : undefined;
+}
+
+function poolLiquidityView(row: AppHomeCoin) {
+  const liquidity = currentPoolLiquidity(row);
+  if (!liquidity) return undefined;
+  const text = readableUsd(liquidity.usd);
+  if (text === "—") return undefined;
+  const venue = liquidity.pool_key.startsWith("cetus:") ? "Cetus" : "Bluefin";
+  return { text, label: `${venue} pool liquidity: ${text}` };
+}
+
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsd(cap);
@@ -166,6 +180,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     verified: row.verified_team === true,
     activity: {
       volume: figures.volume,
+      liquidity: poolLiquidityView(row),
       dexSwaps: figures.dexTrades === null ? undefined : {
         text: shortQty(figures.dexTrades),
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,

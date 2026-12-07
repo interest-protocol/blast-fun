@@ -1,7 +1,7 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
-import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { MIGRATOR_POOL_KEY, POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
@@ -67,7 +67,7 @@ import {
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
-import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
+import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
   HOME_DUST_USD,
@@ -522,28 +522,57 @@ type MobileMarketInputs = Readonly<{
   coin_type: string;
   open_usd: string | null;
   escrowed: string | null;
+  coin_reserve: string | null;
+  quote_reserve: string | null;
+  reserves_as_of_ms: string | null;
+  quote_usd: string | null;
+  quote_as_of_ms: string | null;
 }>;
 
 /**
- * Read the opening price and outstanding vesting for the trading rows on this page. The hour opens at the last price
- * at or before its start, however long the coin was quiet before it, as the day does.
+ * Read the hourly opening price and outstanding vesting for this page. For live Home,
+ * also value the reserves of the exact pool the row identifies.
  */
-const MOBILE_MARKET_SQL = `SELECT coin.presale_id, coin.coin_type, trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed
-  FROM unnest($1::text[], $2::text[]) AS coin(coin_type, presale_id)
+const MOBILE_MARKET_SQL = `SELECT coin.presale_id, coin.coin_type,
+    trim_scale(opening.usd_price)::text AS open_usd, vesting.escrowed,
+    reserves.coin_reserve::text, reserves.quote_reserve::text, reserves.timestamp_ms::text AS reserves_as_of_ms,
+    trim_scale(quote.usd_price)::text AS quote_usd, quote.as_of_ms::text AS quote_as_of_ms
+  FROM unnest($1::text[], $2::text[], $4::text[], $5::text[], $6::text[]) AS coin(coin_type, presale_id, pool_id, venue, quote_type)
   LEFT JOIN LATERAL (${rollingPriceAtSql("coin.coin_type", "$3::bigint")}) opening ON TRUE
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("coin.presale_id")}
-  ) vesting ON coin.presale_id IS NOT NULL`;
+  ) vesting ON coin.presale_id IS NOT NULL
+  LEFT JOIN chain_read_v1.pool_reserves reserves
+    ON reserves.pool_id = coin.pool_id AND reserves.venue = coin.venue
+    AND reserves.coin_type = coin.coin_type AND reserves.quote_type = coin.quote_type
+  LEFT JOIN ${displayPriceOf("reserves.quote_type")} quote ON reserves.pool_id IS NOT NULL`;
 assertChainReadThroughViews(MOBILE_MARKET_SQL);
 
-async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number) {
+async function readMobileMarket(db: ReadableDatabase, trading: readonly FactsRow[], hourStart: number, includeLiquidity: boolean) {
   if (trading.length === 0) return new Map<string, MobileMarketInputs>();
   const { rows } = await db.read<MobileMarketInputs>(MOBILE_MARKET_SQL, [
     trading.map((coin) => coin.coin_type),
     trading.map((coin) => coin.presale_id),
     hourStart,
+    trading.map((coin) => includeLiquidity && !isFillingCurve(coin) ? coin.pool_id : null),
+    trading.map((coin) => coin.venue),
+    trading.map((coin) => coin.quote_type),
   ]);
   return new Map(rows.map((row) => [row.presale_id ?? row.coin_type, row]));
+}
+
+function poolLiquidityOf(
+  coin: HomeCoin, market: MobileMarketInputs | undefined, poolKey: string | null, nowMs: number,
+): HomeCoin["pool_liquidity"] {
+  if (poolKey === null || !MIGRATOR_POOL_KEY.test(poolKey) || market?.reserves_as_of_ms == null) return undefined;
+  const reservesAt = Number(market.reserves_as_of_ms);
+  if (!Number.isSafeInteger(reservesAt) || reservesAt <= 0 || reservesAt > nowMs) return undefined;
+  const quote = observedHomePrice(market.quote_usd, market.quote_as_of_ms, nowMs);
+  const usd = usdOfSides([
+    [market.coin_reserve, coin.price_usd, coin.decimals],
+    [market.quote_reserve, quote?.price ?? null, coin.quote.decimals],
+  ], "exact");
+  return usd === null ? undefined : { chain: "sui", pool_key: poolKey, usd, reserves_as_of_ms: reservesAt };
 }
 
 export type CoinInputs = Readonly<{
@@ -1023,7 +1052,7 @@ export async function assembleCoins(
     termsReader ? step("supplies", () => readSupplies(termsReader, missingSupply, context.signal)) : null,
     step("posts", () => readDiscussionCounts(db, presaleIds)),
     step("sparks", () => readSparks(db, trading, context.nowMs)),
-    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"])) : null,
+    context.includeMobileMarket ? step("mobile_market", () => readMobileMarket(db, trading, context.nowMs - HOME_WINDOW_MS["1h"], context.includeLiveMetrics === true)) : null,
     trackedMarketRead,
   ]);
   const candidateIds = new Set(ids);
@@ -1047,11 +1076,12 @@ export async function assembleCoins(
       : presaleTotalSupply(candidate.facts.total_supply, terms);
     const supply = candidate.facts.supply ?? totalSupply ?? terms?.supply.total ?? null;
     const trackedMarket = candidate.facts.tracked_pool_only ? trackedMarkets?.[candidate.coinType] : undefined;
+    const market = mobileMarket?.get(id);
     const indexed = coinOf({
       facts: candidate.facts, activity, score: candidate.score, nowMs: context.nowMs, supply, totalSupply, posts: posts.get(id) ?? 0, spark: sparks.get(id) ?? [],
       // A tracked pool coin's live supply is the node's, as for its market cap.
       top_holders: topHoldersOf(holders.get(candidate.facts.coin_type) ?? [], supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, people.identities),
-      mobileMarket: mobileMarket?.get(id),
+      mobileMarket: market,
       includeLiveInputs: context.includeLiveInputs,
       includeCurve: context.includeCurve,
       rollingChangeClockMs: context.includeRollingChange ? bounds.clockMs : undefined,
@@ -1063,14 +1093,17 @@ export async function assembleCoins(
     const dex = dexVolumes?.get(candidate.coinType);
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     if (!dex && !context.includeLiveMetrics) return coin;
+    const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
+    const liquidity = poolLiquidityOf(coin, market, poolKey, context.nowMs);
     return {
       ...coin,
       ...coverage,
+      ...(liquidity && { pool_liquidity: liquidity }),
       ...(coverage?.holder_observation && {
         holders: coverage.holder_observation.holders,
         holders_as_of_ms: coverage.holder_observation.holders === null ? null : coverage.holder_observation.as_of_ms,
       }),
-      ...(context.includeLiveMetrics && { pool_key: livePoolKey(candidate.facts) }),
+      ...(context.includeLiveMetrics && { pool_key: poolKey }),
       ...(dex && {
         dex_volume: dex.volume,
         ...(context.includeDexSwaps && !candidate.sale ? { dex_swaps: dex.swaps } : {}),

@@ -16,7 +16,11 @@ const facts: FactsRow = {
 const item = (row: FactsRow) => coinOf({
   facts: row, activity: { scope: "pool", window: "24h", from_ms: 0, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: null, preview: [] },
   score: 0, nowMs: NOW, supply: row.supply, totalSupply: row.total_supply, posts: 0, spark: [], top_holders: { holders: [], share_bps: null },
-  mobileMarket: { presale_id: row.presale_id, coin_type: row.coin_type, open_usd: "1", escrowed: null }, includeLiveInputs: true,
+  mobileMarket: {
+    presale_id: row.presale_id, coin_type: row.coin_type, open_usd: "1", escrowed: null,
+    coin_reserve: null, quote_reserve: null, reserves_as_of_ms: null, quote_usd: null, quote_as_of_ms: null,
+  },
+  includeLiveInputs: true,
 });
 
 // Fails if a curve in its opening round or a presale not trading yet shows a price, cap or FDV, or a settled coin loses them.

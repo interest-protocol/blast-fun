@@ -1,6 +1,5 @@
 /*
- * Trending's table rows from the Home read and its live figures: the board's columns, each said
- * aloud, with the columns no read carries (liquidity, rank moves, a 7 day chart) left out.
+ * Trending's table rows from the Home read and its live figures.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
@@ -11,7 +10,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, isNewInWindow, marketCapOf, SPOKEN_WINDOW, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, isNewInWindow, marketCapOf, SPOKEN_WINDOW, windowHasTrades } from "../home-coin-view";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
@@ -91,6 +90,7 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     chartSay: dayChange ? `Price ${dayChange.text} over 24 hours` : "Price over 24 hours",
     volume: figures.volume.text,
     volumeLabel: figures.volume.label,
+    liquidity: coin.activity?.liquidity?.text ?? null,
     holders: figures.holders === null ? null : countText(figures.holders),
     trades: tradesView(row, figures, timeframe),
     quickBuy,
@@ -107,6 +107,7 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "c1": return windowMove(row, figures, timeframe);
     case "c2": return windowMove(row, other, OTHER_WINDOW[timeframe]);
     case "vol": return number(figures.volume.usd);
+    case "liq": return number(currentPoolLiquidity(row)?.usd ?? null);
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
     case "tx": return figures.dexTrades ?? trackedTrades(row, timeframe);

@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   min-width: 0;
   column-gap: 0.5rem;
-  color: var(--c-muted);
+  color: var(--c-muted, #98989F);
   font-size: 0.75rem;
   line-height: 1rem;
   white-space: nowrap;

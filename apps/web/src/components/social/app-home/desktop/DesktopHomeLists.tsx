@@ -331,7 +331,7 @@ export function TrendingPanel({ board, view, window, onWindow, filter, presses, 
         quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
       });
     });
-    return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity={false} motionVersion={page.motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
       sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => setPicked({ order: sort, sort: nextTableSort(tableSort, key) })} />;

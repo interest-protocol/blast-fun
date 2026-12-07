@@ -2231,6 +2231,32 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     assert.equal((await appHome("?window=7d")).status, 400);
   }));
 
+test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
+  withFixture(async ({ admin, appHome, discover, now }) => {
+    const orbit = coinOf(P.orbit, "ORBIT");
+    const eman = coinOf(P.eman, "EMAN");
+    const reservesAt = now - MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_reserves
+      (coin_type, quote_type, presale_id, pool_id, venue, coin_reserve, quote_reserve, checkpoint, timestamp_ms)
+      VALUES ($1, $2, $3, $4, 'cetus', '900000000000000', '45000000000', 49990, $5),
+             ($6, $2, $7, $4, 'cetus', '900000000000000', '45000000000', 49990, $5)`,
+    [orbit, QUOTE, P.orbit, hex("9001"), reservesAt, eman, P.eman]);
+    const [page, trending, withoutLive] = await Promise.all([
+      appHome("?window=24h&live_metrics=1").then((response) => ok<AppHome>(response, "app-home")),
+      discover("?sort=relevant&limit=50&mobile_market=1&live_metrics=1").then((response) => ok<HomeCoinsPage>(response, "home-coins-page")),
+      discover("?sort=relevant&limit=50&mobile_market=1").then((response) => ok<HomeCoinsPage>(response, "home-coins-page")),
+    ]);
+    const pool = { chain: "sui", pool_key: `cetus:${hex("9001")}`, usd: "90000", reserves_as_of_ms: reservesAt };
+    for (const rows of [page.columns.graduated, trending.coins]) {
+      assert.deepEqual(rows.find((row) => row.coin_type === orbit)?.pool_liquidity, pool);
+      const bluefin = rows.find((row) => row.coin_type === eman);
+      assert.equal(bluefin?.venue, "bluefin");
+      assert.equal(bluefin?.pool_liquidity, undefined);
+    }
+    assert.ok(withoutLive.coins.some((row) => row.coin_type === orbit));
+    assert.ok(withoutLive.coins.every((row) => row.pool_liquidity === undefined));
+  }));
+
 test("App Home: HOT marks the coins with attention in the last five minutes, not the big or busy ones", { skip }, () =>
   withFixture(async ({ admin, appHome, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);

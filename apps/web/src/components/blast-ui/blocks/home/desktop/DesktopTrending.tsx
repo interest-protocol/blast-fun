@@ -133,7 +133,9 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} />
-      {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
+      {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
+        {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
+      </span> : null}
       {holders ? <HoldersCell change={coin.holderChange} count={coin.holders} text={row.holders} /> : null}
       <TradesCell key={`trades-${timeframe}`} trades={row.trades} />
     </div>

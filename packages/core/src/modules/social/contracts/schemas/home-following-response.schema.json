@@ -1205,6 +1205,34 @@
             "as_of_ms"
           ],
           "additionalProperties": false
+        },
+        "pool_liquidity": {
+          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
+          "type": "object",
+          "properties": {
+            "chain": {
+              "type": "string",
+              "const": "sui"
+            },
+            "pool_key": {
+              "type": "string",
+              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "reserves_as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "chain",
+            "pool_key",
+            "usd",
+            "reserves_as_of_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

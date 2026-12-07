@@ -13,7 +13,7 @@ import {
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
-import { POOL_KEY } from "../../launchpad-contract/venues.ts";
+import { MIGRATOR_POOL_KEY, POOL_KEY } from "../../launchpad-contract/venues.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { HOME_V1_WINDOWS } from "./home.ts";
 
@@ -219,6 +219,12 @@ export const homeCoinSchema = z.strictObject({
   holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
   holders_as_of_ms: z.xor([z.null(), feedItemDefinitions.millis]),
   pool_key: z.string().regex(POOL_KEY).nullable().optional().describe("The current market's subscription key. Discover returns it with live_metrics=1."),
+  pool_liquidity: z.strictObject({
+    chain: z.literal("sui"),
+    pool_key: z.string().regex(MIGRATOR_POOL_KEY),
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    reserves_as_of_ms: feedItemDefinitions.millis,
+  }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable."),
   holder_observation: z.strictObject({
     holders: homeIntegerSchema.nonnegative().nullable(),
     market_checkpoint: homeIntegerSchema.nonnegative(),

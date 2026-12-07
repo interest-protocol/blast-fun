@@ -163,6 +163,9 @@ for (const frame of FRAMES) {
     await coinName("Paper Moon").waitFor();
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
+    const liquidity = tab.locator('[title="Cetus pool liquidity: $90K"]');
+    await liquidity.waitFor();
+    assert.equal(await liquidity.count(), 1, "only the coin with indexed reserves shows liquidity");
     if (frame === "desktop") {
       const augustChart = tab.locator('[data-tr="AUG"] svg.k-spark path.ln');
       const history = await augustChart.getAttribute("d");

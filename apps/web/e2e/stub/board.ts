@@ -41,7 +41,7 @@ export const coinTypeOf = (n: number, symbol: string) => {
   return `0x${hex(n + 1)}::${name.toLowerCase()}::${name}`;
 };
 export const launchIdOf = (n: number) => `0x${hex(n + 9_000)}`;
-export const poolOf = (n: number) => `blast_curve:${launchIdOf(n)}`;
+export const poolOf = (coin: BoardCoin) => `${coin.lane === "graduated" ? "cetus" : "blast_curve"}:${launchIdOf(coin.n)}`;
 
 /** A coin whose presale finished and opened its pool: no curve and no launch, its sale's id, and its pool's venue. */
 export type PresaleOf = Readonly<{ presaleId: string; venue: string }>;

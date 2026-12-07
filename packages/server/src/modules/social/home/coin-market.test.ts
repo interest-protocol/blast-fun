@@ -6,8 +6,8 @@ import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, so
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
 import { averageEntryUsd, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
-import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
-import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
+import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
+import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 
@@ -40,6 +40,9 @@ test("gap 8: liquidity is both sides at their prices, summed exactly before it r
   // Each side is a third of a cent: rounded alone each is $0.00, summed exactly they are $0.01.
   assert.equal(usdOfSides([["1", "0.003333", 0], ["1", "0.003334", 0]]), "0.01");
   assert.equal(usdOfSides([["5", "0.001", 0]]), "0.01", "half a cent rounds up");
+  assert.equal(usdOfSides([["1", "1.00", 9], ["0", "1", 6]], "exact"), "0.000000001");
+  assert.equal(usdOfSides([["1", "1.50", 0]], "exact"), "1.5");
+  assert.equal(usdOfSides([["0", "1.00", 9]], "exact"), "0");
   assert.equal(usdOfSides([["0", "0.05", 9], ["0", "1", 6]]), "0.00");
   assert.equal(usdOfSides([["1", null, 0], ["1", "1", 0]]), null, "an unpriced side");
   assert.equal(usdOfSides([["-1", "1", 0]]), null);
