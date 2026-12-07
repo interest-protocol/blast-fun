@@ -36,14 +36,14 @@
 }
 
 @media (max-width: 900px) {
-  .gut.gut.gut { padding-inline: 16px; }
+  .gut.gut.gut { padding-inline: 1rem; }
 }
 
 /* At the last fit step, give the balance only the space left by the amount and Swap. */
 .dock[data-fit~="today"] :global(.bb-right) {
   flex: 0 1 auto;
   min-width: 0;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .dock[data-fit~="today"] .paySegment {
