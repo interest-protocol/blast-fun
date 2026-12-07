@@ -28,7 +28,11 @@ export function PortfolioSell({ name, busy, disabled, onSell, slippagePct, out }
         <BlastMenuTrigger
           aria-label={label}
           disabled={busy || disabled}
-          render={<KitButton className="pf-sb" size="xs" status={busy ? "busy" : undefined} variant="line">Sell</KitButton>}
+          render={(
+            <KitButton className={styles.sellTrigger} size="sm" status={busy ? "busy" : undefined} variant="line">
+              <span className={styles.sellLabel}>Sell</span>
+            </KitButton>
+          )}
         />
       )}
     >

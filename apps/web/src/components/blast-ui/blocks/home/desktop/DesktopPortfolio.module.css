@@ -48,6 +48,9 @@
   white-space: nowrap;
 }
 
+.sellTrigger[aria-busy="true"] .sellLabel { visibility: hidden; }
+.sellTrigger > :global(.k-spin) { position: absolute; inset: 0; margin: auto; pointer-events: none; }
+
 .sellMenu {
   min-inline-size: 5rem;
   padding: 0.25rem;

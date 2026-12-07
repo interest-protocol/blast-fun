@@ -243,6 +243,48 @@ test("desktop: all sell presets fit in a menu without moving the holding or the 
   assert.equal(await sheet(page).isVisible(), true);
 });
 
+test("desktop: Buy and Sell keep the same geometry while a Portfolio trade is pending", async (t) => {
+  const { page, wallet } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  const row = holding(page, "AUG");
+  const sell = row.getByRole("button", { name: "Sell August" });
+  const buy = row.getByRole("button", { name: /Quick buy .* of August/ });
+  const geometry = async () => ({
+    row: await row.boundingBox(),
+    sell: await sell.boundingBox(),
+    buy: await buy.boundingBox(),
+  });
+
+  await openSheet(page);
+  for (const width of [1440, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await buy.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    const before = await geometry();
+
+    for (const [action, label] of [[sell, "Sell"], [buy, "Buy"]] as const) {
+      await action.click();
+      if (action === sell) await sellPreset(page, 50).click();
+      const request = await wallet.next(15_000);
+      const during = await geometry();
+      assert.equal(await action.getAttribute("aria-busy"), "true");
+      assert.ok(await action.locator(".k-spin").isVisible());
+      if (width === 1440 && action === sell) {
+        await wallet.approve();
+        await expectTradeReceipt(page, /Sold AUG/, request);
+      } else {
+        await wallet.reject();
+      }
+      await assertEventually(async () => (await action.getAttribute("aria-busy")) !== "true" && await action.isEnabled(),
+        "the trade control to be available again");
+
+      assert.deepEqual(during, before, `${width}px, ${label} pending`);
+      assert.deepEqual(await geometry(), before, `${width}px, trade ended`);
+      assert.ok(before.sell && before.buy);
+      assert.equal(before.sell.height, before.buy.height, `${width}px, Buy and Sell heights`);
+    }
+  }
+});
+
 test("desktop: picking 50% requests signing immediately for that coin and amount", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes = await watch(home.page, /\/api\/social\/trades\/quote$/);
