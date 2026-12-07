@@ -33,7 +33,7 @@ export type DesktopRailItem = RailItemBase & (Readonly<{ href: string }> | Reado
 export type DesktopRailMoreItem = Readonly<{ label: string; href: string; icon: ReactNode; external?: boolean }>;
 
 export type DesktopRailProps = Readonly<{
-  /** The top group, in order (Home, Swap, Search on the board). */
+  /** The top group, in display order. */
   items: readonly DesktopRailItem[];
   /** The item for the current page: filled, pink icon, `aria-current="page"`. */
   active?: string;
@@ -46,8 +46,8 @@ export type DesktopRailProps = Readonly<{
   onFeedback?: () => void;
   /** Null leaves Blast mode out (no place to go yet). */
   blastMode: Readonly<{ href: string; hotkey?: string }> | null;
-  /** The theme now showing; the button flips it. */
-  theme: Readonly<{ current: "dark" | "light"; onToggle: () => void }>;
+  /** The theme now showing, when the rail owns the toggle. */
+  theme?: Readonly<{ current: "dark" | "light"; onToggle: () => void }>;
   notificationsHref: string;
   /** Signed in: the profile ball. Null leaves it out. */
   profileHref: string | null;
@@ -57,9 +57,8 @@ export type DesktopRailProps = Readonly<{
 }>;
 
 /**
- * The desktop rail: Home, Swap, Search and More on top; feedback, Blast mode, theme,
- * notifications and the profile ball at the foot. Each place shows its name, and its key when it
- * has one, in a tip on hover or keyboard focus.
+ * Primary actions above, notifications and optional utilities below. Each action shows its
+ * name and shortcut in a tip on hover or keyboard focus.
  */
 export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
@@ -75,17 +74,19 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
         ) : null}
       </div>
       <div className={clsx("rail-foot", styles.foot)}>
-        <KitTooltip label="Send feedback">
-          {onFeedback ? (
+        {onFeedback ? (
+          <KitTooltip label="Send feedback">
             <Button aria-haspopup="dialog" aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={onFeedback}>
               <FeedbackIcon />
             </Button>
-          ) : (
-            <Link aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={feedbackHref ?? "/"}>
+          </KitTooltip>
+        ) : feedbackHref ? (
+          <KitTooltip label="Send feedback">
+            <Link aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={feedbackHref}>
               <FeedbackIcon />
             </Link>
-          )}
-        </KitTooltip>
+          </KitTooltip>
+        ) : null}
         {blastMode === null ? null : (
           <KitTooltip hotkey={blastMode.hotkey} label="Blast mode">
             <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press k-tip-host bm", styles.nav)} href={blastMode.href}>
@@ -93,13 +94,13 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
             </Link>
           </KitTooltip>
         )}
-        <KitTooltip label="Theme">
+        {theme ? <KitTooltip label="Theme">
           <Button aria-label={`Theme: ${theme.current}`} className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={theme.onToggle}>
             {/* kit.css shows the moon in dark and the sun in light. */}
             <MoonIcon className="th-moon" />
             <SunIcon className="th-sun" />
           </Button>
-        </KitTooltip>
+        </KitTooltip> : null}
         <KitTooltip label="Notifications">
           <Link aria-label="Notifications" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={notificationsHref}>
             <BellIcon />

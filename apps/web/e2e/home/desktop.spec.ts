@@ -242,6 +242,9 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
     await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
+    const docs = footer.getByRole("link", { name: "Docs, opens in a new tab" });
+    await docs.focus();
+    assert.ok(await docs.evaluate((link) => document.activeElement === link && link.getBoundingClientRect().right <= link.closest("footer")!.getBoundingClientRect().right), `Docs stays reachable at ${width}px`);
   }
 });
 
@@ -356,38 +359,43 @@ test("desktop: Sound turns off from its popover and stays off after a reload", a
   await dockButton(home.page, "Sound, off").waitFor();
 });
 
-test("desktop: the rail's links, More menu, theme and dock links go where the board says", async (t) => {
+test("desktop: Home keeps primary actions on the rail and moves Docs into the footer", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
+  const actions = rail.locator(":is(a,button)[aria-label]");
+  assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
+    "Home", "Search", "Swap", "Vesting", "Notifications",
+  ]);
   assert.equal(await rail.getByRole("link", { name: "Home" }).getAttribute("href"), "/");
+  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/vesting");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
-  await rail.getByRole("button", { name: "More" }).click();
-  const more = page.getByRole("menu", { name: "More" });
-  await more.waitFor();
-  assert.equal(await more.getByRole("menuitem", { name: "Vesting" }).getAttribute("href"), "/vesting");
-  const docs = more.getByRole("menuitem", { name: "Docs, opens in a new tab" });
-  assert.equal(await docs.getAttribute("target"), "_blank");
-  assert.match((await docs.getAttribute("href")) ?? "", /^https:\/\//);
-  await page.keyboard.press("Escape");
-
-  const theme = rail.getByRole("button", { name: /^Theme: / });
-  const was = await theme.getAttribute("aria-label");
-  await theme.click();
-  await assertEventually(async () => (await theme.getAttribute("aria-label")) !== was, "the theme to change");
-
-  await rail.getByRole("button", { name: "Send feedback" }).click();
-  await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
-  await page.keyboard.press("Escape");
-
-  for (const name of ["X", "Telegram"]) {
-    const link = page.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
+  const dock = page.locator('footer[aria-label="Portfolio and quick buy"]');
+  for (const [name, href] of [
+    ["Docs", "https://docs.blast.fun/"],
+    ["X", "https://x.com/blastdotfun"],
+    ["Telegram", "https://t.me/blastdofun"],
+  ]) {
+    const link = dock.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
-    assert.match((await link.getAttribute("href")) ?? "", /^https:\/\//);
+    assert.equal(await link.getAttribute("href"), href);
   }
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
+  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+
+  const trigger = page.getByRole("button", { name: "Preferences", exact: true });
+  const preferences = page.getByRole("menu", { name: "Preferences" });
+  await trigger.click();
+  const theme = preferences.getByRole("menuitem", { name: /^(Light|Dark) theme$/ });
+  const next = await theme.innerText();
+  await theme.click();
+  await trigger.click();
+  await theme.waitFor();
+  assert.notEqual(await theme.innerText(), next);
+  await preferences.getByRole("menuitem", { name: "Feedback" }).click();
+  await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });
 
 test("desktop: tab order moves by keys and is saved", async (t) => {
@@ -616,6 +624,9 @@ test("desktop: the account menu's Feedback opens the feedback sheet", async (t) 
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
   assert.equal(await menu.getByRole("menuitem", { name: "Settings" }).getAttribute("href"), "/settings");
+  await menu.getByRole("menuitem", { name: /^(Light|Dark) theme$/ }).waitFor();
+  assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
+  assert.equal(await home.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await menu.getByRole("menuitem", { name: "Feedback" }).click();
   await home.page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });

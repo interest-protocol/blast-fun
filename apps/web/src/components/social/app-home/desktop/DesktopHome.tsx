@@ -14,13 +14,12 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
-import { HomeIcon, SearchIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
+import { HomeIcon, MoonIcon, SearchIcon, SunIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
-import { DocsIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
 import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
-import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
+import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
@@ -56,11 +55,6 @@ import styles from "./DesktopHome.module.css";
 const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
 const slippageText = (bps: number) => String(bps / 100);
-
-const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
-  [{ label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> }],
-  [{ label: "Docs", href: SITE_DOCS_URL, icon: <DocsIcon />, external: true }],
-];
 
 type DockPopover = "quick-buy" | "sound" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
@@ -121,7 +115,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -153,15 +146,19 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const railItems: readonly DesktopRailItem[] = [
     { id: "home", label: "Home", icon: <HomeIcon />, href: HOME_PATH },
-    { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
     { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: openHomeSearch },
+    { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
+    { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: VESTING_PATH },
+  ];
+  const preferences: readonly DesktopAccountItem[] = [
+    { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
+    { label: "Feedback", icon: <FeedbackIcon />, onPress: () => setFeedback(true) },
   ];
   const account: readonly DesktopAccountItem[] = [
     ...(viewer.callsign ? [{ label: "Profile", href: profilePath(viewer.callsign), icon: <ProfileIcon /> }] : []),
     { label: "Invites", href: INVITES_PATH, icon: <InvitesIcon /> },
-    { label: "Vesting", href: VESTING_PATH, icon: <VestingIcon /> },
     { label: "Settings", href: SETTINGS_PATH, icon: <SettingsIcon /> },
-    { label: "Feedback", icon: <FeedbackIcon />, onPress: () => setFeedback(true) },
+    ...preferences,
   ];
   const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
 
@@ -186,16 +183,13 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail
-        active="home" avatar={avatar.src} avatarCard={avatar.card} blastMode={null} items={railItems} more={RAIL_MORE} moreOpen={moreOpen} notificationsHref={NOTIFICATIONS_PATH}
-        onFeedback={() => setFeedback(true)} onMoreOpenChange={setMoreOpen} profileHref={viewer.callsign ? profilePath(viewer.callsign) : null}
-        theme={{ current: dark ? "dark" : "light", onToggle: () => applyTheme(dark ? "light" : "dark", document.activeElement) }}
-      />
+      <DesktopRail active="home" blastMode={null} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          guestMenu={preferences}
           account={viewer.signedIn ? { avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen, onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.() } : null}
         />
       </div>
@@ -239,7 +233,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           account={dockAccount}
           announce={announce}
           hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }}
-          links={{ x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
+          links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
           pay={PAY_COIN[quick.pay]}
