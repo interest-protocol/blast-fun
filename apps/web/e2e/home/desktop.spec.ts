@@ -339,7 +339,7 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
     assert.equal(hover.filter, "none");
     assert.equal(hover.mutedBolt, true);
     await buy.click();
-    await page.getByText(`Not enough ${currency}.`, { exact: true }).waitFor();
+    await page.locator(".k-toast-text").filter({ hasText: `Not enough ${currency}.` }).waitFor();
   }
   assert.equal(await page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
   assert.deepEqual(tradeRequests, []);

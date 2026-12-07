@@ -227,7 +227,7 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   assert.match(await gridBuy.getAttribute("aria-label") ?? "", /^You have 140\.10 SUI, this buy needs 200/);
   assert.equal(await gridBuy.locator("svg").evaluate((node) => getComputedStyle(node).color), muted);
   await gridBuy.tap();
-  await page.getByText("Not enough SUI.", { exact: true }).waitFor();
+  await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
 });
 
 test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", async (t) => {
