@@ -20,6 +20,7 @@ import {
   reportingReads,
   type ReplayBase,
 } from "../../../packages/core/src/modules/defillama/store.ts";
+import { reportingConnectionUrl } from "../../../packages/core/src/modules/database/topology.ts";
 import { expectedDeployment } from "../../../packages/core/src/modules/launchpad-contract/provenance.ts";
 
 async function main() {
@@ -45,14 +46,14 @@ async function main() {
       throw new Error("DefiLlama source and reporting databases must be separate");
     }
     source = new Pool({
-      connectionString: sourceUrl,
+      connectionString: reportingConnectionUrl(sourceUrl, "DEFILLAMA_SOURCE_DATABASE_URL"),
       max: 1,
       connectionTimeoutMillis: 3000,
       query_timeout: 20_000,
       application_name: "blast-defillama-source",
     });
     reporting = new Pool({
-      connectionString: writeUrl,
+      connectionString: reportingConnectionUrl(writeUrl, "DEFILLAMA_WRITE_DATABASE_URL"),
       max: 1,
       connectionTimeoutMillis: 3000,
       query_timeout: 20_000,
