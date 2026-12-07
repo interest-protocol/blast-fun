@@ -249,6 +249,9 @@ const managed = {
   BLAST_RENDER_APP_DATABASE: "main",
   BLAST_RENDER_REPORTING_DATABASE: "reporting",
   BLAST_RENDER_READER_LOGIN: "committed_reader",
+  BLAST_RENDER_REPORTING_READER_LOGIN: "report_reader",
+  BLAST_RENDER_REPORTING_WRITER_LOGIN: "report_writer",
+  BLAST_RENDER_REPORTING_SOURCE_LOGIN: "report_source",
   DATABASE_URL: managedUrl("runtime"),
   DATABASE_REPLICA_URL: managedUrl("committed_reader"),
   DATABASE_MIGRATION_URL: managedUrl("schema_owner"),
@@ -301,7 +304,27 @@ test("Render refuses a migration login shared by the reader or verifier", () => 
   assert.throws(() => partnerVerifierPooledUrl({ ...managed, PARTNER_VERIFIER_DATABASE_URL: migrate }), /different logins/);
 });
 
+test("Render reporting pins the API, publisher and source principals across processes", () => {
+  for (const [name, login, db] of [
+    ["DEFILLAMA_READ_DATABASE_URL", "report_reader", "reporting"],
+    ["DEFILLAMA_WRITE_DATABASE_URL", "report_writer", "reporting"],
+    ["DEFILLAMA_SOURCE_DATABASE_URL", "report_source", "main"],
+  ] as const) {
+    const url = managedUrl(login, db);
+    assert.equal(reportingConnectionUrl(url, name, managed), url);
+    assert.throws(() => reportingConnectionUrl(managedUrl("unexpected", db), name, managed), /dedicated/);
+  }
+  assert.throws(() => reportingConnectionUrl(managedUrl("report_writer", "reporting"), "DEFILLAMA_READ_DATABASE_URL",
+    { ...managed, BLAST_RENDER_REPORTING_READER_LOGIN: "report_writer" }), /different login/);
+  assert.throws(() => reportingConnectionUrl(managedUrl("report_reader", "reporting"), "DEFILLAMA_READ_DATABASE_URL",
+    { ...managed, BLAST_RENDER_REPORTING_SOURCE_LOGIN: undefined }), /three different logins/);
+  assert.throws(() => primaryPooledUrl({ ...managed, DATABASE_URL: managedUrl("report_reader") }), /different login/);
+});
+
 test("standalone reporting keeps its existing connection and rejects unconfigured production Render", () => {
+  const socket = "/var/run/postgresql reporting";
+  assert.equal(reportingConnectionUrl(socket, "DEFILLAMA_READ_DATABASE_URL", production), socket);
+  assert.throws(() => reportingConnectionUrl(socket, "DEFILLAMA_READ_DATABASE_URL", managed), /PostgreSQL URL/);
   const legacy = PRIMARY_DIRECT.replace("verify-full", "require");
   assert.equal(reportingConnectionUrl(legacy, "DEFILLAMA_READ_DATABASE_URL", production), legacy);
   const otherRegion = managedUrl("report_reader", "reporting").replace("virginia-postgres", "oregon-postgres");
