@@ -11,6 +11,7 @@
 }
 
 :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
+  block-size: 1.625rem;
   min-inline-size: 2rem;
   padding-inline: .5rem;
 }
@@ -27,6 +28,10 @@
 }
 
 @media (pointer: coarse) {
+  :global([data-blast-ui]) .withBuy :global(.tr-r) {
+    padding-block: .375rem;
+  }
+
   :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;

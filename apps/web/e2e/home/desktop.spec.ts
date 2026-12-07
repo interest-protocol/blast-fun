@@ -513,14 +513,17 @@ test("desktop: Trending Quick Buy stays beside the coin name and sends its quote
       const cell = title.closest('[role="cell"]')!.getBoundingClientRect();
       const link = title.querySelector("a")!.getBoundingClientRect();
       const body = button.getBoundingClientRect();
+      const surface = button.closest('[role="row"]')!.getBoundingClientRect();
       const content = button.firstElementChild!.getBoundingClientRect();
       return {
         besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
         fitsCell: body.right <= cell.right + 1,
         padding: Math.min(content.left - body.left, body.right - content.right),
+        rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
+    assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }
 
