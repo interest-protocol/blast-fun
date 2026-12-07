@@ -51,7 +51,7 @@ import { canRetryLaunches, HomeRetry, LaunchesStaleNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort,
+  filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
   type RowBuy,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
@@ -422,7 +422,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
     />}
-    ticker={<PhoneTicker buy={tickerBuy(trades.buy)} />}
+    ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}
   >
     <span className="vh" ref={announcement} role="status" />
     <LaunchesStaleNotice visible={staleLaneBoard} />
@@ -450,7 +450,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops, buy } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -459,7 +459,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    ticker={<PhoneTicker buy={tickerBuy(buy)} />}
+    ticker={<PhoneTicker buy={tickerTrade(latestTrade)} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}

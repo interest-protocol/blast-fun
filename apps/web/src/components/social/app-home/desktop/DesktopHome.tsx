@@ -39,7 +39,7 @@ import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
 import { NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { tickerBuy } from "../phone-home-model";
+import { tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
@@ -193,7 +193,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerBuy(trades.buy))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,

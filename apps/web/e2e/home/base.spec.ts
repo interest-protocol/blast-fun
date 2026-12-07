@@ -312,7 +312,7 @@ for (const frame of FRAMES) {
     }
   });
 
-  test(`${frame}: Trending shows the latest real buy and adds its wallet without a second flash`, async (t) => {
+  test(`${frame}: Trending shows verified DEX buys and sells and enriches a fill in place`, async (t) => {
     const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
     const coin = COINS.AUG!;
     const socketHost = new URL(STUB_URL).host;
@@ -333,7 +333,7 @@ for (const frame of FRAMES) {
         if (message.startsWith("event: status") && message.includes('"state":"fresh"')) ready = true;
         const activity = /^event: hint\ndata: (.+)/.exec(message);
         const hint = activity && JSON.parse(activity[1]!);
-        if (hint?.kind !== "trade_buy" || hint.coin_type !== coin.coinType) {
+        if ((hint?.kind !== "trade_buy" && hint?.kind !== "trade_sell") || hint.coin_type !== coin.coinType) {
           socket.send(raw);
           return;
         }
@@ -341,14 +341,23 @@ for (const frame of FRAMES) {
           source: "coin_swap",
           coin_type: hint.coin_type,
           cursor: hint.activity_id,
-          side: "buy",
+          side: hint.kind === "trade_buy" ? "buy" : "sell",
           timestamp_ms: hint.timestamp_ms,
           pool_key: poolOf(coin),
           quote_type: hint.quote_type,
           quote_atoms: hint.quote_atoms,
           usd: null,
         };
-        const send = (trade: typeof cue) => socket.send(`event: trade_cue\ndata: ${JSON.stringify(trade)}\n\n`);
+        const send = (trade: typeof cue & { actor?: string }) => socket.send(`event: trade_cue\ndata: ${JSON.stringify(trade)}\n\n`);
+        if (cue.side === "sell") {
+          if (hint.quote_atoms === "9000000000") {
+            socket.send(`event: hint\ndata: ${JSON.stringify({ ...hint, venue: "aftermath", quote_atoms: undefined, quote_type: undefined })}\n\n`);
+            socket.send(`event: trade_cue\ndata: ${JSON.stringify({ ...cue, source: undefined, pool_key: undefined, usd: "5" })}\n\n`);
+          } else {
+            send({ ...cue, actor: hint.actor });
+          }
+          return;
+        }
         send(cue);
         const actorHint = { ...hint, quote_atoms: undefined, quote_type: undefined, usd: undefined };
         const sendHint = (value: typeof hint) => socket.send(`event: hint\ndata: ${JSON.stringify(value)}\n\n`);
@@ -392,9 +401,39 @@ for (const frame of FRAMES) {
     sendOlderBuy();
     await pop.waitFor();
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^0x77…7771 bought/, "an aggregate or an older trade cannot replace the physical buy");
+
+    await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 7 });
+    const sale = home.page.getByRole("link", { name: /^0x77…7771 sold August for 7 SUI/ });
+    await sale.waitFor();
+    const details = /^(Cetus|Bluefin) · .+ UTC$/;
+    assert.match((await sale.getAttribute("aria-description")) ?? "", details);
+    assert.equal(await ticker.count(), 0, "the newer sell replaces the buy");
+    if (frame === "phone") {
+      await home.page.setViewportSize({ width: 320, height: 640 });
+      const trigger = home.page.getByRole("button", { name: "Trade details" });
+      await trigger.click();
+      const popover = home.page.getByRole("dialog", { name: "Trade details" });
+      await popover.getByText(details).waitFor();
+      await eventually(async () => {
+        const [panel, button] = await Promise.all([popover.boundingBox(), trigger.boundingBox()]);
+        return !!(panel && button && panel.width >= 200 && panel.x >= 0 && panel.x + panel.width <= 320 && panel.y >= button.y + button.height);
+      }, "the trade details are readable below the button on a 320px phone");
+      await popover.getByText(/sold August for 7 SUI/).waitFor();
+      await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
+      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
+      assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
+      await home.page.keyboard.press("Escape");
+      await popover.waitFor({ state: "hidden" });
+    } else {
+      assert.match((await sale.getAttribute("title")) ?? "", details);
+    }
+    await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 9 });
+    const later = home.page.getByRole("link", { name: /^0x77…7771 sold August for 9 SUI/ });
+    await later.waitFor();
+    assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC$/);
   });
 
-  test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {
+  test(`${frame}: the trade pop fires only on a real trade and the ticker rolls on buys and sells`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     await home.live();
@@ -413,8 +452,8 @@ for (const frame of FRAMES) {
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
 
-    await stub.emitTrade({ symbol: "PICO", side: "buy", sui: 7 });
-    await home.page.getByRole("link", { name: /bought 7 SUI of Pico/ }).waitFor();
+    await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
+    await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
 
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });

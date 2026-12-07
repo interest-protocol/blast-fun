@@ -3,6 +3,7 @@
 .logo { width: 34px; height: 23px; }
 .ticker { position: relative; }
 .ball > svg { width: 16px; height: 16px; }
+[data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 
 
 @media (max-width: 53rem) {

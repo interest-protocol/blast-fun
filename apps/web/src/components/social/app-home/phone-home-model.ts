@@ -7,7 +7,7 @@ import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
-import { HIDDEN_AMOUNT, short, shortAddress } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, short, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
@@ -21,7 +21,7 @@ import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../c
 import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { portfolioMove } from "./desktop/desktop-home-model";
-import type { HomeBuy } from "./use-home-board";
+import type { HomeTickerTrade } from "./use-home-board";
 
 /**
  * Whole dollars from $100 ("$14,251"), cents under it ("$3.42"), and `short` from a million
@@ -62,18 +62,19 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   };
 }
 
-/** The ticker's pill for the latest real buy: the buyer's short address when the feed supplies it. */
-export function tickerBuy(buy: HomeBuy | null): PhoneTickerBuy | null {
-  if (!buy) return null;
-  const { coin } = buy;
+/** The ticker shows the latest real trade and uses the reported wallet and venue when present. */
+export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | null {
+  if (!trade) return null;
+  const { actor, amount, atMs, big, coin, id, pay, side, venue } = trade;
   return {
-    id: buy.id,
-    expiresAt: buy.expiresAt,
-    who: { name: buy.actor ? shortAddress(buy.actor, 4, 4) : "A trader", avatar: null },
-    verb: "bought",
-    amount: buy.amount,
-    pay: buy.pay,
-    big: buy.big,
+    id,
+    expiresAt,
+    who: { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
+    verb: side === "sell" ? "sold" : "bought",
+    amount,
+    pay,
+    big,
+    details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
 }
