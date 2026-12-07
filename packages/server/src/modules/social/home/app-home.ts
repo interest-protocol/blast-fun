@@ -175,19 +175,20 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * primary fails, the rows keep their sale and on-chain links.
  */
 export async function readAppHomeDetails(
-  db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>,
+  db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
   read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
+  const { primary } = db;
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
   const [{ rows }, drafts] = await Promise.all([
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => (await db.primary.read<DraftRow>(`
+    launchIds.length === 0 || !primary ? [] : optionalSource("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
     SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
     FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, [] as DraftRow[]),
   ]);
@@ -285,7 +286,7 @@ async function readRecentTrades(db: ReadableDatabase, base: HomeDiscoverBase, se
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
+export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const seconds = filters.graduated?.trade_seconds;
   const cap = filters.graduated;
