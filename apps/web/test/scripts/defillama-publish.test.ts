@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Snapshot } from "../../../../packages/core/src/modules/defillama/contracts.ts";
 import { FeeSummaryUnavailable } from "../../../../packages/core/src/modules/defillama/daily-fees.ts";
+import { ReplayLimitReached } from "../../../../packages/core/src/modules/defillama/source.ts";
 import { failureLine, publishHours, publishScheduled, type HourSteps } from "../../scripts/defillama-publish.ts";
 
 const first = Date.parse("2026-11-24T16:00:00Z") / 1000;
@@ -49,6 +50,16 @@ test("a failed hourly run defers the daily retry on a shared primary", async () 
   await assert.rejects(publishScheduled(false, failHours, publishDaily), /source timed out/);
   await publishScheduled(true, async () => { calls.push("hours"); }, publishDaily);
   assert.deepEqual(calls, ["day", "hours", "day"]);
+});
+
+test("a replay-limited hourly pass attempts one daily repair and reports the failed hour", async () => {
+  const limit = new ReplayLimitReached();
+  let repairs = 0;
+  await assert.rejects(publishScheduled(true, async () => { throw limit; }, async () => {
+    repairs += 1;
+  }), (error) => error === limit);
+  assert.equal(repairs, 1);
+  assert.match(failureLine(limit), /replay limit reached/);
 });
 
 test("failure lines show our own messages and hide driver and URL details", () => {

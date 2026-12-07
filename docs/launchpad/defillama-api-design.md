@@ -305,11 +305,15 @@ so an outage cannot replace a complete revision.
    a day's 24 hours from the same verified checkpoint floor. Compare the 24-hour
    range with the daily summary before switching the upstream adapter. Run
    `npm run defillama:publish -- --scheduled` at minute 15 every hour. It fills
-   missing hours in the last 24 completed hours. On a replica, it also checks
+   missing hours in the last 24 completed hours. If fee coverage is incomplete until an
+   hour leaves that window, recover it with `npm run defillama:publish -- --hours YYYY-MM-DD`
+   after coverage is available. On a replica, the schedule also checks
    the previous UTC day’s summary.
    Enable the production schedule only after verified backfill and provisioning.
-   On a shared primary, a failed hourly pass defers daily work. After a successful
-   hourly pass the publisher checks the latest daily revision for each UTC date
+   On a shared primary, the publisher checks daily reports after successful hourly work
+   or when the hourly read reaches its event replay limit. In the latter case the
+   run reports the failed hour and a repaired day can advance the next run’s starting
+   point. Other hourly failures defer daily work. The publisher checks the latest daily revision for each UTC date
    from the feed's first backfilled day through yesterday. Each run repairs at most
    one day, starting with the oldest missing or incomplete summary.
    Retrying identical evidence is idempotent. Changed evidence

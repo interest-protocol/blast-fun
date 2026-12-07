@@ -12,7 +12,7 @@ import {
   type Snapshot,
 } from "../../../packages/core/src/modules/defillama/contracts.ts";
 import { FeeSummaryUnavailable } from "../../../packages/core/src/modules/defillama/daily-fees.ts";
-import { collectDay, collectHour } from "../../../packages/core/src/modules/defillama/source.ts";
+import { collectDay, collectHour, ReplayLimitReached } from "../../../packages/core/src/modules/defillama/source.ts";
 import {
   loadReplayBase,
   oldestUnpublishedDay,
@@ -113,6 +113,7 @@ export function failureLine(error: unknown): string {
   const own =
     error instanceof DefillamaError ||
     error instanceof FeeSummaryUnavailable ||
+    error instanceof ReplayLimitReached ||
     (error instanceof Error && error.constructor === Error && !("code" in error));
   return own
     ? `DefiLlama publication failed: ${error.message.replace(/[a-z][a-z\d+.-]*:\/\/\S+/gi, "<url>")}`
@@ -215,13 +216,14 @@ export async function publishScheduled(
   publishMissingHours: () => Promise<void>,
   ensureDaily: () => Promise<void>,
 ) {
-  let hoursCompleted = false;
   try {
     await publishMissingHours();
-    hoursCompleted = true;
-  } finally {
-    if (hoursCompleted || !allowPrimarySource) await ensureDaily();
+  } catch (error) {
+    // One daily snapshot can advance the replay base for the next hourly attempt.
+    if (!allowPrimarySource || error instanceof ReplayLimitReached) await ensureDaily();
+    throw error;
   }
+  await ensureDaily();
 }
 
 async function unpublishedHours({ reporting, profile }: Publisher, hours: readonly number[]) {

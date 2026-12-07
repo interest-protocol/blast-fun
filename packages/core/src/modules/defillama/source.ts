@@ -19,6 +19,12 @@ const BATCH = 500;
 // A first publication or rebuild may need a bounded replay from the deployment floor.
 const MAX_EVENTS = 1_000_000;
 
+export class ReplayLimitReached extends Error {
+  constructor() {
+    super("DefiLlama replay limit reached; no publication was made");
+  }
+}
+
 type CollectOptions = {
   allowPrimarySource?: boolean;
   archive?: Pick<SuiGraphQLClient, "query">;
@@ -244,7 +250,7 @@ async function replayReceipts(
     );
     seen += page.rows.length;
     if (seen > MAX_EVENTS) {
-      throw new Error("DefiLlama replay limit reached; no publication was made");
+      throw new ReplayLimitReached();
     }
     for (const row of page.rows) {
       accounting.apply(row);
