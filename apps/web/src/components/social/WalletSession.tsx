@@ -94,15 +94,17 @@ export function WalletSessionProvider({ children, initialSelection = null }: Rea
   }, [active, selection]);
   const signIn = useCallback(async (signer: WalletSigner, signal?: AbortSignal) => {
     const result = await signInWithWallet(signer, undefined, signal, active);
-    if (active && result === "signed-in") {
-      // The response already replaced the session cookie, even if the sheet closed in flight.
-      rememberAccountSession("wallet");
+    if (result === "signed-in") {
       try {
-        localStorage.setItem(WALLET_REPLACED, crypto.randomUUID());
+        window.localStorage.setItem(WALLET_REPLACED, crypto.randomUUID());
       } catch {
-        // Storage can be disabled. The current tab still reloads with the proven session.
+        // Storage may be disabled. Local session activation still works.
       }
-      reloadForAccountChange();
+      if (active) {
+        // The cookie has already changed, even if the sheet closed during the session request.
+        rememberAccountSession("wallet");
+        reloadForAccountChange();
+      }
     }
     changed();
     return result;
