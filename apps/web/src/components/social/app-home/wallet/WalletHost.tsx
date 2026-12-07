@@ -103,10 +103,7 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const balances = useBalancesContext();
   const { explorer } = useDevicePrefs();
   const privyMounted = usePrivySessionMounted();
-  const privy = useRef<PrivyCoinSigner | null>(null);
-  const onPrivy = useCallback((signer: PrivyCoinSigner | null) => {
-    privy.current = signer;
-  }, []);
+  const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const walletScope = walletIdentityScope(viewer);
   const active = view !== null;
@@ -120,27 +117,32 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const address = wallet?.address ?? null;
   const walletName = useWalletSuiName(needsWallet ? address : undefined);
   const walletLabel = needsWallet ? homeWalletLabel(address, walletName) : activeLabel;
+  const refreshWallet = useCallback(() => {
+    refreshAccount();
+    void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
+    void refetch();
+  }, [refetch, refreshAccount, queries, walletScope]);
 
   // Sui is an extended chain in Privy: the embedded wallet is made on first use.
-  const creating = useRef(false);
-  const [createFailed, setCreateFailed] = useState(false);
+  const [creation, setCreation] = useState<"idle" | "created" | "failed">("idle");
+  const createInFlight = useRef(false);
   useEffect(() => {
-    if (!needsWallet || wallet === null || wallet.address !== null || wallet.signer !== "privy" || createFailed || creating.current || privy.current === null) return;
-    creating.current = true;
-    void privy.current.createWallet().then(() => {
-      refreshAccount();
-      void queries.invalidateQueries({ queryKey: queryKeys.me.walletIdentity(walletScope) });
-      void refetch();
+    if (!needsWallet || wallet === null || wallet.address !== null || wallet.signer !== "privy" || creation !== "idle" || createInFlight.current || privy === null) return;
+    createInFlight.current = true;
+
+    void privy.createWallet().then(() => {
+      setCreation("created");
+      refreshWallet();
     }, () => {
-      creating.current = false;
-      setCreateFailed(true);
+      createInFlight.current = false;
+      setCreation("failed");
     });
-  }, [wallet, needsWallet, createFailed, refetch, refreshAccount, queries, walletScope]);
+  }, [wallet, needsWallet, creation, refreshWallet, privy]);
 
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);
   const send = async (coin: WalletCoinView, atoms: bigint, recipient: string): Promise<WithdrawSendResult> => {
-    const signer = blastWalletSigner(wallet, () => privy.current?.signer() ?? null, walletSessionSigner);
+    const signer = blastWalletSigner(wallet, () => privy?.signer() ?? null, walletSessionSigner);
     if (wallet === null || signer === null || signer.address !== wallet.address) {
       return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
     }
@@ -201,18 +203,19 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
     if (address !== null && qr !== null) {
       return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
     }
-    if (read.isError || createFailed || (wallet !== null && address === null && wallet.signer !== "privy")) {
+    const waitingForIndex = creation === "created" && address === null;
+    if (!read.isFetching && (read.isError || creation === "failed" || waitingForIndex || (wallet !== null && address === null && wallet.signer !== "privy"))) {
       return (
         <>
           <p className="ws-line" data-err="true">{WALLET_NOT_READY}</p>
-          <KitButton onClick={() => { setCreateFailed(false); void refetch(); }} size="sm" variant="line">Retry</KitButton>
+          <KitButton onClick={() => { if (creation === "failed") setCreation("idle"); refreshWallet(); }} size="sm" variant="line">Retry</KitButton>
         </>
       );
     }
     return <SpinnerRow label="Loading your address" />;
   };
 
-  const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
+  const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;
 
   if (frame === "desktop") {
     return (

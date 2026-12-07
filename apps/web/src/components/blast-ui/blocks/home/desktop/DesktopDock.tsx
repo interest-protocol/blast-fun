@@ -100,7 +100,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, s
   useDockFit(dock, portfolio !== null, [portfolio?.total, portfolio?.compactTotal, portfolio?.today?.amount, account?.balances.SUI, account?.balances.USDC, quickBuy.amount, pay].join("|"));
   return (
     <div className={clsx("gut gut-dock", styles.gut)}>
-      <DesktopPortfolio onWallet={onWallet} portfolio={portfolio}>
+      <DesktopPortfolio onWallet={account ? onWallet : undefined} portfolio={portfolio}>
         {(left) => (
         <Glass aria-label="Portfolio and quick buy" className={clsx("k-dock", styles.dock)} render={<footer ref={dock} />}>
           {left}

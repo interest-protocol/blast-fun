@@ -243,7 +243,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
-          onWallet={viewer.signedIn && !viewer.sessionPending ? () => openWallet("deposit") : undefined}
+          onWallet={() => openWallet("deposit")}
           pay={PAY_COIN[quick.pay]}
           quickBuy={{
             amount: quick.amount || null, presets: QUICK_PRESETS.desktop[quick.pay], onAmount: (amount) => home.setQuick({ ...quick, amount }),

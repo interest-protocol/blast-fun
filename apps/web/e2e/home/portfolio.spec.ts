@@ -125,7 +125,7 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  const dock = page.getByRole("contentinfo", { name: "Portfolio and quick buy" });
+  const dock = page.locator("footer[aria-label='Portfolio and quick buy']");
   await dock.getByRole("button", { name: "Wallet", exact: true }).click();
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
   assert.equal(await dock.getByRole("radio", { name: /balance/ }).count(), 0);
