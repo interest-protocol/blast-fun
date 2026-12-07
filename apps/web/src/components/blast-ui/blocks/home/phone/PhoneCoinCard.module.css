@@ -56,3 +56,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+:global([data-blast-ui]) .buy[data-unavailable="true"] > span > svg {
+  color: var(--c-muted, #98989f);
+}
+
+:global([data-blast-ui]) .buy[data-unavailable="true"]:active > span {
+  transform: none;
+  opacity: 1;
+}

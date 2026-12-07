@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import type { Page, Request } from "playwright-core";
 
+import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { openHome, stub } from "../lib/home.ts";
 
@@ -208,6 +209,25 @@ test("phone: Trending's More reads ten more rows while the read holds more", asy
   await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
   await timeframeTo(home.page, "24 hours");
   await assertEventually(() => windowOf(asked.at(-1)) === "24h" && (asked.at(-1)?.get("limit") ?? "10") === "10", () => `a new window at ten rows; asked ${asked.map(String).join(" | ")}`);
+});
+
+test("phone: Quick Buy shows when SUI is short in list and grid views", async (t) => {
+  const { page, row } = await openHome(t, {
+    frame: "phone",
+    signedIn: true,
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "200", pay: "sui" })) },
+  });
+  const button = row("MOON").locator('button[data-unavailable="true"]');
+  await button.waitFor({ timeout: 30_000 });
+  assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
+  const muted = await button.evaluate((node) => getComputedStyle(node).color);
+  await page.getByRole("button", { name: "Show as grid" }).tap();
+  const gridBuy = row("MOON").locator('.lg-qb[data-unavailable="true"]');
+  await gridBuy.waitFor();
+  assert.match(await gridBuy.getAttribute("aria-label") ?? "", /^You have 140\.10 SUI, this buy needs 200/);
+  assert.equal(await gridBuy.locator("svg").evaluate((node) => getComputedStyle(node).color), muted);
+  await gridBuy.tap();
+  await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
 });
 
 test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", async (t) => {
