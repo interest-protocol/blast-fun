@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
 
-import { instantFeedback, useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
-import { EASE_OUT, T2 } from "#web/components/blast-ui/motion-tokens.ts";
+import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -379,7 +379,7 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   const note = state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
-    <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={`${cx("cr-sheet")} ${lcx("lc-launch-sheet", !done && (!state.publishError || state.deposit) && "lc-active-sheet")}`} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
@@ -388,35 +388,17 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   );
 }
 
-/** The scrim and footer stay put while the open sheet fits its new contents. */
+/** Recovery replaces the focused retry button. Keep keyboard navigation in the dialog. */
 function useLaunchSheetTransition(funding: boolean, open: boolean) {
   const body = useRef<HTMLDivElement>(null);
-  const previous = useRef<{ funding: boolean; height: number } | null>(null);
-  const reduced = useReducedMotion();
+  const previous = useRef<boolean | null>(null);
   useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
-
   useLayoutEffect(() => {
-    const sheet = body.current?.closest<HTMLElement>('[role="dialog"]');
-    if (!sheet || !open) {
-      previous.current = null;
-      return;
+    if (open && previous.current !== null && previous.current !== funding && document.activeElement === document.body) {
+      body.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
     }
-    const before = previous.current;
-    const height = sheet.offsetHeight;
-    const current = { funding, height };
-    previous.current = current;
-    const changed = before !== null && before.funding !== funding;
-    if (changed && document.activeElement === document.body) sheet.focus({ preventScroll: true });
-    if (reduced || typeof ResizeObserver === "undefined") return;
-    // Track the laid-out height across viewport changes and interrupted retries.
-    const observer = new ResizeObserver(() => { current.height = sheet.offsetHeight; });
-    observer.observe(sheet);
-    const resize = changed && before.height !== height && !instantFeedback()
-      ? sheet.animate?.([{ height: `${before.height}px` }, { height: `${height}px` }], { duration: T2, easing: EASE_OUT })
-      : undefined;
-    return () => { observer.disconnect(); resize?.cancel(); };
-  }, [funding, open, reduced]);
-
+    previous.current = open ? funding : null;
+  }, [funding, open]);
   return body;
 }
 
@@ -430,7 +412,7 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   const deposit = !done && state.publishError ? state.deposit : null;
   const body = useLaunchSheetTransition(deposit !== null, state.sheetOpen);
   if (deposit && state.publishError) {
-    return <div ref={body} className={cx("cr-launch")} data-paused="true">
+    return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-deposit-body")}`} data-paused="true">
       <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
       <p className={lcx("lc-deposit-summary")} role="alert">{splitDiagnostic(state.publishError).text}</p>
       <AddressQrCode address={deposit.address} />
