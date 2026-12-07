@@ -287,6 +287,53 @@ for (const frame of FRAMES) {
     assert.ok(existing && incoming && incoming.y < existing.y, "the incoming coin settles above the existing row");
   });
 
+  test(`${frame}: Trending uses live rank rows while its HTTP read is down`, async (t) => {
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    const matchesTrending = (url: URL) => url.pathname === "/api/social/home";
+    let recover = false;
+    await home.page.route(matchesTrending, async (route) => {
+      if (!recover) return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
+      recover = false;
+      const url = new URL(route.request().url());
+      const answer = await fetch(new URL(url.pathname + url.search, STUB_URL));
+      const payload = await answer.json();
+      const coins = payload.coins as { symbol: string }[];
+      return route.fulfill({ json: { ...payload, coins: coins.filter((coin) => coin.symbol !== "AUG") } });
+    });
+    await home.live();
+    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await home.page.mouse.move(0, 0);
+    const tab = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
+    const list = tab.locator("[data-list-row]");
+    await stub.rank([]);
+    await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
+    await stub.rank(["AUG", "MOON"], { AUG: { buys: 18, sells: 6 } });
+    const august = tab.getByRole("link", { name: /August/ }).first();
+    await august.waitFor();
+    const notice = home.page.getByText("Live rankings. Market details unavailable.");
+    await notice.waitFor();
+    assert.match(await list.first().innerText(), /24 DEX/);
+    assert.match(await list.first().innerText(), /\$[\d.]/, "rank volume is visible");
+    assert.equal(await list.getByRole("button", { name: /buy/i }).count(), 0, "the rank alone gives no trade route");
+    const original = await august.elementHandle();
+    assert.ok(original);
+    const moving = waitForRowSlide(home.page, original);
+    await stub.rank(["MOON", "AUG"], { AUG: { buys: 19, sells: 6 } });
+    await moving;
+    await eventually(async () => /August/.test(await list.nth(1).innerText()), "the next rank moves August down");
+    assert.match(await list.nth(1).innerText(), /25 DEX/);
+    recover = true;
+    const retry = home.page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" });
+    await retry.click();
+    await notice.waitFor({ state: "detached" });
+    assert.match(await list.nth(1).innerText(), /25 DEX/, "a successful but older HTTP page keeps the live August row");
+    const moon = list.first().getByRole("button", { name: /buy/i });
+    assert.equal(await moon.count(), 1, "the coin present in the recovered HTTP page has its trade route");
+    await home.page.unroute(matchesTrending);
+    await tab.locator('[title="Cetus pool liquidity: $90K"]').waitFor();
+    assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "the same row receives the full market details");
+  });
+
   test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {
     const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
     await home.row("MOON").waitFor();
@@ -350,9 +397,10 @@ for (const frame of FRAMES) {
     assert.equal((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length, readsBefore);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
     await stub.rank(["COMET", "MOON"]);
-    await eventually(async () => (await first())?.includes("Comet") ?? false, "HTTP hydrates the new socket-ranked coin in first place");
+    await eventually(async () => (await first())?.includes("Comet") ?? false, "the socket-ranked coin enters in first place");
     await coinName("Paper Moon").waitFor();
-    assert.ok((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore);
+    await eventually(async () => (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore,
+      "the guarded HTTP refresh follows the new socket-ranked coin");
     if (frame === "phone") {
       await home.page.getByRole("radio", { name: "1 hour", exact: true }).click();
       await coinName("August").waitFor();

@@ -4,7 +4,14 @@ import test from "node:test";
 import { QueryClient, QueryObserver, type QueryObserverResult } from "@tanstack/react-query";
 import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 
-import { shownTrendingPage, trendingPageOptions } from "./use-trending-page.ts";
+import { rowsInRankOrder, shownTrendingPage, trendingPageOptions } from "./use-trending-page.ts";
+
+test("a compact newcomer takes a ranked slot without growing the page or exceeding the live total", () => {
+  const rows = [..."ABCDEFGHIJKL"].map((coin_type) => ({ coin_type, presale_id: null }));
+  const top = [..."BCDEFGHIJL"];
+  assert.deepEqual(rowsInRankOrder(rows, top, 11, 12).map((coin) => coin.coin_type), [...top, "A"]);
+  assert.deepEqual(rowsInRankOrder(rows, top, 11, 10).map((coin) => coin.coin_type), top);
+});
 
 const retryPolicy = (read: QueryObserverResult<HomeCoinsPage>) => ({
   failed: read.isError && read.data === undefined,

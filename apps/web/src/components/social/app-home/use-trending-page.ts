@@ -7,7 +7,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { discoverQuery } from "../coin-home/home-client.ts";
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import { useHomeLive } from "../coin-home/use-home-live.ts";
-import { useHomeRank } from "../coin-home/use-home-rank.ts";
+import { useHomeRank, type CompactCoin } from "../coin-home/use-home-rank.ts";
 import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
 import { trendingReadOptions } from "./home-seeds.ts";
@@ -20,6 +20,9 @@ export function trendingPageOptions(window: TrendingWindow, sort: string, limit:
 }
 
 type TrendingRetry = Pick<ReturnType<typeof useTrendingRead>, "failed" | "waiting" | "recovering" | "retry">;
+
+export type RankedTrendingCoin = CompactCoin & Readonly<{ window: TrendingWindow }>;
+export type TrendingCoin = ReturnType<typeof discoverRows>[number] | RankedTrendingCoin;
 
 export function shownTrendingPage(
   client: QueryClient, window: TrendingWindow, sort: string, limit: number,
@@ -46,10 +49,11 @@ export function shownTrendingPage(
   };
 }
 
-export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], keys: readonly string[], total: number): readonly T[] {
+export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], keys: readonly string[], total: number, limit = rows.length): readonly T[] {
   const rank = new Map(keys.map((key, index) => [key, index]));
   const candidates = total === keys.length ? rows.filter((row) => rank.has(homeCoinKey(row))) : rows;
-  return candidates.toSorted((a, b) => (rank.get(homeCoinKey(a)) ?? keys.length) - (rank.get(homeCoinKey(b)) ?? keys.length));
+  return candidates.toSorted((a, b) => (rank.get(homeCoinKey(a)) ?? keys.length) - (rank.get(homeCoinKey(b)) ?? keys.length))
+    .slice(0, Math.min(total, limit));
 }
 
 export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
@@ -84,6 +88,16 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
     const pending = new Set(projection.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
     return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, projection.total));
   }, [data, projection, ranked]);
+  const liveRank = sort === "trending" ? projection : null;
+  const compact = useMemo(() => liveRank?.coins.flatMap((coin): RankedTrendingCoin[] => {
+      if ("activity" in coin) return [];
+      return [{ ...coin, window }];
+    }) ?? [], [liveRank, window]);
+  // A recovering HTTP snapshot can still predate the rank. Keep its missing rows until their details arrive.
+  const entries = useMemo(() => liveRank && compact.length > 0
+    ? rowsInRankOrder<TrendingCoin>([...rows, ...compact], ranked, liveRank.total, limit) : rows,
+  [compact, limit, liveRank, ranked, rows]);
   const more = projection && data ? limit < HOME_PAGE_MAX && projection.total > limit : page.more;
-  return { ...page, more: live && more, rows, rankMetrics, motionVersion, refetch: policy.retry };
+  return { ...page, loading: page.loading && liveRank === null, more: live && more,
+    rows, entries, compact, liveRank, rankMetrics, motionVersion, refetch: policy.retry };
 }

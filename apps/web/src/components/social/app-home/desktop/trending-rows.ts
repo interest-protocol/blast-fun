@@ -10,7 +10,8 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, dexTradeSidesLabel, isNewInWindow, marketCapOf, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
@@ -106,6 +107,39 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     busy,
     pop,
   };
+}
+
+export function rankedTrendingRow(row: RankedTrendingCoin, rank: number): DesktopTrendingRow {
+  const coin = rankedHomeCoinView(row);
+  const volume = coin.activity?.volume;
+  const count = row.metrics.trades;
+  const sides = row.metrics.trade_sides;
+  const dex = coin.activity?.dexSwaps;
+  return {
+    coin,
+    rank,
+    sub: coin.symbol,
+    blast: row.presale_id !== null,
+    price: null,
+    c1: null,
+    c2: null,
+    chartSay: "Price history unavailable",
+    volume: volume?.text ?? null,
+    volumeLabel: volume?.label,
+    holders: null,
+    trades: dex && count !== null ? {
+      text: `${countText(count)} DEX`,
+      buyPct: sides && count > 0 ? sides.buys / count * 100 : null,
+      say: sides ? `${dex.label}. ${dexTradeSidesLabel(sides, row.window)}` : dex.label,
+    } : null,
+    quickBuy: null,
+    detailsPending: true,
+  };
+}
+
+export function rankedTrendingFigure({ metrics }: RankedTrendingCoin, key: string): number | null {
+  if (key === "tx") return metrics.trades;
+  return key === "vol" && metrics.volume_usd !== null ? Number(metrics.volume_usd) : null;
 }
 
 /** A row's figure for a header sort; null sorts last. */

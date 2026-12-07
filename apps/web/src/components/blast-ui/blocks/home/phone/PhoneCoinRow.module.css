@@ -34,6 +34,10 @@
   isolation: isolate;
 }
 
+[data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .625rem; }
+
+[data-blast-ui] .wrap[data-details-pending] :is(.figures, [data-figure-explanation], :global(.k-sep)) { display: none; }
+
 [data-blast-ui] .rowLink {
   position: absolute;
   z-index: 1;

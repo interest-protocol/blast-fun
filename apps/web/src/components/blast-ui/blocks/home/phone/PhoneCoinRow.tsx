@@ -41,10 +41,11 @@ export type PhoneCoinRowProps = Readonly<{
   /** A row that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
   showChart?: boolean;
+  detailsPending?: boolean;
 }>;
 
 /** A phone Home row. The quick buy is a separate button. */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart }: PhoneCoinRowProps) {
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
   const row = [
@@ -58,7 +59,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   const link = { coin, className: row, enter, pop, chart };
 
   return (
-    <div className={`m-qbw ${styles.wrap}`} ref={wrap}>
+    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)}

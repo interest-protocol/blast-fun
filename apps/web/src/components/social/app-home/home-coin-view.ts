@@ -14,9 +14,11 @@ import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 
-import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import { homeCoinHref, homeCoinKey, rankVolume } from "../coin-home/home-model.ts";
+import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import type { TapeTrades, Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
+import type { RankedTrendingCoin } from "./use-trending-page.ts";
 
 export type HomeCoinView = Readonly<{
   key: string;
@@ -208,6 +210,52 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     },
     ...coinSpark(row, figures, trail),
     ...(tick === undefined ? {} : { tick }),
+  };
+}
+
+export function rankedHomeColumn(row: CompactCoin): AppHomeColumn {
+  if (row.lifecycle === "migrated") return "graduated";
+  if (row.lifecycle === "migration_ready") return "graduating";
+  return "new";
+}
+
+/** The rank frame has no price, holder count or trade route. Keep those fields unknown until the full read. */
+export function rankedHomeCoinView(row: RankedTrendingCoin): HomeCoinView {
+  const { window } = row;
+  const trades = row.metrics.trades;
+  const sides = row.metrics.trade_sides;
+  return {
+    key: homeCoinKey(row),
+    href: homeCoinHref({ ...row, launch_id: null }) ?? coinPagePath(row.coin_type),
+    symbol: row.symbol,
+    name: row.name,
+    address: row.coin_type,
+    logo: coinBrand(row.coin_type)?.src ?? row.icon_url,
+    kind: KIND[rankedHomeColumn(row)],
+    progress: null,
+    priceUsd: null,
+    marketCap: null,
+    holders: null,
+    change: null,
+    changeMissing: "no-baseline",
+    changePeriod: SPOKEN_WINDOW[window],
+    age: null,
+    young: false,
+    links: {},
+    hot: false,
+    verified: false,
+    activity: {
+      volume: rankVolume(row.metrics, window),
+      dexSwaps: trades === null ? undefined : {
+        text: shortQty(trades),
+        label: `${trades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[window]}`,
+      },
+      tradeSides: sides && {
+        buys: shortQty(sides.buys),
+        sells: shortQty(sides.sells),
+        label: dexTradeSidesLabel(sides, window),
+      },
+    },
   };
 }
 

@@ -47,8 +47,8 @@ import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
-import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, phoneFilterGroups } from "./home-coin-view";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
+import { choiceOn, homeCoinView, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
@@ -60,7 +60,7 @@ import { shellWallet } from "../use-shell-portfolio";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useHomeTradingPortfolio, useHomeWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
-import { useTrendingPage } from "./use-trending-page.ts";
+import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import { useQuickBuy } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
 import { SwapHost, useSwap } from "./swap";
@@ -446,7 +446,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
   const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
+  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
   const on = sort !== "trending";
   return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
@@ -461,8 +461,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     />}
   >
     <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+    <TrendingDetailsNotice visible={page.compact.length > 0 && page.failed} />
     <ListCard
-      empty={page.failed ? "Trending did not load" : page.data && rows.length === 0 ? "Nothing trending yet" : null}
+      empty={page.data || page.liveRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} balances={balances}
       more={<ListEnd
@@ -482,7 +483,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
 /** One list of Home rows (Trending, Following), each drawn in its own lane's style. */
 function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
   heading: string;
-  rows: readonly AppHomeCoin[];
+  rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
   pops: ReadonlyMap<string, TradePop>;
   home: HomeController;
@@ -500,13 +501,16 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   const shown = rankGroup ? held : rows;
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
+    if (!("activity" in row)) {
+      return <PhoneCoinRow coin={rankedHomeCoinView(row)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
+    }
     return coinNode(row, {
       column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
     });
   });
-  return <PhoneListCard empty={empty} heading={heading} loading={loading} more={more} view="list" pages={[{
+  return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
     rows: rankGroup ? <RankMotion group={rankGroup} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>

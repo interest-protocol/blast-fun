@@ -9,6 +9,10 @@ export function LaunchesStaleNotice({ visible, className }: Readonly<{ visible: 
   return visible ? <p className={clsx("k-row-sub", className)} role="status">Showing last available launches</p> : null;
 }
 
+export function TrendingDetailsNotice({ visible }: Readonly<{ visible: boolean }>) {
+  return visible ? <p className="k-row-sub" role="status">Live rankings. Market details unavailable.</p> : null;
+}
+
 export function canRetryLaunches(failed: boolean, current: boolean, retained: boolean): boolean {
   return failed && (!current || retained);
 }

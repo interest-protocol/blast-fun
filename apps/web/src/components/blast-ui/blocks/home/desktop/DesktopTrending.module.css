@@ -105,6 +105,19 @@
 
 .inlineHolders { display: none; }
 
+.compactActivity,
+.compactVolume,
+.compactTrades { display: none; }
+
+@container (max-width: 940px) {
+  .compactActivity { display: flex; flex-wrap: wrap; column-gap: .375rem; }
+  .compactTrades { display: inline; }
+}
+
+@container (max-width: 640px) {
+  .compactVolume { display: inline; }
+}
+
 @container (max-width: 840px) {
   .coinSub {
     display: flex;
