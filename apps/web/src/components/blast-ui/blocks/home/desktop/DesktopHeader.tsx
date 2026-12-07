@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useState, type ReactNode } from "react";
 
-import { HeaderAvatarSkeleton, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -118,7 +118,7 @@ export function DesktopHeader({
             {accountState === "loading" ? (
               <>
                 <span data-header-wallet=""><HeaderWalletSkeleton /></span>
-                <span data-header-profile=""><HeaderAvatarSkeleton /></span>
+                <span data-header-profile=""><HeaderPendingProfile /></span>
               </>
             ) : accountState === "signed-in" && account ? (
               <>{walletSwitcher}<AccountMenu account={account} switchingWallet={switchingWallet} /></>

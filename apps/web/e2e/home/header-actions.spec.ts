@@ -6,7 +6,7 @@ import type { Locator, Page, Route } from "playwright-core";
 
 import { openHome, VIEWER } from "../lib/home.ts";
 import { viewerAccount } from "../stub/social.ts";
-import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN } from "../stub/header-account.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
 type Frame = {
@@ -77,6 +77,7 @@ const signedIn = '[data-header-account="signed-in"]:visible';
 const loading = '[data-header-account="loading"]:visible';
 const signIn = '[data-header-sign-in]:visible';
 const account = 'button[data-header-profile]:visible';
+const profilePhoto = (page: Page) => page.locator(`[data-header-profile]:visible img[src="${HEADER_AVATAR}"]`).first();
 
 async function escapeTo(page: Page, opener: Locator) {
   await page.keyboard.press("Escape");
@@ -162,6 +163,13 @@ for (const frame of ["desktop", "phone"] as const) {
             await cdp.send("Page.reload", { ignoreCache: bypassCache });
             await page.locator(loading).waitFor();
             await me.waiting();
+            if (process.env.E2E_HEADER_SIGN_IN === "1") {
+              await profilePhoto(page).waitFor();
+              assert.equal(await page.locator(signIn).count(), 0, "the verified profile paints before the browser account read");
+              const trigger = page.locator(account);
+              if (frame === "phone" && path === "/") assert.equal(await trigger.isDisabled(), true);
+              else assert.equal(await trigger.count(), 0);
+            }
             await nextPaint(page);
           } finally {
             await me.allow();
@@ -255,6 +263,7 @@ for (const { path, frame } of [
         await logOut();
         await logout.waiting();
         await page.locator(loading).waitFor();
+        assert.equal(await profilePhoto(page).count(), 0, "the profile preview clears as sign-out begins");
         await nextPaint(page);
       } finally {
         await logout.allow();
