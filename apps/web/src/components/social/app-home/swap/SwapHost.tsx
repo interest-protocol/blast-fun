@@ -142,7 +142,7 @@ function SwapSession(props: SessionProps) {
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
-  const { route, routeFailure, retryRoute } = useCurveRoute(pair, request, active, migrated);
+  const { route, retryRoute } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
@@ -178,7 +178,7 @@ function SwapSession(props: SessionProps) {
       </CurveSwap>
     );
   }
-  if (route.kind === "pending") return <SwapView controls={waitingControls(pair, routeFailure)} state={state} />;
+  if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
   return <AggregatorSwap ended={ended} flipTo={flipTo} retryRoute={retryRoute} state={state} />;
 }
 
@@ -203,24 +203,18 @@ function useSwapTrending(limit: number, enabled: boolean) {
   return { trending, trendingFeedback, retryTrending };
 }
 
-type RouteFailure = Readonly<{ message: string; retry: () => void }>;
-
 /** Resolve the selected coin from a known launch or the shared curve lookup before allowing a trade. */
 function useCurveRoute(
   pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
-): Readonly<{ route: CurveRoute; routeFailure: RouteFailure | null; retryRoute: (() => void) | null }> {
+): Readonly<{ route: CurveRoute; retryRoute: (() => void) | null }> {
   const setup = use(CurveTradeSetupContext);
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, lookup, retry } = useCurveSelection(coinType, request, active, migrated);
+  const { selection, retry } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
-  const routeFailure = route.kind === "pending" && lookup.fetchStatus === "idle" && lookup.isError ? {
-    message: publicErrorMessage(lookup.error, "Trade route didn’t load."),
-    retry,
-  } : null;
   const retryRoute = selection?.launchId === null && coinType !== null && !migrated.has(coinType) ? retry : null;
-  return { route, routeFailure, retryRoute };
+  return { route, retryRoute };
 }
 
 /** Hold a resolved route for the selected coin until the trader rechecks an unavailable quote. */
@@ -236,7 +230,8 @@ function useCurveSelection(
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
   const next = keepCurveSelection(selection, coinType, given, {
-    pending: !lookup.isSuccess || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
+    // An exhausted read still allows the aggregator to quote. Its unavailable state can recheck the launch.
+    pending: lookup.isPending || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
     launchId: lookup.data ?? null,
   });
   if (next !== selection) setSelection(next);
@@ -244,16 +239,16 @@ function useCurveSelection(
     void lookup.refetch({ cancelRefetch: false });
     setSelection(null);
   };
-  return { selection: next, lookup, retry };
+  return { selection: next, retry };
 }
 
 /** Draw the pair without allowing execution until the route is known. */
-function waitingControls(pair: SwapPair, failure: RouteFailure | null): SwapControls {
+function waitingControls(pair: SwapPair): SwapControls {
   return {
-    cta: failure === null ? { label: "", enabled: false, busy: false, action: "trade" } : { label: "Retry", enabled: true, busy: false, action: "retry" },
-    successful: false, waiting: false, review: null, warning: null, quoteError: failure?.message ?? null, cost: null,
+    cta: { label: "", enabled: false, busy: false, action: "trade" },
+    successful: false, waiting: false, review: null, warning: null, quoteError: null, cost: null,
     locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
-    panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: failure?.retry ?? (() => undefined), flip: () => undefined,
+    panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
 }
 

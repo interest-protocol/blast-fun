@@ -8,7 +8,7 @@ import { test } from "node:test";
 import type { Page } from "playwright-core";
 
 import { CURVE_COIN, openHome, type Home } from "../lib/home.ts";
-import { stub } from "../lib/stub.ts";
+import { STUB_URL, stub } from "../lib/stub.ts";
 
 const swapTab = (page: import("playwright-core").Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" });
 
@@ -128,10 +128,12 @@ test("desktop: Retry discovers a picker coin's curve after an unavailable swap q
     && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), async (route) => {
     resolved++;
     if (showCurve) return route.fallback();
-    const response = await route.fetch();
+    const url = new URL(`/internal/public-read/api/v1/market/coins/${encodeURIComponent(coin.coinType)}`, STUB_URL);
+    const response = await fetch(url);
+    assert.ok(response.ok, "the loopback market fixture answered");
     const summary = await response.json();
     const pool = summary.current_pool.replace(/^blast_curve:/, "cetus:");
-    return route.fulfill({ response, json: { ...summary, current_pool: pool, pools: [pool] } });
+    return route.fulfill({ json: { ...summary, current_pool: pool, pools: [pool] } });
   });
 
   const dialog = swapDialog(await swapFor(home, CURVE_COIN));
@@ -145,6 +147,23 @@ test("desktop: Retry discovers a picker coin's curve after an unavailable swap q
   await dialog.getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
   assert.equal(resolved, 2, "Retry refreshed the route for the same selected coin");
   assert.deepEqual(home.wallet.requests(), [], "refreshing the route asks nothing of the wallet");
+});
+
+test("desktop: an unavailable launch summary still allows an aggregator quote", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const coin = (await stub.state()).coins.find(({ symbol }) => symbol === "AUG")!;
+  await aggregatorDown(home);
+  let failedReads = 0;
+  await home.page.route((url) => url.pathname.includes("/market/coins/")
+    && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), (route) => {
+    failedReads++;
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Market summary unavailable." } } });
+  });
+
+  await swapFor(home, "AUG");
+  assert.ok(await quotedOut(home, "AUG") > 0);
+  assert.ok(failedReads > 0, "the aggregator could quote despite the failed summary");
+  assert.deepEqual(home.wallet.requests(), [], "quoting asks nothing of the wallet");
 });
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {

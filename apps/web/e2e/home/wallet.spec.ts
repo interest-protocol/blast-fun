@@ -173,7 +173,7 @@ for (const frame of ["desktop", "phone"] as const) {
     await root.locator(".ws-go .k-btn.pri").click();
     await home.wallet.next();
     await home.wallet.reject();
-    await root.locator('#ws-wd-line[data-err="true"]').waitFor({ timeout: 10_000 });
+    await root.getByText("Withdrawal cancelled. Nothing was sent.").waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-stt").count(), 0);
   });
 
