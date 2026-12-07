@@ -557,7 +557,7 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
 function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
     <RailTip label={label}>
-      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href}>
+      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
         {icon}
       </Link>
     </RailTip>

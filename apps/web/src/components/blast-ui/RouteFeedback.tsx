@@ -26,14 +26,12 @@ export function RouteFeedback({ children }: Readonly<{ children: ReactNode }>) {
     };
   }, [clear]);
 
-  useEffect(() => {
-    if (pendingFrom !== null && pendingFrom !== pathname) clear();
-  }, [clear, pathname, pendingFrom]);
+  if (pendingFrom !== null && pendingFrom !== pathname) setPendingFrom(null);
 
   const begin = useCallback((href: string) => {
     const destination = new URL(href, window.location.href);
     if (destination.origin !== window.location.origin) return;
-    if (destination.pathname === window.location.pathname) return;
+    if (destination.pathname === window.location.pathname) return clear();
 
     window.clearTimeout(timer.current);
     setPendingFrom(window.location.pathname);

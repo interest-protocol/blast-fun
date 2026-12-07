@@ -40,17 +40,27 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         // The account's explorer and sound choice, onto this device (its sound only if it has one and it
         // was not changed here since; an account with none is handed this device's own choice).
         adoptAccountSettings(settings, mark, source);
-      } else setLoaded({ accountId, status: "error", message: publicErrorMessage(client.getQueryState(queryKeys.me.settings(accountId))?.error, "Your settings could not load. Try again.") });
+      } else if (!client.getQueryData(queryKeys.me.settings(accountId))) {
+        setLoaded({ accountId, status: "error", message: publicErrorMessage(client.getQueryState(queryKeys.me.settings(accountId))?.error, "Your settings could not load. Try again.") });
+      }
     });
     return () => controller.abort();
   }, [accountId, client, generation]);
 
-  const current = loaded?.accountId === accountId ? loaded : null;
+  const cached = accountId && getAccessToken
+    ? client.getQueryData<SocialSettingsResponse>(queryKeys.me.settings(accountId))
+    : undefined;
+  const current: SettingsRecord | null = cached && accountId
+    ? { accountId, status: "ready", settings: cached }
+    : loaded?.accountId === accountId ? loaded : null;
   const setStored = useCallback(
     (settings: SocialSettingsResponse) => {
-      if (accountId) setLoaded({ accountId, status: "ready", settings });
-      // The save's answer is the account's settings now: the shared read takes it as is.
-      client.setQueriesData({ queryKey: queryKeys.me.settings(accountId ?? undefined) }, settings);
+      if (!accountId) return;
+      const key = queryKeys.me.settings(accountId);
+      // A GET started before this save cannot replace its response.
+      void client.cancelQueries({ queryKey: key, exact: true });
+      client.setQueryData(key, settings);
+      setLoaded({ accountId, status: "ready", settings });
       setDevicePref("explorer", settings.explorer);
     },
     [accountId, client],

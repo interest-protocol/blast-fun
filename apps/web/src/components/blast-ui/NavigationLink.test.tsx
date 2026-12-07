@@ -122,6 +122,12 @@ test("route feedback survives the initiating control and clears on commit or bro
     await act(async () => link("/invites").click());
     assert.ok(status());
 
+    await act(async () => link("/settings#top").click());
+    assert.equal(status(), null);
+
+    await act(async () => link("/invites").click());
+    assert.ok(status());
+
     await act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
     assert.equal(status(), null);
   } finally {
