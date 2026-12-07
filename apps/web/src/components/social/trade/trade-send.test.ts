@@ -73,7 +73,7 @@ function built(quote: SocialTradeQuote, payer: "blast" | "wallet", bytes: Uint8A
 
 type Call = Readonly<{ url: string; body: unknown }>;
 
-function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolean; create: (body: Record<string, unknown>) => { status: number; body: unknown }; settled?: SocialTrade }>) {
+function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolean; create: (body: Record<string, unknown>) => { status: number; body: unknown }; settled?: SocialTrade | (() => SocialTrade) }>) {
   const calls: Call[] = [];
   const executed: Uint8Array[] = [];
   const played: string[] = [];
@@ -91,7 +91,9 @@ function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolea
       return Response.json(answer.body, { status: answer.status });
     }
     if (path.endsWith("/execute")) return Response.json({ digest: trade?.digest, effects: { status: "success" } });
-    if (trade !== null && path === socialTradeSettlePath(trade.trade_id)) return Response.json(options.settled ?? { ...trade, status: "confirmed", amount_out_filled: trade.amount_out, transaction_bytes: null });
+    if (trade !== null && path === socialTradeSettlePath(trade.trade_id)) return Response.json(
+      typeof options.settled === "function" ? options.settled() : options.settled ?? { ...trade, status: "confirmed", amount_out_filled: trade.amount_out, transaction_bytes: null },
+    );
     throw new Error(`unexpected ${path}`);
   }) as typeof globalThis.fetch;
   const sponsored: CommitSigner = { fee: "sponsored", address: ADDRESS, signTransaction: async (bytes) => { signed.push(bytes); return "c2lnbmF0dXJl"; } };
@@ -267,6 +269,22 @@ test("sent, and the chain does not show it yet: `Trade sent`, no fill claimed an
   assert.equal((h.toasts[0]!.options as { sub?: string }).sub, "Your coins update when it lands");
   assert.deepEqual(h.played, [], "no success cue for a fill nobody has seen");
   assert.equal(h.moved(), 1);
+});
+
+test("a pending trade can reconcile the same record after a failure without signing or sending again", async () => {
+  const quote = buyQuote("blast");
+  const pending = built(quote, "blast", bytesFor(ADDRESS, SPONSOR));
+  let settled: SocialTrade = { ...pending, transaction_bytes: null };
+  const h = setup({ fee: "sponsored", create: () => ({ status: 201, body: pending }), settled: () => settled });
+  const result = await sendTrade(h.deps, { quote, coins: COINS_BUY, trackPending: true });
+  assert.ok(result.status === "pending" && result.recheck);
+  const calls = h.calls.length;
+  assert.equal(await result.recheck(), "pending");
+  settled = { ...settled, status: "failed", failure_code: "execution_failed" };
+  assert.equal(await result.recheck(), "failed");
+  assert.deepEqual(h.calls.slice(calls).map((call) => call.url), [
+    socialTradeSettlePath(pending.trade_id), socialTradeSettlePath(pending.trade_id),
+  ]);
 });
 
 test("sponsorship refusal with zero native SUI cannot offer a payable fallback", async () => {

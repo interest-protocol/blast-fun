@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { use, useEffect, useEffectEvent, useRef, useSyncExternalStore } from "react";
 
@@ -14,6 +15,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
+import type { TradeSettlement } from "../../trade/trade-kit";
 import { isOffered } from "../../trades/trade-quote-view";
 import { curveStep, homeSlippage, NOT_SENT, shortMessage } from "../quick-buy-model";
 
@@ -41,8 +43,9 @@ export type SellJob = Readonly<{
  * `fallback`: a sale needs another route or fee approval.
  */
 export type SellOutcome =
-  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean }>
+  | Readonly<{ kind: "ok"; sent: boolean; toasted: boolean; recheck?: () => Promise<TradeSettlement> }>
   | Readonly<{ kind: "failed"; message: string }>
+  | Readonly<{ kind: "confirmed" }>
   | Readonly<{ kind: "reverted"; message: string }>
   /** The trader said no in the wallet: nothing was sent, and the toast stays neutral. */
   | Readonly<{ kind: "cancelled"; message: string }>
@@ -100,12 +103,15 @@ async function swap(kit: ReturnType<typeof useTradeKit>, job: SellJob): Promise<
     }
     const result = await kit.send({
       quote: answer.quote,
+      trackPending: true,
       coins: { in: { symbol: job.coin.symbol, decimals: job.coin.decimals, iconUrl: job.coin.icon_url }, out: { symbol: "SUI", decimals: 9 } },
     });
     if (result.status === "fee_required") return { kind: "fallback" };
     if (result.status === "refused") return { kind: result.code === "rejected" ? "cancelled" : "failed", message: shortMessage(result.message) };
     // The swap path toasts the fill itself.
-    return { kind: "ok", sent: result.status === "pending", toasted: true };
+    return result.status === "pending"
+      ? { kind: "ok", sent: true, toasted: true, ...(result.recheck ? { recheck: result.recheck } : {}) }
+      : { kind: "ok", sent: false, toasted: true };
   } catch {
     return { kind: "failed", message: "Couldn’t check the sale. See your activity before trying again." };
   }
@@ -120,7 +126,7 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
         <CurveTradeProvider chain={chain} coinIconUrl={job.coin.icon_url} launchId={launchId} onInvalidate={keepLive}>
-          <CurveRun job={job} onDone={onDone} onSettled={onSettled} />
+          <CurveRun client={chain.client} job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
     </CoinTradeSignerProvider>
@@ -130,15 +136,13 @@ function CurveJob({ job, launchId, config, connection, onSettled, onDone }: JobP
 /** The shell's portfolio read refreshes after the sale; the session refreshes its own reads. */
 function keepLive() {}
 
-function CurveRun({ job, onSettled, onDone }: JobProps) {
+function CurveRun({ client, job, onSettled, onDone }: JobProps & Readonly<{ client: ClientWithCoreApi }>) {
   const session = useCurveTrade();
   const signers = useLaunchpadSigners();
   const { sell } = session.controllers;
   const state = useSyncExternalStore(sell.subscribe, sell.getState, sell.getState);
   const started = useRef(false);
   const settled = useRef(false);
-  const pending = useRef(false);
-  const rechecked = useRef(false);
   const chosen = useRef(false);
 
   // Once the curve is read (and is this coin's), Sell starts at the preset's amount, signed in the wallet.
@@ -160,16 +164,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
   // the trade moves (a microtask later, so it never re-enters the store mid-notification), not an effect a render
   // later. An effect event reads the newest signers and callbacks without re-subscribing.
   const settle = useEffectEvent((current: ActionState<unknown>) => {
-    if (!started.current) return;
-    if (pending.current) {
-      if (current.phase === "failed") {
-        pending.current = false;
-        onSettled(job, { kind: "reverted", message: soldWords(current.message) });
-        onDone(job);
-      }
-      return;
-    }
-    if (settled.current) return;
+    if (!started.current || settled.current) return;
     const step = curveStep(current);
     if (step.kind === "wait") return;
     const kind = signers.kinds[0];
@@ -179,18 +174,23 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
       return;
     }
     settled.current = true;
-    if (step.kind === "done") {
-      pending.current = step.sent;
-      onSettled(job, { kind: "ok", sent: step.sent, toasted: false });
-      return;
+    switch (step.kind) {
+      case "done":
+        onSettled(job, curveSaleOutcome(client, step));
+        if (step.sent) onDone(job);
+        return;
+      case "cancelled":
+        onSettled(job, { kind: "cancelled", message: step.message });
+        break;
+      case "choose":
+        sell.cancel();
+        onSettled(job, { kind: "failed", message: NOT_SOLD });
+        break;
+      case "failed":
+        if (step.review) sell.cancel();
+        onSettled(job, { kind: "failed", message: soldWords(step.message) });
+        break;
     }
-    if (step.kind === "cancelled") {
-      onSettled(job, { kind: "cancelled", message: step.message });
-      onDone(job);
-      return;
-    }
-    if (step.kind === "choose" || step.review) sell.cancel();
-    onSettled(job, { kind: "failed", message: step.kind === "choose" ? NOT_SOLD : soldWords(step.message) });
     onDone(job);
   });
   useEffect(() => {
@@ -203,20 +203,6 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
       stop();
     };
   }, [sell]);
-
-  // Recheck the existing digest once. This reads chain status and never submits another transaction.
-  useEffect(() => {
-    if (state.phase !== "ambiguous") return;
-    const timer = window.setTimeout(() => {
-      if (rechecked.current) {
-        onDone(job);
-        return;
-      }
-      rechecked.current = true;
-      sell.recheck();
-    }, SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [state, sell, job, onDone]);
 
   // A confirmed transaction's fill can arrive after its status.
   const landed = state.phase === "succeeded" ? state.digest : null;
@@ -231,6 +217,19 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     return () => window.clearTimeout(timer);
   }, [landed, read, job, onDone]);
   return null;
+}
+
+function curveSaleOutcome(client: ClientWithCoreApi, step: Readonly<{ sent: boolean; digest: string }>): SellOutcome {
+  return step.sent
+    ? { kind: "ok", sent: true, toasted: false, recheck: () => readCurveSettlement(client, step.digest) }
+    : { kind: "ok", sent: false, toasted: false };
+}
+
+async function readCurveSettlement(client: ClientWithCoreApi, digest: string): Promise<TradeSettlement> {
+  const result = await client.core.getTransaction({ digest, include: { effects: true } });
+  const transaction = result.Transaction ?? result.FailedTransaction;
+  if (!transaction?.effects || transaction.checkpoint == null || transaction.effects.transactionDigest !== digest) return "pending";
+  return transaction.effects.status.success ? "confirmed" : "failed";
 }
 
 /** The buy path's own words for "nothing was sent", said as a sale. */

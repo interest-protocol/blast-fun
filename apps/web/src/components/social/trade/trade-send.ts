@@ -12,7 +12,8 @@ import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { runTrade as RunTrade } from "../trades/trade-flow";
-import type { TradeSendInput, TradeSendResult } from "./trade-kit";
+import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
+import { settleTrade } from "../trades/trades-client";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -110,5 +111,23 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
     ...(words.sub === null ? {} : { sub: words.sub }),
     ...(href ? { href, link: `View on ${EXPLORER_NAMES[deps.explorer]}` } : {}),
   }); } catch { /* The submitted transaction remains successful or pending. */ }
-  return { status: result.status, title: words.title };
+  return settlementResult(result, words.title, deps.api, input.trackPending);
+}
+
+function settlementResult(
+  result: Extract<Awaited<ReturnType<typeof RunTrade>>, { status: "traded" | "pending" }>,
+  title: string,
+  api: SocialApiOptions,
+  trackPending?: boolean,
+): TradeSendResult {
+  if (result.status === "traded") return { status: "traded", title };
+  if (!trackPending) return { status: "pending", title };
+  return { status: "pending", title, recheck: () => readTradeSettlement(api, result.trade.trade_id) };
+}
+
+async function readTradeSettlement(api: SocialApiOptions, tradeId: string): Promise<TradeSettlement> {
+  const answer = await settleTrade(api, tradeId);
+  if (answer.status !== "ok" || answer.body.trade_id !== tradeId) return "pending";
+  if (answer.body.status === "confirmed") return "confirmed";
+  return answer.body.status === "failed" ? "failed" : "pending";
 }

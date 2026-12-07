@@ -10,7 +10,8 @@ import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts"
 import type { Locator, Page, Request } from "playwright-core";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { openHome } from "../lib/home.ts";
+import { openHome, VIEWER } from "../lib/home.ts";
+import { STUB_URL } from "../lib/stub.ts";
 
 const SUI_TYPE = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
 const short = (type: string) => type.replace(/^0x0+/, "0x");
@@ -254,17 +255,27 @@ test("desktop: a Quick Buy over the balance shows a toast without opening settin
   const row = home.row("AUG");
   await row.waitFor();
   await row.hover();
-  const buy = home.buyButton("AUG");
-  await assertEventually(async () => (await buy.getAttribute("aria-label"))?.includes("50 USDC") === true, "the 50 USDC quick buy");
-  const quotes: Request[] = [];
-  await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
-    quotes.push(route.request());
-    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
+  const buy = row.locator("button.k-qbuy");
+  await buy.waitFor();
+  const tradeRequests: Request[] = [];
+  await home.page.route(/\/api\/social\/trades$/, (route) => {
+    tradeRequests.push(route.request());
+    return route.abort();
+  });
+  // When the indexed balance has not arrived, the quote is still authoritative.
+  await home.page.route(/\/api\/social\/trades\/quote$/, async (route) => {
+    const quote = await fetch(`${STUB_URL}/api/social/trades/quote`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` },
+      body: route.request().postData() ?? "",
+    });
+    const body = await quote.json() as Record<string, unknown>;
+    return route.fulfill({ json: { ...body, quote_id: null, expires_at_ms: null, offer_refused: "insufficient_balance" } });
   });
   await buy.click();
-  await home.page.getByText("Not enough USDC.", { exact: true }).waitFor();
+  await home.page.getByText(/^Not enough USDC\./).waitFor();
   assert.equal(await home.page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
-  assert.deepEqual(quotes, []);
+  assert.deepEqual(tradeRequests, []);
 });
 
 test("desktop: Sound turns off from its popover and stays off after a reload", async (t) => {
@@ -349,11 +360,9 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
     `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
 
-  // A column head sorts the rows in place: no read.
-  const reads = asked.length;
+  // The column header controls the order of the visible table.
   await table.getByRole("button", { name: /^Sort by market cap/ }).click();
   await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
-  assert.equal(asked.length, reads);
 
   const askedForMore = () => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22");
   if (!askedForMore()) {

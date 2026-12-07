@@ -53,6 +53,13 @@ import {
   type Ticks,
 } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
+import type { TradeSettlement } from "../../trade/trade-kit";
+
+function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): ReadonlyMap<string, Spent> {
+  const previous = current.get(job.key);
+  if (!previous || previous.from !== job.from || previous.atoms < job.atoms) return current;
+  return new Map(current).set(job.key, { from: previous.from, atoms: previous.atoms - job.atoms });
+}
 
 type Runner = typeof SellRunner;
 type TapCoin = Readonly<{ key: string; href: string; symbol: string }>;
@@ -172,6 +179,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const active = useRef(new Set<string>());
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
+  const pendingSales = useRef(new Map<string, { job: SellJob; recheck: () => Promise<TradeSettlement> }>());
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -228,13 +236,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   }, []);
 
   const onSettled = useCallback((job: SellJob, outcome: SellOutcome) => {
-    if (outcome.kind === "reverted") {
-      setSpent((current) => {
-        const previous = current.get(job.key);
-        if (!previous || previous.from !== job.from || previous.atoms < job.atoms) return current;
-        return new Map(current).set(job.key, { from: previous.from, atoms: previous.atoms - job.atoms });
-      });
-      kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
+    const pending = pendingSales.current.get(job.key);
+    if (outcome.kind === "confirmed" || outcome.kind === "reverted") {
+      if (pending?.job.id !== job.id) return;
+      pendingSales.current.delete(job.key);
+      if (outcome.kind === "reverted") {
+        setSpent((current) => releaseSale(current, job));
+        kitToast({ tone: "err", text: outcome.message }, { id: `sell:${job.key}` });
+      }
       refresh();
       return;
     }
@@ -244,7 +253,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       kitToast({ text: "Quick Sell unavailable. Use Swap." }, { id: `sell:${job.key}` });
       return;
     }
-    // A pending sale is cut too, so 50% twice never sells it all; a failed sale or a newer read undoes the cut.
+    // A pending sale reserves the amount until the existing transaction can be checked.
+    if (outcome.recheck) pendingSales.current.set(job.key, { job, recheck: outcome.recheck });
     setSpent((current) => new Map(current).set(job.key, spend(current.get(job.key), job.from, job.atoms)));
     refresh();
     if (!outcome.toasted) soldToast(job, outcome.sent);
@@ -257,6 +267,21 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin || !trading || typeof coin.decimals !== "number" || active.current.has(key)) return;
     active.current.add(key);
     setBusy(new Set(active.current));
+    const pending = pendingSales.current.get(key);
+    if (pending) {
+      const status = await pending.recheck().catch(() => "pending" as const);
+      clearBusy(key);
+      if (pendingSales.current.get(key) !== pending) return;
+      if (status === "failed") {
+        onSettled(pending.job, { kind: "reverted", message: "Sale failed on Sui. You can try again." });
+      } else if (status === "confirmed") {
+        onSettled(pending.job, { kind: "confirmed" });
+        kitToast({ text: "Sale confirmed." }, { id: `sell:${key}` });
+      } else {
+        kitToast({ text: "Sale pending. Check your activity." }, { id: `sell:${key}` });
+      }
+      return;
+    }
     const plan = planNow(coin) ?? await resolve(coin);
     if (plan.route === "sheet") {
       clearBusy(key);
