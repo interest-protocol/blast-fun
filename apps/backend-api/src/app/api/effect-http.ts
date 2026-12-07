@@ -14,12 +14,10 @@ import { apiRouter } from "./routing-request.ts";
 export function createEffectHttp(
   dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">,
 ) {
-  const read = createMarketRead(dependencies);
+  const handle = marketHandler(createMarketRead(dependencies, "public-reads"));
   const routes = Object.values(MarketApi.endpoints).map((endpoint) => ({ endpoint }));
   const group = HttpApiBuilder.group(Api, "market", (handlers) =>
-    handlers.handleAll(
-      bindEndpoints(routes, ({ endpoint }) => marketHandler(read, endpoint.identifier)),
-    ),
+    handlers.handleAll(bindEndpoints(MarketApi, routes, () => handle)),
   );
   return apiRouter(Api, group.pipe(Layer.provide(marketDecodeErrors)), PARTNER_COIN_SEGMENT_LIMIT);
 }

@@ -9,7 +9,11 @@ import { apiRouter, routingRequest } from "./routing-request.ts";
 
 export function createPrivateHttp(operations: PrivateHandlers) {
   const group = HttpApiBuilder.group(PrivateApi, "private", (handlers) =>
-    handlers.handleAll(bindEndpoints(privateEndpoints, ({ id }) => privateHandler(operations, id))),
+    handlers.handleAll(
+      bindEndpoints(PrivateApi.groups.private, privateEndpoints, ({ id }) =>
+        privateHandler(operations, id),
+      ),
+    ),
   );
   const { handler, dispose } = apiRouter(PrivateApi, group, TRANSPORT_LIMITS.headerBytes * 3);
   return {

@@ -8,7 +8,9 @@ import { apiRouter, routingRequest } from "./routing-request.ts";
 
 export function createReadHttp() {
   const group = HttpApiBuilder.group(ReadApi, "reads", (handlers) =>
-    handlers.handleAll(bindEndpoints(readEndpoints, ({ route }) => readHandler(route))),
+    handlers.handleAll(
+      bindEndpoints(ReadApi.groups.reads, readEndpoints, ({ route }) => readHandler(route)),
+    ),
   );
   const { handler, dispose } = apiRouter(ReadApi, group, PARTNER_COIN_SEGMENT_LIMIT * 3);
   return { handle, dispose };

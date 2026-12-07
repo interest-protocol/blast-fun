@@ -26,12 +26,17 @@ export function startHomePublisher(
     return Effect.void;
   }
   const options = { redis, namespace, visible };
-  const publisher =
+  const [publisher, interval] =
     kind === "rank"
-      ? createHomeRankPublisher({ ...options, read: readPublicHomeRank })
-      : createHomeLanesPublisher({ ...options, read: readPublicAppHome });
+      ? ([
+          createHomeRankPublisher({ ...options, read: readPublicHomeRank }),
+          HOME_RANK_POLL_MS,
+        ] as const)
+      : ([
+          createHomeLanesPublisher({ ...options, read: readPublicAppHome }),
+          HOME_LANES_PUBLISH_MS,
+        ] as const);
   const metric = `social.home.${kind}` as const;
-  const interval = kind === "rank" ? HOME_RANK_POLL_MS : HOME_LANES_PUBLISH_MS;
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
       Effect.sync(() => observeMetric(metric, { outcome }, { sampleRate: 0.05 })),

@@ -317,12 +317,14 @@ function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
  * route's own parameters without it, and its 200 public only when the body
  * reaches `at`.
  */
-function match(segments: readonly string[], params: URLSearchParams): Matched | null {
+type CheckpointScope = "public-reads" | "all-reads";
+
+function match(segments: readonly string[], params: URLSearchParams, checkpoints: CheckpointScope): Matched | null {
   if (!params.has("at")) return route(segments, params);
   const own = new URLSearchParams(params);
   own.delete("at");
   const matched = route(segments, own);
-  if (!matched) return null;
+  if (!matched || (checkpoints === "public-reads" && matched.cache === privateCache)) return matched;
   let at = Number.POSITIVE_INFINITY;
   return {
     route: matched.route,
@@ -573,11 +575,11 @@ export function createAdmittedMarketRead(
 }
 
 /** Resolve an admitted market read to its upstream path, checkpoint and cache policy. */
-export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
+export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">, checkpoints: CheckpointScope) {
   const relay = createMarketRelay(dependencies);
   return async (url: URL, authorize?: (route: MarketRouteName) => Promise<Response | null>): Promise<Response> => {
     const segments = segmentsOf(url.pathname);
-    const matched = segments && match(segments, url.searchParams);
+    const matched = segments && match(segments, url.searchParams, checkpoints);
     if (!matched) return refusal(404, "not_found", "Not found.");
     const refused = await authorize?.(matched.route);
     if (refused) return refused;
@@ -592,7 +594,7 @@ export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "u
 }
 
 export function createMarketRoutes(dependencies: MarketRoutesDependencies) {
-  const read = createMarketRead(dependencies);
+  const read = createMarketRead(dependencies, "all-reads");
   return Object.freeze({
     handle: (request: Request, client: ClientAddress) =>
       read(new URL(request.url), (route) => marketQuotaRefusal(dependencies.limiter, route, client)),

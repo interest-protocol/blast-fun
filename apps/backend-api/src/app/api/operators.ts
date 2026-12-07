@@ -30,7 +30,9 @@ export function createOperatorHttp(operations: OperatorHandlers) {
     cause instanceof Response ? cause : refusal(503, "service_unavailable", 5);
   const group = HttpApiBuilder.group(OperatorApi, "operators", (handlers) =>
     handlers.handleAll(
-      bindEndpoints(operatorEndpoints, ({ id }) => operatorHandler(operations[id], failed)),
+      bindEndpoints(OperatorApi.groups.operators, operatorEndpoints, ({ id }) =>
+        operatorHandler(operations[id], failed),
+      ),
     ),
   );
   const { handler, dispose } = apiRouter(OperatorApi, group, OPERATOR_COIN_SEGMENT_LIMIT * 3);
