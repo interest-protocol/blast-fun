@@ -148,6 +148,7 @@ function selectedActivity(hint: Extract<Hint, { type: "activity" }>): Selected {
     ...(hint.usd ? { usd: hint.usd } : {}),
     ...(hint.timestamp_ms ? { timestampMs: hint.timestamp_ms } : {}),
     ...(hint.venue ? { venue: hint.venue } : {}),
+    ...(hint.fees ? { fees: hint.fees } : {}),
   } };
 }
 

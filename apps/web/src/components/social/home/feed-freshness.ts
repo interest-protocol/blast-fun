@@ -1,3 +1,4 @@
+import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 
@@ -36,7 +37,7 @@ export type FreshnessHint = Readonly<{
   lifecycle?: string;
   coinType?: string;
   /** A trade row's selectors, and its quote atoms, quote coin and dollars when the hint carried them (Home's buy cue only). */
-  trade?: Readonly<{ presaleId?: string; coinType?: string; checkpoint: number; cursor: string; kind?: "trade_buy" | "trade_sell"; actor?: string; quoteAtoms?: string; quoteType?: string; usd?: string; timestampMs?: number; venue?: ActivityVenue }>;
+  trade?: Readonly<{ presaleId?: string; coinType?: string; checkpoint: number; cursor: string; kind?: "trade_buy" | "trade_sell"; actor?: string; quoteAtoms?: string; quoteType?: string; usd?: string; timestampMs?: number; venue?: ActivityVenue; fees?: ActivityTradeFees }>;
   /** A committed contribution on the activity topic. It still triggers ordinary funding reads. */
   commitment?: Readonly<{ presaleId: string; cursor: string; quoteAtoms: string; quoteType: string; timestampMs: number }>;
   catchUp?: true;

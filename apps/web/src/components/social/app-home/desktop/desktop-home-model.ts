@@ -358,6 +358,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     presale: buy.verb === "backed",
     ...(buy.verb === "sold" && { sell: true }),
     ...(buy.details && { details: buy.details }),
+    ...(buy.fee && { fee: buy.fee }),
     coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone },
     href: buy.coin.href,
     big: buy.big,

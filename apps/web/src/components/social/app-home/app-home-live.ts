@@ -3,6 +3,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -12,24 +13,23 @@ import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, creat
 export const TRAIL_STEP_MS = 10_000;
 const TRAIL_POINTS = 60;
 
-/** The slot blast-infra reserves for a trade inferred from balance changes. */
-const BALANCE_EVENT_SLOT = String(2 ** 32 - 1);
-
 export type HomeTradeGroup = Readonly<{ alias: string | null; firstFill: string | null }>;
 
-/** The first physical fill and its balance-derived hint share one cue. Later fills stay distinct. */
+/** A whole-transaction hint can share a cue with the first fill. A residual has its own identity. */
 export function reconcileHomeTrade(group: HomeTradeGroup | undefined, cursor: string, physical: boolean) {
-  const [checkpoint, txSlot, eventSlot] = cursor.split(":");
+  const [checkpoint, txSlot, eventSlot, part] = cursor.split(":");
   if (physical) {
     if (group?.firstFill) return { group, id: group.firstFill === cursor ? group.alias ?? cursor : cursor };
     const alias = group?.alias ?? null;
     return { group: { alias, firstFill: cursor }, id: alias ?? cursor };
   }
   if (eventSlot === BALANCE_EVENT_SLOT) {
+    // The writer subtracts precise fills before classifying a residual (part one or later).
+    if (part !== "0") return { group, id: cursor };
     if (group?.firstFill) return { group, id: group.alias ?? group.firstFill, actorOnly: true };
     return { group: group ?? { alias: cursor, firstFill: null }, id: cursor };
   }
-  // Residual trades with a known event slot refer to that fill, even in a mixed transaction.
+  // An outside trade with a known event slot may share the cue for that same event.
   const event = `${checkpoint}:${txSlot}:${eventSlot}:0`;
   return { group, id: group?.firstFill === event ? group.alias ?? event : event };
 }

@@ -8,8 +8,9 @@ if (typeof window !== "undefined") throw new Error("Activity hint relay is serve
 export function openActivitySocket(): RelaySocket {
   const key = blastInfraApiKey();
   if (!key) throw new Error("Activity hints require the server's infra key.");
-  const url = new URL(blastInfraSocketUrl());
+  const url = blastInfraSocketUrl();
   url.searchParams.set("volume_5m", "true");
+  url.searchParams.set("activity_fees", "true");
   // Undici refuses redirects, keeping the key on the configured origin.
   return new WebSocket(url, { headers: { [BLAST_INFRA_KEY_HEADER]: key } });
 }

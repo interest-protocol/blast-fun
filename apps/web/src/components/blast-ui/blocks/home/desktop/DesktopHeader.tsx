@@ -35,6 +35,7 @@ export type DesktopBuy = Readonly<{
   presale?: boolean;
   sell?: true;
   details?: string;
+  fee?: string;
   coin: Readonly<{
     symbol: string;
     name: string;
@@ -172,6 +173,7 @@ function useArrivals(id: string): number {
 
 function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
   const count = useArrivals(buy.id);
+  const details = [buy.details, buy.fee].filter(Boolean);
   const half = count % 2 ? "a" : "b";
   const action = buy.sell
     ? `sold ${buy.coin.name} for ${buy.amount}`
@@ -182,14 +184,14 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
   </>;
   return (
     <Link
-      aria-description={buy.details}
+      aria-description={details.join(". ") || undefined}
       aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`}
       className={clsx("tk press", styles.ticker)}
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
       onBlur={onBlur}
       onFocus={onFocus}
-      title={buy.details}
+      title={details.join("\n") || undefined}
     >
       {/* A new key remounts the inner line, so its slide replays on every buy. */}
       <span

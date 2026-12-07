@@ -44,6 +44,7 @@ type PopoverSurfaceProps = SurfaceProps &
      * its first row on a keyboard open and the popup itself on a pointer open.)
      */
     initialFocus?: ComponentProps<typeof Popover.Popup>["initialFocus"];
+    finalFocus?: ComponentProps<typeof Popover.Popup>["finalFocus"];
   }>;
 
 function surfaceClass({ placement = "below-end", solid = false, className }: SurfaceProps) {
@@ -71,7 +72,7 @@ export const KitPopoverTrigger = Popover.Trigger;
  */
 export function KitPopoverPopup(props: PopoverSurfaceProps) {
   const container = usePortalContainer();
-  const { children, id, initialFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
+  const { children, id, initialFocus, finalFocus, "aria-label": label, "aria-labelledby": labelledBy } = props;
   return (
     <Popover.Portal container={container}>
       <Popover.Positioner {...overlayAnchor}>
@@ -82,6 +83,7 @@ export function KitPopoverPopup(props: PopoverSurfaceProps) {
           data-kit=""
           id={id}
           initialFocus={initialFocus}
+          finalFocus={finalFocus}
           render={(attrs, state) => <div {...attrs} aria-hidden={exitHidden(state)} />}
         >
           {children}

@@ -7,6 +7,7 @@ import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { HIDDEN_AMOUNT, short, shortAddress, utc, venueName } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { PortfolioSummaryState, WalletCoin } from "#web/components/blast-ui/portfolio.ts";
@@ -62,6 +63,16 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   };
 }
 
+function tickerFee(trade: HomeTickerTrade): string {
+  const { coin, fees } = trade;
+  if (!fees) return "Trade fee unavailable";
+  const quote = exactAtoms(fees.quote, fees.quoteDecimals);
+  const meme = exactAtoms(fees.meme, coin.decimals);
+  if (!quote || !meme) return "Trade fee unavailable";
+  const charged = [quote.n > 0n && `${exactText(quote)} ${fees.quoteSymbol}`, meme.n > 0n && `${exactText(meme)} ${coin.symbol}`].filter(Boolean);
+  return `Trade fee ${charged.join(" + ") || "0"}`;
+}
+
 /** The ticker shows the latest real trade and uses the reported wallet and venue when present. */
 export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | null {
   if (!trade) return null;
@@ -75,6 +86,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
     pay,
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
+    fee: tickerFee(trade),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
 }

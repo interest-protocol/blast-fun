@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 
 import { tickerAmount } from "#web/lib/market-format.ts";
 
@@ -27,6 +27,7 @@ export type PhoneTickerBuy = Readonly<{
   /** Over 100 SUI's worth: the pill flashes gold instead of green. */
   big: boolean;
   details?: string;
+  fee?: string;
   coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; tone?: TileTone }>;
 }>;
 
@@ -63,9 +64,32 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
 export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
   const { current, previous, count } = useRoll(buy);
-  if (!buy || !current) {
-    return (
-      <div className={styles.wrap}>
+  const ticker = useRef<HTMLDivElement>(null);
+  const live = count > 0;
+  const ab = count % 2 ? "a" : "b";
+  const action = buy ? tradeAction(buy) : null;
+  const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
+  const incomingClass = live ? `tk-in tk-${ab}` : "tk-in";
+  const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
+  const pill = live && buy && buy.verb !== "sold" ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
+  return (
+    <div className={`${styles.wrap} ${styles.live}`} ref={ticker} tabIndex={-1}>
+      {buy && current ? (
+        <Link
+          aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
+          aria-label={`${action}. Open ${buy.coin.symbol}`}
+          className={`tk-hit press ${styles.trade}`}
+          href={buy.coin.href}
+          onBlur={onBlur}
+          onFocus={onFocus}
+        >
+          <span className={pill}>
+            <BuyLifetime expiresAt={buy.expiresAt} />
+            <Line buy={current} className={incomingClass} />
+            {leaving}
+          </span>
+        </Link>
+      ) : (
         <div className="tk-hit">
           <span className={`tk ${styles.rest}`}>
             <span className="tk-in">
@@ -74,36 +98,32 @@ export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
             </span>
           </span>
         </div>
-      </div>
-    );
-  }
-  const live = count > 0;
-  const ab = count % 2 ? "a" : "b";
-  const sell = buy.verb === "sold";
-  const pill = live && !sell ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
-  const amount = tickerAmount(buy.amount, buy.pay);
-  const action = sell ? `sold ${buy.coin.name} for ${amount}` : `${buy.verb} ${amount} of ${buy.coin.name}`;
-  return (
-    <div className={`${styles.wrap} ${styles.live}`}>
-      <Link aria-description={buy.details} aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`} className={`tk-hit press ${styles.trade}`} href={buy.coin.href} onBlur={onBlur} onFocus={onFocus}>
-        <span className={pill}>
-          <BuyLifetime expiresAt={buy.expiresAt} />
-          <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} />
-          {live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
-        </span>
-      </Link>
-      {buy.details ? <TradeDetails action={`${buy.who.name} ${action}`} details={buy.details} /> : null}
+      )}
+      <TradeDetails trade={trade} ticker={ticker} />
     </div>
   );
 }
 
-function TradeDetails({ action, details }: Readonly<{ action: string; details: string }>) {
-  const [selected, setSelected] = useState<Readonly<{ action: string; details: string }> | null>(null);
-  return <KitPopover onOpenChange={(open) => { if (open) setSelected({ action, details }); }}>
+function tradeAction(buy: PhoneTickerBuy) {
+  const amount = tickerAmount(buy.amount, buy.pay);
+  if (buy.verb === "sold") return `${buy.who.name} sold ${buy.coin.name} for ${amount}`;
+  return `${buy.who.name} ${buy.verb} ${amount} of ${buy.coin.name}`;
+}
+
+type TickerDetails = Readonly<{ action: string; details: string; fee?: string }>;
+
+function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null; ticker: RefObject<HTMLDivElement | null> }>) {
+  const [selected, setSelected] = useState<TickerDetails | null>(null);
+  if (!trade && !selected) return null;
+  return <KitPopover
+    onOpenChange={(open) => { if (open) setSelected(trade); }}
+    onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
+  >
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details" solid>
+    <KitPopoverPopup className={styles.detail} aria-label="Trade details" finalFocus={trade ? undefined : (closeType) => closeType === "keyboard" ? ticker.current : false} solid>
       <strong>{selected?.action}</strong>
       <span>{selected?.details}</span>
+      {selected?.fee ? <span>{selected.fee}</span> : null}
     </KitPopoverPopup>
   </KitPopover>;
 }

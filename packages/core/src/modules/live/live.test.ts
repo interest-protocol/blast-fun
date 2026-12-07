@@ -71,7 +71,7 @@ test("an indexed presale commitment carries the exact quote and time without exp
     quote_atoms: "2000000000",
     quote_type: sui,
   };
-  assert.deepEqual(hintOf({ ...base, usd: null, actor: sale, venue: "cetus" }), base);
+  assert.deepEqual(hintOf({ ...base, usd: null, actor: sale, venue: "cetus", fees: { quote: "1", meme: "0" } }), base);
   assert.deepEqual(
     hintOf({ ...base, presale_id: null, coin_type: COIN }),
     { type: "activity", activity_id: base.activity_id },
@@ -83,4 +83,20 @@ test("a trade can carry a known venue and chain event time", () => {
   const details = { venue: "blast_curve", timestamp_ms: 1795976843167 };
   assert.deepEqual(hintOf({ ...base, ...details }), { ...base, ...details });
   assert.deepEqual(hintOf({ ...base, venue: "unknown", timestamp_ms: "1795976843167" }), base);
+});
+
+
+test("a decoded fill's fees cross as exact atoms while malformed fees leave the trade intact", () => {
+  const base = {
+    type: "activity", activity_id: "350570128:33:0:0", kind: "trade_sell", coin_type: COIN,
+    quote_type: `0x${"0".repeat(63)}2::sui::SUI`, quote_atoms: "2000000000",
+  };
+  const fees = { quote: "18446744073709551615", meme: "0" };
+  assert.deepEqual(hintOf({ ...base, fees }), { ...base, fees });
+  for (const activity_id of ["350570128:33:4294967295:0", "350570128:33:0:1"]) {
+    assert.deepEqual(hintOf({ ...base, activity_id, fees }), { ...base, activity_id });
+  }
+  for (const bad of [{ quote: "1.5", meme: "0" }, { quote: "invalid", meme: "0" }, { quote: "18446744073709551616", meme: "0" }, { quote: "0" }]) {
+    assert.deepEqual(hintOf({ ...base, fees: bad }), base);
+  }
 });

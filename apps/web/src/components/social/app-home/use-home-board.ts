@@ -7,6 +7,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -64,6 +65,7 @@ export type HomeTickerTrade = Readonly<{
   side: MarketTradeCue["side"];
   atMs: number;
   venue?: ActivityVenue;
+  fees?: ActivityTradeFees & Readonly<{ quoteDecimals: number; quoteSymbol: string }>;
   actor: string | null;
   amount: number;
   pay: string;
@@ -78,10 +80,11 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
     const actor = current.actor ?? incoming.actor;
     const position = incoming.position ?? current.position;
     const venue = (incoming.position ? incoming.venue : current.venue) ?? current.venue ?? incoming.venue;
-    if (actor === current.actor && position === current.position && venue === current.venue) return current;
+    const fees = current.fees ?? incoming.fees;
+    if (actor === current.actor && position === current.position && venue === current.venue && fees === current.fees) return current;
     // The verified fill can refine the amount while the cue keeps its original animation.
     const quote = incoming.position && !current.position ? { amount: incoming.amount, pay: incoming.pay } : {};
-    return { ...current, ...quote, actor, position, venue };
+    return { ...current, ...quote, actor, fees, position, venue };
   }
   const order = compareEventCursors(incoming.position ?? incoming.id, current.position ?? current.id);
   if (order > 0) return incoming;
@@ -250,11 +253,12 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, usd, quoteType, quoteAtoms, actor, physical = false }: Readonly<{
+  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
     venue?: ActivityVenue;
+    fees?: ActivityTradeFees;
     usd?: string | null;
     quoteType?: string;
     quoteAtoms?: string;
@@ -277,7 +281,11 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !identity.actorOnly && quote && amount > 0 && Number.isFinite(amount)
-      ? { id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd), expiresAt: Date.now() + BUY_TICKER_MS }
+      ? {
+        id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
+        expiresAt: Date.now() + BUY_TICKER_MS,
+        ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
+      }
       : null;
     if (tickerTrade || trader || tradeVenue) setTrade((current) => {
       const matching = current?.id === id && current.side === side && homeCoinKey(current.coin) === key;
@@ -306,7 +314,11 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     if (!trade?.kind || !trade.timestampMs || Math.abs(Date.now() - trade.timestampMs) > FRESH_TRADE_MS) return;
     const row = all.find((coin) => (trade.presaleId && coin.presale_id === trade.presaleId) || (trade.coinType && coinKey(coin.coin_type) === coinKey(trade.coinType)));
     if (!row) return;
-    push(row, { ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell" });
+    push(row, {
+      ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell",
+      // Fee coverage means the indexer decoded this exact fill rather than inferring a net trade.
+      physical: trade.fees !== undefined,
+    });
   });
   useEffect(() => {
     if (!enabled) return;
