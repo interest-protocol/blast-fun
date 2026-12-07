@@ -30,6 +30,8 @@ project. The analytics file does not restore the retired application.
    draft, apply migrations 0176–0178 before Render, then deploy Vercel only once
    Render supports `draft_generation=1`, `show_images`, and reset receipts.
    The older frontend still works with the updated API.
+   For interrupted-launch Reset, apply 0179 and finish rolling out the Render
+   API before deploying the frontend that abandons drafts.
 4. Deploy the frontend through its existing partner API release gate. Keep its
    server-only backend credentials out of browser bundles.
    Before the deploy, run `DISABLE_TELEMETRY=1 npx -y modern-web-guidance@1.0.0 legacy-scan apps/web/src --json`
@@ -119,7 +121,15 @@ Cleanup has its own after-response slots per API process, separate from
 sponsorship. The default is two. Set `BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS` to
 an integer from one to four to override it.
 
-If the API must roll back past the Reset contract, roll the frontend back first.
+Once the frontend can abandon interrupted drafts, keep migration 0179 and an API
+revision that filters abandoned drafts and their first-save reservations. An
+older API ignores these markers and can load a discarded draft or a reservation
+with no form data. For an incident in the newer API, ship a fix or revert the
+affected change while retaining the abandonment contract. Rolling back the web
+frontend is safe with this API still live.
+
+On releases that predate 0179, if the API must roll back past the editable draft
+Reset contract, roll the frontend back first.
 Open tabs can still have the newer editor. During a planned rollback, keep the
 compatible API live while editors save and reload onto the older frontend. If
 the API must roll back immediately, have editors copy unsaved fields before

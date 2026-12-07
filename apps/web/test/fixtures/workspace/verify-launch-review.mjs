@@ -212,7 +212,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await sheet.waitFor();
       assert.equal(await reset.count(), 0, "an active transaction stays in progress");
       await target.evaluate(() => globalThis.launchFixture.store.set({ publishError: "Blast couldn’t prepare this launch step. Try again." }));
-      await sheet.getByRole("button", { name: "Resume launching", exact: true }).waitFor();
+      const resume = sheet.getByRole("button", { name: "Resume launching", exact: true });
+      await resume.waitFor();
+      if (viewport.width === 1440) {
+        await target.evaluate(() => globalThis.launchFixture.store.set({ selfAddress: null }));
+        await sheet.getByText("Verify your selected wallet to resume launching.").waitFor();
+        assert.equal(await resume.isDisabled(), true);
+      }
       await reset.waitFor();
       await target.screenshot({ path: `${output}/launch-paused-${viewport.width}.png` });
       if (viewport.width === 390) await reset.tap();

@@ -39,10 +39,15 @@ function historyProof(entries: SuiClientTypes.ListTransactionsResponse<{ effects
 }
 
 async function firstEpochCheckpoint(client: SuiGrpcClient, epoch: bigint, signal: AbortSignal): Promise<bigint | undefined> {
-  const { response } = await client.ledgerService.getEpoch({
-    epoch, readMask: { paths: ["epoch", "first_checkpoint"] },
-  }, { abort: signal });
-  return response.epoch?.epoch === epoch ? response.epoch.firstCheckpoint : undefined;
+  try {
+    const { response } = await client.ledgerService.getEpoch({
+      epoch, readMask: { paths: ["epoch", "first_checkpoint"] },
+    }, { abort: signal });
+    return response.epoch?.epoch === epoch ? response.epoch.firstCheckpoint : undefined;
+  } catch (error) {
+    if (error instanceof RpcError && error.code === "NOT_FOUND") return undefined;
+    throw error;
+  }
 }
 
 async function gasReferencesStillCurrent(client: SuiGrpcClient, references: readonly GasReference[], signal: AbortSignal): Promise<boolean> {

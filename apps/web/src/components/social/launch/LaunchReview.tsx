@@ -456,10 +456,13 @@ function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onR
   onLaunch?: () => void; onReset?: () => void; resetNote: string; returnToDraft: boolean;
 }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
-    {onReset || note ? <p className={cx("snote")}>{onReset ? resetNote : note}</p> : null}
+    {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
       : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
-    {onReset ? <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">Reset draft</Button> : null}
+    {onReset ? <>
+      <p className={cx("snote")}>{resetNote}</p>
+      <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">Reset draft</Button>
+    </> : null}
   </SheetCta>;
 }
 

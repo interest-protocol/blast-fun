@@ -23,6 +23,7 @@ const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
 /** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
+const RESET_SYNC_ADVICE = "The old draft may return when you reopen Launch.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
@@ -150,14 +151,14 @@ export function useFreshLaunchReset(api: Api): () => void {
     if (!old?.draftId || old.publishedLaunchId) return;
     const draftId = old.draftId;
     const retire = () => {
-      const reportFailure = () => {
-        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub: "The old draft may return when you reopen Launch.", action: { label: "Retry", onClick: retire } });
+      const reportFailure = (sub: string) => {
+        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;
         const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
-        if (answer.status !== "ok") reportFailure();
-      })).catch(reportFailure);
+        if (answer.status !== "ok") reportFailure(diagnosticMessage(RESET_SYNC_ADVICE, answer));
+      })).catch((error: unknown) => reportFailure(publicErrorMessage(error, RESET_SYNC_ADVICE)));
     };
     retire();
   }, [api, captureScope, toast]);

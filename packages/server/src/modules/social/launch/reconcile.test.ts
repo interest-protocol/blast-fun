@@ -11,10 +11,13 @@ const ID = `0x${"a".repeat(64)}`;
 const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const OTHER = "11111111111111111111111111111111";
 
-async function retained(): Promise<LaunchStepPlan> {
+const validity = { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 7 };
+
+async function retained(withValidity = false): Promise<LaunchStepPlan> {
   const transaction = new Transaction();
   transaction.setSender(ID);
   transaction.setGasPayment([{ objectId: ID, version: "5", digest: DIGEST }]);
+  if (withValidity) transaction.setExpiration({ ValidDuring: validity });
   return { digest: DIGEST, plan: { draft_id: "draft", version: 1, launchpad_original_package_id: ID, steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] } };
 }
 
@@ -22,17 +25,21 @@ function effect(version: string, inputDigest = DIGEST, transactionDigest = OTHER
   return { $kind: "Transaction", Transaction: { digest: transactionDigest, effects: { changedObjects: [{ objectId: ID, inputState: "Exists", inputVersion: version, inputDigest }] } } };
 }
 
-function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean } = {}): SuiGrpcClient {
+function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean } = {}): SuiGrpcClient {
   return { ledgerService: {
     getServiceInfo: async () => {
       assert.equal(currentGas, false, "still-current gas keeps the original plan without querying history");
       return { response: { epoch: 1334n, lowestAvailableCheckpoint: floor } };
     },
-    getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: (epoch - 1330n) * 100n } } }),
+    getEpoch: async ({ epoch }: { epoch: bigint }) => {
+      if (missingEpoch) throw new RpcError("epoch outside retention", "NOT_FOUND");
+      return { response: { epoch: { epoch, firstCheckpoint: (epoch - 1330n) * 100n } } };
+    },
   }, core: {
     getObjects: async () => ({ objects: currentGas ? [{ objectId: ID, version: "5", digest: DIGEST }] : [] }),
     listTransactions: async ({ filter, before, startCheckpoint }: { filter: { sender: string }; before: string | null; startCheckpoint?: bigint }) => {
       assert.equal(filter.sender, ID);
+      if (missingEpoch) assert.equal(startCheckpoint, floor);
       if (rangeError || startCheckpoint === undefined || startCheckpoint < floor) throw new RpcError("requested data below earliest available", "OUT_OF_RANGE");
       const index = before === null ? 0 : Number(before);
       return { transactions: pages[index] ?? [], hasNextPage: index + 1 < pages.length, endCursor: String(index + 1) };
@@ -65,7 +72,7 @@ async function addressBalancePlan(): Promise<LaunchStepPlan> {
   transaction.setGasPrice(1_000);
   transaction.setGasBudget(1_099_526_800n);
   transaction.setGasPayment([]);
-  transaction.setExpiration({ ValidDuring: { minEpoch: "1332", maxEpoch: "1333", minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 7 } });
+  transaction.setExpiration({ ValidDuring: validity });
   return { digest: DIGEST, plan: { draft_id: "draft", version: 1, launchpad_original_package_id: ID, steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] } };
 }
 
@@ -78,4 +85,9 @@ test("a missing live plan can resume with current gas or when history is pruned"
   const saved = await retained();
   assert.equal(await walletPlanFailed(node([], { currentGas: true }), saved), false);
   assert.equal(await walletPlanFailed(node([], { rangeError: true }), saved), false);
+});
+
+test("a pruned epoch still allows replacement evidence from retained history", async () => {
+  const saved = await retained(true);
+  assert.equal(await walletPlanFailed(node([[effect("5")]], { floor: 300n, missingEpoch: true }), saved), true);
 });
