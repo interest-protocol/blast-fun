@@ -46,10 +46,10 @@ export function shownTrendingPage(
   };
 }
 
-export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], keys: readonly string[]): readonly T[] {
-  if (!keys.length) return rows;
+export function rowsInRankOrder<T extends Parameters<typeof homeCoinKey>[0]>(rows: readonly T[], keys: readonly string[], total: number): readonly T[] {
   const rank = new Map(keys.map((key, index) => [key, index]));
-  return rows.toSorted((a, b) => (rank.get(homeCoinKey(a)) ?? keys.length) - (rank.get(homeCoinKey(b)) ?? keys.length));
+  const candidates = total === keys.length ? rows.filter((row) => rank.has(homeCoinKey(row))) : rows;
+  return candidates.toSorted((a, b) => (rank.get(homeCoinKey(a)) ?? keys.length) - (rank.get(homeCoinKey(b)) ?? keys.length));
 }
 
 export function useTrendingPage(window: TrendingWindow, sort: string, limit: number, live: boolean, trading: boolean) {
@@ -68,8 +68,8 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
     if (!projection) return new Map();
     const { coins, clockMs, dexClockMs, marketCheckpoint } = projection;
     return new Map(coins.flatMap((coin) => coin.metrics
-      ? [[homeCoinKey(coin), { clockMs, dexClockMs, marketCheckpoint, metrics: coin.metrics }] as const] : []));
-  }, [projection]);
+      ? [[homeCoinKey(coin), { window, clockMs, dexClockMs, marketCheckpoint, metrics: coin.metrics }] as const] : []));
+  }, [projection, window]);
   // The socket knows rank and identity. The guarded HTTP read owns the extra data needed for a new row and its buy action.
   const missing = JSON.stringify(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []).toSorted() ?? []);
   const refresh = useEffectEvent(policy.retry);
@@ -80,8 +80,10 @@ export function useTrendingPage(window: TrendingWindow, sort: string, limit: num
   }, [missing]);
   const rows = useMemo(() => {
     if (!data) return [];
-    const pending = new Set(projection?.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
-    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked));
+    if (!projection) return discoverRows(data.coins);
+    const pending = new Set(projection.coins.flatMap((coin) => "rankOnly" in coin ? [homeCoinKey(coin)] : []));
+    return discoverRows(rowsInRankOrder(data.coins.filter((coin) => !pending.has(homeCoinKey(coin))), ranked, projection.total));
   }, [data, projection, ranked]);
-  return { ...page, more: live && page.more, rows, rankMetrics, motionVersion, refetch: policy.retry };
+  const more = projection && data ? limit < HOME_PAGE_MAX && projection.total > limit : page.more;
+  return { ...page, more: live && more, rows, rankMetrics, motionVersion, refetch: policy.retry };
 }

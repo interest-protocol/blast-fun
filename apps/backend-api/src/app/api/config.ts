@@ -5,6 +5,7 @@ import {
   primaryPooledUrl,
   replicaPooledUrl,
 } from "@blast/core/modules/database/topology.ts";
+import { homeRankWindowSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { parseRuntimeConfig } from "@blast/server/config/runtime-config.ts";
 import { partnerCapacity } from "@blast/server/modules/partner-api-keys/capacity.ts";
 import { validateBackendFleet } from "../config/fleet.ts";
@@ -43,6 +44,7 @@ export function backendConfig(environment: Environment = process.env) {
   partnerVerifierPooledUrl(environment);
   const runtime = parseRuntimeConfig(environment);
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  const homeRankWindow = homeRankWindowSchema.default("1h").parse(environment.BLAST_HOME_RANK_WINDOW);
   const homeLanesEnabled = environment.BLAST_HOME_LANES_STREAM_ENABLED === "true";
   const analyticsOverviewToken = optionalSecret(environment, "BLAST_ANALYTICS_OVERVIEW_TOKEN");
   return {
@@ -52,6 +54,7 @@ export function backendConfig(environment: Environment = process.env) {
     fleet,
     runtime,
     homeRankEnabled,
+    homeRankWindow,
     homeLanesEnabled,
     analyticsOverviewToken,
   };

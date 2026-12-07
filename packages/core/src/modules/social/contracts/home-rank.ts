@@ -29,8 +29,12 @@ const row = z.object({
   (!value.volume_complete || value.volume_usd !== null),
 );
 
+export const homeRankWindowSchema = z.enum(["1h", "24h"]);
+export type HomeRankWindow = z.infer<typeof homeRankWindowSchema>;
+export const homeRankKind = (window: HomeRankWindow) => `home_discover_${window}` as const;
+
 export const homeRankSnapshotSchema = z.object({
-  kind: z.literal("home_discover_1h"),
+  kind: z.enum([homeRankKind("1h"), homeRankKind("24h")]),
   revision: z.number().int().positive(),
   clock_ms: count,
   dex_clock_ms: count.nullable(),
@@ -44,7 +48,7 @@ export const homeRankSnapshotSchema = z.object({
 );
 export type HomeRankSnapshot = FinancialReadonly<z.infer<typeof homeRankSnapshotSchema>>;
 
-export const homeRankSnapshotKey = (namespace: string) => `${namespace}:home-rank:discover-1h:v1`;
+export const homeRankSnapshotKey = (namespace: string, window: HomeRankWindow = "1h") => `${namespace}:home-rank:discover-${window}:v1`;
 export const HOME_RANK_MAX_FRAME_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes;
 const encoder = new TextEncoder();
 export const homeRankEvent = (json: string) => `event: home_rank\ndata: ${json}\n\n`;

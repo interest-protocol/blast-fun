@@ -138,6 +138,14 @@ Browser live sockets use the separate hints process. See the
 [hosting guide](../../docs/deploy/RENDER.md) for the two process entry points,
 gateway settings and Render's shutdown allowance.
 
+Set `BLAST_HOME_RANK_WINDOW=24h` on both the API and hints processes to
+stream the default Trending order. The shared feed publishes one window per
+deployment and defaults to `1h`. Enable `BLAST_HOME_RANK_STREAM_ENABLED` on
+both processes, authorize the web origin with `BLAST_HOME_RANK_SITE_ORIGIN`,
+and build the web deployment with `NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED=true`
+and `NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW=24h`.
+The other window continues to use the HTTP ranking.
+
 The primary verifies partner keys on every admitted use; public reads never
 verify or touch user sessions. Ordinary public SQL reads use the
 existing reader. There is no authorization cache or fallback to a different

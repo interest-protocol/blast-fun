@@ -393,6 +393,19 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
       const { snapshot: initial, asOf } = await withTransaction(replicaPool, tx =>
         readDiscoverRankSource(tx.forModule("social"), { nowMs: now, terms, hiddenKinds: [] }, 1),
       { isolationLevel: "REPEATABLE READ" });
+      const readDay = () => withTransaction(replicaPool, tx =>
+        readDiscoverRankSource(tx.forModule("social"), { nowMs: now, terms, hiddenKinds: [] }, 1, "24h"),
+      { isolationLevel: "REPEATABLE READ" });
+      const dayPublisher = createHomeRankPublisher({ redis, namespace, window: "24h", visible: () => true, read: readDay });
+      try {
+        assert.equal(await dayPublisher.tick(), "published");
+        const day = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, "24h")]))));
+        assert.equal(day.kind, "home_discover_24h");
+        assert.ok(day.rows.length > 0);
+        assert.equal(await redis.execute(["GET", key]), null, "24h publication does not overwrite the 1h cache");
+      } finally {
+        await dayPublisher.stop();
+      }
       let candidate = initial;
       let visible = false;
       let reads = 0;

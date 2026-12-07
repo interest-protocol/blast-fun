@@ -469,22 +469,27 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
   assert.deepEqual(Object.keys(tradeCoinOf(coin, "swap")).sort(), ["coin_type", "decimals", "icon_url", "name", "presale_id", "symbol", "usd_price"]);
 });
 
-test("only the first ten unfiltered public Trending 1h rows subscribe", () => {
+test("only the first ten unfiltered public Trending rows for the configured window subscribe", () => {
   const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
-  assert.ok(isHomeRankQuery(pilot));
+  assert.ok(isHomeRankQuery(pilot, "1h"));
+  assert.ok(isHomeRankQuery({ ...pilot, window: "24h" }, "24h"));
+  assert.equal(isHomeRankQuery(pilot, "24h"), false);
   for (const change of [
     { window: "24h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
     { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
-  ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
+  ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }, "1h"), false);
 });
 
 test("Home desktop Trending adopts socket order and rejects an out-of-date trade route", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
-  const flag = process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
-  process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  const { env } = process;
+  const flag = env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+  const window = env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
+  env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = "24h";
   const client = new QueryClient();
   const host = document.createElement("div");
   document.body.append(host);
@@ -495,22 +500,24 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     host.remove();
     client.clear();
     live.restore();
-    if (flag === undefined) delete process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
-    else process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+    if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
+    else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+    if (window === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
+    else env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = window;
   });
   const coins = ["1", "2", "3"].map((id) => ({ ...coin, coin_type: `0x${id.repeat(64)}::coin::COIN`, symbol: `TEST${id}` }));
   const [first, second, third] = coins;
   assert.ok(first && second && third);
-  const page: HomeCoinsPage = { coins, total: 3, page: 1, pages: 1, next_cursor: null, window: "1h",
+  const page: HomeCoinsPage = { coins, total: 3, page: 1, pages: 1, next_cursor: null, window: "24h",
     clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
     String(input).endsWith(LIVE_TICKET_PATH) ? liveTicket() : Response.json(page));
   const desktopLimit = 12;
-  client.setQueryData(trendingPageOptions("1h", "trending", desktopLimit).queryKey, page);
+  client.setQueryData(trendingPageOptions("24h", "trending", desktopLimit).queryKey, page);
   function Trending() {
-    const { rows, rankMetrics } = useTrendingPage("1h", "trending", desktopLimit, true, true);
+    const { rows, rankMetrics } = useTrendingPage("24h", "trending", desktopLimit, true, true);
     return <ol>{rows.map((entry) => {
-      const { volume, dexTrades } = liveFigures(entry, { window: "1h", rank: rankMetrics.get(homeCoinKey(entry)) });
+      const { volume, dexTrades } = liveFigures(entry, { window: "24h", rank: rankMetrics.get(homeCoinKey(entry)) });
       return <li key={entry.coin_type} data-volume={volume.text} data-swaps={dexTrades}>{entry.symbol}</li>;
     })}</ol>;
   }
@@ -531,7 +538,7 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     const subscription = socket.sets().at(-1);
     assert.ok(subscription && "home_rank" in subscription && subscription.home_rank === true, "the twelve-row desktop requests the shared top-ten ranking");
     socket.emit("set", { seq: subscription.seq, ok: true, held: subscription });
-    socket.emit("home_rank", { kind: "home_discover_1h", revision: 1,
+    socket.emit("home_rank", { kind: "home_discover_24h", revision: 1,
       rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
       clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
   });
@@ -545,8 +552,10 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { env } = process;
+  const window = env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
   const flag = env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
   env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = "true";
+  env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = "1h";
   const client = new QueryClient();
   const host = dom.document.createElement("div");
   dom.document.body.append(host);
@@ -566,6 +575,8 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     live.restore();
     if (flag === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED;
     else env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED = flag;
+    if (window === undefined) delete env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW;
+    else env.NEXT_PUBLIC_BLAST_HOME_RANK_WINDOW = window;
   });
   const type = (id: string) => `0x${id.repeat(64)}::coin::COIN`;
   const first = { ...coin, coin_type: type("1"), symbol: "FIRST", price_usd: "1", price_as_of_ms: 10,

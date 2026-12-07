@@ -157,7 +157,7 @@ type CoinTape = CoinTapeCoverage & Readonly<{ swaps: readonly MarketCoinSwap[] }
 type TapeAssembly = CoinTape & Readonly<{ checkpoint: number; nextPart: number }>;
 type Connection = {
   pools: Map<string, Pool>; priceCoins: Set<string>; readyPrices: Set<string>; priceValues: Map<string, DisplayPriceFrame>; independentPrices?: boolean; presale?: string; presaleFence: number | null; presaleSeen: number; expected: ExpectedDeployment | null;
-  homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: number; rankSnapshot?: HomeRankSnapshot;
+  homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: Pick<HomeRankSnapshot, "kind" | "revision">; rankSnapshot?: HomeRankSnapshot;
   homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
   /** The relay said the lanes' membership stopped updating (`status` with `home_lanes`). */
   lanesStale?: boolean;
@@ -1204,9 +1204,13 @@ export class MarketStreamHub {
     source.addEventListener("home_rank", ({ data }) => {
       if (!current() || !connection.homeRankSupported || !connection.held.homeRank || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
       const frame = homeRankSnapshotSchema.safeParse(readObject(data));
-      if (!frame.success || frame.data.revision < (connection.rankRevision ?? 0) || frame.data.revision === connection.rankSnapshot?.revision) return;
-      const catchUp = connection.rankSnapshot === undefined;
-      connection.rankRevision = frame.data.revision;
+      if (!frame.success) return;
+      const { kind, revision } = frame.data;
+      const last = connection.rankRevision;
+      if ((last?.kind === kind && revision < last.revision) ||
+        (connection.rankSnapshot?.kind === kind && revision === connection.rankSnapshot.revision)) return;
+      const catchUp = connection.rankSnapshot?.kind !== kind;
+      connection.rankRevision = { kind, revision };
       connection.rankSnapshot = frame.data;
       if (this.deps.visible()) this.publishRank(connection, frame.data, catchUp);
       this.publish();

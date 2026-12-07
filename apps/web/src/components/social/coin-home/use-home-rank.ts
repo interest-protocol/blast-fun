@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { isHomeRankStreamEnabled } from "#web/lib/site.ts";
+import { homeRankStreamWindow, isHomeRankStreamEnabled } from "#web/lib/site.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import type { HomeCoin, HomeCoinsPage, HomeQuery } from "@blast/core/web/contracts/home.ts";
-import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
+import { homeRankKind, type HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
 import { homeCoinKey } from "./home-model";
 
 export type HomeRankRow = HomeRankSnapshot["rows"][number];
@@ -12,8 +12,8 @@ export type RankIdentity = Pick<HomeCoin, "coin_type" | "presale_id" | "name" | 
 export type CompactCoin = RankIdentity & Readonly<{ rankOnly: true; metrics: HomeRankRow }>;
 export type HomeListCoin = (HomeCoin & Readonly<{ metrics?: HomeRankRow }>) | CompactCoin;
 
-export function isHomeRankQuery(query: HomeQuery): boolean {
-  return query.window === "1h" && query.sort === "relevant" && query.stage === "all"
+export function isHomeRankQuery(query: HomeQuery, window = homeRankStreamWindow()): boolean {
+  return query.window === window && query.sort === "relevant" && query.stage === "all"
     && query.page === 1 && query.limit === 10 && query.presales === true && !query.ranked && query.cursor === null
     && query.age === "all" && query.minParticipants === 0 && !query.knownDeployer && !query.tradable;
 }
@@ -39,7 +39,9 @@ export function projectHomeRank(page: HomeCoinsPage | undefined, snapshot: HomeR
 }
 
 export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsPage | undefined) {
-  const enabled = isHomeRankStreamEnabled() && trading && isHomeRankQuery(query);
+  const window = homeRankStreamWindow();
+  const enabled = isHomeRankStreamEnabled() && trading && isHomeRankQuery(query, window);
+  const kind = homeRankKind(window);
   const [latest, setLatest] = useState<{ snapshot: HomeRankSnapshot; confirmed: boolean; motionVersion: number } | null>(null);
   if (!enabled && latest) setLatest(null);
   useEffect(() => {
@@ -51,16 +53,20 @@ export function useHomeRank(query: HomeQuery, trading: boolean, page: HomeCoinsP
           if (state !== "live") setLatest(previous => previous?.confirmed
             ? { ...previous, confirmed: false, motionVersion: previous.motionVersion + 1 } : previous);
         },
-        homeRank: (snapshot, catchUp) => setLatest(previous => {
-          if (previous && (previous.snapshot.revision > snapshot.revision || (previous.confirmed && previous.snapshot.revision === snapshot.revision))) return previous;
-          const motionVersion = (previous?.motionVersion ?? 0) + (catchUp || !previous?.confirmed ? 1 : 0);
-          return { snapshot, confirmed: true, motionVersion };
-        }),
+        homeRank: (snapshot, catchUp) => {
+          if (snapshot.kind !== kind) return;
+          setLatest(previous => {
+            const sameWindow = previous?.snapshot.kind === kind;
+            if (sameWindow && (previous.snapshot.revision > snapshot.revision || (previous.confirmed && previous.snapshot.revision === snapshot.revision))) return previous;
+            const motionVersion = (previous?.motionVersion ?? 0) + (catchUp || !sameWindow || !previous?.confirmed ? 1 : 0);
+            return { snapshot, confirmed: true, motionVersion };
+          });
+        },
       },
     });
     return () => stream?.stop();
-  }, [enabled]);
-  const snapshot = latest?.confirmed ? latest.snapshot : null;
+  }, [enabled, kind]);
+  const snapshot = latest?.confirmed && latest.snapshot.kind === kind ? latest.snapshot : null;
   const projection = useMemo(() => projectHomeRank(page, enabled ? snapshot : null), [page, snapshot, enabled]);
   const metrics = enabled ? (projection ? "live" as const : "fallback" as const) : undefined;
   return { enabled, metrics, projection, motionVersion: latest?.motionVersion ?? 0 };

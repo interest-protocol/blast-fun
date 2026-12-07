@@ -3,6 +3,7 @@ import { requiredSiteOrigin } from "@blast/core/lib/site-origin.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { marketStreamEnabled } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
+import { homeRankWindowSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import {
   blastInfraApiKey,
   blastInfraSocketUrl,
@@ -63,6 +64,7 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
+  const homeRankWindow = homeRankWindowSchema.default("1h").parse(environment.BLAST_HOME_RANK_WINDOW);
   if (
     homeRankEnabled &&
     (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
@@ -90,6 +92,7 @@ export function hintsConfig(environment: Environment = process.env) {
   return {
     ...transport,
     homeRankEnabled,
+    homeRankWindow,
     homeRankSiteOrigins,
     homeLanesEnabled,
     liveHost,

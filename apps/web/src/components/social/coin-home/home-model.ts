@@ -356,13 +356,13 @@ export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string 
   return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope) };
 }
 
-export function rankVolume(row: HomeRankSnapshot["rows"][number]): MarketVolume {
+export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
   const scope = row.volume_source === "activity" ? "pool" : undefined;
   if (row.volume_below_cent && row.volume_complete && row.volume_usd !== null) {
     const text = "<$0.01";
-    return { window: "1h", usd: row.volume_usd, text, label: volumeLabel("1h", text, scope) };
+    return { window, usd: row.volume_usd, text, label: volumeLabel(window, text, scope) };
   }
-  return volumeFigure("1h", { usd: row.volume_usd, usd_complete: row.volume_complete }, scope);
+  return volumeFigure(window, { usd: row.volume_usd, usd_complete: row.volume_complete }, scope);
 }
 
 /**

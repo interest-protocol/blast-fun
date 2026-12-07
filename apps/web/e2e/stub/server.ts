@@ -9,6 +9,8 @@
  * Loopback only: it binds 127.0.0.1.
  */
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
+import { encodeHomeRankSnapshot, homeRankSnapshotKey } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
@@ -30,6 +32,7 @@ const { ingressTrust } = await load("packages/core/src/lib/web-security/ingress.
 const { appHomeSchema } = await load("packages/core/src/modules/social/contracts/app-home.ts");
 const { homeLanesOf } = await load("packages/core/src/modules/social/contracts/home-lanes.ts");
 const { MarketStreamRelay } = await load("packages/server/src/modules/launchpad-market/stream-relay.ts");
+const { HomeRankFeed } = await load("packages/server/src/modules/launchpad-market/home-rank-feed.ts");
 const { createLiveSocket } = await load("apps/backend-api/src/transport/live-socket.ts");
 
 const PORT = Number(process.env.STUB_PORT ?? 4518);
@@ -55,6 +58,8 @@ checkedRead("1h");
 let upstream: { onmessage: ((event: { data: string }) => void) | null; [key: string]: unknown } | undefined;
 let checkpoint = 1_000;
 let lanesRevision = 1;
+let rankRevision = 0;
+let rankWire = "";
 let lanesListener: ((snapshot: unknown) => void) | null = null;
 const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
 const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify(frame) });
@@ -148,9 +153,12 @@ setInterval(() => {
 }, 1_000);
 
 let admissionOffsetMs = 0;
+const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
+  args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
+}, "stub", 100, "24h");
 const socket = createLiveSocket({
   host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
-  ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }), relay, homeLanes: true, redis: { execute: async () => 1 },
+  ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }), relay, homeLanes: true, homeRank, redis: { execute: async () => 1 },
   now: () => Date.now() + admissionOffsetMs,
 });
 // Each socket gets the ticker's buy once it has subscribed (the hint is fresh for a minute).
@@ -172,6 +180,7 @@ async function control(request: Request, path: string): Promise<Response> {
       board.reset();
       board.freeze = body.mode !== "walk";
       autoTicker = body.autoTicker ?? true;
+      rankWire = "";
       lanesRevision++;
       lanesListener?.(lanesSnapshot());
       ctx.log.length = 0;
@@ -183,6 +192,27 @@ async function control(request: Request, path: string): Promise<Response> {
     case "mode": board.freeze = body.mode === "freeze"; if (body.autoTicker !== undefined) autoTicker = Boolean(body.autoTicker); return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
     case "tick": return json(live.tick(body as never));
+    case "rank": {
+      const { symbols } = body;
+      if (!Array.isArray(symbols) || !symbols.every((symbol) => typeof symbol === "string")) {
+        return json({ error: "rank needs symbols" }, 400);
+      }
+      const rows = symbols.map((symbol, index) => {
+        const coin = board.bySymbol(symbol);
+        const row = appHomeCoinSchema.parse(board.row(coin.n, "24h"));
+        return {
+          key: row.presale_id ?? row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: row.name,
+          icon_url: row.icon_url, lifecycle: row.lifecycle, venue: row.venue, score: symbols.length - index,
+          volume_source: "activity", volume_usd: row.volume_usd, volume_complete: true, volume_below_cent: false,
+          activity_events: row.activity.events, participants: row.activity.participants, trade_scope: null, trades: null, traders: null,
+        } as const;
+      });
+      rankWire = encodeHomeRankSnapshot({
+        kind: "home_discover_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
+        presale_checkpoint: checkpoint, dex_clock_ms: null, total: rows.length, rows,
+      });
+      return json({ ok: true });
+    }
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
     case "advance-curve": {
       const moved = advanceCurve(board, String(body.symbol), BigInt(String(body.quoteAmount)));

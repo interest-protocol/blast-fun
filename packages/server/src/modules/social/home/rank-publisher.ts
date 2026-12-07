@@ -3,7 +3,7 @@ import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts
 import type { HomeRankSource } from "./discover-shadow.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import {
-  encodeHomeRankSnapshot, homeRankSnapshotKey,
+  encodeHomeRankSnapshot, homeRankKind, homeRankSnapshotKey, type HomeRankWindow,
 } from "@blast/core/modules/social/contracts/home-rank.ts";
 
 // A pass has six seconds to finish its replica transaction, leaving room for Redis I/O.
@@ -55,10 +55,11 @@ export function createHomeRankPublisher(options: Readonly<{
   namespace: string;
   visible: () => boolean;
   read: (signal: AbortSignal) => Promise<HomeRankSource>;
+  window?: HomeRankWindow;
   now?: () => number;
 }>) {
-  const { redis, namespace, visible, read, now = Date.now } = options;
-  const key = homeRankSnapshotKey(namespace);
+  const { redis, namespace, visible, read, window = "1h", now = Date.now } = options;
+  const key = homeRankSnapshotKey(namespace, window);
   const lease = key + ":lease";
   const state = key + ":state";
   const holder = randomUUID();
@@ -78,6 +79,7 @@ export function createHomeRankPublisher(options: Readonly<{
     const readStarted = now();
     const { snapshot: candidate, asOf } = await read(signal);
     signal.throwIfAborted();
+    if (candidate.kind !== homeRankKind(window)) throw new Error("Unexpected Home rank window.");
     if (!visible()) return "disabled";
     // Home measures delay from the older of the presale and market commits.
     // Its public window clock advances even when only one pipeline is healthy.

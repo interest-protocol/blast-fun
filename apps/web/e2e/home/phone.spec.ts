@@ -37,7 +37,7 @@ async function answerTrending(page: Page, total = POPULATED.length): Promise<URL
   await page.route(/\/api\/social\/home(\?|$)/, (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { ...homePage(POPULATED), window: query.get("window") ?? "1h", total, pages: Math.ceil(total / 10) } });
+    return route.fulfill({ json: { ...homePage(POPULATED), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
 }
@@ -190,25 +190,24 @@ test("phone: Trending's timeframe asks the Home read for that window", async (t)
   const timeframe = home.page.getByRole("radiogroup", { name: "Timeframe" });
   await timeframe.waitFor();
   await home.page.getByText("Kestrel").or(home.page.getByText("KSTL")).first().waitFor();
-  assert.equal(windowOf(asked.at(-1)), "1h", "Trending opens on 1 hour");
+  assert.equal(windowOf(asked.at(-1)), "24h", "Trending opens on 24 hours");
 
-  await timeframe.getByRole("radio", { name: "24 hours" }).click();
-  await home.page.waitForFunction(() => document.querySelector('[aria-label="24 hours"]')?.getAttribute("aria-checked") === "true");
-  await assertEventually(() => windowOf(asked.at(-1)) === "24h", "a 24 h read");
+  await timeframe.getByRole("radio", { name: "1 hour" }).click();
+  await home.page.waitForFunction(() => document.querySelector('[aria-label="1 hour"]')?.getAttribute("aria-checked") === "true");
+  await assertEventually(() => windowOf(asked.at(-1)) === "1h", "a 1 h read");
   // Only the read's windows are offered: 5 m and 6 h are not yet.
   assert.equal(await timeframe.getByRole("radio").count(), 2);
 });
 
-test("phone: Trending's More reads ten more rows while the read holds more", async (t) => {
+test("phone: Trending's list end reads ten more rows while the read holds more", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   const asked = await answerTrending(home.page, 25);
   await home.page.getByRole("tab", { name: /^Trending/ }).click();
-  const more = home.page.getByRole("button", { name: "More", exact: true });
-  await more.waitFor();
-  await more.click();
-  await assertEventually(() => asked.at(-1)?.get("limit") === "20", "a 20-row read");
-  await timeframeTo(home.page, "24 hours");
-  await assertEventually(() => windowOf(asked.at(-1)) === "24h" && (asked.at(-1)?.get("limit") ?? "10") === "10", () => `a new window at ten rows; asked ${asked.map(String).join(" | ")}`);
+  await home.page.getByRole("tabpanel", { name: "Trending", exact: true }).getByRole("link").first().waitFor();
+  await home.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await assertEventually(() => asked.some((query) => query.get("limit") === "20"), "a 20-row read");
+  await timeframeTo(home.page, "1 hour");
+  await assertEventually(() => windowOf(asked.at(-1)) === "1h" && (asked.at(-1)?.get("limit") ?? "10") === "10", () => `a new window at ten rows; asked ${asked.map(String).join(" | ")}`);
 });
 
 test("phone: Quick Buy shows when SUI is short in list and grid views", async (t) => {

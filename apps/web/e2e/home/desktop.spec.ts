@@ -610,8 +610,8 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   await home.page.getByRole("tab", { name: "Trending" }).click();
   const table = home.page.getByRole("table", { name: /^Trending coins/ });
   await table.waitFor({ timeout: 15_000 });
-  assert.ok(asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"),
-    `initial 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+  assert.ok(asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "12"),
+    `initial 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
 
   await table.getByRole("cell", { name: /^\d+ holders$/ }).first().waitFor();
 
@@ -619,15 +619,15 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   await table.getByRole("button", { name: /^Sort by market cap/ }).click();
   await table.getByRole("columnheader", { name: /market cap/i }).and(home.page.locator(':not([aria-sort="none"])')).waitFor();
 
-  const askedForMore = () => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "22");
+  const askedForMore = () => asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "22");
   if (!askedForMore()) {
     await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
   }
   await assertEventually(askedForMore, "a 22-row read");
 
-  await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "24 hours" }).click();
-  await assertEventually(() => asked.some((query) => windowOf(query) === "24h" && query.get("limit") === "12"), () => `a 24 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
-  await home.page.getByRole("table", { name: "Trending coins, 24 hours" }).waitFor();
+  await home.page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name: "1 hour" }).click();
+  await assertEventually(() => asked.some((query) => windowOf(query) === "1h" && query.get("limit") === "12"), () => `a 1 h read at 12 rows; asked ${asked.map(String).join(" | ")}`);
+  await home.page.getByRole("table", { name: "Trending coins, 1 hour" }).waitFor();
 });
 
 test("desktop: Following asks a signed-out visitor to sign in", async (t) => {

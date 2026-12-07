@@ -103,7 +103,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   lane: "new",
   phone: NO_CHOICES,
   sort: "trending",
-  trendingWindow: "1h",
+  trendingWindow: "24h",
   tabFilters: NO_TAB_FILTERS,
 });
 
@@ -210,7 +210,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && SORT.test(prefs.sort) ? prefs.sort : "trending",
-    trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, "1h"),
+    trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
   };
 }
@@ -298,7 +298,7 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
-  rank?: Readonly<{ clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
+  rank?: Readonly<{ window: TrendingWindow; clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
 
 /** The coin's circulating supply in whole tokens; null when the read has none. */
@@ -443,7 +443,7 @@ function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_sw
 
 function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "liveTradeWindow"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
-  const rank = window === "1h" ? live.rank : undefined;
+  const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
   const dexRead = sameWindow ? row.dex_swaps : undefined;
   const hasDexRead = sameWindow && row.dex_volume !== undefined;
@@ -451,8 +451,11 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
   const currentFlow = (live.stat?.atMs ?? -1) >= row.activity.to_ms ? live.stat?.windows[window] : undefined;
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
-  const volume = dexRank?.metrics.volume_source === "dex_volume"
-    ? rankVolume(dexRank.metrics)
+  const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
+    && dexRank.marketCheckpoint >= dayVolume.checkpoint && dexRank.dexClockMs >= dayVolume.atMs
+    && (dexRank.metrics.volume_complete || !dayVolume.complete));
+  const volume = dexRank?.metrics.volume_source === "dex_volume" && rankCoversDayVolume
+    ? rankVolume(dexRank.metrics, window)
     : activityWindowVolume(row, window, {
       rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
       currentFlow, dayVolume, hasDexRead, sameWindow,
@@ -494,7 +497,7 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
     return volumeFigure(window, { usd: dayVolume.usd, usd_complete: dayVolume.complete });
   }
   if (hasDexRead) return marketVolume(row);
-  if (rank) return rankVolume(rank);
+  if (rank) return rankVolume(rank, window);
   if (currentFlow?.volumeUsd != null) return volumeFigure(window, { usd: currentFlow.volumeUsd, usd_complete: false }, "pool");
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }

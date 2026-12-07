@@ -74,7 +74,7 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, rank
         <CoinIdentity coin={coin} id={id} nowMs={nowMs} venue={status?.venue || filling ? null : coin.venue} />
         {full && marketCoin && status ? <FullCoinCells coin={full} marketCoin={marketCoin} valuationAt={valuationAt ?? null}
           trade={trade} window={window} nowMs={nowMs} marketLoading={marketLoading}
-          rankMetrics={rankMetrics} /> : <CompactCoinCells coin={coin} rankMetrics={rankMetrics} />}
+          rankMetrics={rankMetrics} /> : <CompactCoinCells coin={coin} rankMetrics={rankMetrics} window={window} />}
         <StatusCell status={status} solid={solid} />
         <CoinActions coin={full} nowMs={nowMs} trading={trading} watchlist={watchlist} />
       </div>
@@ -92,7 +92,7 @@ function FullCoinCells({ coin, marketCoin, valuationAt, trade, window, nowMs, ma
   return <>
     {sale ? <SaleRaised cells={sale} symbol={coin.quote.symbol} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
     {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
-    <VolumeCell coin={coin} rankMetrics={rankMetrics} />
+    <VolumeCell coin={coin} rankMetrics={rankMetrics} window={window} />
     {sale ? <SaleBackers count={sale.kind === "raise" ? sale.backers : 0} /> : <HoldersCell coin={coin} />}
   </>;
 }
@@ -105,26 +105,27 @@ function CoinActions({ coin, nowMs, trading, watchlist }: Pick<CoinCardProps, "n
   </span>;
 }
 
-function CompactCoinCells({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {
+function CompactCoinCells({ coin, rankMetrics, window }: Pick<CoinCardProps, "rankMetrics" | "window"> & Readonly<{ coin: HomeListCoin }>) {
   return <>
     <span className={clsx("num", styles.mcap)} role="cell"><Missing what="Market cap" /></span>
     <span className={clsx("num", styles.change)} role="cell"><Missing what="Price change" /></span>
-    <VolumeCell coin={coin} rankMetrics={rankMetrics} />
+    <VolumeCell coin={coin} rankMetrics={rankMetrics} window={window} />
     <span className={clsx("num", styles.holders)} role="cell"><Missing what="Holders" /></span>
   </>;
 }
 
-function VolumeCell({ coin, rankMetrics }: Readonly<{ coin: HomeListCoin; rankMetrics: CoinCardProps["rankMetrics"] }>) {
+function VolumeCell({ coin, rankMetrics, window }: Pick<CoinCardProps, "rankMetrics" | "window"> & Readonly<{ coin: HomeListCoin }>) {
   const metrics = rankMetrics === "live" ? coin.metrics : undefined;
-  const fallback = () => "rankOnly" in coin ? { text: null, label: volumeLabel("1h", null) } : marketVolume(coin);
-  const { text, label } = metrics ? rankVolume(metrics) : fallback();
+  const fallback = () => "rankOnly" in coin ? { text: null, label: volumeLabel(window, null) } : marketVolume(coin);
+  const { text, label } = metrics ? rankVolume(metrics, window) : fallback();
   const trades = metrics?.trade_scope === "cetus_bluefin" ? metrics.trades : null;
+  const period = window === "1h" ? "the last hour" : `the last ${window === "24h" ? "24 hours" : window}`;
   return <span className={clsx("num", styles.vol)} data-rank-metrics={rankMetrics} role="cell">
     <span aria-hidden="true" className={styles.volumeFigure}>{text ?? NO_VALUE}</span>
     <span className="sr-only">{label}</span>
-    {rankMetrics ? <span className={styles.tradeCount} title="Cetus and Bluefin swaps in the last hour">
+    {rankMetrics ? <span className={styles.tradeCount} title={`Cetus and Bluefin swaps in ${period}`}>
       <span aria-hidden="true">{trades?.toLocaleString("en-US") ?? NO_VALUE} DEX {trades === 1 ? "trade" : "trades"}</span>
-      <span className="sr-only">{trades ?? "Unknown"} Cetus and Bluefin swaps in the last hour</span>
+      <span className="sr-only">{trades ?? "Unknown"} Cetus and Bluefin swaps in {period}</span>
     </span> : null}
   </span>;
 }

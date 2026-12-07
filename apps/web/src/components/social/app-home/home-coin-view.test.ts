@@ -132,6 +132,13 @@ test("the selected DEX window governs activity after a rollover and stale counts
     },
     volume_usd: "20",
   };
+  const daily = {
+    ...row, last_trade_ms: NOW - 18_000_000,
+    activity: { ...row.activity, window: "24h" as const, from_ms: NOW - 86_400_000 },
+  };
+  const dayFigures = liveFigures(daily, { window: "24h" });
+  assert.equal(windowHasTrades(daily, dayFigures, "24h"), true);
+  assert.equal(windowHasTrades(daily, dayFigures, "1h"), null, "daily counts cannot prove hourly activity");
   const earlier = liveFigures(row, { window: "1h" });
   assert.equal(windowHasTrades(row, earlier, "1h"), true);
   const rolled = { ...earlier, dexTrades: 0, dexAsOfMs: NOW + 60_000 };

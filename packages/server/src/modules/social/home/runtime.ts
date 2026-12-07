@@ -6,6 +6,7 @@ import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 
 import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
@@ -34,11 +35,11 @@ export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
   })(presaleId, signal), null);
 
 /** Pin the rank, window bounds and covered-swap count to one cut on the public read replica. */
-export function readPublicHomeRank(signal: AbortSignal) {
+export function readPublicHomeRank(signal: AbortSignal, window: HomeRankWindow = "1h") {
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
-  }, 1), { isolationLevel: "REPEATABLE READ", label: "social.home.rank_1h", signal });
+  }, 1, window), { isolationLevel: "REPEATABLE READ", label: `social.home.rank_${window}`, signal });
 }
 
 /** The app Home for one window, as a visitor reads it (`GET /api/app/home`), from the route's caches. */

@@ -87,7 +87,7 @@ export function startBackend() {
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
+      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled, config.homeRankWindow);
       yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled);
     }).pipe(Scope.provide(workerScope)),
   );

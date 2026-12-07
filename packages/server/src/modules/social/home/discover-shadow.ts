@@ -1,12 +1,10 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { encodeHomeRankSnapshot, type HomeRankSnapshot } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { encodeHomeRankSnapshot, homeRankKind, type HomeRankSnapshot, type HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
 import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
-
-const query = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true } as const;
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
@@ -17,12 +15,14 @@ export async function readDiscoverRankSource(
   db: ReadableDatabase,
   context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches">,
   revision: number,
+  window: HomeRankWindow = "1h",
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
-  const base = await readHomeDiscoverBase(db, query.window, query.stage, {
+  const query = { ...HOME_DEFAULT_QUERY, window, presales: true };
+  const base = await readHomeDiscoverBase(db, window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
-    includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true,
+    includeDexVolume: true, includeCurve: true,
   });
   const { page, total } = selectHomeDiscoverPage(base, query, null);
   const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
@@ -45,7 +45,7 @@ export async function readDiscoverRankSource(
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
     };
   });
-  const snapshot: HomeRankSnapshot = { kind: "home_discover_1h", revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
+  const snapshot: HomeRankSnapshot = { kind: homeRankKind(window), revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
     presale_checkpoint: base.bounds.presaleCheckpoint, total, rows };
   return { snapshot, asOf: base.asOf };
 }

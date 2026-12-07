@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Locator, Page } from "playwright-core";
+import type { ElementHandle, Locator, Page } from "playwright-core";
 
 import { COINS, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
@@ -48,6 +48,14 @@ function marketCap(text: string): number | undefined {
   if (!match) return undefined;
   const unit = { K: 1e3, M: 1e6, B: 1e9 }[match[2]!.toUpperCase()] ?? 1;
   return Number(match[1]) * unit;
+}
+
+function waitForRowSlide(page: Page, row: ElementHandle<HTMLElement | SVGElement>) {
+  return page.waitForFunction((node) => {
+    const wrapper = node.closest("[data-list-row]");
+    return wrapper?.getAnimations().some((animation) => animation.effect instanceof KeyframeEffect &&
+      animation.effect.getKeyframes().some((keyframe) => typeof keyframe.translate === "string" && keyframe.translate !== "0px"));
+  }, row);
 }
 
 for (const frame of FRAMES) {
@@ -131,11 +139,7 @@ for (const frame of FRAMES) {
     await home.live();
     const original = await moon.elementHandle();
     assert.ok(original);
-    const moving = home.page.waitForFunction((node) => {
-      const wrapper = node.closest("[data-list-row]");
-      return wrapper?.getAnimations().some((animation) => animation.effect instanceof KeyframeEffect &&
-        animation.effect.getKeyframes().some((keyframe) => typeof keyframe.translate === "string" && keyframe.translate !== "0px"));
-    }, original);
+    const moving = waitForRowSlide(home.page, original);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
     const comet = home.page.getByRole("link", { name: /Comet/ }).first();
     await comet.waitFor();
@@ -144,6 +148,39 @@ for (const frame of FRAMES) {
     await home.page.waitForFunction((node) => node.closest("[data-list-row]")?.getAnimations().length === 0, original);
     const [existing, incoming] = await Promise.all([moon.boundingBox(), comet.boundingBox()]);
     assert.ok(existing && incoming && incoming.y < existing.y, "the incoming coin settles above the existing row");
+  });
+
+  test(`${frame}: 24-hour Trending rows slide to their new ranks on the socket`, async (t) => {
+    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: false });
+    await home.row("MOON").waitFor();
+    await home.live();
+    await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await home.page.mouse.move(0, 0);
+    const tab = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
+    const list = tab.locator("[data-list-row]");
+    const coinName = (name: string) => tab.getByRole("link", { name: new RegExp(name) }).first();
+    const first = () => list.first().locator("a[href^='/coin/']").first().ariaSnapshot();
+    await coinName("Paper Moon").waitFor();
+    await stub.rank(["AUG", "MOON"]);
+    await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
+    const original = await coinName("Paper Moon").elementHandle();
+    assert.ok(original);
+    const readsBefore = (await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length;
+    const moving = waitForRowSlide(home.page, original);
+    await stub.rank(["MOON", "AUG"]);
+    await moving;
+    await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "the second socket rank puts Paper Moon first");
+    assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
+    await stub.rank(["MOON"]);
+    await coinName("August").waitFor({ state: "detached" });
+    await stub.rank([]);
+    await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
+    assert.equal((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length, readsBefore);
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    await stub.rank(["COMET", "MOON"]);
+    await eventually(async () => (await first())?.includes("Comet") ?? false, "HTTP hydrates the new socket-ranked coin in first place");
+    await coinName("Paper Moon").waitFor();
+    assert.ok((await stub.log()).filter((line) => line.startsWith("GET /api/social/home")).length > readsBefore);
   });
 
   test(`${frame}: the trade pop fires only on a real trade, the ticker rolls on a buy, and reduced motion stills them`, async (t) => {

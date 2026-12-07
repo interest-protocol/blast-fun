@@ -1,6 +1,7 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { isSocialEnabled, isTradingVisible } from "@blast/core/lib/social-flag.ts";
+import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import {
   createHomeRankPublisher,
   HOME_RANK_POLL_MS,
@@ -14,13 +15,13 @@ export function startHomeRankPublisher(
   redis: RedisCommands,
   namespace: string,
   enabled: boolean,
-  read = readPublicHomeRank,
+  window: HomeRankWindow,
 ) {
   const visible = () => enabled && isSocialEnabled() && isTradingVisible();
   if (!visible()) {
     return Effect.void;
   }
-  const publisher = createHomeRankPublisher({ redis, namespace, read, visible });
+  const publisher = createHomeRankPublisher({ redis, namespace, window, read: (signal) => readPublicHomeRank(signal, window), visible });
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
       Effect.sync(() => observeMetric("social.home.rank", { outcome }, { sampleRate: 0.05 })),

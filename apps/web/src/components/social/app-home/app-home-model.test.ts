@@ -61,7 +61,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
   assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");
-  assert.equal(junk.trendingWindow, "1h", "Trending answers 1 h and 24 h only");
+  assert.equal(junk.trendingWindow, "24h", "an unsupported window falls back to 24 h");
   assert.deepEqual(junk.tabFilters, APP_HOME_DEFAULT_PREFS.tabFilters, "only list tabs have Filters");
 });
 
@@ -373,7 +373,7 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {
   const row = coin("a", { dex_volume: { usd: "500", usd_complete: true }, live_inputs: { price_checkpoint: 50 } });
-  const rank = { clockMs: NOW - 100, dexClockMs: NOW - 200, marketCheckpoint: 50, metrics: {
+  const rank = { window: "1h", clockMs: NOW - 100, dexClockMs: NOW - 200, marketCheckpoint: 50, metrics: {
     key: row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: "Coin A", lifecycle: "migrated", venue: "cetus",
     icon_url: null, score: 1, volume_usd: "600", volume_complete: true, volume_below_cent: false, volume_source: "dex_volume",
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 12, traders: null,
@@ -394,6 +394,14 @@ test("HTTP can advance the presale clock without wiping the socket's confirmed D
   assert.deepEqual([newerRank.dexTrades, newerRank.volume.text], [12, "$600"]);
   const daily = { ...covered, activity: { ...covered.activity, window: "24h" as const } };
   assert.equal(liveFigures(daily, { window: "24h", rank }).dexTrades, 16);
+  const dailyRank = liveFigures(daily, { window: "24h", rank: { ...rank, window: "24h", marketCheckpoint: 51, dexClockMs: NOW } });
+  assert.deepEqual([dailyRank.dexTrades, dailyRank.volume.window, dailyRank.volume.label], [12, "24h", "24h volume: $600"]);
+  const withLiveVolume = liveFigures(daily, {
+    window: "24h",
+    rank: { ...rank, window: "24h", marketCheckpoint: 51, dexClockMs: NOW },
+    stat: stat({ atMs: NOW + 100, checkpoint: 52, dayVolume: { usd: "723", complete: true, checkpoint: 52, atMs: NOW + 100 } }),
+  });
+  assert.deepEqual([withLiveVolume.dexTrades, withLiveVolume.volume.label], [12, "24h volume: $723"]);
   assert.equal(liveFigures({ ...daily, dex_swaps: { ...daily.dex_swaps, count: 0 } }, { window: "24h" }).dexTrades, 0);
   assert.equal(liveFigures({ ...daily, dex_swaps: { ...daily.dex_swaps, count: null } }, { window: "24h" }).dexTrades, null);
 });
