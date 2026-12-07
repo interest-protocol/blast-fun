@@ -14,7 +14,7 @@ import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/ho
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 
 import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
-import type { Trail } from "./app-home-live.ts";
+import type { TapeTrades, Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 
 export type HomeCoinView = Readonly<{
@@ -54,6 +54,10 @@ const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bond
 
 export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
 const WINDOW_MS: Readonly<Record<HomeWindow, number>> = { "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
+
+export function tapeTradesLabel({ buys, sells }: TapeTrades, window: HomeWindow): string {
+  return `Tracked trades: ${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
+}
 
 export function isNewInWindow(launchedMs: number | null, nowMs: number, window: HomeWindow): boolean {
   return launchedMs !== null && nowMs - launchedMs < WINDOW_MS[window];
@@ -181,6 +185,10 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     activity: {
       volume: figures.volume,
       liquidity: poolLiquidityView(row),
+      tapeTrades: figures.tapeTrades && {
+        buys: shortQty(figures.tapeTrades.buys), sells: shortQty(figures.tapeTrades.sells),
+        label: tapeTradesLabel(figures.tapeTrades, figures.volume.window),
+      },
       dexSwaps: figures.dexTrades === null ? undefined : {
         text: shortQty(figures.dexTrades),
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,

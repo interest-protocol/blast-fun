@@ -54,6 +54,36 @@ function view(coins: readonly HomeLaneCoin[], seq = 1): HomeLaneView {
 const live = (over: Partial<LiveStat> = {}): LiveStat => ({ ...laneStat(stat())!, ...over });
 const stats = (entries: readonly (readonly [number, LiveStat])[]) => new Map(entries.map(([n, stat]) => [statKey(`${ID(n)}::c::C`), stat]));
 
+test("an unpriced tape tally is live activity for its own window until it expires", () => {
+  const row = { ...coin(1), activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW, bought: [], sold: [], committed: [] } };
+  const tally = mergeStat(undefined, frame(1, {
+    market: undefined, holders: undefined, windows: undefined,
+    window_24h: { buys: 18, sells: 6, trades: 24, volume_usd: null },
+  }));
+  const price = mergeStat(tally, frame(1, { checkpoint: 101, timestamp_ms: NOW + 100, holders: undefined, windows: undefined }));
+  const [retained] = withLegacyPoolMetrics(new Map(), new Map([[row.coin_type, price]])).values();
+  assert.ok(retained);
+  const fresh = liveFigures(row, { window: "24h", nowMs: NOW + 59_999, stat: retained });
+  assert.deepEqual(fresh.tapeTrades, { buys: 18, sells: 6, atMs: NOW });
+  assert.equal(fresh.liveTradeWindow, "24h");
+  assert.equal(liveFigures(row, { window: "1h", nowMs: NOW + 100, stat: retained }).tapeTrades, undefined);
+  const expired = liveFigures(row, { window: "24h", nowMs: NOW + 60_000, stat: retained });
+  assert.equal(expired.tapeTrades, undefined);
+  assert.equal(expired.liveTradeWindow, null);
+});
+
+test("a retained tape cut cannot hide the latest trade from the indexed read", () => {
+  const row = {
+    ...coin(1, { last_trade_ms: NOW - 1_000 }),
+    activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW, events: 1, bought: [], sold: [], committed: [] },
+  };
+  const stat = mergeStat(undefined, frame(1, {
+    timestamp_ms: NOW - 30_000, windows: undefined,
+    window_24h: { buys: 0, sells: 0, trades: 0, volume_usd: null },
+  }));
+  assert.equal(liveFigures(row, { window: "24h", nowMs: NOW, stat }).tapeTrades, undefined);
+});
+
 test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint wins across lanes", () => {
   assert.equal(laneStat(stat({ k: 0 })), null);
   assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: null, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });

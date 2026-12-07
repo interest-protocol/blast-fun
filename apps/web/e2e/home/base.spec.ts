@@ -230,6 +230,17 @@ for (const frame of FRAMES) {
     const liquidity = tab.locator('[title="Cetus pool liquidity: $90K"]');
     await liquidity.waitFor();
     assert.equal(await liquidity.count(), 1, "only the coin with indexed reserves shows liquidity");
+    await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
+    await stub.tick({ symbol: "AUG", tapeTrades: { buys: 18, sells: 6 } });
+    const split = tab.locator('[title$="Tracked trades: 18 buys and 6 sells in the last 24 hours"]');
+    await split.waitFor();
+    if (frame === "desktop") {
+      await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
+      await stub.tick({ symbol: "MOON", tapeTrades: { buys: 12, sells: 3 } });
+      await tab.locator('[data-tr="MOON"] [data-buys="80"]').waitFor();
+    } else assert.match(await split.innerText(), /18 buys · 6 sells/);
+    await stub.tick({ symbol: "AUG", capPct: 0, marketOnly: true });
+    await split.waitFor();
     if (frame === "desktop") {
       const augustChart = tab.locator('[data-tr="AUG"] svg.k-spark path.ln');
       const history = await augustChart.getAttribute("d");

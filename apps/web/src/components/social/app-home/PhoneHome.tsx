@@ -333,7 +333,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // On a relay without lanes, the shown lane's first rows stream on their pools (kept by key, so a
   // board with the same rows changes nothing).
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, followed, viewed: viewed.rows });
+  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades } = useHomeBoard({ initial, initialAt, nowMs, followed, viewed: viewed.rows });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const lanes = useMemo(() => Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column,
@@ -436,7 +436,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, window, page.rankMetrics);
+  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics });
   const ordered = trendingRows(rows, sort, (row) => figuresOf(row).changeBps);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -540,7 +540,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
   const [sheet, setSheet] = useState(false);
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
-  const { figuresOf, pops } = useRowFigures(rows, HOME_DEFAULT_WINDOW);
+  const { figuresOf, pops } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs });
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });

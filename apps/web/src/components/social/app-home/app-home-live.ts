@@ -15,6 +15,7 @@ const TRAIL_POINTS = 60;
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
 type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number }>;
 type LiveDayVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
+export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
 
 export type LiveStat = Readonly<{
   checkpoint: number;
@@ -32,6 +33,7 @@ export type LiveStat = Readonly<{
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
+  tapeTrades?: Readonly<Partial<Record<HomeWindow, TapeTrades>>>;
   dayVolume?: LiveDayVolume;
 }>;
 
@@ -50,17 +52,34 @@ const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as c
 const stage = (lifecycle: string | null | undefined) => LIFECYCLES.indexOf(lifecycle as (typeof LIFECYCLES)[number]);
 const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : a;
 
+function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame): LiveStat["tapeTrades"] {
+  let updated: Partial<Record<HomeWindow, TapeTrades>> | undefined;
+  for (const window of HOME_WINDOWS) {
+    const flow = frame.windows?.[window];
+    const tally = (flow?.buys == null || flow.sells == null) && window === "24h" ? frame.window_24h : flow;
+    if (tally?.buys == null || tally.sells == null || frame.timestamp_ms < (current?.[window]?.atMs ?? 0)) continue;
+    updated ??= { ...current };
+    updated[window] = { buys: tally.buys, sells: tally.sells, atMs: frame.timestamp_ms };
+  }
+  return updated ?? current;
+}
+
+function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame): LiveStat["windows"] {
+  const windows: Partial<Record<HomeWindow, LiveWindow>> = { ...current };
+  for (const window of HOME_WINDOWS) {
+    const flow = frame.windows?.[window];
+    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
+  }
+  return windows;
+}
+
 /**
  * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
  * without holders keeps the last known count, and a lifecycle never goes back.
  */
 export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame): LiveStat {
   if (current && current.checkpoint > frame.checkpoint) return current;
-  const windows: Partial<Record<HomeWindow, LiveWindow>> = { ...current?.windows };
-  for (const window of HOME_WINDOWS) {
-    const flow = frame.windows?.[window];
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
-  }
+  const tapeTrades = mergeTapeTrades(current?.tapeTrades, frame);
   const day = frame.volume_24h;
   const dayVolume = day?.usd === undefined ? current?.dayVolume : {
     usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
@@ -81,7 +100,9 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     holdersAtMs: observedHolders ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
-    progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
+    progressBps: frame.progress_bps ?? current?.progressBps ?? null,
+    windows: mergeLiveWindows(current?.windows, frame),
+    ...(tapeTrades && { tapeTrades }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
   };
 }
@@ -243,7 +264,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
     const poolVolume = pool.dayVolume && (!lane.dayVolume ||
       (pool.dayVolume.checkpoint >= lane.dayVolume.checkpoint && pool.dayVolume.atMs >= lane.dayVolume.atMs));
     const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs;
-    if (!observedPoolHolders && !poolVolume && !usePoolMarket) continue;
+    if (!observedPoolHolders && !poolVolume && !usePoolMarket && !pool.tapeTrades) continue;
     const market = usePoolMarket ? {
       checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),
       marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
@@ -257,6 +278,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
         holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
       }),
       ...(poolVolume && { dayVolume: pool.dayVolume }),
+      ...(pool.tapeTrades && { tapeTrades: pool.tapeTrades }),
     });
   }
   return stats;

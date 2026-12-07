@@ -109,7 +109,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   // The board streams all three lanes while Launches shows; the header's buy pill reads its trades on every tab.
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const [viewed, setViewed] = useState<Readonly<{ key: string; rows: ReadonlySet<string> }>>({ key: "", rows: new Set() });
-  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, followed, viewed: viewed.rows });
+  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, viewed: viewed.rows });
   const onViewed = useCallback((rows: readonly string[]) => {
     const key = rows.join(",");
     setViewed((now) => now.key === key ? now : { key, rows: new Set(rows) });

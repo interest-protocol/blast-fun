@@ -20,8 +20,11 @@ import { useHomeTrades } from "./use-home-board";
 import { usePoolStats } from "./use-following-live";
 
 /** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
-export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWindow | typeof HOME_DEFAULT_WINDOW,
-  rankMetrics?: ReadonlyMap<string, NonNullable<LiveInputs["rank"]>>) {
+export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, rankMetrics }: Readonly<{
+  window: TrendingWindow | typeof HOME_DEFAULT_WINDOW;
+  nowMs: number;
+  rankMetrics?: ReadonlyMap<string, NonNullable<LiveInputs["rank"]>>;
+}>) {
   const all = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
   const stats = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
   const trades = useHomeTrades(rows, rows.length > 0);
@@ -32,6 +35,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], window: TrendingWind
     stat: stats.get(statKey(coin.coin_type)),
     rank: rankMetrics?.get(homeCoinKey(coin)),
     window: over,
+    nowMs,
   });
   return { figuresOf, pops: trades.state.pops };
 }

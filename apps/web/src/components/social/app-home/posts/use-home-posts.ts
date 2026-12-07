@@ -176,7 +176,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
     }
     return [...rows];
   }, [items, coins]);
-  const { figuresOf } = useRowFigures(onScreen, HOME_DEFAULT_WINDOW);
+  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs });
 
   const live = (sale: FeedItemPresale): LiveCoin | undefined => {
     const coin = boardCoinOf(coins, sale);

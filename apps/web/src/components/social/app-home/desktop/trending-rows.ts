@@ -10,7 +10,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, isNewInWindow, marketCapOf, SPOKEN_WINDOW, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, isNewInWindow, marketCapOf, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
@@ -48,16 +48,20 @@ function trackedTrades(row: AppHomeCoin, window: TrendingWindow): number | null 
 }
 
 function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {
+  const tape = figures.tapeTrades;
+  const total = tape ? tape.buys + tape.sells : null;
+  const period = SPOKEN_WINDOW[timeframe];
+  const tapeLabel = tape ? tapeTradesLabel(tape, timeframe) : null;
+  const buyPct = tape && total ? tape.buys / total * 100 : null;
   if (figures.dexTrades !== null) {
     const count = countText(figures.dexTrades);
-    return { text: `${count} DEX`, buyPct: null, say: `${count} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[timeframe]}` };
+    const dexLabel = `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${period}`;
+    return { text: `${count} DEX`, buyPct: null, say: tapeLabel ? `${dexLabel}. ${tapeLabel}` : dexLabel };
   }
+  if (total !== null && tapeLabel) return { text: countText(total), buyPct, say: tapeLabel };
   const trades = trackedTrades(row, timeframe);
   if (trades === null) return null;
-  const { buyers, sellers } = row.activity;
-  const text = countText(trades);
-  return { text, buyPct: buyers + sellers > 0 ? buyers / (buyers + sellers) * 100 : null,
-    say: `${text} tracked trades: ${countText(buyers)} buyers, ${countText(sellers)} sellers` };
+  return { text: countText(trades), buyPct: null, say: `${trades.toLocaleString("en-US")} tracked trades in the last ${period}` };
 }
 
 export type TrendingRowInput = Readonly<{
@@ -110,7 +114,7 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "liq": return number(currentPoolLiquidity(row)?.usd ?? null);
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
-    case "tx": return figures.dexTrades ?? trackedTrades(row, timeframe);
+    case "tx": return figures.dexTrades ?? (figures.tapeTrades ? figures.tapeTrades.buys + figures.tapeTrades.sells : trackedTrades(row, timeframe));
     default: return null;
   }
 }

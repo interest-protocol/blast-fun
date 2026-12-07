@@ -7,6 +7,7 @@ export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
   liquidity?: Readonly<{ text: string; label: string }>;
   dexSwaps?: Readonly<{ text: string; label: string }>;
+  tapeTrades?: Readonly<{ buys: string; sells: string; label: string }>;
 }>;
 
 export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange }>) {
@@ -23,6 +24,12 @@ export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: C
           <LiveRollText key={`dex-${activity.volume.window}`} text={activity.dexSwaps.text} /> DEX
         </span>
         <span className="vh">{activity.dexSwaps.label}</span>
+      </> : null}
+      {activity.tapeTrades ? <>
+        <span aria-hidden="true" className="num" title={activity.tapeTrades.label}>
+          <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tapeTrades.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tapeTrades.sells} /> sells
+        </span>
+        <span className="vh">{activity.tapeTrades.label}</span>
       </> : null}
       {activity.liquidity ? <>
         <span aria-hidden="true" className="num" title={activity.liquidity.label}>Liq {activity.liquidity.text}</span>

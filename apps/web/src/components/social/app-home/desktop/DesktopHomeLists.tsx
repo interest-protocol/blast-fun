@@ -309,7 +309,7 @@ export function TrendingPanel({ board, view, window, onWindow, filter, presses, 
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, window, page.rankMetrics);
+  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics });
   // A header sort holds for the order it was picked in; a sort chip starts over.
   const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });
   const tableSort = picked.order === sort ? picked.sort : null;
@@ -374,11 +374,11 @@ function useFollowingRead() {
   return { viewer, enabled, read };
 }
 
-function useDesktopFollowing(filter: TabFilter, want: number) {
+function useDesktopFollowing(filter: TabFilter, want: number, nowMs: number) {
   const { viewer, enabled, read } = useFollowingRead();
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
-  const { figuresOf, pops } = useRowFigures(all, HOME_DEFAULT_WINDOW);
+  const { figuresOf, pops } = useRowFigures(all, { window: HOME_DEFAULT_WINDOW, nowMs });
   const kept = all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true));
   const rows = kept.slice(0, want);
   const idle = enabled && !read.isFetching && !read.isError;
@@ -392,7 +392,7 @@ function useDesktopFollowing(filter: TabFilter, want: number) {
 /** Following: the coins the people you follow traded today, newest first, live; reaching the end reads the next page. */
 export function FollowingPanel({ onSignIn, filter, presses, onMore, ...ctx }: DesktopListContext & TabListing & Readonly<{ onSignIn: () => void }>) {
   const want = shownRows("following", presses);
-  const { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread } = useDesktopFollowing(filter, want);
+  const { viewer, enabled, read, all, kept, figuresOf, pops, rows, data, fetchMore, fetchNextPage, unread } = useDesktopFollowing(filter, want, ctx.nowMs);
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const failed = read.isError && all.length === 0;
   const waiting = enabled && !read.isError && (data === undefined || (kept.length === 0 && (fetchMore || read.isFetchingNextPage)));

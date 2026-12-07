@@ -54,6 +54,7 @@ const NO_TRADES: HomeTrades = { pops: new Map(), buy: null, seq: 0 };
 export type HomeBoardInput = Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
+  nowMs: number;
   /** The lanes to stream: one on a phone, all three wider, none before the width is known. */
   followed: readonly AppHomeColumn[];
   /**
@@ -90,7 +91,7 @@ export function useOnPhone(): boolean | null {
  * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
  * the latest buy, from the tab's existing activity hints and price stream; no new reads.
  */
-export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }: HomeBoardInput) {
+export function useHomeBoard({ initial, initialAt, nowMs, followed, viewed: shownRows }: HomeBoardInput) {
   const client = useAppQueryClient();
   const read = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
@@ -154,7 +155,8 @@ export function useHomeBoard({ initial, initialAt, followed, viewed: shownRows }
     ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
     stat: stats.get(statKey(coin.coin_type)),
     window: LAUNCHES_WINDOW,
-  }), [prices, laneless, curves, stats]);
+    nowMs,
+  }), [prices, laneless, curves, stats, nowMs]);
 
   return {
     read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,
