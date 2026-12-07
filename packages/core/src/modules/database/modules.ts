@@ -290,7 +290,7 @@ export function assertNoOwnedFunctionCall(text: string): void {
 export const BLAST_INFRA_TABLES = [
   "message_cursors", "message_checkpoints", "chain_events", "coins", "pools", "lifecycle_changes",
   "trades", "candles_1m", "candles_1d", "pool_totals", "balance_changes", "balances", "positions",
-  "dex_swap_volume", "dex_swap_volume_coverage", "dex_swap_volume_tracked_coverage",
+  "dex_swap_volume", "dex_swap_volume_coin_coverage", "dex_swap_volume_coverage", "dex_swap_volume_tracked_coverage",
   "position_baselines", "wallet_totals", "usd_prices", "admitted_quotes", "archive_cuts", "job_runs",
   "watermarks", "__diesel_schema_migrations", "deployment_identity",
   "checkpoint_journal", "native_transactions", "native_events", "projection_faults",
@@ -345,6 +345,7 @@ export const CHAIN_READ_VIEWS = [
   // The rebuilt indexer's presale and activity contract (social-feed T-001).
   "chain_read_v1.activity",
   "chain_read_v1.dex_swap_volume",
+  "chain_read_v1.dex_swap_volume_coin_coverage",
   "chain_read_v1.dex_swap_volume_coverage",
   "chain_read_v1.dex_swap_volume_tracked_coverage",
   "chain_read_v1.blast_pnl_activity",
