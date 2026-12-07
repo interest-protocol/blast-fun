@@ -115,7 +115,7 @@ const live: StubLive = {
     receive({ type: "activity", activity_id: id, kind: side === "buy" ? "trade_buy" : "trade_sell", coin_type: coin.coinType, actor, timestamp_ms: Date.now(), quote_atoms: String(Math.round(sui * 1e9)), quote_type: SUI, usd: (usd ?? sui * 3.2).toFixed(2) });
     return id;
   },
-  tick({ symbol, capPct, cap, change, holders, holderSnapshot, progress, volume, marketOnly, tapeTrades }) {
+  tick({ symbol, capPct, cap, change, holders, holderSnapshot, progress, volume, recentVolume, marketOnly, tapeTrades }) {
     const coin = board.bySymbol(symbol);
     const s = board.stats.get(coin.n)!;
     if (cap !== undefined) s.cap = Math.round(cap);
@@ -126,8 +126,8 @@ const live: StubLive = {
     if (progress !== undefined) s.progress = Math.round(progress * 100);
     if (volume !== undefined) s.vol = volume;
     checkpoint++;
-    const frame = board.statsFrame(coin.n, checkpoint, provenance(checkpoint));
-    if (marketOnly) receive({ ...frame, holders: undefined, volume_24h: undefined, windows: undefined });
+    const frame = { ...board.statsFrame(coin.n, checkpoint, provenance(checkpoint)), volume_5m: recentVolume };
+    if (marketOnly) receive({ ...frame, holders: undefined, volume_24h: undefined, volume_5m: undefined, windows: undefined });
     else if (holderSnapshot === "unavailable") receive({ ...frame, holders: null, holders_unavailable: true });
     else if (holderSnapshot === "reinstalled") receive({ ...frame, holders_since_checkpoint: checkpoint });
     else if (tapeTrades) receive({ ...frame, window_24h: { ...tapeTrades, trades: tapeTrades.buys + tapeTrades.sells } });
@@ -190,7 +190,7 @@ const socket = createLiveSocket({
           if (laneMode === "new-only" && wire.startsWith("event: home_lane\n") && !wire.includes('"lane":"new"')) return true;
           if (!wire.startsWith("event: hint\n") || !wire.includes('"type":"hello"')) return sink.send(chunk);
           if (laneMode === "full" || laneMode === "stale" || laneMode === "new-only") return sink.send(chunk);
-          const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "");
+          const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "").replace(',"home_lane_recent_volume":true', "");
           return sink.send(encoder.encode(laneMode === "no-lanes" ? basic.replace(',"home_lanes":true', "") : basic));
         },
       }, options);

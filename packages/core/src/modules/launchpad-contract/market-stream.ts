@@ -157,6 +157,8 @@ export const coinStatsFrameSchema = z.object({
   window_24h: z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count }).partial().nullable(),
   /** The 24h volume every page shows: curve tape trades plus Cetus and Bluefin swaps, `usd_complete` false on a partial sum. */
   volume_24h: z.object({ usd: decimal, usd_complete: z.boolean() }).partial().nullable(),
+  /** Same trade scope and coverage as volume_24h, over the writer's five-minute window. */
+  volume_5m: z.object({ usd: decimal, usd_complete: z.boolean() }).optional().catch(undefined),
   holders: count,
   holders_unavailable: z.literal(true).optional().catch(undefined),
   holders_since_checkpoint: z.number().int().nonnegative().optional().catch(undefined),

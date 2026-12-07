@@ -36,7 +36,7 @@ export function reconcileHomeTrade(group: HomeTradeGroup | undefined, cursor: st
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
 type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number }>;
-type LiveDayVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
+type LiveVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
 
 export type LiveStat = Readonly<{
@@ -56,7 +56,8 @@ export type LiveStat = Readonly<{
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
   tapeTrades?: Readonly<Partial<Record<HomeWindow, TapeTrades>>>;
-  dayVolume?: LiveDayVolume;
+  dayVolume?: LiveVolume;
+  recentVolume?: LiveVolume;
 }>;
 
 export type LiveStats = ReadonlyMap<string, LiveStat>;
@@ -106,6 +107,10 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const dayVolume = day?.usd === undefined ? current?.dayVolume : {
     usd: day.usd, complete: day.usd_complete ?? false, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
   };
+  const recent = frame.volume_5m;
+  const recentVolume = !recent || frame.timestamp_ms < (current?.recentVolume?.atMs ?? 0)
+    ? current?.recentVolume
+    : { usd: recent.usd, complete: recent.usd_complete, checkpoint: frame.checkpoint, atMs: frame.timestamp_ms };
   const holders = frame.health?.holders ?? frame.holders;
   const observedHolders = holders != null || frame.holders_unavailable === true;
   const holdersCheckpoint = observedHolders ? frame.checkpoint : current?.holdersCheckpoint;
@@ -126,6 +131,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     windows: mergeLiveWindows(current?.windows, frame),
     ...(tapeTrades && { tapeTrades }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
+    ...(recentVolume === undefined ? {} : { recentVolume }),
   };
 }
 
@@ -220,7 +226,7 @@ function graduatedRow(coin: AppHomeCoin): AppHomeCoin {
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
 export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
-const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined;
+const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined;
 
 /** An indexed lane snapshot can carry dated observations even before the first live price. */
 export function laneStat(stat: HomeLaneStat): LiveStat | null {
@@ -236,6 +242,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     as_of_ms: stat.hb[3], valid_until_ms: stat.hb[4],
   };
   const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
+  const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
   const market = marketLive
     ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
@@ -245,6 +252,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     ...(stat.hs === undefined ? {} : { holdersSinceCheckpoint: stat.hs }),
     ...(holderBaseline5m === undefined ? {} : { holderBaseline5m }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
+    ...(recentVolume === undefined ? {} : { recentVolume }),
   };
 }
 
@@ -283,11 +291,11 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
     };
     const observedPoolHolders = pool.holdersAtMs !== null && (lane.holdersAtMs === null ||
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
-    const poolVolume = pool.dayVolume && (!lane.dayVolume ||
-      (pool.dayVolume.checkpoint >= lane.dayVolume.checkpoint && pool.dayVolume.atMs >= lane.dayVolume.atMs));
+    const day = newerVolume(lane.dayVolume, pool.dayVolume);
+    const recent = newerVolume(lane.recentVolume, pool.recentVolume);
     const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
       && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
-    if (!observedPoolHolders && !poolVolume && !usePoolMarket && !pool.tapeTrades) continue;
+    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !pool.tapeTrades) continue;
     const market = usePoolMarket ? {
       checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),
       marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
@@ -300,11 +308,17 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
         holders: pool.holders, holdersAtMs: pool.holdersAtMs,
         holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
       }),
-      ...(poolVolume && { dayVolume: pool.dayVolume }),
+      ...(day && { dayVolume: day }),
+      ...(recent && { recentVolume: recent }),
       ...(pool.tapeTrades && { tapeTrades: pool.tapeTrades }),
     });
   }
   return stats;
+}
+
+function newerVolume(current: LiveVolume | undefined, incoming: LiveVolume | undefined): LiveVolume | undefined {
+  if (!incoming || (current && (incoming.checkpoint < current.checkpoint || incoming.atMs < current.atMs))) return current;
+  return incoming;
 }
 
 /**

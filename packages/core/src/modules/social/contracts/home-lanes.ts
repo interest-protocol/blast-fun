@@ -58,6 +58,7 @@ const ms = z.number().int().nonnegative();
 /** Dollars to the cent, as the rows show them. */
 const usd = z.string().max(40).regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/);
 const coveredUsd = z.string().max(80).regex(/^\d+(?:\.\d+)?$/);
+const volumeObservation = z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]);
 const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const flow = z.tuple([usd.nullable(), bps.nullable()]);
 const CURVE_STAGES = ["opening_round", "live", "migration_ready", "migrated"] as const;
@@ -87,7 +88,9 @@ export const homeLaneStatSchema = z.strictObject({
   /** Five-minute holder baseline: [current, at window start, checkpoint, observation time, expiry]. */
   hb: z.tuple([ms, ms, ms, ms, ms]).optional(),
   /** Covered 24h market volume: [USD, complete, checkpoint, checkpoint time]. */
-  dv: z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]).optional(),
+  dv: volumeObservation.optional(),
+  /** Covered five-minute market volume, in the same format as dv. */
+  rv: volumeObservation.optional(),
 });
 export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
@@ -182,7 +185,7 @@ const quoteOf = (coin: AppHomeCoin): HomeLaneCoin["q"] => {
 };
 const curveStage = (value: string | null | undefined): CurveStage | null => CURVE_STAGES.includes(value as CurveStage) ? value as CurveStage : null;
 
-type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv">;
+type HomeLaneObservations = Pick<HomeLaneStat, "h" | "ht" | "hk" | "hs" | "hb" | "dv" | "rv">;
 
 function readObservations(coin: AppHomeCoin, window: HomeWindow): HomeLaneObservations {
   const baseline = coin.holder_baseline_5m;
@@ -282,12 +285,14 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   const hasHolderObservation = holders !== null || frame.holders_unavailable === true;
   const volume = frame.volume_24h;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
+  const recentUsd = coveredUsd.nullable().safeParse(frame.volume_5m?.usd);
   return {
     k: frame.checkpoint, t: frame.timestamp_ms, l: curveStage(frame.lifecycle), m: usdOrNull(frame.market?.market_cap_usd),
     c: bpsOrNull(frame.market?.change_24h_bps), h: holders, p: frame.progress_bps ?? null, w,
     ...(hasHolderObservation ? { ht: frame.timestamp_ms, hk: frame.checkpoint } : {}),
     ...(frame.holders_since_checkpoint === undefined ? {} : { hs: frame.holders_since_checkpoint }),
     ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
+    ...(recentUsd.success ? { rv: [recentUsd.data, frame.volume_5m?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
   };
 }
 
@@ -313,16 +318,20 @@ export function withHomeLaneObservations(stat: HomeLaneStat, other: HomeLaneObse
   const otherHolderIsNewer = other.ht !== undefined && (stat.ht === undefined ||
     (other.hk ?? 0) > (stat.hk ?? 0) || ((other.hk ?? 0) === (stat.hk ?? 0) && other.ht > stat.ht));
   const holder = otherHolderIsNewer || (stat.h === null && stat.ht === undefined) ? other : stat;
-  const otherVolumeIsNewer = other.dv && (!stat.dv || other.dv[2] > stat.dv[2] || (other.dv[2] === stat.dv[2] && other.dv[3] > stat.dv[3]));
-  const volume = otherVolumeIsNewer ? other.dv : stat.dv;
+  const day = newestVolumeObservation(stat.dv, other.dv);
+  const recent = newestVolumeObservation(stat.rv, other.rv);
   // An indexed refresh may catch up to a reinstalled stream snapshot without carrying its fence.
   const otherFence = holder === stat ? other.hs : stat.hs;
   const since = holder.h !== null && otherFence !== undefined && otherFence <= (holder.hk ?? -1) && otherFence > (holder.hs ?? -1)
     ? otherFence : holder.hs;
   const candidate = newestHolderBaseline(stat.hb, other.hb);
   const baseline = candidate && holder.h !== null && (since ?? 0) <= candidate[2] ? candidate : undefined;
-  if (holder === stat && volume === stat.dv && since === stat.hs && baseline === stat.hb) return stat;
-  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, hb: baseline, dv: volume };
+  if (holder === stat && day === stat.dv && recent === stat.rv && since === stat.hs && baseline === stat.hb) return stat;
+  return { ...stat, h: holder.h, ht: holder.ht, hk: holder.hk, hs: since, hb: baseline, dv: day, rv: recent };
+}
+
+function newestVolumeObservation(a: HomeLaneStat["dv"], b: HomeLaneStat["dv"]): HomeLaneStat["dv"] {
+  return b && (!a || b[2] > a[2] || (b[2] === a[2] && b[3] > a[3])) ? b : a;
 }
 
 function newestHolderBaseline(a: HomeLaneStat["hb"], b: HomeLaneStat["hb"]): HomeLaneStat["hb"] {
@@ -395,19 +404,26 @@ export function encodeHomeLaneFrames(lane: AppHomeColumn, seq: number, body: Hom
   return frameHomeLane(lane, seq, body, maxBytes).map((frame) => encodeLaneFrame(frame));
 }
 
-export type HomeLaneFormat = "legacy" | "current" | "holderBaseline";
+export type HomeLaneFormat = "legacy" | "current" | "holderBaseline" | "recentVolume";
 export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array[]>>;
 
 /** Socket formats share sequence numbers and snapshot part boundaries. */
 export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
   const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
-  const holderBaseline = frames.map(encodeLaneFrame);
+  const recentVolume = frames.map(encodeLaneFrame);
+  const holderBaseline = frames.map((frame, index) => hasLaneField(frame, "rv")
+    ? encodeLaneFrame(withLaneStats(frame, withoutRecentVolume)) : recentVolume[index]!);
   return {
-    holderBaseline,
-    current: frames.map((frame, index) => frame.add?.some((coin) => coin.s.hb) || frame.stat?.some((stat) => stat.hb)
-      ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaseline)) : holderBaseline[index]!),
+    recentVolume, holderBaseline,
+    current: frames.map((frame, index) => hasLaneField(frame, "hb")
+      ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaselineAndRecentVolume)) : holderBaseline[index]!),
     legacy: frames.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
   };
+}
+
+function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv"): boolean {
+  return frame.add?.some((coin) => coin.s[field] !== undefined) === true ||
+    frame.stat?.some((stat) => stat[field] !== undefined) === true;
 }
 
 function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => HomeLaneStat): WireLaneFrame {
@@ -418,14 +434,20 @@ function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => Ho
   };
 }
 
-function withoutHolderBaseline(stat: HomeLaneStat): HomeLaneStat {
-  const { hb, ...compatible } = stat;
-  return hb === undefined ? stat : compatible;
+function withoutRecentVolume(stat: HomeLaneStat): HomeLaneStat {
+  const { rv, ...compatible } = stat;
+  return rv === undefined ? stat : compatible;
+}
+
+function withoutHolderBaselineAndRecentVolume(stat: HomeLaneStat): HomeLaneStat {
+  const baseline = withoutRecentVolume(stat);
+  const { hb, ...compatible } = baseline;
+  return hb === undefined ? baseline : compatible;
 }
 
 function withoutLaneMetrics(stat: HomeLaneStat): HomeLaneStat {
-  const { ht, hk, hs, hb, dv, ...legacy } = stat;
-  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined ? stat : legacy;
+  const { ht, hk, hs, hb, dv, rv, ...legacy } = stat;
+  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined && rv === undefined ? stat : legacy;
 }
 
 type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;

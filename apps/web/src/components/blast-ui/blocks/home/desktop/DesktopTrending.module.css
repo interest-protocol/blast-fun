@@ -103,7 +103,8 @@
 
 .holderTotal > svg { color: var(--muted); }
 
-.inlineHolders { display: none; }
+.inlineHolders,
+.inlineRecentVolume { display: none; }
 
 .compactActivity,
 .compactVolume,
@@ -130,6 +131,10 @@
     text-overflow: ellipsis;
   }
   .inlineHolders:not(:empty) { display: inline-flex; }
+}
+
+@container (max-width: 640px) {
+  .inlineRecentVolume { display: block; min-inline-size: 0; }
 }
 
 /* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */

@@ -14,7 +14,7 @@ import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 
-import { homeCoinHref, homeCoinKey, rankVolume } from "../coin-home/home-model.ts";
+import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import type { TapeTrades, Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
@@ -57,6 +57,7 @@ const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bond
 
 export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
 const WINDOW_MS: Readonly<Record<HomeWindow, number>> = { "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
+const utcTime = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function tapeTradesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
   return `Tracked trades: ${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
@@ -167,6 +168,18 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
   };
 }
 
+function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
+  // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
+  if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
+  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
+  if (!text) return undefined;
+  const amount = readableUsd(volume.usd);
+  return {
+    text,
+    label: `${amount} ${volume.complete ? "volume" : "priced volume, partial coverage"} from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin`,
+  };
+}
+
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsd(cap);
@@ -201,6 +214,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     verified: row.verified_team === true,
     activity: {
       volume: figures.volume,
+      recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),
       dexSwaps: figures.dexTrades === null ? undefined : {

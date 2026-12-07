@@ -55,6 +55,16 @@ test("view: elapsed holder history expires even when the stream is quiet", () =>
   assert.equal(view(NOW + 1000).holders, 22);
 });
 
+test("view: the latest five-minute volume is dated, discloses partial coverage and expires", () => {
+  const row = coin("a");
+  const figures = { ...liveFigures(row), recentVolume: { usd: "14.25", complete: false, checkpoint: 100, atMs: NOW } };
+  const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
+  assert.equal(view(NOW)?.text, "$14+");
+  assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
+  assert.equal(view(NOW + 60_000), undefined);
+  assert.equal(view(NOW - 60_000), undefined);
+});
+
 test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
   const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] }, ...over });
   const quiet = still();

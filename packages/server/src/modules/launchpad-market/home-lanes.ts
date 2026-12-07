@@ -133,7 +133,7 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
-const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.hb, stat.p, stat.w, stat.a, stat.dv]);
+const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.hb, stat.p, stat.w, stat.a, stat.dv, stat.rv]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());

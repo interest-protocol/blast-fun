@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, homeLaneFrameSchema, homeLaneRows,
+  EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 
@@ -119,6 +119,22 @@ test("an older holder count can still carry a later start of continuous holder h
   const older = { ...stat(0), h: 11, ht: 105, hk: 105, hs: 100 };
   const merged = withHomeLaneObservations(current, older);
   assert.deepEqual([merged.h, merged.ht, merged.hk, merged.hs], [12, 110, 110, 100]);
+});
+
+test("short-window volume keeps its own observation and only reaches clients that accept it", () => {
+  const recent = { ...stat(0), rv: ["14.25", false, 9, 10] } satisfies HomeLaneStat;
+  const current = mergeHomeLaneStat(recent, stat(1));
+  assert.deepEqual(current.rv, recent.rv);
+  const variants = encodeHomeLaneVariants("new", 1, {
+    add: [{ ...coins[0]!, s: current }],
+    stat: [{ ...recent, i: coins[1]!.i }],
+  });
+  for (const [format, bytes] of Object.entries(variants)) {
+    const frame = parse(bytes[0]!);
+    const expected = format === "recentVolume" ? recent.rv : undefined;
+    assert.deepEqual(frame.add?.[0]?.s.rv, expected, format);
+    assert.deepEqual(frame.stat?.[0]?.rv, expected, format);
+  }
 });
 
 test("a lifecycle frame moves a curve to the stage it reports, never past it or back", () => {

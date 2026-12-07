@@ -383,6 +383,19 @@ async function timeframeTo(page: Page, name: string) {
   await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name }).click();
 }
 
+test("phone: New and Graduating lanes receive five-minute curve volume", async (t) => {
+  const { live, page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").waitFor();
+  await live({ scope: "home:new" });
+  await stub.tick({ symbol: "MOON", recentVolume: { usd: "16", usd_complete: true } });
+  await row("MOON").getByTitle(/^\$16 volume from the first full minute/).waitFor();
+  await lane(page, "Graduating").click();
+  await row("STONE").waitFor();
+  await live({ scope: "home:graduating" });
+  await stub.tick({ symbol: "STONE", recentVolume: { usd: "34", usd_complete: true } });
+  await row("STONE").getByTitle(/^\$34 volume from the first full minute/).waitFor();
+});
+
 async function assertEventually(check: () => boolean, what: string | (() => string), timeout = 10_000) {
   const end = Date.now() + timeout;
   while (!check()) {

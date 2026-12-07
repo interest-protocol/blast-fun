@@ -15,6 +15,7 @@ import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
+import { RecentVolume } from "../CoinActivity.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
@@ -134,7 +135,9 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
         {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
       </span>
-      <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume} />
+      <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume}>
+        {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
+      </Figure>
       <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
@@ -169,6 +172,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           <span className={styles.inlineHolders}><HolderCount change={coin.holderChange} count={coin.holders} /></span>
         </span>
         <CompactTrendingActivity row={row} />
+        {coin.activity?.recentVolume ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
       {pop && bubble ? <span aria-hidden="true" className={`hm-pop ${styles.pop}`} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
     </span>
@@ -219,7 +223,7 @@ function ChangeCell({ change, className, window }: Readonly<{ change: TrendingCh
 }
 
 /** A live figure cell: the digits that moved roll; the plain figure is what is spoken. */
-function Figure({ text, say, className, note }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note: string }>): ReactNode {
+function Figure({ text, say, className, note, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note: string; children?: ReactNode }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">
       {text ? (
@@ -228,6 +232,7 @@ function Figure({ text, say, className, note }: Readonly<{ text: string | null |
           <span className="vh">{say ?? text}</span>
         </>
       ) : <NoFigure note={note} />}
+      {children}
     </span>
   );
 }

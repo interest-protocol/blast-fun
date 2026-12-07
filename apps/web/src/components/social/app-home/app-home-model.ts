@@ -285,6 +285,7 @@ export type LiveFigures = Readonly<{
   liveTradeWindow: HomeWindow | null;
   holders: number | null;
   holderChange?: RecentHolderChange;
+  recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
   asOfMs: number | null;
 }>;
@@ -439,7 +440,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withMetric(row, withPrice(row, figures, live.price), live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live) };
+  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume: live.stat?.recentVolume };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

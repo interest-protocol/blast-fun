@@ -13,3 +13,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+[data-blast-ui] .recentVolume {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--c-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
