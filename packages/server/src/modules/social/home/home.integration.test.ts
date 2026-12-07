@@ -35,6 +35,7 @@ import {
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
 import { APP_HOME_COLUMNS, APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { homeLanesSnapshotKey, homeLanesSnapshotSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -379,7 +380,7 @@ const FIXTURE_SYMBOLS = ["CROWD", "ORBIT", "EMAN", "AFTR", "QUIET"];
 // The first default-size page of a list.
 const firstPage = (list: readonly string[]) => list.slice(0, HOME_PAGE_DEFAULT);
 
-test("the live Launches publisher reads only 24h and keeps the board's lane order", { skip }, async () => {
+test("live Launches preserves the 24h board order and expires stale source data", { skip }, async () => {
   const url = process.env.BLAST_TEST_REDIS_URL;
   assert.ok(url && new URL(url).hostname === "127.0.0.1");
   const redis = createRedisConnection(url, "quota");
@@ -387,18 +388,21 @@ test("the live Launches publisher reads only 24h and keeps the board's lane orde
   try {
     await withFixture(async ({ appHome }) => {
       const read = await ok<AppHome>(await appHome("?window=24h"), "app-home");
+      const key = homeLanesSnapshotKey(namespace);
       const windows: string[] = [];
+      let source = read;
+      let wall = read.clock_ms;
       const publisher = createHomeLanesPublisher({
-        redis, namespace, visible: () => true,
+        redis, namespace, visible: () => true, now: () => wall,
         read: async (window) => {
           windows.push(window);
-          return read;
+          return source;
         },
       });
       try {
         assert.equal(await publisher.tick(), "published");
         assert.deepEqual(windows, ["24h"]);
-        const wire = await redis.execute(["GET", homeLanesSnapshotKey(namespace)]);
+        const wire = await redis.execute(["GET", key]);
         assert.equal(typeof wire, "string");
         const snapshot = homeLanesSnapshotSchema.parse(JSON.parse(String(wire)));
         assert.equal(snapshot.clock_ms, read.clock_ms);
@@ -413,6 +417,18 @@ test("the live Launches publisher reads only 24h and keeps the board's lane orde
             read.columns[column].map((row) => [row.coin_type, { "24h": [row.volume_usd, null] }]),
           );
         }
+        const originalTtl = Number(await redis.execute(["PTTL", key]));
+        assert.ok(originalTtl > 0);
+
+        source = { ...read, as_of: { ...read.as_of, checkpoint: read.as_of.checkpoint - 1 } };
+        assert.equal(await publisher.tick(), "regressed");
+        assert.ok(Number(await redis.execute(["PTTL", key])) <= originalTtl);
+
+        source = read;
+        wall = read.as_of.timestamp_ms + SOCIAL_FEED_DELAYED_LAG_MS + 1;
+        assert.equal(await publisher.tick(), "delayed");
+        assert.equal(await redis.execute(["GET", key]), wire);
+        assert.ok(Number(await redis.execute(["PTTL", key])) <= originalTtl);
       } finally {
         await publisher.stop();
       }
