@@ -66,6 +66,34 @@ test("gateway refusals hold ordinary capacity until their response body settles"
   }
 });
 
+test("login admission checks its own bearer before reading or reserving an upload", async () => {
+  const adminToken = "synthetic-operator-token-0123456789";
+  const loginAdmissionToken = "synthetic-login-admission-token-0123456789";
+  const { backend } = fixture({
+    maxInflight: 1,
+    adminToken,
+    loginAdmissionToken,
+    handle: async () => new Response(null, { status: 204 }),
+  });
+  const request = (token: string, body: string) =>
+    new Request("https://backend.test/api/admin/login-admission", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body,
+    });
+  try {
+    const upload = request(adminToken, "x".repeat(TRANSPORT_LIMITS.adminBodyBytes + 1));
+    const denied = await backend.fetch(upload, "127.0.0.1");
+    assert.equal(denied.status, 401);
+    assert.equal(upload.bodyUsed, false);
+    const valid = await backend.fetch(request(loginAdmissionToken, "{}"), "127.0.0.1");
+    assert.equal(await consumed(valid), 204);
+    assert.deepEqual(await denied.json(), { error: "Login admission refused" });
+  } finally {
+    await backend.drain();
+  }
+});
+
 test("an unreadable owner refusal returns 503 and releases admission", async () => {
   const refusal = new Response("unavailable");
   const reader = refusal.body!.getReader();

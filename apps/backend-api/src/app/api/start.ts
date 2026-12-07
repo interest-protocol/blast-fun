@@ -56,6 +56,7 @@ export function startBackend() {
   const runtime = createBackendServer({
     ...config,
     adminToken: config.runtime.adminToken,
+    loginAdmissionToken: config.runtime.loginAdmissionToken,
     cronSecret: config.runtime.cronSecret,
     redis,
     privateReplayRedis,

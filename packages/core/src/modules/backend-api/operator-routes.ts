@@ -10,7 +10,7 @@ import {
 
 /**
  * `operator`: the transport requires the `PRESALE_ADMIN_TOKEN` bearer before admission.
- * `login-admission`: a separate credential its owner checks; the operator token never opens it.
+ * `login-admission`: a separate credential checked before admission and by the login owner; the operator token never opens it.
  */
 type OperatorAuth = "operator" | "login-admission";
 

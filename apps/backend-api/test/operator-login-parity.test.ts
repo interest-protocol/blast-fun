@@ -182,6 +182,7 @@ async function record(): Promise<Recorded[]> {
     redis,
     namespace: NAMESPACE,
     gatewaySecret: GATEWAY_SECRET,
+    loginAdmissionToken: ADMISSION_TOKEN,
     ready: async () => true,
   });
   try {

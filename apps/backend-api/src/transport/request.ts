@@ -13,6 +13,7 @@ import {
   operatorRoute,
 } from "@blast/core/modules/backend-api/operator-routes.ts";
 import { privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
+import { loginAdmissionRefusal } from "@blast/server/operators/login-admission.ts";
 import { bearerMatches } from "@blast/server/lib/bearer.ts";
 import { readBody } from "./body.ts";
 import { privateWorkBudget } from "./budgets.ts";
@@ -111,6 +112,12 @@ function operatorTarget(request: Request, path: string, options: BackendHttpOpti
   }
   if (operator.auth === "operator" && !bearerMatches(request, options.adminToken)) {
     return operatorRefusal(401, "Unauthorized");
+  }
+  // Gateway-signed operator requests get their standard 403 before any body read.
+  if (operator.auth === "login-admission" && !request.headers.has("x-blast-gateway-signature")) {
+    return options.loginAdmissionToken
+      ? (loginAdmissionRefusal(request, options.loginAdmissionToken) ?? operator)
+      : refusal(403, "private_gateway_forbidden");
   }
   return operator;
 }

@@ -10,10 +10,16 @@ const HEADERS = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" 
 type Dependencies = Readonly<{ secret: string; limiter: RateLimitPort }>;
 const failed = (status: number) => Response.json({ error: status === 503 ? "Login admission unavailable" : "Login admission refused" }, { status, headers: HEADERS });
 
+/** Shared by the HTTP preflight and the independently callable login owner. */
+export function loginAdmissionRefusal(request: Request, secret: string): Response | null {
+  return bearerMatches(request, secret) ? null : failed(401);
+}
+
 /** Acknowledges one attempt only. It never receives passwords or issues operator grants. */
 export function createAdminLoginAdmissionRoute(dependencies: Dependencies) {
   return async (request: Request): Promise<Response> => {
-    if (!bearerMatches(request, dependencies.secret)) return failed(401);
+    const denied = loginAdmissionRefusal(request, dependencies.secret);
+    if (denied) return denied;
     if (request.method !== "POST") return failed(405);
     const url = new URL(request.url);
     if (url.pathname !== PATH || url.search || request.headers.has("origin") || request.headers.has("x-blast-partner-key") ||

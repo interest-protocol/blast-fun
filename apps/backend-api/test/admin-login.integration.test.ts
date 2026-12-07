@@ -58,6 +58,7 @@ test(
         gatewaySecret: "synthetic-gateway-secret-01234567890123456789",
         ready: async () => true,
         adminToken: operatorSecret,
+        loginAdmissionToken: secret,
         handle: async (request) => (await routes(request)) ?? new Response(null, { status: 404 }),
       });
       t.after(() => server.drain());
