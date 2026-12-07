@@ -30,6 +30,8 @@ type KitDialogPopupProps = Readonly<{
   wide?: boolean;
   /** `.is-solid`, the raised fill with no blur, as every board dialog has. `false` gives the translucent glass. */
   solid?: boolean;
+  /** A darker backdrop for dialogs that need more separation from the page. */
+  strongBackdrop?: boolean;
   /** Board variants (`wsd`) or a screen's own spacing class. */
   className?: string;
   /** Usually {@link KitDialogHeader} and a body. */
@@ -41,12 +43,12 @@ type KitDialogPopupProps = Readonly<{
  * The board's desktop dialog: `.k-scrim` behind `.k-glass-thick.k-dialog`,
  * portalled into the Blast UI root. kit.css centres it on the viewport.
  */
-export function KitDialogPopup({ wide = false, solid = true, className, children, ...popup }: KitDialogPopupProps) {
+export function KitDialogPopup({ wide = false, solid = true, strongBackdrop = false, className, children, ...popup }: KitDialogPopupProps) {
   const container = usePortalContainer();
   return (
     <Dialog.Portal container={container}>
       <Dialog.Backdrop
-        className={clsx("k-scrim fixed", scrimStyles.scrim)}
+        className={clsx("k-scrim fixed", strongBackdrop && "strong", scrimStyles.scrim)}
         data-kit=""
         render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
       />

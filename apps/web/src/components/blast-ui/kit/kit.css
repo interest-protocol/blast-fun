@@ -1410,6 +1410,8 @@
 [data-blast-ui] .k-dock.lg{min-height:60px}
 [data-blast-ui] .k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.5*var(--c-scrim,1)));opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 [data-blast-ui] .k-scrim.fixed{position:fixed}
+[data-blast-ui] .k-scrim.strong{background:rgba(0,0,0,.65)}
+@media (prefers-contrast:more),(prefers-reduced-transparency:reduce){[data-blast-ui] .k-scrim.strong{background:rgba(0,0,0,.75)}}
 [data-blast-ui] .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 [data-blast-ui] .k-dialog{position:fixed;z-index:60;left:50%;top:50%;width:420px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);overflow:auto;padding:24px;border-radius:var(--rd-l);display:flex;flex-direction:column;gap:16px;opacity:1;visibility:visible;transform:translate(-50%,-50%);transition:opacity .18s cubic-bezier(.23,1,.32,1),transform .22s cubic-bezier(.23,1,.32,1),visibility 0s}
 [data-blast-ui] .k-dialog[data-height-settling]{overflow:hidden}
@@ -1768,7 +1770,8 @@
 [data-blast-ui] .k-ib:focus-visible>.kt-b,[data-blast-ui] .k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .k-ib:hover>.kt-b,[data-blast-ui] .k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s}}
 [data-blast-ui] .bb-swap .k-key{margin-left:2px}
-[data-blast-ui] .k-pop.ky-pop{width:300px;gap:8px;max-height:calc(100vh - 120px);overflow-y:auto;overscroll-behavior:contain}
+[data-blast-ui] .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
+[data-blast-ui] .ky-hd{display:flex;align-items:center;gap:12px}
 [data-blast-ui] .ky-g{display:flex;flex-direction:column;gap:2px}
 [data-blast-ui] .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 [data-blast-ui] .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
