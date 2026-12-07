@@ -1,5 +1,5 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { LaunchDraftSummary, LaunchPublishPlan, LaunchPublishStepKind } from "@blast/core/modules/social/contracts/launch.ts";
+import type { LaunchDraftSummary, LaunchPublishPlan, LaunchPublishStepKind, LaunchShowImages } from "@blast/core/modules/social/contracts/launch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
@@ -21,12 +21,14 @@ export type LaunchDraftRow = Readonly<{
   version: number;
   body: unknown;
   logoUrl: string | null;
+  detachedLogoUrl: string | null;
   cover: StoredCover | null;
   /** The coin the draft published, once a later step named it. */
   coinType: string | null;
   creatorX: LaunchCreatorX | null;
   publication: LaunchPublication | null;
   publishedLaunchId: string | null;
+  creationStamp: string;
   createdAtMs: number;
   updatedAtMs: number;
 }>;
@@ -36,6 +38,7 @@ type RawRow = {
   version: number;
   body: unknown;
   logo_url: string | null;
+  detached_logo_url: string | null;
   cover_key: string | null;
   cover_url: string | null;
   cover_width: number | null;
@@ -47,14 +50,16 @@ type RawRow = {
   creator_x_commitment: Buffer | null;
   publication: LaunchPublication | null;
   published_launch_id: string | null;
+  creation_stamp: string;
   created_at_ms: string;
   updated_at_ms: string;
 };
 
 const TABLE = "social_launch_drafts";
-const COLUMNS = `draft_id::text, version, body, logo_url, cover_key, cover_url, cover_width, cover_height, cover_source_width,
+const creationStamp = "extract(epoch FROM created_at)";
+const COLUMNS = `draft_id::text, version, body, logo_url, reset_media->>'logo_url' AS detached_logo_url, cover_key, cover_url, cover_width, cover_height, cover_source_width,
   cover_source_height, coin_type, creator_x_subject, creator_x_commitment, publication, published_launch_id,
-  (extract(epoch FROM created_at) * 1000)::bigint::text AS created_at_ms,
+  ${creationStamp}::text AS creation_stamp, (${creationStamp} * 1000)::bigint::text AS created_at_ms,
   (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms`;
 
 const toRow = (row: RawRow): LaunchDraftRow => ({
@@ -62,6 +67,7 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
   version: row.version,
   body: row.body,
   logoUrl: row.logo_url,
+  detachedLogoUrl: row.detached_logo_url,
   cover: storedCoverOf(row),
   coinType: row.coin_type,
   creatorX: row.creator_x_subject && row.creator_x_commitment
@@ -69,6 +75,7 @@ const toRow = (row: RawRow): LaunchDraftRow => ({
     : null,
   publication: row.publication,
   publishedLaunchId: row.published_launch_id,
+  creationStamp: row.creation_stamp,
   createdAtMs: Number(row.created_at_ms),
   updatedAtMs: Number(row.updated_at_ms),
 });
@@ -122,13 +129,47 @@ const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id
  * A draft id is one draft's across both draft tables: Create (presale) drafts share the
  * `draft-covers/<draft_id>` cover folder (`sales/cover.ts`), so an id a presale draft holds is not found here.
  */
-const INSERT_SQL = `INSERT INTO ${TABLE} (draft_id, account_id, version, body)
-  SELECT $1, $2, 1, $3::jsonb WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
+const INSERT_SQL = `INSERT INTO ${TABLE} (draft_id, account_id, version, body, reset_receipt)
+  SELECT $1, $2, 1, $3::jsonb, CASE WHEN $4::uuid IS NOT NULL THEN jsonb_build_object('id', $4::uuid, 'version', 1) END
+  WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
   ON CONFLICT (draft_id) DO NOTHING RETURNING ${COLUMNS}`;
-/** A draft whose coin exists keeps its coin: the save is refused once `coin_type` is set. */
-const UPDATE_SQL = `UPDATE ${TABLE} SET body = $4::jsonb, version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND version = $3 AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
-    AND ${acceptedRecipient(5)}
+/** Only this row's current or previously detached image can become attached. */
+const COVER_IMAGE_COLUMNS = ["cover_key", "cover_url", "cover_width", "cover_height", "cover_source_width", "cover_source_height"] as const;
+const IMAGE_COLUMNS = ["logo_url", ...COVER_IMAGE_COLUMNS];
+const detachedImageValue = (column: (typeof IMAGE_COLUMNS)[number]) => {
+  const type = column.endsWith("width") || column.endsWith("height") ? "int" : "text";
+  return `(reset_media->>'${column}')::${type}`;
+};
+// A pre-reset backend's cover write (including a DELETE of an invisible
+// cover) increments version without carrying this fence forward.
+const currentDetachedCover = "reset_cover_version IS NOT DISTINCT FROM version";
+const carryDetachedCover = `reset_cover_version = CASE WHEN ${currentDetachedCover} THEN version + 1 ELSE reset_cover_version END,`;
+const imageValue = (column: (typeof IMAGE_COLUMNS)[number], forRestore: boolean) => {
+  const attached = column === "logo_url" ? "logo_url" : "cover_key";
+  const coverFence = !forRestore || column === "logo_url" ? "" : " WHEN reset_cover_version IS DISTINCT FROM version THEN NULL";
+  return `CASE WHEN ${attached} IS NOT NULL THEN ${column}${coverFence} ELSE ${detachedImageValue(column)} END`;
+};
+const showImage = (column: (typeof IMAGE_COLUMNS)[number]) => column === "logo_url" ? "$9::boolean" : "$10::boolean";
+const EDIT_IMAGES_SQL = `${IMAGE_COLUMNS.map((column) =>
+  `${column} = CASE WHEN ${showImage(column)} THEN ${imageValue(column, true)} END`).join(", ")},
+  reset_media = NULLIF(jsonb_strip_nulls(jsonb_build_object(
+    ${IMAGE_COLUMNS.map((column) =>
+      `'${column}', CASE WHEN NOT ${showImage(column)} THEN ${imageValue(column, false)}${column === "logo_url" ? "" :
+        ` WHEN cover_key IS NULL AND reset_cover_version IS DISTINCT FROM version THEN ${detachedImageValue(column)}`} END`).join(", ")}
+  )), '{}'::jsonb),
+  reset_cover_version = CASE WHEN NOT $10::boolean AND (cover_key IS NOT NULL OR ${currentDetachedCover}) THEN version + 1 END,`;
+
+/** A published or publishing draft refuses edits. Ordinary autosaves leave images alone. */
+const updateSql = (editImages: boolean) => `UPDATE ${TABLE} SET body = $4::jsonb,
+  reset_receipt = CASE WHEN $6::uuid IS NOT NULL THEN jsonb_build_object('id', $6::uuid, 'version', version + 1) END,
+  ${editImages ? EDIT_IMAGES_SQL : carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2
+    AND ($8::numeric IS NULL OR ${creationStamp} = $8::numeric)
+    AND (version = $3 OR ($7::uuid IS NOT NULL AND version::bigint = $3::int::bigint + 1
+      AND reset_receipt = jsonb_build_object('id', $7::uuid, 'version', version)))
+    AND coin_type IS NULL AND publication IS NULL AND published_launch_id IS NULL
+    AND ${acceptedRecipient(5)}${editImages ? `
+    AND NOT ($10::boolean AND cover_key IS NULL AND reset_media->>'cover_key' IS NOT NULL AND NOT ${currentDetachedCover})` : ""}
   RETURNING ${COLUMNS}`;
 
 export type LaunchSaveOutcome =
@@ -142,23 +183,30 @@ export type LaunchSaveOutcome =
  */
 export async function saveLaunchDraft(
   social: ModuleTransaction<"social">,
-  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean }>,
+  input: Readonly<{ accountId: string; draftId: string; version: number; draft: LaunchDraft; limit: number; supportsRecipient: boolean; showImages?: LaunchShowImages; resetReceipt?: string; afterReset?: string; creationStamp?: string }>,
 ): Promise<LaunchSaveOutcome> {
   const body = JSON.stringify(input.draft);
-  if (input.version === 0) {
+  // A continuation at version zero may only update the row its receipt
+  // created. It must not create one in a replacement session.
+  if (input.version === 0 && !input.afterReset) {
     await social.read(LOCK_ACCOUNT, [input.accountId]);
     const existing = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
     if (existing) return { kind: "conflict", stored: existing };
     const { rows: counted } = await social.read<{ drafts: number }>(COUNT_SQL, [input.accountId]);
     if ((counted[0]?.drafts ?? 0) >= input.limit) throw new SocialRouteError("draft_limit");
-    const { rows } = await social.write<RawRow>(TABLE, INSERT_SQL, [input.draftId, input.accountId, body]);
+    const { rows } = await social.write<RawRow>(TABLE, INSERT_SQL, [input.draftId, input.accountId, body, input.resetReceipt ?? null]);
     return rows[0] ? { kind: "saved", row: toRow(rows[0]) } : { kind: "not_found" };
   }
-  const { rows } = await social.write<RawRow>(TABLE, UPDATE_SQL, [input.draftId, input.accountId, input.version, body, input.supportsRecipient]);
+  const { showImages } = input;
+  const { rows } = await social.write<RawRow>(TABLE, updateSql(Boolean(showImages)), [
+    input.draftId, input.accountId, input.version, body, input.supportsRecipient, input.resetReceipt ?? null, input.afterReset ?? null,
+    input.creationStamp ?? null, ...(showImages ? [showImages.logo, showImages.cover] : []),
+  ]);
   if (rows[0]) return { kind: "saved", row: toRow(rows[0]) };
   const stored = await readLaunchDraft(social, input.accountId, input.draftId, input.supportsRecipient);
   return stored ? { kind: "conflict", stored } : { kind: "not_found" };
 }
+
 
 /**
  * The one field a publishing draft may still change (owner ruling
@@ -188,6 +236,7 @@ const FIRST_BUY_SQL = `UPDATE ${TABLE}
   WHERE draft_id = $1 AND account_id = $2 AND version = $3
     AND publication IS NOT NULL AND published_launch_id IS NULL
     AND publication #> '{steps,create_launch}' IS NOT DISTINCT FROM $5::jsonb
+    AND ${creationStamp} = $6::numeric
   RETURNING ${COLUMNS}`;
 
 /**
@@ -203,41 +252,72 @@ export async function changeLaunchFirstBuy(
   version: number,
   firstBuy: number,
   creation: LaunchStepPlan | null,
+  generation: string,
 ): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, FIRST_BUY_SQL, [draftId, accountId, version, JSON.stringify(firstBuy), creation === null ? null : JSON.stringify(creation)]);
+  const { rows } = await social.write<RawRow>(TABLE, FIRST_BUY_SQL, [draftId, accountId, version, JSON.stringify(firstBuy), creation === null ? null : JSON.stringify(creation), generation]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
-const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, version = version + 1, updated_at = clock_timestamp()
-  WHERE draft_id = $1 AND account_id = $2 AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)} RETURNING ${COLUMNS}`;
+const LOGO_SQL = `UPDATE ${TABLE} SET logo_url = $3, reset_media = NULLIF(reset_media - 'logo_url', '{}'::jsonb),
+  ${carryDetachedCover} version = version + 1, updated_at = clock_timestamp()
+  WHERE draft_id = $1 AND account_id = $2 AND version = $5
+    AND coin_type IS NULL AND publication IS NULL AND ${acceptedRecipient(4)}
+    AND ${creationStamp} = $6::numeric
+    AND (NOT $7::boolean OR logo_url = $3 OR reset_media->>'logo_url' = $3)
+  RETURNING ${COLUMNS}`;
 
-/** Sets the logo (a new version); null when the draft is not the account's or its coin exists. */
-export async function setLaunchLogo(social: ModuleTransaction<"social">, accountId: string, draftId: string, url: string, supportsRecipient: boolean): Promise<LaunchDraftRow | null> {
-  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient]);
+/** A delayed upload must still target the original draft; reuse also needs the same object. */
+export async function setLaunchLogo(
+  social: ModuleTransaction<"social">,
+  input: { accountId: string; draftId: string; url: string; supportsRecipient: boolean; version: number; creationStamp: string; source: "reuse" | "upload" },
+): Promise<LaunchDraftRow | null> {
+  const { accountId, draftId, url, supportsRecipient, version, creationStamp, source } = input;
+  const { rows } = await social.write<RawRow>(TABLE, LOGO_SQL, [draftId, accountId, url, supportsRecipient, version, creationStamp, source === "reuse"]);
   return rows[0] ? toRow(rows[0]) : null;
 }
 
 const COVER_SQL = `UPDATE ${TABLE}
   SET cover_key = $3, cover_url = $4, cover_width = $5, cover_height = $6, cover_source_width = $7, cover_source_height = $8,
+    reset_cover_version = NULL, reset_media = NULLIF(reset_media - ARRAY[${COVER_IMAGE_COLUMNS.map((column) => `'${column}'`).join(", ")}], '{}'::jsonb),
     version = version + 1, updated_at = clock_timestamp()
   WHERE draft_id = $1 AND account_id = $2 RETURNING ${COLUMNS}`;
 
-/** Sets (or, with null, removes) the cover under the row's lock; answers the row and the cover it replaced. */
+type LaunchCoverOutcome =
+  | Readonly<{ kind: "changed"; row: LaunchDraftRow }>
+  | Readonly<{ kind: "conflict"; stored: LaunchDraftRow }>
+  | Readonly<{ kind: "not_found" }>
+  | Readonly<{ kind: "published" }>;
+
+export type LaunchCoverChange =
+  | Readonly<{ kind: "remove" }>
+  | Readonly<{ kind: "reuse" | "upload"; cover: StoredCover; creationStamp: string }>;
+
+/** Changes the cover only at the expected version, under the row's lock. */
 export async function setLaunchCover(
   social: ModuleTransaction<"social">,
   accountId: string,
   draftId: string,
-  cover: StoredCover | null,
+  change: LaunchCoverChange,
   supportsRecipient: boolean,
-): Promise<Readonly<{ row: LaunchDraftRow; replaced: StoredCover | null }> | null> {
-  const { rows: before } = await social.read<RawRow>(`${READ_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`, [draftId, accountId, supportsRecipient]);
-  if (!before[0]) return null;
-  if (before[0].publication !== null) throw new SocialRouteError("draft_published");
+  version: number,
+): Promise<LaunchCoverOutcome> {
+  const { rows: before } = await social.read<RawRow>(
+    `${READ_SQL} AND ${acceptedRecipient(3)} FOR UPDATE`,
+    [draftId, accountId, supportsRecipient],
+  );
+  if (!before[0]) return { kind: "not_found" };
+  if (before[0].coin_type !== null || before[0].publication !== null) return { kind: "published" };
+  const cover = change.kind === "remove" ? null : change.cover;
+  if (before[0].version !== version ||
+      (change.kind !== "remove" && before[0].creation_stamp !== change.creationStamp) ||
+      (change.kind === "reuse" && before[0].cover_url !== change.cover.url)) {
+    return { kind: "conflict", stored: toRow(before[0]) };
+  }
   const { rows } = await social.write<RawRow>(TABLE, COVER_SQL, [
     draftId, accountId, cover?.key ?? null, cover?.url ?? null, cover?.width ?? null, cover?.height ?? null,
     cover?.source?.width ?? null, cover?.source?.height ?? null,
   ]);
-  return rows[0] ? { row: toRow(rows[0]), replaced: toRow(before[0]).cover } : null;
+  return rows[0] ? { kind: "changed", row: toRow(rows[0]) } : { kind: "not_found" };
 }
 
 const COIN_SQL = `UPDATE ${TABLE} SET coin_type = $3, updated_at = clock_timestamp()
@@ -257,17 +337,22 @@ export async function recordLaunchCoin(social: ModuleTransaction<"social">, acco
   return rows[0] ? "recorded" : "conflict";
 }
 
-const PUBLISHED_SQL = `UPDATE ${TABLE} SET published_launch_id = $3, published_at = clock_timestamp(), updated_at = clock_timestamp()
+const PUBLISHED_SQL = `UPDATE ${TABLE} SET published_launch_id = $3, published_at = clock_timestamp(), updated_at = clock_timestamp(),
+  reset_media = NULL, reset_cover_version = NULL, reset_receipt = NULL
   WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NOT NULL RETURNING ${COLUMNS}`;
 
 export type LaunchPublishedOutcome =
-  | Readonly<{ kind: "recorded" | "already"; row: LaunchDraftRow }>
+  | Readonly<{ kind: "recorded"; row: LaunchDraftRow }>
+  | Readonly<{ kind: "already"; row: LaunchDraftRow }>
   | Readonly<{ kind: "conflict" }>
   | Readonly<{ kind: "not_found" }>;
 
 /** Records, once, the launch the draft became. */
 export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string): Promise<LaunchPublishedOutcome> {
-  const { rows: before } = await social.read<RawRow>(`${READ_SQL} FOR UPDATE`, [draftId, accountId]);
+  const { rows: before } = await social.read<RawRow>(
+    `${READ_SQL} FOR UPDATE`,
+    [draftId, accountId],
+  );
   const current = before[0];
   if (!current) return { kind: "not_found" };
   if (current.published_launch_id === launchId) return { kind: "already", row: toRow(current) };
@@ -275,7 +360,8 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
   const taken = await social.read<{ draft_id: string }>(`SELECT draft_id::text FROM ${TABLE} WHERE published_launch_id = $1`, [launchId]);
   if (taken.rows.length > 0) return { kind: "conflict" };
   const { rows } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [draftId, accountId, launchId]);
-  return rows[0] ? { kind: "recorded", row: toRow(rows[0]) } : { kind: "conflict" };
+  if (!rows[0]) return { kind: "conflict" };
+  return { kind: "recorded", row: toRow(rows[0]) };
 }
 
 /** Reopen only the same failed first step. A racing retry or confirmed coin keeps its publication. */

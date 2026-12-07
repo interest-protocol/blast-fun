@@ -467,9 +467,9 @@ let began = false;
 let ok = false;
 let metadata = {};
 try {
-  if (!process.env.DATABASE_URL) throw new Error();
+  const { primaryPooledUrl } = await import('../packages/core/src/modules/database/topology.ts');
   client = new Client({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: primaryPooledUrl(),
     connectionTimeoutMillis: 5000,
     query_timeout: 7000,
   });

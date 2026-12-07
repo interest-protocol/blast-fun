@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
+import { createContext, isValidElement, useCallback, useContext, useLayoutEffect, useRef, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
+import { DiagnosticText } from "./DiagnosticText";
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
@@ -26,9 +27,18 @@ export type ToastOptions = Readonly<{
   link?: string;
   id?: string;
   tone?: "error" | "pending";
-  action?: Readonly<{ label: string; onClick: () => void }>;
+  action?: Readonly<{ label: string; onClick: () => void; focus?: boolean }>;
   /** Mobile claim feedback occupies space beside its result instead of floating over it. */
   mobileTargetId?: string;
+  /**
+   * How long this toast lives, in milliseconds, over the life its parts would
+   * give it. An offer that only makes sense on the screen that made it, such
+   * as the launch page's undo, sets a short one instead of waiting for a
+   * dismiss that may never come. A toast placed inline on a phone
+   * (`mobileTargetId`) keeps its place until it is used, so this is ignored
+   * there.
+   */
+  life?: number;
 }>;
 
 export type ShowToast = (title: string, options?: ToastOptions) => void;
@@ -66,7 +76,7 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-const toastDuration = (options: ToastOptions) => options.tone || options.action ? Infinity : options.href ? 7000 : 3600;
+const toastDuration = (options: ToastOptions) => options.life ?? (options.tone || options.action ? Infinity : options.href ? 7000 : 3600);
 
 const MOBILE_QUERY = "(max-width: 760px)";
 const mobileTargets = new Map<string, HTMLElement>();
@@ -167,6 +177,22 @@ export function ToastBody({
   options,
   returnFocus,
 }: Readonly<{ id: number | string; title: string; options: ToastOptions; returnFocus?: HTMLElement | null }>) {
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const action = options.action;
+  useLayoutEffect(() => {
+    if (!action?.focus) return;
+    const frame = requestAnimationFrame(() => actionRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [action]);
+
+  const actionFocus = (event: FocusEvent<HTMLButtonElement>) => {
+    stopToasterFocusTracking(event);
+    if (!action || options.life === undefined || (options.mobileTargetId && mobileTarget(options.mobileTargetId))) return;
+    const entry = sonner.getToasts().find((toast) => toast.id === id);
+    if (!entry || !("jsx" in entry) || !isValidElement(entry.jsx)) return;
+    const jsx = entry.jsx;
+    sonner.custom(() => jsx, { id, duration: event.type === "focus" ? Infinity : options.life });
+  };
   const dismiss = () => {
     sonner.dismiss(id);
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
@@ -184,11 +210,11 @@ export function ToastBody({
       </span>
       <span className={styles.text}>
         <b>{options.titleContent ?? title}</b>
-        {options.sub ? <span>{options.sub}</span> : null}
+        {options.sub ? <span>{options.tone === "error" ? <DiagnosticText message={options.sub} /> : options.sub}</span> : null}
         {options.href ? <ToastLink href={options.href} label={options.link} /> : null}
       </span>
       {options.action ? (
-        <button className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} type="button">
+        <button className={styles.retry} onBlur={actionFocus} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={actionFocus} ref={actionRef} type="button">
           {options.action.label}
         </button>
       ) : null}

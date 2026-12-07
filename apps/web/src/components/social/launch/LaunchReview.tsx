@@ -79,7 +79,7 @@ function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
-  return !ready || state.phase !== "ready" || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+  return !ready || state.phase !== "ready" || state.saveConflict || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -137,7 +137,7 @@ export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState;
 /** The page's right column (a separate route slot): reads the page's draft. */
 export function LaunchRail() {
   const state = useLaunchState();
-  return state.phase === "off" ? null : <LaunchAside placement="rail" state={state} />;
+  return state.phase === "off" || state.reopening ? null : <LaunchAside placement="rail" state={state} />;
 }
 
 /**
@@ -371,14 +371,14 @@ export function LaunchSheet({ state, onLaunch }: Readonly<{ state: LaunchState; 
   const close = () => {
     if (!running) launchStore.set({ sheetOpen: false });
   };
-  const note = sheetNote(done, running, opening);
+  const note = state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   return (
     <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={onLaunch} /> : null}
+      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} launchId={state.publishedLaunchId} note={note} onLaunch={state.saveConflict ? close : onLaunch} returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
 }
@@ -402,11 +402,11 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, launchId, note, onLaunch }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void }>) {
+function LaunchSheetFooter({ done, error, launchId, note, onLaunch, returnToDraft }: Readonly<{ done: boolean; error: string | null; launchId: string | null; note: string | null; onLaunch: () => void; returnToDraft: boolean }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note ? <p className={cx("snote")}>{note}</p> : null}
     {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">Resume launching</Button> : null}
+      : error ? <Button className={lcx("lc-block")} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : "Resume launching"}</Button> : null}
   </SheetCta>;
 }
 

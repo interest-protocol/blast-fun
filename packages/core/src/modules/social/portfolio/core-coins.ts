@@ -1,6 +1,11 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
+/** The coin a pool page prices against. */
+export type PoolQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
+export const SUI_POOL_QUOTE: PoolQuote = { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 };
+export const USDC_POOL_QUOTE: PoolQuote = { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 };
+
 /** Blast V1 coins by mainnet type. Jose confirmed the deployer for each marked entry. */
 export const BLAST_V1_COINS = [
   { symbol: "MANIFEST", name: "MANIFEST", decimals: 9, category: "Legacy", coinType: "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST", logoUrl: "/blast-ui/coins/v1-manifest.jpg", poolKey: "cetus:0x0e40203fe4290967117b69be99785dd3a4798bc92e5ec460177f842309430a0d", verifiedTeam: true },
@@ -11,14 +16,18 @@ export const BLAST_V1_COINS = [
 
 /** User-curated ecosystem identities; source verification is recorded in docs/research/canonical-sui-coins.md.
  * Decimals were read from each type's mainnet coin metadata on 2026-11-20 (BRAT on 2026-11-26).
- * A `poolKey` is the coin's deepest Cetus or Bluefin SUI pool, read on chain; blast-infra tracks it
+ * A `poolKey` is a coin's verified Cetus or Bluefin pool, read on chain; blast-infra tracks it
  * (`src/candles/legacy.rs`). An additional tape pool uses the same quote and supplies activity rows.
  * The ecosystem pools added on 2026-11-26 record from 2026-11-27, with no backfill. */
 export const CORE_COINS = [
   { symbol: "SUI", name: "Sui", decimals: 9, category: "Sui ecosystem", coinType: SUI_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/9617893563456752127" },
   { symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", coinType: USDC_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/12910532333836854800.png" },
   { symbol: "USDsui", name: "USDsui", decimals: 6, category: "Stablecoin", coinType: "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", logoUrl: "https://statics.noodles.fi/logo/3239126153783930158.png" },
-  { symbol: "hashiBTC", name: "Hashi BTC", decimals: 8, category: "Bitcoin", coinType: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", logoUrl: "https://statics.noodles.fi/logo/7821410237963526456" },
+  { symbol: "hashiBTC", name: "Hashi BTC", decimals: 8, category: "Bitcoin", coinType: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", logoUrl: "https://statics.noodles.fi/logo/7821410237963526456",
+    poolKey: "bluefin:0x268a83d767880fb3dee32da288437f063e0d51f486f546bc3aeb28c046873049",
+    poolQuote: USDC_POOL_QUOTE,
+    trackingStartedAtMs: 1_796_598_360_039,
+  },
   { symbol: "WAL", name: "Walrus", decimals: 9, category: "Sui ecosystem", coinType: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", logoUrl: "https://statics.noodles.fi/logo/9842075661773840743.png", poolKey: "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", additionalTapePool: "cetus:0xf4238fa592c9ed7f148fd091cb2c4147cb15ad81b797115ce42971923ebf6e4c" },
   { symbol: "DEEP", name: "DeepBook", decimals: 6, category: "Sui ecosystem", coinType: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", logoUrl: "https://statics.noodles.fi/logo/5953110395701421413.svg", poolKey: "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2" },
   { symbol: "BLUE", name: "Bluefin", decimals: 9, category: "Sui ecosystem", coinType: "0xe1b45a0e641b9955a20aa0ad1c1f4ad86aad8afb07296d4085e349a50e90bdca::blue::BLUE", logoUrl: "https://statics.noodles.fi/logo/7418035000931445141.png" },
@@ -75,20 +84,20 @@ export function blastV1Coin(coinType: string) {
   return coin?.category === "Legacy" ? coin : undefined;
 }
 
-/** These pages use a verified SUI-paired pool registered in blast-infra. */
-export const INDEXED_POOL_COINS = CORE_COINS.filter((coin) => "poolKey" in coin);
+function poolQuote(coin: (typeof CORE_COINS)[number]): PoolQuote {
+  return "poolQuote" in coin ? coin.poolQuote : SUI_POOL_QUOTE;
+}
+
+/** These pages use a verified pool registered in blast-infra. */
+export const INDEXED_POOL_COINS = CORE_COINS.filter((coin) => "poolKey" in coin)
+  .map((coin) => ({ ...coin, quote: poolQuote(coin) }));
 /** The curated coins listed as ecosystem coins: a coin with a tracked pool already has its own Home row, so it is left out. */
 export const ECOSYSTEM_LIST_COINS = CORE_COINS.filter((coin) => !("poolKey" in coin));
-
-/** The coin a pool page prices against. */
-export type PoolQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
-export const SUI_POOL_QUOTE: PoolQuote = { coinType: SUI_COIN_TYPE, symbol: "SUI", decimals: 9 };
-export const USDC_POOL_QUOTE: PoolQuote = { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 };
 
 /**
  * Majors priced in USDC from several allowlisted pools (blast-infra PR 1.3, pool report 2026-11-25):
  * Cetus USDC/SUI 0.05% and Bluefin SUI/USDC 0.175%. The first pool is the chart's; trades come from all.
- * Kept out of INDEXED_POOL_COINS, which lists the SUI-paired community pools that Home and FDV read.
+ * Kept out of INDEXED_POOL_COINS, which lists the other tracked pools that Home and FDV read.
  */
 type MajorPoolKey = `cetus:0x${string}` | `bluefin:0x${string}`;
 const MAJOR_POOL_KEYS: ReadonlyMap<string, readonly [MajorPoolKey, ...MajorPoolKey[]]> = new Map([
@@ -115,7 +124,7 @@ export function indexedPoolCoin(coinType: string) {
   if (major) return { ...coin, poolKey: major[0], poolKeys: major, quote: USDC_POOL_QUOTE, major: true as const };
   if (!("poolKey" in coin)) return undefined;
   const poolKeys = "additionalTapePool" in coin ? [coin.poolKey, coin.additionalTapePool] as const : [coin.poolKey] as const;
-  return { ...coin, poolKeys, quote: SUI_POOL_QUOTE, major: false as const };
+  return { ...coin, poolKeys, quote: poolQuote(coin), major: false as const };
 }
 
 /**

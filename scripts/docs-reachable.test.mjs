@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { fromMarkdown } from 'mdast-util-from-markdown';
 import { trackedFiles } from './eslint/git-env.mjs';
 import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' };
 
@@ -13,152 +14,7 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // Roots are the files something other than a link brings to an agent: the instruction
 // files, the top-level README, every SKILL.md (a skill is entered through the Skill tool)
 // and the pull request template, which GitHub and agents both reach by convention.
-// A destination may hold balanced brackets (CommonMark 6.3) — `docs/plan(v2).md` — and
-// stopping at the first `)` read it as `docs/plan(v2`, so the real file was never checked
-// and a broken link went unseen. An angle-bracketed destination is taken whole, since
-// that is what the brackets are for.
-// The closing `)` is required, because `[a](docs/x.md` with none is not a link at all
-// (CommonMark 6.3) and asking for a file nobody linked to is a false alarm on prose that
-// merely looks like a link. Requiring it also made this stricter than CommonMark in three
-// places, and a review found all three: every one turned a false alarm into a silent
-// miss, which is the worse half of the trade in a check for broken links.
-//
-// So the parts a link is made of are spelled out. A title may be quoted either way or
-// parenthesised, may hold an escaped delimiter, and may sit on the line after the
-// destination. Link TEXT may hold one level of brackets, which is how an image link
-// `[![badge](a.svg)](b.md)` is written — and the text is captured so its own links are
-// read too, since matching the outer link consumes the inner one.
-// What these patterns still get wrong, named rather than left to be discovered. This is a
-// guard re-reading somebody else's grammar, which is the thing this pull request is about,
-// and no Markdown parser is installed to hand the question to.
-//
-// Reads a link where CommonMark has none, which raises a false alarm and never hides one:
-// inside a code span (`` `[a](docs/x.md)` ``), inside an indented code block, and inside a
-// fence that is itself inside a blockquote or indented under a list item — the fence line
-// carries its container's prefix, so this walker does not see it as a fence.
-//
-// Misses a link CommonMark has, which is the direction that can hide a broken link or
-// make a reachable document look like an orphan: a fence line inside an HTML comment,
-// which opens a block that nothing closes and drops every link after it
-// (`<!--\n```\n-->\n\n[b](docs/real.md)\n` reads as none); three levels of balanced
-// parentheses; a `>` inside an unbracketed destination; a shortcut reference followed by a
-// colon in prose; and a definition that interrupts a paragraph — which CommonMark says is
-// not a definition at all, so the prose line reserves the label and the real definition
-// below it is dropped.
-//
-// Each needs block-level or inline parsing to settle, not another pattern. The fix is to
-// take the question to a CommonMark parser and delete all of this; parked with that said.
-//
-// Two that WERE on that list are refused instead of missed. An escaped bracket in link
-// text (`[a \] b](x.md)`) and an escaped parenthesis in a destination
-// (`[Guide](docs/missing\(v2.md)`) both stopped the pattern early and left the target
-// unchecked — a broken link reading as no link at all. Rather than read escapes, which is
-// the parser's job, a document that contains one is refused: see "a document this scan
-// cannot read" below. That is the move available wherever this cannot read the grammar —
-// answer loudly instead of quietly — and it is why the list above is shorter than the
-// review's.
-const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\)`;
-const TEXT = String.raw`(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)`;
-const DEST = String.raw`(?:<(?<angle>[^>]*)>|(?<plain>(?:[^()\s>]|\([^()\s]*\))+))`;
-const LINK = new RegExp(String.raw`\[${TEXT}\]\(\s*${DEST}(?:\s+(?:${QUOTED}))?\s*\)`, 'g');
 
-/** Every inline link's destination, including those inside another link's text. */
-function inlineLinks(markdown) {
-  const found = [];
-  for (const { groups } of markdown.matchAll(LINK)) {
-    found.push(groups.angle ?? groups.plain);
-    if (groups.text.includes('](')) found.push(...inlineLinks(groups.text));
-  }
-  return found;
-}
-
-// A fenced block is an example, not a link. Scanning it reported the paths inside our own
-// documentation of these very patterns, and let a definition written in an example reserve
-// a real label.
-//
-// One regular expression could not do this, and the one that tried got four things wrong
-// at once. `[\s\S]*?` between the fences stopped at the end of the FIRST content line,
-// because `$` under the `m` flag is an end of line and not an end of document — so the
-// closing fence matched again as a new opener and swallowed the line after it. A two-line
-// example was read as links; a real link on the line right after a fence was dropped; a
-// definition inside a two-line fence reserved its label, which is the exact harm the
-// paragraph above says this prevents. And a closing fence has to use the OPENING
-// character, be at least as long, and carry no info string (CommonMark 4.5), so a
-// ```` fence holding a ``` line ended early.
-//
-// A tab is not indentation here: it is four columns, so a tab-indented fence opens an
-// indented code block instead (CommonMark 2.2). Its content is code either way, and
-// reading it can only raise a false alarm — never hide a link — so the stricter reading
-// is the safe one.
-//
-// Two more came out of the next review, and both were this walker reading a fence where
-// CommonMark has none, or none where it has one. A BACKTICK fence's info string may not
-// hold a backtick (CommonMark 4.5): ``` ```x``` ``` is a code span in a paragraph, and
-// opening a fence on it swallowed the rest of the document and flipped every later fence,
-// so real links went unchecked. A tilde fence has no such rule. And a document with CRLF
-// line endings kept its `\r`, which `.` does not match and `$` without the `m` flag does
-// not allow, so NO fence was recognised anywhere in it: a fenced example was read as
-// links, and a fenced definition reserved its label and dropped the real one below it.
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-/** The fence a line opens, or null. A backtick fence's info string may hold no backtick. */
-const opens = (fence) => (fence && !(fence[1].startsWith('`') && fence[2].includes('`'))
-  ? fence[1] : null);
-/** Whether a fence line closes `open`: same character, as long, and no info string. */
-const closes = (fence, open) => Boolean(fence) && fence[1][0] === open[0]
-  && fence[1].length >= open.length && fence[2].trim() === '';
-
-function withoutFences(markdown) {
-  const kept = [];
-  let open = null;
-  // Split on either ending, so a CRLF document is read like any other.
-  for (const line of markdown.split(/\r?\n/)) {
-    const fence = FENCE_LINE.exec(line);
-    // Blanked rather than dropped, so a line number in this text is the line number in
-    // the file. Nothing here reports one, but a reader comparing the two should not have
-    // to count fences to do it.
-    if (open !== null) {
-      if (closes(fence, open)) open = null;
-      kept.push('');
-      continue;
-    }
-    open = opens(fence);
-    kept.push(open === null ? line : '');
-  }
-  return kept.join('\n');
-}
-// Reference-style links, whose target sits in a definition line of its own:
-//   [Guide][guide]
-//   [guide]: docs/new-guide.md
-// Without these a document reached only by reference looked unreachable and needed a
-// ledger entry it had not earned. The LABEL is captured as well as the target, because a
-// definition on its own renders nothing: `[unused]: docs/orphan.md` with no `[unused]`
-// anywhere would otherwise make an orphan look reachable and let it out of the ledger.
-// The destination may sit on the line after the label (CommonMark 4.7), and a definition
-// written that way matched nothing, so a document reached only through it looked
-// unreachable and wanted a ledger entry it had not earned.
-// The line must END after the destination and its optional title. Anything else is
-// ordinary prose that merely starts like a definition (CommonMark 4.7) — and accepting
-// it did real harm, because the FIRST definition of a label is the one that renders: a
-// sentence beginning `[guide]: see below` reserved the label, so the genuine
-// `[guide]: docs/guide.md` underneath it was dropped and its link went unchecked.
-// Up to three SPACES of indentation, and not a tab: a tab is four columns, so a
-// tab-indented line is indented code and not a definition at all (CommonMark 2.2, 4.4).
-// Reading one as a definition is the direction that does harm — it reserves the label, and
-// the real definition under it is then dropped and its link goes unchecked.
-//
-// The destination itself is DEST, the same shape an inline link's is: CommonMark has one
-// grammar for both. Spelling out a looser one here (`<?[^>\s]+>?`) got the angle form
-// wrong in the way the brackets exist for — `[guide]: <docs/a b.md>` matched nothing, so
-// a document reached only through it looked unreachable.
-const LINK_DEFINITION = new RegExp(
-  String.raw`^ {0,3}\[(?<label>[^\]]+)\]:[ \t]*(?:\r?\n[ \t]*)?${DEST}(?:[ \t]+(?:${QUOTED}))?[ \t]*$`,
-  'gm');
-// A label in use: a full reference (`[Guide][guide]`), a collapsed one (`[guide][]`) or a
-// shortcut (`[guide]`). The lookahead keeps an inline link's text and a definition's own
-// label out: those are followed by `(` or `:`.
-const REFERENCE_USE = /\[([^\]]*)\]\[([^\]]*)\]|\[([^\]]+)\](?![([:])/g;
-// Labels match case-insensitively, with runs of whitespace collapsed (CommonMark 4.7).
-const label = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
 // The ledger names every orphan, so counting it as a mention would make this check
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
@@ -256,39 +112,29 @@ function namedBySource(candidates = docs, sources = sourceFiles(), readText = re
 const sourceFiles = () =>
   tracked.filter((file) => !file.endsWith('.md') && file !== LEDGER_PATH);
 
-/** Every reference label this document actually uses. */
-function usedLabels(text) {
-  const used = new Set();
-  for (const [, inner, full, shortcut] of text.matchAll(REFERENCE_USE)) {
-    // A collapsed reference has an empty second pair, so its label is the text itself.
-    const name = full === undefined ? shortcut : (full || inner);
-    if (name) used.add(label(name));
-  }
-  return used;
-}
-
-/** The documents one document links to. */
-/**
- * Every destination a document links to: its inline links, and the definitions it uses.
- *
- * Takes the text rather than a path so the two patterns above can be tested on the
- * shapes they are meant to read, which is the only way to show either one still works.
- */
+/** Destinations of rendered links and images, including resolved references. */
 function linkDestinations(markdown) {
-  const text = withoutFences(markdown);
-  const used = usedLabels(text);
-  // Where a label is defined twice, the FIRST definition is the one that renders
-  // (CommonMark 4.7). Taking both counted a target the document does not actually reach,
-  // which could let an orphan out of the ledger.
-  const first = new Map();
-  for (const { groups } of text.matchAll(LINK_DEFINITION)) {
-    const key = label(groups.label);
-    if (!first.has(key)) first.set(key, groups.angle ?? groups.plain);
+  const destinations = [];
+  const definitions = new Map();
+  const references = new Set();
+
+  function visit(node) {
+    if (node.type === 'link' || node.type === 'image') {
+      destinations.push(node.url);
+    } else if (node.type === 'linkReference' || node.type === 'imageReference') {
+      references.add(node.identifier);
+    } else if (node.type === 'definition' && !definitions.has(node.identifier)) {
+      // CommonMark uses the first definition when a label is repeated.
+      definitions.set(node.identifier, node.url);
+    }
+    for (const child of node.children ?? []) visit(child);
   }
-  const definitions = [...first]
-    .filter(([key]) => used.has(key))
-    .map(([, target]) => target);
-  return [...inlineLinks(text), ...definitions];
+
+  visit(fromMarkdown(markdown));
+  for (const [label, url] of definitions) {
+    if (references.has(label)) destinations.push(url);
+  }
+  return destinations;
 }
 
 function documentLinks(file) {
@@ -349,17 +195,6 @@ test('every document is reachable, or ledgered while it waits to be linked or de
     'unreachable document(s). Link them from a README or AGENTS.md, or delete them:\n  '
     + orphans.join('\n  '));
 });
-
-// The two escape cases above are the ones a review would not let go, and rightly: they are
-// in the direction that hides a broken link. `[Guide](docs/missing\(v2.md)` is a link to a
-// file that does not exist, and the destination pattern stops at the escaped bracket, so
-// the target never gets asked about. Reading escapes properly is the parser's job, so
-// instead of reading them this refuses to answer: an escaped bracket or parenthesis
-// anywhere in a document's prose means this scan cannot be trusted about that document, and
-// it says so instead of passing it. Zero tracked documents contain one, so the cost of the
-// rule is nothing until somebody writes one — and then they get a sentence telling them to
-// use `<angle brackets>` or to drop the escape.
-const ESCAPED_BRACKET = /\\[()[\]]/;
 
 test('a document is named by its whole path, not by a path that ends with it', () => {
   const names = (text, doc) => namesDocs(text, [doc]).length === 1;
@@ -422,21 +257,6 @@ test('the whole scan rejects a path that merely ENDS with a document', () => {
     'old/docs/plan.md counted as a mention of docs/plan.md, so an orphan reads as reachable');
 });
 
-test('a document this scan cannot read is refused, not quietly skipped', () => {
-  // The predicate first, on both sides, so the scan below cannot pass by never matching.
-  assert.match('[a \\] b](x.md)', ESCAPED_BRACKET, 'an escaped bracket in link text');
-  assert.match('[Guide](docs/missing\\(v2.md)', ESCAPED_BRACKET, 'an escaped parenthesis');
-  assert.doesNotMatch('[Guide](docs/plan(v2).md)', ESCAPED_BRACKET, 'balanced brackets are read');
-  assert.doesNotMatch('a \\n in prose, and a (parenthesis)', ESCAPED_BRACKET);
-
-  const unreadable = docs.filter((file) => ESCAPED_BRACKET.test(withoutFences(read(file))));
-  assert.deepEqual(unreadable, [],
-    'document(s) holding an escaped bracket or parenthesis: '
-    + `${unreadable.join(', ')}. This scan reads links with patterns that do not handle `
-    + 'escapes, so a link written that way would go unchecked. Write the destination in '
-    + '<angle brackets>, or drop the escape.');
-});
-
 test('every link to a document resolves, so this checks links and not only reachability', () => {
   // Reachability alone passed while a link was broken: a target that does not exist was
   // dropped before anything looked at it, and its document then showed up as an orphan
@@ -452,22 +272,13 @@ test('every link to a document resolves, so this checks links and not only reach
   assert.deepEqual(broken, [], `broken document link(s):\n  ${broken.join('\n  ')}`);
 });
 
-test('a reference definition nothing uses is not a link', () => {
-  // `[unused]: docs/orphan.md` renders nothing. Counting it made an orphan look reachable
-  // through a definition no reader can follow, which let it out of the ledger.
-  assert.deepEqual([...usedLabels('See [Guide][guide] and [other].')], ['guide', 'other']);
-  assert.deepEqual([...usedLabels('[guide][]')], ['guide'], 'a collapsed reference is a use');
-  assert.deepEqual([...usedLabels('[A  Guide][The   Label]')], ['the label'],
-    'a label matches with its whitespace collapsed and its case folded');
-  assert.deepEqual([...usedLabels('[Guide](docs/x.md)\n[unused]: docs/orphan.md')], [],
-    'an inline link\u2019s text and a definition\u2019s own label are not uses');
+test('full, collapsed and image references resolve only the definitions they use', () => {
+  const markdown = '[See guide][The   Label] and [other][]. ![badge][icon]\n\n'
+    + '[the label]: docs/guide.md\n[other]: docs/other.md\n[icon]: badge.svg\n'
+    + '[unused]: docs/orphan.md';
+  assert.deepEqual(linkDestinations(markdown), ['docs/guide.md', 'docs/other.md', 'badge.svg']);
 });
 
-// Both patterns above read somebody else's grammar, and each had a shape that read as a
-// link when CommonMark says it is not. Accepting one is not harmless in either
-// direction: a missing closing parenthesis made prose demand a file, and a sentence that
-// merely starts like a definition reserved its label, which dropped the real definition
-// below it and left a genuine broken link unchecked.
 test('only a real link counts as one, and a real definition is not blocked by prose', () => {
   // Inline links, in the shapes that are links.
   assert.deepEqual(linkDestinations('[a](docs/x.md)'), ['docs/x.md']);
@@ -589,6 +400,23 @@ test('only a real link counts as one, and a real definition is not blocked by pr
     assert.deepEqual(linkDestinations(markdown), expected, `fence: ${shape}`);
   }
 });
+
+for (const [shape, markdown, expected] of [
+  ['code span', '`[example](docs/example.md)` [Guide](docs/guide.md)', ['docs/guide.md']],
+  ['indented code block', '    [example](docs/example.md)\n\n[Guide](docs/guide.md)', ['docs/guide.md']],
+  ['HTML comment', '<!-- [example](docs/example.md) -->\n\n<!--\n```\n-->\n\n[Guide](docs/guide.md)', ['docs/guide.md']],
+  ['fence in a container', '> ```\n> [quote](docs/example.md)\n> ```\n\n- ```\n  [item](docs/example.md)\n  ```\n\n[Guide](docs/guide.md)', ['docs/guide.md']],
+  ['escaped bracket in link text', String.raw`[a \] b](docs/guide.md)`, ['docs/guide.md']],
+  ['escaped parenthesis in a destination', String.raw`[Guide](docs/plan\(v2.md)`, ['docs/plan(v2.md']],
+  ['three levels of balanced parentheses', '[Guide](docs/plan(a(b(c))).md)', ['docs/plan(a(b(c))).md']],
+  ['greater-than sign in an unbracketed destination', '[Guide](docs/a>b.md)', ['docs/a>b.md']],
+  ['shortcut reference followed by a colon', 'See [guide]: details below.\n\n[guide]: docs/guide.md', ['docs/guide.md']],
+  ['definition-like text inside a paragraph', 'See [Guide][guide].\n[guide]: docs/example.md\n\n[guide]: docs/guide.md', ['docs/guide.md']],
+]) {
+  test(`CommonMark: ${shape}`, () => {
+    assert.deepEqual(linkDestinations(markdown), expected);
+  });
+}
 
 test('the ledger is capped, so an orphan cannot be parked indefinitely', () => {
   // 79 of 142 documents were ledgered, with nothing stopping the eightieth. A ceiling is

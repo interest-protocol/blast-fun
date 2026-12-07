@@ -84,8 +84,7 @@ export async function sanitizeSquareImage(bytes: Uint8Array, declared: string | 
 }
 
 /**
- * Writes a sanitized square to the public store at `<folder>/<sha256>.webp`
- * (its content address: the same picture stored twice is one object) and
+ * Writes a sanitized image at its content address by default, or at an explicit key, and
  * answers its https URL, or null when the store failed or answered anything
  * else (the caller's `…_upload_unavailable`).
  */
@@ -93,14 +92,19 @@ export async function storeSquareImage(
   store: Pick<LaunchAssetStore, "write">,
   folder: string,
   image: Readonly<{ bytes: Buffer; contentType: "image/webp" }>,
+  key = squareImageContentKey(folder, image.bytes),
 ): Promise<string | null> {
   let url: string;
   try {
-    url = (await store.write(squareImagePath(folder, createHash("sha256").update(image.bytes).digest("hex")), image.bytes, image.contentType)).url;
+    url = (await store.write(key, image.bytes, image.contentType)).url;
   } catch {
     return null;
   }
   return /^https:\/\/[^\s]{1,2040}$/.test(url) ? url : null;
+}
+
+export function squareImageContentKey(folder: string, bytes: Buffer): string {
+  return squareImagePath(folder, createHash("sha256").update(bytes).digest("hex"));
 }
 
 /** A stored square's path in the public store: its content address under `folder`. */

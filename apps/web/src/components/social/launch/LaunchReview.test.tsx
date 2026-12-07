@@ -13,7 +13,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { LaunchAside, LaunchSheet } = await import("./LaunchReview");
-const { initialLaunchState, launchPublishAction } = await import("./launch-store");
+const { initialLaunchState, launchPublishAction, launchStore } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 const RULES: LaunchRules = {
@@ -85,6 +85,38 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.match(running, /Follow your wallet’s prompts/);
   const failed = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "Rejected in the wallet." }} />);
   assert.match(failed, />Resume launching</);
+});
+
+test("an unconfirmed pre-launch save does not claim progress was saved", () => {
+  const state = review({ dirty: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Your draft couldn’t save." });
+  const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
+  assert.match(paused, />Resume launching</);
+  assert.doesNotMatch(paused, /Your progress is saved/);
+});
+
+test("a conflict returns the creator from the signing sheet to their unsaved draft", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const state = review({ saveConflict: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Copy your edits before reloading." });
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let launches = 0;
+  await act(async () => {
+    launchStore.reset(state);
+    root.render(<LaunchSheet onLaunch={() => launches++} state={state} />);
+  });
+  assert.doesNotMatch(container.textContent ?? "", /Resume launching|Your progress is saved/);
+  const back = [...container.querySelectorAll("button")].find((button) => button.textContent === "Back to draft");
+  assert.ok(back);
+  await act(async () => {
+    back.click();
+    root.render(<LaunchSheet onLaunch={() => launches++} state={launchStore.get()} />);
+  });
+  assert.equal(launches, 0);
+  assert.equal(launchStore.get().sheetOpen, false);
+  assert.equal(launchStore.get().draft.name, "Pip");
 });
 
 test("a live confirmed launch plays the scene and flight before the success sheet; a restored launch does not replay", async (t) => {

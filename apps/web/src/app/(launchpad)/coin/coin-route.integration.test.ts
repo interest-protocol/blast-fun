@@ -19,6 +19,7 @@ import { JSDOM } from "jsdom";
 import { migrateDatabase } from "@blast/core/modules/database/migrations.ts";
 import { createPool } from "@blast/core/modules/database/pool.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CREATE_HASHI_BTC_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import { FIXTURE_FINGERPRINT, FIXTURE_NETWORK } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 
@@ -294,21 +295,21 @@ test("the known launch answers HTTP 200 at every lifecycle and through an outage
     await setState({ indexed: lifecycle, fresh: lifecycle, infra: "ok", venue: "ok" });
     const { status, html } = await get(`/coin/${COIN_FIXTURE.launchId}`);
     assert.equal(status, 200, lifecycle);
-    assert.equal(JSDOM.fragment(html).querySelector("h1")?.textContent, "$FROGGY", lifecycle);
+    assert.equal(JSDOM.fragment(html).querySelector("h1 .ticker")?.textContent, "$FROGGY", lifecycle);
   }
   await setState({ infra: "down" });
   assert.equal((await get(`/coin/${COIN_FIXTURE.launchId}`)).status, 200);
   await setState({ indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
 });
 
-test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", {
+test("a tag URL resolves a migrated Blast launch, a migrated presale, Sui, and Hashi BTC", {
   skip: externalServers && "requires the local identity database fixtures",
 }, async () => {
   await setState({ indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
   const launchPath = `/coin/${encodeURIComponent(COIN_FIXTURE.coinType)}`;
   const launch = await get(launchPath + "?interval=1h&range=7d");
   assert.equal(launch.status, 200);
-  assert.equal(JSDOM.fragment(launch.html).querySelector("h1")?.textContent, "$FROGGY");
+  assert.equal(JSDOM.fragment(launch.html).querySelector("h1 .ticker")?.textContent, "$FROGGY");
   const legacy = await get(`/coin/${COIN_FIXTURE.launchId}`);
   assert.equal(legacy.status, 200);
   assert.ok(JSDOM.fragment(legacy.html).querySelector('link[rel="canonical"]')?.getAttribute("href")?.endsWith(launchPath));
@@ -328,8 +329,11 @@ test("a tag URL resolves a migrated Blast launch, a migrated presale, and Sui", 
 
   const sui = await get("/coin/0x2%3A%3Asui%3A%3ASUI");
   assert.equal(sui.status, 200);
-  // SUI is a pool page. Its name matches its ticker, so the header shows the ticker alone.
-  assert.equal(JSDOM.fragment(sui.html).querySelector("h1")?.textContent, "$SUI");
+  assert.equal(JSDOM.fragment(sui.html).querySelector("h1 .ticker")?.textContent, "$SUI");
+
+  const hashi = await get(`/coin/${encodeURIComponent(CREATE_HASHI_BTC_QUOTE_TYPE)}`);
+  assert.equal(hashi.status, 200);
+  assert.equal(JSDOM.fragment(hashi.html).querySelector("h1 .ticker")?.textContent, "$hashiBTC");
 });
 
 test("in a total outage an unconfirmed ID answers 200 noindex with no source label", async () => {

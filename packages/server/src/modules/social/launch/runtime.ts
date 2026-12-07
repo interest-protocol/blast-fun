@@ -12,6 +12,7 @@ import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import type { LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { reserveLaunchMediaCleanup } from "./media.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
@@ -115,6 +116,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       },
       logoStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
       coverStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
+      reserveMediaCleanup: reserveLaunchMediaCleanup,
       template: launchMemeTemplate,
       wallets: async (accountId) => (await accounts.wallets(accountId)).map((wallet) => wallet.address),
       async commitment(context, accountId) {

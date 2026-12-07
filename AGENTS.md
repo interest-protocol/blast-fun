@@ -40,7 +40,12 @@
   using real app components and data before release.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
-  the local target and result in the PR.
+  the local target and result in the PR. The `public` schema -- accounts,
+  follows, notifications, presale allowlists and the Season Zero cards -- has no
+  replay path and is backed up nightly to R2 by
+  [the db-backup job](apps/db-backup/README.md). Read it before a restore, and
+  before changing what that schema holds: the job's size floor and its three
+  named tables are tied to the current shape.
 
 Target `main`. Use the [contributor checks](README.md#check-a-change) to verify
 the affected workspace.

@@ -43,6 +43,7 @@ export type BackendHttpOptions = Readonly<{
   maxInflight?: number;
   maxAdminInflight?: number;
   maxPrivateWorkMs?: number;
+  maxLaunchMediaJobs?: number;
   ingress?: IngressTrust;
   ready: () => Promise<boolean>;
   privateApi?: PrivateApi;

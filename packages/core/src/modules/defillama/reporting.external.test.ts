@@ -8,9 +8,9 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { Pool } from "pg";
 import { DefillamaAccounting } from "./accounting.ts";
-import { HOUR_SECONDS, hourStarts } from "./contracts.ts";
+import { DAY_SECONDS, HOUR_SECONDS, hourStarts } from "./contracts.ts";
 import { collectDay, collectHour } from "./source.ts";
-import { loadReplayBase, publishSnapshot, reportingReads, type ReplayBase } from "./store.ts";
+import { loadReplayBase, oldestUnpublishedDay, publishSnapshot, reportingReads, type ReplayBase } from "./store.ts";
 import { createDefillamaRead } from "./reads.ts";
 import {
   day,
@@ -218,6 +218,15 @@ test(
     const writer = pool(primaryPort, "reporting", "def_writer");
     const reader = pool(primaryPort, "reporting", "def_reader");
     const snapshot = await collectDay(source, profile, day, end + 1000);
+    await sourceOwner.query("CREATE ROLE def_primary_source LOGIN NOINHERIT; GRANT blast_defillama_source TO def_primary_source");
+    const primarySource = pool(primaryPort, "source", "def_primary_source");
+    const primaryOptions = { allowPrimarySource: true };
+    assert.deepEqual(await collectDay(primarySource, profile, day, end + 1000, primaryOptions), snapshot);
+    await assert.rejects(collectDay(primarySource, profile, day, end + 1000), /physical read replica/);
+    const reportingOnly = pool(primaryPort, "source", "def_reader");
+    await assert.rejects(collectDay(reportingOnly, profile, day, end + 1000, primaryOptions), /permission denied/);
+    assert.equal((await primarySource.query("SELECT current_user")).rows[0].current_user, "def_primary_source");
+    assert.equal((await reportingOnly.query("SELECT current_user")).rows[0].current_user, "def_reader");
     assert.equal(snapshot.contracts.length, 202);
     assert.equal(snapshot.items.find((i) => i.component === "migration")?.metrics.fees, "33");
     const collection = snapshot.items.find((i) => i.component === "vault_collections")!;
@@ -233,6 +242,9 @@ test(
     assert.equal(first.revision, 1);
     assert.deepEqual(await publishSnapshot(writer, previousFormat), first);
     const nextDay = "2026-10-21";
+    // After UTC midnight the reporting deadline moves on, but a deferred daily repair stays eligible.
+    assert.equal(await oldestUnpublishedDay(writer, profile, day), day);
+    assert.equal(await oldestUnpublishedDay(writer, profile, nextDay), day);
     const base = await loadReplayBase(writer, profile, nextDay);
     assert.equal(base?.source.checkpoint, "105");
     await assert.rejects(loadReplayBase(reader, profile, nextDay), /permission denied/);
@@ -279,6 +291,20 @@ test(
     const second = await publishSnapshot(writer, corrected);
     assert.equal(second.revision, 2);
     assert.deepEqual(await publishSnapshot(writer, corrected), second);
+    assert.equal(await oldestUnpublishedDay(writer, profile, day), undefined);
+    assert.equal(await oldestUnpublishedDay(writer, profile, nextDay), nextDay);
+    const gapProfile = { ...profile, policy_version: "daily-gap" };
+    const afterGap = "2026-10-22";
+    assert.equal(await oldestUnpublishedDay(writer, gapProfile, nextDay), nextDay);
+    await publishSnapshot(writer, { ...corrected, profile: gapProfile });
+    await publishSnapshot(writer, {
+      ...corrected,
+      profile: gapProfile,
+      date: afterGap,
+      start_timestamp: corrected.start_timestamp + 2 * DAY_SECONDS,
+      end_timestamp: corrected.end_timestamp + 2 * DAY_SECONDS,
+    });
+    assert.equal(await oldestUnpublishedDay(writer, gapProfile, afterGap), nextDay);
     const fees = await (await read(new Request(feesUrl))).json();
     assert.equal(fees.snapshot_id, second.id);
     assert.equal(fees.revision, 2);

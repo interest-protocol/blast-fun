@@ -58,6 +58,18 @@ test("tracked snapshots keep the older price observation and retain supply on pr
   assert.equal(trackedPoolMarketOf({}, 6, null, undefined), undefined);
 });
 
+test("an eight-decimal coin paired with USDC uses six quote decimals for price, FDV and market cap", () => {
+  const pool = { current_sqrt_price: (20n << 64n).toString() };
+  const supply = { supply: 10_000_000_000n, description: undefined };
+  const { market, fdv } = legacyCoinMarket(pool, supply, "1000000000", "1", 6);
+  assert.equal(fdv, "4000000.00");
+  assert.equal(market.marketCapUsd, "3600000");
+  assert.deepEqual(trackedPoolMarketOf(market, 8, { priceUsd: "1", asOfMs: 1_000 }, 2_000, 6)?.price, {
+    priceUsd: "40000",
+    asOfMs: 1_000,
+  });
+});
+
 test("reads each coin's publish time once, shares a read in flight and retries a miss after ten minutes", async () => {
   let clock = 0;
   const reads: string[] = [];
