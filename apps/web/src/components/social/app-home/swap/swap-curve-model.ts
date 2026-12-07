@@ -12,7 +12,7 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import { shortMessage } from "../quick-buy-model.ts";
-import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapMarket, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
+import { isBaseCoin, OPEN_AMOUNT, SUI_COIN, USDC_COIN, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
 
@@ -23,11 +23,10 @@ export function curveCandidate({ pay, get }: SwapPair): Readonly<{ direction: Cu
   return null;
 }
 
-/** Prefer the opener’s launch for this coin, then a launch already named in a Home row. */
-export function givenLaunchId(open: SwapOpen, coinType: string, markets: readonly SwapMarket[] = []): string | null {
+/** The opener can name the launch for its coin. Picks use the shared market summary to resolve their route. */
+export function givenLaunchId(open: SwapOpen, coinType: string): string | null {
   const named = [open.to, open.from].find((coin): coin is SocialTradeCoin => coin !== undefined && sameType(coin.coin_type, coinType));
-  const launch = named?.presale_id === null ? named.launch_id : null;
-  return launch ?? markets.find(({ coin }) => coin.coin_type === coinType)?.coin.launch_id ?? null;
+  return named?.presale_id === null ? named.launch_id ?? null : null;
 }
 
 export type CurveRoute =

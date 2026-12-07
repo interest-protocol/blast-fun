@@ -142,7 +142,7 @@ function SwapSession(props: SessionProps) {
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
-  const { route, routeFailure } = useCurveRoute(pair, request, active, migrated, [...props.markets, ...trending]);
+  const { route, routeFailure } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
@@ -207,15 +207,15 @@ type RouteFailure = Readonly<{ message: string; retry: () => void }>;
 
 /** Resolve the selected coin from a known launch or the shared curve lookup before allowing a trade. */
 function useCurveRoute(
-  pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>, markets: readonly SwapMarket[],
+  pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
 ): Readonly<{ route: CurveRoute; routeFailure: RouteFailure | null }> {
   const setup = use(CurveTradeSetupContext);
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, lookup } = useCurveSelection(coinType, request, active, migrated, markets);
+  const { selection, lookup } = useCurveSelection(coinType, request, active, migrated);
   const route = curveRoute({ candidate, enabled, selection, migrated });
-  const routeFailure = route.kind === "pending" && !lookup.isFetching && lookup.isError ? {
+  const routeFailure = route.kind === "pending" && lookup.fetchStatus === "idle" && lookup.isError ? {
     message: publicErrorMessage(lookup.error, "Trade route didn’t load."),
     retry: () => { void lookup.refetch({ cancelRefetch: false }); },
   } : null;
@@ -224,18 +224,18 @@ function useCurveRoute(
 
 /** A known launch or successful lookup fixes the route until the selected coin changes. */
 function useCurveSelection(
-  coinType: string | null, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>, markets: readonly SwapMarket[],
+  coinType: string | null, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
 ) {
   const client = useAppQueryClient();
   const [selection, setSelection] = useState<ReturnType<typeof keepCurveSelection>>(null);
   const alreadySelected = selection?.coinType === coinType;
-  const given = coinType !== null && !alreadySelected ? givenLaunchId(request, coinType, markets) : null;
+  const given = coinType !== null && !alreadySelected ? givenLaunchId(request, coinType) : null;
   const lookup = useQuery({
     ...curveLaunchQuery(client, { chain: "sui", network: "mainnet", coin_type: coinType ?? "", presale_id: null }),
     enabled: active && coinType !== null && !alreadySelected && given === null && !migrated.has(coinType),
   }, client);
   const next = keepCurveSelection(selection, coinType, given, {
-    pending: !lookup.isSuccess || lookup.isFetching || lookup.isPlaceholderData,
+    pending: !lookup.isSuccess || lookup.fetchStatus !== "idle" || lookup.isPlaceholderData,
     launchId: lookup.data ?? null,
   });
   if (next !== selection) setSelection(next);

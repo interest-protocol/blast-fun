@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { openHome, type Home } from "../lib/home.ts";
+import { CURVE_COIN, openHome, type Home } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 
 const swapTab = (page: import("playwright-core").Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" });
@@ -111,6 +111,21 @@ test("desktop: each side can browse and search for coins", async (t) => {
   await dialog.getByRole("region", { name: "Results" }).getByRole("button", { name: /, USDC, / }).click();
   await dialog.getByRole("button", { name: "Pay with USDC. Change coin" }).waitFor();
   await dialog.getByRole("button", { name: /^Receive AUG\. Change coin/ }).waitFor();
+});
+
+test("desktop: a coin picked from Swap uses its resolved bonding curve", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
+  const [page] = await Promise.all([
+    swapFor(home, CURVE_COIN),
+    home.page.waitForResponse((response) => {
+      const path = new URL(response.url()).pathname;
+      return path.includes("/market/coins/") && sameType(decodeURIComponent(path.split("/").at(-1)!), coin.coinType) && response.ok();
+    }),
+  ]);
+  await swapDialog(page).getByText(new RegExp(`at\\sleast\\s[\\d.,]+[KMB]?\\s${CURVE_COIN}`)).waitFor({ timeout: 15_000 });
+  await swapDialog(page).getByRole("button", { name: new RegExp(`^Buy ${CURVE_COIN}`) }).waitFor();
+  assert.deepEqual(home.wallet.requests(), [], "reading the curve asks nothing of the wallet");
 });
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
