@@ -14,6 +14,8 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, ringColor, tileFace } from "../../../kit/Tile.tsx";
+import { HolderCount } from "../HolderCount.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { missingChange, missingMarketCap, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
@@ -78,6 +80,7 @@ export function DesktopCoinCard({ coin, quickBuy, busy = false, onQuickBuy, arri
               ? <strong aria-hidden="true">{coin.marketCap}</strong>
               : <NoFigure explain {...missingMarketCap(coin)} />}
           </span>
+          <span className={styles.holders}><HolderCount count={coin.holders} hidden /></span>
           <span className={styles.metric}>
             <span aria-hidden="true">{movePeriod}</span>
             {coin.change
@@ -108,6 +111,7 @@ export function DesktopCoinGrid({ label, children }: Readonly<{ label: string; c
 export function cardLabel(coin: DesktopCoin): string {
   const parts = [coin.name, coin.symbol];
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.age) parts.push(`${coin.age} old`);

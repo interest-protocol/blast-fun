@@ -1,10 +1,52 @@
-/* Keep the trade action separate from the chart and visible over the row link. */
-.withBuy :is(:global(.tr-hd), :global(.tr-r)) { grid-template-columns: var(--tr) 5.25rem; }
-.buyCell { display: flex; justify-content: flex-end; position: relative; z-index: 2; }
-.buyCell > button { inline-size: 100%; }
-@media (pointer: coarse) {
-  .buyCell > button { min-block-size: 2.75rem; }
+.coinTitle {
+  container: trending-coin-title / inline-size;
 }
+
+:global([data-blast-ui]) .coinTitle .buyDock {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  margin-inline-start: .25rem;
+  overflow: visible;
+}
+
+:global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
+  block-size: 1.625rem;
+  min-inline-size: 2rem;
+  padding-inline: .5rem;
+}
+
+:global([data-blast-ui]) .buyDock > :global(.k-qbuy):not(:active) {
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global(.tr-r:not(:hover, :focus-within)) .buyDock:not(:has([aria-busy="true"])) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .withBuy :global(.tr-r) {
+    padding-block: .375rem;
+  }
+
+  :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    touch-action: manipulation;
+  }
+}
+
+@container trending-coin-title (width < 8rem) {
+  .buyDock [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
+@container trending-coin-title (width < 12.5rem) {
+  .longPreset [data-form="desktop"] > :is(span, img) { display: none; }
+}
+
 @container (640px < width <= 740px) {
   .withBuy.withBuy.withBuy { --tr: 2.25rem minmax(0, 1fr) 5.75rem 4.25rem 5.25rem 5.25rem; }
   .withBuy :global(.tr-sp) { display: none; }
@@ -29,6 +71,29 @@
   .noLiq.noLiq.noLiq { --tr: var(--tr-main-columns) 4.5rem 5.25rem; }
   .noHold.noHold.noHold { --tr: var(--tr-main-columns) 5rem 5.25rem; }
   .noHold.noHold.noLiq { --tr: var(--tr-main-columns) 5.25rem; }
+}
+
+.holdersCell {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: .1875rem;
+}
+
+.inlineHolders { display: none; }
+
+@container (max-width: 840px) {
+  .coinSub {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+  }
+  .identity {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inlineHolders:not(:empty) { display: inline-flex; }
 }
 
 /* The trades cell's buy share, 0 to 100%: the bar's green part (the board's inline width). */

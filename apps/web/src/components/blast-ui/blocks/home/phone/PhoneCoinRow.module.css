@@ -100,3 +100,30 @@
     column-gap: 0.5rem;
   }
 }
+
+@media (max-width: 24rem) {
+  [data-blast-ui] .row:global(.m) {
+    column-gap: .375rem;
+    padding-inline-start: .375rem;
+  }
+
+  [data-blast-ui] .row .figures {
+    min-inline-size: 3.125rem;
+  }
+
+  [data-blast-ui] .row .holderCount {
+    inline-size: 2.375rem;
+    gap: .125rem;
+  }
+
+  [data-blast-ui] .row .holderCount > svg {
+    flex: none;
+    inline-size: .6875rem;
+    block-size: .6875rem;
+  }
+
+  [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
+    min-inline-size: 0;
+    font-size: .875rem;
+  }
+}

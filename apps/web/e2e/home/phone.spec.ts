@@ -71,6 +71,33 @@ test("phone: the first visit lands on New, even with a lane remembered from befo
   assert.equal(await checkedLane(home.page), "New", "a new visit opens on New again");
 });
 
+test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 844 });
+  const coin = row("PICO");
+  const count = coin.locator("[data-holder-count]");
+  await count.locator("svg").waitFor();
+  assert.ok(await count.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
+  for (const ticker of ["PICO", "MOON"]) {
+    assert.ok(await row(ticker).locator(".lr-l1 .lr-tk").evaluate((node) => node.scrollWidth <= node.clientWidth), ticker);
+  }
+  await live();
+  await page.getByRole("tab", { name: /^Trending/ }).click();
+  await count.locator("svg").waitFor();
+  const before = await count.boundingBox();
+  assert.ok(before);
+
+  await stub.tick({ symbol: "PICO", capPct: 0, holders: 0 });
+  await coin.getByRole("link", { name: /\b0 holders\b/ }).waitFor();
+  await stub.tick({ symbol: "PICO", capPct: 0, holders: 1200 });
+  await coin.getByRole("link", { name: /\b1,200 holders\b/ }).waitFor();
+  assert.equal(await count.locator("span[aria-hidden]").innerText(), "1.2K");
+  assert.deepEqual(await count.boundingBox(), before);
+  const number = await count.locator("span[aria-hidden]").boundingBox();
+  const figures = await coin.locator(".lr-end").boundingBox();
+  assert.ok(number && figures && number.x + number.width <= figures.x);
+});
+
 test("phone: touch-dragging the market cap handles filters the Launches lane", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();
@@ -123,9 +150,20 @@ test("phone: a swipe changes the lane and the pill follows; a vertical scroll do
   await home.row("AUG").waitFor({ timeout: 5_000 });
 });
 
-test("phone: the tab bar's Launch opens the launch page", async (t) => {
+test("phone: the five navigation icons keep accessible names and Launch opens the launch page", async (t) => {
   const home = await openHome(t, { frame: "phone" });
-  const launch = home.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Launch a coin" });
+  await home.page.setViewportSize({ width: 320, height: 844 });
+  const nav = home.page.getByRole("navigation", { name: "Main" });
+  await nav.waitFor();
+  assert.equal((await nav.innerText()).trim(), "", "the bar shows icons without text");
+  const controls = nav.getByRole("link").or(nav.getByRole("button"));
+  assert.deepEqual(await controls.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
+    ["Home", "Swap", "Launch a coin", "Search", "Your profile"]);
+  assert.ok(await controls.evaluateAll((elements) => elements.every((element) => {
+    const { width, height } = element.getBoundingClientRect();
+    return width >= 44 && height >= 44;
+  })), "each icon has a 44px touch target");
+  const launch = nav.getByRole("link", { name: "Launch a coin" });
   assert.equal(await launch.getAttribute("href"), "/launch");
   await Promise.all([home.page.waitForURL(/\/launch$/, { timeout: 60_000 }), launch.click()]);
 });
@@ -181,7 +219,8 @@ test("phone: the Quick buy sheet sets the amount the next one-tap buy spends", a
   });
   await home.row("MOON").waitFor();
 
-  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
+  await home.page.getByRole("button", { name: "Your profile" }).click();
+  await home.page.getByRole("menuitem", { name: "Quick Buy settings" }).click();
   const sheet = home.page.getByRole("dialog", { name: "Quick buy" });
   await sheet.waitFor();
   const field = sheet.getByRole("textbox", { name: "Amount" });

@@ -22,6 +22,7 @@ export type LiveStat = Readonly<{
   /** The market cap's 24 h move, in basis points. */
   changeBps: number | null;
   holders: number | null;
+  holdersAtMs: number | null;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, Readonly<{ volumeUsd: string | null; changeBps: number | null }>>>>;
@@ -57,7 +58,9 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     checkpoint: frame.checkpoint, atMs: frame.timestamp_ms,
     lifecycle: later(current?.lifecycle ?? null, frame.lifecycle ?? null),
     marketCapUsd: frame.market?.market_cap_usd ?? null, changeBps: bpsOrNull(frame.market?.change_24h_bps),
-    holders: frame.holders ?? current?.holders ?? null, progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
+    holders: frame.holders ?? current?.holders ?? null,
+    holdersAtMs: frame.holders == null ? current?.holdersAtMs ?? null : frame.timestamp_ms,
+    progressBps: frame.progress_bps ?? current?.progressBps ?? null, windows,
   };
 }
 
@@ -68,7 +71,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
 export function advanceLifecycle(current: LiveStat | undefined, known: string | null, checkpoint: number, atMs: number): LiveStat {
   const from = later(known, current?.lifecycle ?? null);
   const next = LIFECYCLES[Math.min(stage(from) + 1, LIFECYCLES.length - 1)] ?? null;
-  const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, progressBps: null, windows: {} };
+  const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {} };
   return { ...base, lifecycle: next, ...(next === "migration_ready" || next === "migrated" ? { progressBps: 10_000 } : {}) };
 }
 
@@ -160,7 +163,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     const flow = stat.w[window];
     if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
   }
-  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, progressBps: stat.p, windows };
+  return { checkpoint: stat.k, atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, holders: stat.h, holdersAtMs: null, progressBps: stat.p, windows };
 }
 
 /** Every lane coin's streamed numbers, by stat key; the newest checkpoint wins where lanes share a coin. */
@@ -193,7 +196,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
     decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: coin.born, launch_id: homeLaneLaunchId(coin),
     curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
     graduated_ms: coin.g ?? null, quote,
-    price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: at, fdv_usd: null,
+    price_usd: null, price_as_of_ms: at, change_24h_bps: s.c, spark: [], holders: s.h, holders_as_of_ms: null, fdv_usd: null,
     activity: { scope: "pool", window, from_ms: s.t, to_ms: s.t, ...NO_ACTIVITY },
     discussion: { posts: 0 }, rank: { score: 0, why: "new" }, sale: null, top_holders: { holders: [], share_bps: null },
     market_cap_usd: s.m, volume_usd: s.w[window]?.[0] ?? "0.00", last_trade_ms: s.a ?? null, progress_bps: s.p, known_deployer: coin.kd === 1,
@@ -208,11 +211,12 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
 function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
   const s = coin.s;
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
-  const row = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
+  const traded = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
+  // A lane can carry a count over from a previous frame. Its price time cannot date that count.
+  const row = s.k === 0 && traded.holders === null && s.h !== null ? { ...traded, holders: s.h } : traded;
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
-    ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, holders: s.h ?? row.holders,
-    holders_as_of_ms: s.h === null ? row.holders_as_of_ms : s.t, progress_bps: s.p ?? row.progress_bps,
+    ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: s.p ?? row.progress_bps,
     // The lane carries no price: `price_usd` and its time stay the read's.
     volume_usd: s.w[window]?.[0] ?? row.volume_usd,
   };

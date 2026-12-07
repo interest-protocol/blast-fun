@@ -1,6 +1,7 @@
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
@@ -19,6 +20,7 @@ export type DesktopCoin = Readonly<{
   progress: number | null;
   priceUsd: string | null;
   marketCap: string | null;
+  holders?: number | null;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
   /** How long ago it launched, short ("3m", "2h", "1d"). */
   age: string | null;
@@ -124,6 +126,7 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);

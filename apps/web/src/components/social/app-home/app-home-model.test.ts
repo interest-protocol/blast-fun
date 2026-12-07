@@ -219,7 +219,7 @@ test("ring: fills with progress, gold from 90 %, none once graduated", () => {
 });
 
 const stat = (over: Partial<LiveStat> = {}): LiveStat => ({
-  checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, progressBps: 3_000, windows: {}, ...over,
+  checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, holdersAtMs: over.holders == null ? null : over.atMs ?? NOW, progressBps: 3_000, windows: {}, ...over,
 });
 
 test("live figures: a newer coin_stats frame drives cap, change and holders; a frame without holders keeps them", () => {
@@ -232,6 +232,26 @@ test("live figures: a newer coin_stats frame drives cap, change and holders; a f
   assert.equal(live.holders, 41);
   assert.equal(liveFigures(row, { stat: stat() }).holders, 20, "no holders in the frame: the read's stay");
   assert.equal(liveFigures(row, { stat: stat({ atMs: NOW - 3_600_000 }) }).marketCapUsd, "20000.00", "an older frame never replaces a newer read");
+});
+
+test("live figures use the newest holder observation independently of price", () => {
+  const freshHolders = coin("a", { price_as_of_ms: NOW - 2_000, holders_as_of_ms: NOW });
+  const between = stat({ atMs: NOW - 1_000, holders: 0 });
+  const fromNewerTrade = liveFigures(freshHolders, { stat: between });
+  assert.equal(fromNewerTrade.marketCapUsd, "50000.00");
+  assert.equal(fromNewerTrade.holders, 20);
+
+  const freshPrice = coin("a", { price_as_of_ms: NOW, holders_as_of_ms: NOW - 2_000 });
+  const fromNewerHolderCount = liveFigures(freshPrice, { stat: between });
+  assert.equal(fromNewerHolderCount.marketCapUsd, "20000.00");
+  assert.equal(fromNewerHolderCount.holders, 0);
+
+  const metric = { holders: 33, market: { interval_end_ms: NOW } } as DiscoveryMetrics;
+  assert.equal(liveFigures(freshPrice, { metric, stat: between }).holders, 33);
+  assert.equal(liveFigures(freshHolders, { stat: stat({ atMs: NOW + 1_000, holders: 18, holdersAtMs: NOW - 2_000 }) }).holders, 20);
+  const laneStat = stat({ atMs: NOW + 1_000, holders: 18, holdersAtMs: null });
+  assert.equal(liveFigures(freshHolders, { stat: laneStat }).holders, 20, "a lane count without its own timestamp cannot supersede the read");
+  assert.equal(liveFigures({ ...freshHolders, holders: null, holders_as_of_ms: null }, { stat: laneStat }).holders, 18);
 });
 
 test("change follows the picked window and names it; volume too", () => {

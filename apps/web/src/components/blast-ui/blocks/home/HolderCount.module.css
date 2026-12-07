@@ -1,0 +1,14 @@
+.count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .1875rem;
+  inline-size: 2.75rem;
+  min-block-size: 1rem;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

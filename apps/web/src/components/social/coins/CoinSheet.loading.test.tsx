@@ -161,7 +161,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     edit(to, "KOTARO.SUI");
     to.blur();
   });
-  assert.equal(to.value, recipient);
+  await waitFor(() => to.value === recipient, "SuiNS resolves the edited destination");
   assert.equal(container.querySelector('.sr-only[role="status"]')?.textContent, `SuiNS name resolved to ${recipient}.`);
   const send = await waitFor(() => {
     const button = withdrawButton();

@@ -13,6 +13,8 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting } from "./coin.ts";
+import { HolderCount, HolderIcon } from "../HolderCount.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 import styles from "./DesktopTrending.module.css";
 
 /** A column the table sorts by. */
@@ -87,9 +89,8 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, sort
         {heads.map((head) => head.key === null
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
-        {hasBuy ? <span className="tr-h" role="columnheader">Buy</span> : null}
       </div>
-      {rows.map((row) => <TrendingRow hasBuy={hasBuy} key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
+      {rows.map((row) => <TrendingRow key={row.coin.key} holders={showHolders} liquidity={showLiquidity} onQuickBuy={onQuickBuy} row={row} />)}
     </div>
   );
 }
@@ -103,23 +104,13 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; hasBuy: boolean; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
-  const { coin, quickBuy } = row;
+function TrendingRow({ row, liquidity, holders, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress }>) {
+  const { coin } = row;
   const tick = coin.tick ?? 0;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{row.rank}</span></span>
-      <span className="tr-c1" role="cell">
-        <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        <span className="k-row-main">
-          <span className="k-row-title k-name">
-            <Link className="tr-a" href={coin.href}>{coin.name}</Link>
-            {row.blast ? <BlastTag /> : null}
-            {coin.verified ? <VerifiedMark /> : null}
-          </span>
-          <span className="k-row-sub">{row.sub}</span>
-        </span>
-      </span>
+      <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure className="tr-px" note="No price for this coin yet" say={row.price?.say} text={row.price?.text} tick={tick} />
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
@@ -130,15 +121,44 @@ function TrendingRow({ row, liquidity, holders, hasBuy, onQuickBuy }: Readonly<{
       <Figure className="tr-vol" note="No trades in this window" text={row.volume} tick={tick} />
       <Figure note="No market cap until this coin has a price" text={coin.marketCap} tick={tick} />
       {liquidity ? <span className="tr-n tr-liq" role="cell">{row.liquidity}</span> : null}
-      {holders ? <span className="tr-n tr-hold" role="cell">{row.holders}</span> : null}
+      {holders ? <HoldersCell count={coin.holders} text={row.holders} /> : null}
       <TradesCell tick={tick} trades={row.trades} />
-      {hasBuy ? <span className={styles.buyCell} role="cell">
-        {quickBuy ? (
-          <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
-            label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
-        ) : null}
-      </span> : null}
     </div>
+  );
+}
+
+function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRow; onQuickBuy: QuickBuyPress }>) {
+  const { coin, quickBuy } = row;
+  return (
+    <span className="tr-c1" role="cell">
+      <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
+      <span className="k-row-main">
+        <span className={`k-row-title k-name ${styles.coinTitle}`}>
+          <Link className="tr-a" href={coin.href}>{coin.name}</Link>
+          {row.blast ? <BlastTag /> : null}
+          {coin.verified ? <VerifiedMark /> : null}
+          {quickBuy ? (
+            <span className={clsx(styles.buyDock, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)}>
+              <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
+                label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
+            </span>
+          ) : null}
+        </span>
+        <span className={`k-row-sub ${styles.coinSub}`}>
+          <span className={styles.identity}>{row.sub}</span>
+          <span className={styles.inlineHolders}><HolderCount count={coin.holders} /></span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function HoldersCell({ count, text }: Readonly<{ count?: number | null; text: string | null }>) {
+  const label = count == null ? undefined : holdersLabel(count);
+  return (
+    <span aria-label={label} className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
+      {text === null ? null : <><HolderIcon />{text}</>}
+    </span>
   );
 }
 

@@ -48,7 +48,7 @@ import { HomeRetry } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilter, phoneFilterGroups } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort,
+  filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerBuy, trendingRows, trendingSort,
   type RowBuy,
 } from "./phone-home-model";
 import { hasCurrentHomeLane, useHomeBoard, useLaneHold, useVisibleArrivals } from "./use-home-board";
@@ -230,7 +230,6 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletOpen();
   const unread = useUnreadNotifications().count > 0;
-  const balances = usePayBalances();
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState(false);
   const [stuck, stuckAt] = useStuck();
@@ -246,9 +245,6 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
     home.openTab(tab);
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
-  const want = payAtoms(home.quick.amount, home.quick.pay);
-  const held = balances?.[home.quick.pay];
-  const low = held !== undefined && want !== null && BigInt(held) < want;
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
@@ -269,9 +265,8 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       {pill}
       <PhoneTabBar
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
-        quickAmount={{ amount: home.quick.amount, coin: home.quick.pay === "sui" ? "SUI" : "USDC", low, onOpen: () => run("openQuickBuy") }}
         profile={<PhoneProfileMenu
-          container={over} onOpenChange={setMenu} open={menu}
+          container={over} onOpenChange={setMenu} onQuickBuySettings={() => run("openQuickBuy")} open={menu}
           avatar={avatar.src} avatarCard={avatar.card}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
         />}

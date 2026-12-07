@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { PersonGlyph } from "./phone-icons.tsx";
+import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
@@ -15,6 +15,7 @@ export type PhoneProfileMenuProps = Readonly<{
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
   open?: boolean;
+  onQuickBuySettings?: () => void;
   onOpenChange?: (open: boolean) => void;
   /**
    * The phone frame the menu floats in (kit.css places it from the frame's bottom right).
@@ -26,13 +27,12 @@ export type PhoneProfileMenuProps = Readonly<{
 /**
  * The tab bar's profile ball and the menu it opens above the bar.
  */
-export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, container }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, container }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
       <Menu.Trigger aria-label="Your profile" className={`tab press m-pf ${styles.ball}`}>
         <span aria-hidden="true" className={styles.face}><AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace></span>
-        <b aria-hidden="true" className="tab-w">You</b>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />
@@ -42,6 +42,12 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
               <PersonGlyph size={20} />
               <span className="t">Profile</span>
             </Menu.LinkItem>
+            {onQuickBuySettings ? (
+              <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
+                <MenuBolt />
+                <span className="t">Quick Buy settings</span>
+              </Menu.Item>
+            ) : null}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

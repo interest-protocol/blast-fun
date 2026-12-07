@@ -631,7 +631,6 @@ The tab bar's profile ball and the menu it opens above the bar.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-profile-menu` | Profile menu open, as on the board | phone |
-| `phone-profile-menu-low` | Profile menu, wallet below the quick-buy amount | phone |
 
 ### PhoneQuickBuySheet
 
@@ -650,7 +649,7 @@ The phone's Quick buy sheet (the profile menu's "Quick buy"): Pay with, the amou
 
 [blocks/home/phone/PhoneTabBar.tsx](blocks/home/phone/PhoneTabBar.tsx) · examples [blocks/home/phone/PhoneTabBar.example.tsx](blocks/home/phone/PhoneTabBar.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabBar`
 
-The phone's floating bottom bar on glass: Home, Swap, the pink Launch button, Search and the profile ball.
+The floating five-icon navigation bar.
 
 | Example | Title | Frame |
 | --- | --- | --- |
