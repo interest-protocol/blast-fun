@@ -80,7 +80,8 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   const state = useCreateState();
   useRaiseQuotePrice(state);
   const accountReady = hasVerifiedAccount(status, accountId, viewer.sessionPending);
-  const identity = useActiveWallet(accountReady && publish.available);
+  const publishingAvailable = accountReady && publish.available;
+  const identity = useActiveWallet(publishingAvailable);
   const selfAddress = identity.wallet?.address ?? null;
   const unknownAccount = isAccountIdentityUnknown(viewer, status, accountId);
   const recoveryOwnerId = unknownAccount ? createStore.guestRecovery().choice.ownerId : accountId;
@@ -317,8 +318,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   return (
     <>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
-      {accountReady && publish.available && state.step === "review" && <PublishingWalletStatus identity={identity} />}
-      {selfAddress && differentWallet && <p role="status">Switch to the wallet that started publishing to resume this draft.</p>}
+      <CreateWalletNotices identity={identity} available={publishingAvailable} step={state.step} differentWallet={differentWallet} />
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
       {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
@@ -349,6 +349,18 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
       ) : null}
     </>
   );
+}
+
+function CreateWalletNotices({ identity, available, step, differentWallet }: Readonly<{
+  identity: ReturnType<typeof useActiveWallet>;
+  available: boolean;
+  step: CreateState["step"];
+  differentWallet: boolean;
+}>) {
+  return <>
+    {available && step === "review" && <PublishingWalletStatus identity={identity} />}
+    {identity.wallet?.address && differentWallet && <p role="status">Switch to the wallet that started publishing to resume this draft.</p>}
+  </>;
 }
 
 function SeparateDraftNotice({ disposition, error, accountId, activeOperation, onReview }: Readonly<{
