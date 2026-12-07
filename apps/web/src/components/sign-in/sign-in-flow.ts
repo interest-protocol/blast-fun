@@ -1,3 +1,4 @@
+import type { WalletSigner } from "./wallet-sign-in-client.ts";
 import type { UiWallet } from "@mysten/dapp-kit-react";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -49,6 +50,7 @@ export const SIGN_IN_ATTEMPT_STORAGE_KEY = "blast.signIn";
 
 export type SignInState =
   | Readonly<{ status: "idle" }>
+  | Readonly<{ status: "choose-address"; method: SuiSignInMethod; accounts: readonly { address: string; signer: WalletSigner }[] }>
   | Readonly<{ status: "waiting"; method: SignInMethod }>
   | Readonly<{ status: "cancelled"; method: SignInMethod }>
   | Readonly<{ status: "failed"; method: SignInMethod }>

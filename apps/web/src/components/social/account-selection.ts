@@ -41,8 +41,12 @@ export function switchAccountSession(session: AccountSession): boolean {
   if (withdrawalSwitchBlock() || !rememberAccountSession(session)) {
     return false;
   }
+  reloadForAccountChange();
+  return true;
+}
+
+export function reloadForAccountChange(): void {
   accountSwitch.abort();
   // Start the selected account with a fresh server render, query cache, and transaction forms.
   window.location.reload();
-  return true;
 }

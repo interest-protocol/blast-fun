@@ -18,7 +18,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { accountSwitchSignal } from "../social/account-selection.ts";
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
-import { signSessionMessage, forgetWalletConnection, socialDAppKit, subscribeSuiSignInWallets, suiWalletSigner } from "./sui-wallet-signer.ts";
+import { signSessionMessage, forgetWalletConnection, socialDAppKit, subscribeSuiSignInWallets, connectSuiSignInAccounts } from "./sui-wallet-signer.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
 const OTHER = normalizeSuiAddress("0xb");
@@ -46,6 +46,7 @@ function walletFixture(
   let remembered: typeof accounts = [];
   let silentRefusal: Error | null = null;
   let disconnects = 0;
+  let afterPersonalSignature: (() => void) | undefined;
   const wallet = {
     id,
     version: "1.0.0",
@@ -79,6 +80,7 @@ function walletFixture(
           version: "1.1.0" as const,
           async signPersonalMessage({ account, message }: Parameters<SuiSignPersonalMessageFeature["sui:signPersonalMessage"]["signPersonalMessage"]>[0]) {
             signed.push(account.address);
+            afterPersonalSignature?.();
             return { bytes: toBase64(message), signature: "personal-signature" };
           },
         },
@@ -99,6 +101,7 @@ function walletFixture(
   assert.ok(uiWallet);
   return {
     kit, uiWallet, primary, other, signed,
+    afterPersonalSignature(callback: () => void) { afterPersonalSignature = callback; },
     connects: () => connects,
     disconnects: () => disconnects,
     remember(next: typeof accounts) { remembered = next; },
@@ -244,9 +247,10 @@ for (const name of ["Nightly", "Scallop Wallet", "Mahalo", "OKX Wallet"]) {
     t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
     const f = walletFixture(name);
     t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
-    const signer = suiWalletSigner(f.uiWallet);
+    const [{ signer }] = await connectSuiSignInAccounts(f.uiWallet);
     assert.equal(await signer.connect(), ADDRESS);
     assert.equal(await signer.signPersonalMessage("challenge"), "personal-signature");
+    signer.remember?.();
     await signer.disconnect();
     assert.equal(f.kit.stores.$connection.get().isConnected, false);
     assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), getWalletUniqueIdentifier(f.uiWallet));
@@ -309,10 +313,55 @@ test("a refused storage write keeps the latest wallet choice for this page", asy
   t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
   const f = walletFixture("Nightly");
   t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
-  const signer = suiWalletSigner(f.uiWallet);
+  const [{ signer }] = await connectSuiSignInAccounts(f.uiWallet);
   await signer.connect();
+  signer.remember?.();
   await signer.disconnect();
   await walletCommitSigner(ADDRESS).signTransaction(bytes);
   assert.equal(f.kit.stores.$connection.get().wallet?.name, "Nightly");
   assert.deepEqual(f.signed, [ADDRESS]);
+});
+
+test("choosing the second shared Slush address challenges, signs and proves that exact address", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture();
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  f.change([f.primary, f.other]);
+  const choices = await connectSuiSignInAccounts(f.uiWallet);
+  assert.deepEqual(choices.map(({ address }) => address), [ADDRESS, OTHER]);
+  const requests: string[] = [];
+  const result = await signInWithWallet(choices[1].signer, async (path, init) => {
+    requests.push(JSON.parse(String(init?.body)).address);
+    return String(path).endsWith("/challenge")
+      ? Response.json({ challenge_id: "00000000-0000-4000-8000-000000000001", message: "Verify Blast wallet", expires_at_ms: 100 })
+      : new Response(null, { status: 201 });
+  });
+  assert.equal(result, "signed-in");
+  assert.deepEqual(f.signed, [OTHER]);
+  assert.deepEqual(requests, [OTHER, OTHER]);
+  f.change([f.primary]);
+  await assert.rejects(choices[1].signer.connect(), /no longer shares/);
+  assert.deepEqual(f.signed, [OTHER]);
+});
+
+test("revoking a shared account during approval discards its signature and preserves its provider", async (t) => {
+  const { signInWithWallet } = await import("./wallet-sign-in-client.ts");
+  const f = walletFixture("Slush", true, "test:alternative-slush");
+  const writes: string[] = [];
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    setItem: (key: string) => writes.push(key),
+  } });
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
+  f.change([f.primary, f.other]);
+  const [, choice] = await connectSuiSignInAccounts(f.uiWallet);
+  f.afterPersonalSignature(() => f.change([f.primary]));
+  const requests: string[] = [];
+  const result = await signInWithWallet(choice.signer, async (path) => {
+    requests.push(String(path));
+    return Response.json({ challenge_id: "00000000-0000-4000-8000-000000000001", message: "Verify Blast wallet", expires_at_ms: 100 });
+  }, undefined, true);
+  assert.equal(result, "failed");
+  assert.deepEqual(requests, ["/api/social/sign-in/challenge"]);
+  assert.deepEqual(writes.filter((key) => key.includes(":wallet-id:") || key.includes(":wallet:")), []);
+  assert.equal(f.disconnects(), 0);
 });

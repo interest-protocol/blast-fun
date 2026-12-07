@@ -10,7 +10,7 @@ import {
   type WalletSignInResult,
 } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
-import { rememberAccountSession, type AccountSession } from "./account-selection";
+import { reloadForAccountChange, rememberAccountSession, type AccountSession } from "./account-selection";
 
 /**
  * The page's Sui wallet session (Sui wallet sign-in, OA-16). Privy is not
@@ -28,12 +28,14 @@ export type WalletSession = Readonly<{
   selection: AccountSession | null;
   keepAccount(session: AccountSession | null): boolean;
   /** Connects the wallet, signs the challenge and starts the session. */
-  signIn(signer: WalletSigner): Promise<WalletSignInResult>;
+  signIn(signer: WalletSigner, signal?: AbortSignal): Promise<WalletSignInResult>;
   /** Ends the wallet session (no-op without one). */
   end(): Promise<void>;
   /** Re-reads the hint, after a response that may have cleared it. */
   refresh(): void;
 }>;
+
+const WALLET_REPLACED = "blast:direct-wallet-replaced";
 
 const NONE: WalletSession = {
   available: false,
@@ -81,11 +83,30 @@ export function WalletSessionProvider({ children, initialSelection = null }: Rea
   useEffect(() => {
     if (active) void loadWalletSigner().catch(() => undefined);
   }, [active]);
-  const signIn = useCallback(async (signer: WalletSigner) => {
-    const result = await signInWithWallet(signer);
+  // The direct-wallet cookie is shared across tabs. Drop data scoped to the old address.
+  useEffect(() => {
+    if (!active || selection === "privy") return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === WALLET_REPLACED) reloadForAccountChange();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [active, selection]);
+  const signIn = useCallback(async (signer: WalletSigner, signal?: AbortSignal) => {
+    const result = await signInWithWallet(signer, undefined, signal, active);
+    if (active && result === "signed-in") {
+      // The response already replaced the session cookie, even if the sheet closed in flight.
+      rememberAccountSession("wallet");
+      try {
+        localStorage.setItem(WALLET_REPLACED, crypto.randomUUID());
+      } catch {
+        // Storage can be disabled. The current tab still reloads with the proven session.
+      }
+      reloadForAccountChange();
+    }
     changed();
     return result;
-  }, []);
+  }, [active]);
   const end = useCallback(async () => {
     if (!hasWalletSessionHint(document.cookie)) return;
     await endWalletSession();

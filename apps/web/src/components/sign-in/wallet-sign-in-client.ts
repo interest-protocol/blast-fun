@@ -1,3 +1,4 @@
+import { withdrawalSwitchBlock } from "../social/coins/withdraw-attempt.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import {
   SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH,
@@ -21,6 +22,8 @@ export type WalletSigner = Readonly<{
   connect(): Promise<string>;
   /** Signs the challenge text as a Sui personal message; answers the serialized signature. */
   signPersonalMessage(message: string): Promise<string>;
+  /** Persists the provider for future signatures after the address is authenticated. */
+  remember?(): void;
   /** Forgets the connection: sign-in did not finish. */
   disconnect(): Promise<void>;
 }>;
@@ -60,10 +63,11 @@ export function isWalletRejection(error: unknown): boolean {
   return /reject|denied|cancel|closed|declin/i.test(text);
 }
 
-async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST"): Promise<Response> {
+async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "POST", signal?: AbortSignal): Promise<Response> {
   return fetchImpl(path, {
     method,
     cache: "no-store",
+    signal,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -77,31 +81,36 @@ async function post(fetchImpl: Fetch, path: string, body?: unknown, method = "PO
  * then sign); any other outcome drops the connection. A 429 anywhere is
  * `rate-limited`.
  */
-export async function signInWithWallet(signer: WalletSigner, fetchImpl: Fetch = gatedFetch): Promise<WalletSignInResult> {
+export async function signInWithWallet(signer: WalletSigner, fetchImpl: Fetch = gatedFetch, signal?: AbortSignal, keepConnection = false): Promise<WalletSignInResult> {
   let address: string;
   try {
     address = await signer.connect();
   } catch (error) {
     return isWalletRejection(error) ? "cancelled" : "failed";
   }
-  const result = await proveWallet(signer, address, fetchImpl);
-  if (result !== "signed-in") await signer.disconnect().catch(() => undefined);
+  const result = await proveWallet(signer, address, fetchImpl, signal);
+  if (result === "signed-in") signer.remember?.();
+  else if (!keepConnection && !signal?.aborted) await signer.disconnect().catch(() => undefined);
   return result;
 }
 
-async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fetch): Promise<WalletSignInResult> {
+async function proveWallet(signer: WalletSigner, address: string, fetchImpl: Fetch, signal?: AbortSignal): Promise<WalletSignInResult> {
   try {
-    const issued = await post(fetchImpl, SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH, { address });
+    signal?.throwIfAborted();
+    const issued = await post(fetchImpl, SOCIAL_WALLET_SIGN_IN_CHALLENGE_PATH, { address }, "POST", signal);
     if (issued.status === 429) return "rate-limited";
     if (issued.status !== 200) return "failed";
     const challenge = socialWalletSignInChallengeSchema.safeParse(await issued.json());
     if (!challenge.success) return "failed";
     let signature: string;
     try {
+      signal?.throwIfAborted();
       signature = await signer.signPersonalMessage(challenge.data.message);
     } catch (error) {
       return isWalletRejection(error) ? "cancelled" : "failed";
     }
+    signal?.throwIfAborted();
+    if (withdrawalSwitchBlock()) return "failed";
     const proved = await post(fetchImpl, SOCIAL_WALLET_SESSION_PATH, {
       challenge_id: challenge.data.challenge_id,
       address,

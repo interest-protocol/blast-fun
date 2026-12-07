@@ -165,25 +165,35 @@ export async function signSessionMessage(address: string, message: Uint8Array): 
  * stays so trades sign without reconnecting, and sign-out drops it
  * (`forgetWalletConnection`).
  */
-export function suiWalletSigner(wallet: UiWallet): WalletSigner {
+export async function connectSuiSignInAccounts(wallet: UiWallet) {
   const kit = socialDAppKit();
-  let account: Awaited<ReturnType<typeof kit.connectWallet>>["accounts"][number] | null = null;
-  return {
-    async connect() {
-      const { accounts } = await kit.connectWallet({ wallet });
-      account = accounts[0] ?? null;
-      if (!account) throw new Error(`${wallet.name} did not share an account.`);
-      rememberWallet(account.address, wallet);
-      return account.address;
-    },
-    async signPersonalMessage(message) {
-      if (!account) throw new Error(`${wallet.name} is not connected.`);
-      const signed = await kit.signPersonalMessage({ account, message: new TextEncoder().encode(message) });
-      return signed.signature;
-    },
-    async disconnect() {
-      account = null;
-      await kit.disconnectWallet();
-    },
-  };
+  const { accounts } = await kit.connectWallet({ wallet });
+  if (!accounts.length) throw new Error(`${wallet.name} did not share an account.`);
+
+  return accounts.map(({ address }) => {
+    function authorizedAccount() {
+      const current = kit.stores.$connection.get();
+      const account = current.wallet && getWalletUniqueIdentifier(current.wallet) === getWalletUniqueIdentifier(wallet)
+        ? current.wallet.accounts.find((candidate) => candidate.address === address)
+        : undefined;
+      if (!current.isConnected || !account) throw new Error(`${wallet.name} no longer shares this account.`);
+      return account;
+    }
+    const signer: WalletSigner = {
+      async connect() {
+        authorizedAccount();
+        return address;
+      },
+      async signPersonalMessage(message) {
+        const signed = await kit.signPersonalMessage({ account: authorizedAccount(), message: new TextEncoder().encode(message) });
+        authorizedAccount();
+        return signed.signature;
+      },
+      remember() { rememberWallet(address, wallet); },
+      async disconnect() {
+        await kit.disconnectWallet();
+      },
+    };
+    return { address, signer };
+  });
 }
