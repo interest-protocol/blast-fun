@@ -88,6 +88,7 @@ if (args["replace-next"]) await stop(args["replace-next"], `http://127.0.0.1:${a
 
 launch(`stub-${args.port}`, "bun", [join(here, "server.ts")], {
   STUB_PORT: args.port, STUB_SECRET: hints, STUB_SITE_ORIGIN: siteOrigin, STUB_MODE: args.mode,
+  ...(process.env.E2E_HEADER_SIGN_IN === "1" ? { E2E_HEADER_SIGN_IN: "1" } : {}),
 }, repo);
 
 if (args.next) {

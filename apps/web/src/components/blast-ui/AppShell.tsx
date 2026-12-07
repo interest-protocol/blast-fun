@@ -11,7 +11,7 @@ import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./n
 import type {} from "react/canary";
 
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
-import { HeaderAvatarSkeleton, HeaderWalletSkeleton } from "./HeaderAccountSlots";
+import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
 import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
@@ -266,7 +266,7 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
       {launch}
       <div className={styles.headerAccount} data-header-account={headerActions.state}>
         {headerActions.state === "loading" ? (
-          <><span data-header-wallet=""><HeaderWalletSkeleton /></span><span data-header-profile=""><HeaderAvatarSkeleton /></span></>
+          <><span data-header-wallet=""><HeaderWalletSkeleton /></span><span data-header-profile=""><HeaderPendingProfile /></span></>
         ) : (
           <>
             {account ? <ShellWallet {...wallet} size="chip" stable switchingWallet={headerActions.switchingWallet} /> : headerActions.state === "signed-in" ? (
@@ -297,7 +297,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
     if ((signedIn && loading) || (headerActions && (loading || headerActions.switchingWallet))) event.preventDefault();
     else if (!signedIn && !loading) onSignIn(event);
   };
-  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderAvatarSkeleton /> : <UserIcon />}</span>;
+  const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <UserIcon />}</span>;
   return (
     <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />

@@ -46,6 +46,7 @@ export default async function AppLayout({
       banner={banner}
       curveTrade={curveTrade}
       initialSession={initialAccount?.session ?? null}
+      initialProfile={initialAccount?.profileSeed ?? null}
       presaleDeployed={mainnetIdentity(presaleDeployment) !== null}
       rail={rail}
     >

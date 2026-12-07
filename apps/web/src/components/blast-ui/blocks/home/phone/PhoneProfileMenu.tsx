@@ -5,7 +5,7 @@ import Link from "next/link";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
-import { HeaderAvatarSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
@@ -36,7 +36,7 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={!blocked && open}>
       <Menu.Trigger aria-label={pending ? "Loading profile" : "Your profile"} data-header-profile="" disabled={blocked} className={`tab press m-pf ${styles.ball}`}>
-        <span aria-hidden="true" className={styles.face}>{pending ? <HeaderAvatarSkeleton /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}</span>
+        <span aria-hidden="true" className={styles.face}>{pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}</span>
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />
