@@ -224,7 +224,16 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   const gridBuy = row("MOON").locator('.lg-qb[data-unavailable="true"]');
   await gridBuy.waitFor();
   assert.match(await gridBuy.getAttribute("aria-label") ?? "", /^You have 140\.10 SUI, this buy needs 200/);
-  assert.equal(await gridBuy.evaluate((node) => getComputedStyle(node).cursor), "not-allowed");
+  const bolt = gridBuy.locator("svg");
+  assert.equal(await bolt.evaluate((node) => {
+    const css = getComputedStyle(node);
+    const sample = document.createElement("span");
+    sample.style.color = "var(--c-muted)";
+    node.parentElement?.append(sample);
+    const muted = getComputedStyle(sample).color;
+    sample.remove();
+    return css.color === muted;
+  }), true);
   await gridBuy.tap();
   await page.getByText("Not enough SUI.", { exact: true }).waitFor();
 });

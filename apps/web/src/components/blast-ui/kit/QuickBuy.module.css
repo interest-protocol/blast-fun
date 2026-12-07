@@ -32,10 +32,6 @@
   filter: none;
 }
 
-:global([data-blast-ui]) .button.button[data-unavailable="true"]:not([aria-busy="true"]) {
-  cursor: not-allowed;
-}
-
 :global([data-blast-ui]) .button.button[data-unavailable="true"]:active {
   transform: none;
   opacity: 1;

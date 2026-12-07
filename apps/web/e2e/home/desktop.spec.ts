@@ -330,11 +330,14 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
     assert.equal(await mark.evaluate((node) => getComputedStyle(node).filter), "grayscale(1)");
     await buy.hover();
     const hover = await buy.evaluate((node) => {
-      const { color, cursor, filter } = getComputedStyle(node);
+      const { color, filter } = getComputedStyle(node);
       const bolt = node.querySelector("svg");
-      return { cursor, filter, mutedBolt: bolt !== null && getComputedStyle(bolt).color === color };
+      const boltStyle = bolt && getComputedStyle(bolt);
+      return { cursor: boltStyle?.cursor, filter, mutedBolt: boltStyle?.color === color };
     });
-    assert.deepEqual(hover, { cursor: "not-allowed", filter: "none", mutedBolt: true });
+    assert.match(hover.cursor ?? "", /not-allowed$/);
+    assert.equal(hover.filter, "none");
+    assert.equal(hover.mutedBolt, true);
     await buy.click();
     await page.getByText(`Not enough ${currency}.`, { exact: true }).waitFor();
   }
