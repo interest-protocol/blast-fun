@@ -65,7 +65,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -982,8 +982,9 @@ export async function assembleCoins(
       : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
+      && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds))), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      ? withinBudget("home_dex_swaps_1h", optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), AbortSignal.timeout(HOUR_COUNT_BUDGET_MS))), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1048,8 +1049,11 @@ const HOUR_COUNT_BUDGET_MS = 250;
 /** Ours: the database cancels the hour count a little after the page stops waiting, freeing its connection. */
 export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
 
-/** One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. */
-export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>) => Promise<Value>;
+/**
+ * One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. `signal`
+ * abandons it at the caller's budget, including while it still waits for a connection, so late work never starts.
+ */
+export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, signal?: AbortSignal) => Promise<Value>;
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
