@@ -192,7 +192,8 @@ async function textOnGlass(item: Locator) {
       return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
     };
     const stops = [...style.backgroundImage.matchAll(/rgba?\([^)]*\)/g)].map((match) => match[0]);
-    const alpha = (color: string) => Number(/,\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1);
+    // Only an rgba() stop carries an alpha; an rgb() stop is opaque, and its last channel is blue.
+    const alpha = (color: string) => (color.startsWith("rgba(") ? Number(/,\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1) : 1);
     const brightest = stops.reduce((best, stop) => (alpha(stop) > alpha(best) ? stop : best), "rgba(0, 0, 0, 0)");
     const luminance = (rgb: number[]) => {
       const [r, g, b] = rgb.map((channel) => {

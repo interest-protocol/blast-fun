@@ -10,39 +10,57 @@ import { type Rule, rules, specificity, higher } from "../../../test/fixtures/cs
  * Reduce Transparency and Increase Contrast turn glass solid (OA-31). This plays the cascade for a
  * glass dialog in each theme, each mode and each layout, over the kit and Blast UI sheets in both
  * chunk orders (#381 showed the order can flip), and checks the winning fill is the kit's opaque
- * fallback rather than the translucent `--layer-fill`.
+ * fallback rather than the translucent `--layer-fill`. Out of scope: a CSS module class that paints
+ * a translucent fill on the glass element itself (glass-solid.test.ts covers card and page fills
+ * inside glass).
  */
 type Features = Readonly<{ narrow: boolean; scheme: "light" | "dark"; transparency: boolean; contrast: boolean }>;
 
-/** Whether one media query list (`a, b`) matches, for the queries these sheets use. */
+/** One media feature; an unknown one throws, since skipping it could hide a rule that wins. */
+function feature(name: string, value: string, on: Features): boolean {
+  if (name === "max-width") return on.narrow === Number.parseFloat(value) >= 760;
+  if (name === "prefers-color-scheme") return on.scheme === value;
+  if (name === "prefers-reduced-transparency") return on.transparency === (value === "reduce");
+  if (name === "prefers-contrast") return on.contrast === (value === "more");
+  if (name === "hover" || name === "pointer") return value === "hover" || value === "fine";
+  throw new Error(`unknown media feature (${name}: ${value})`);
+}
+
+/** Whether one media query list (`a, b`) matches; a query it cannot read throws. */
 function query(text: string, on: Features): boolean {
   return text.split(",").some((part) => {
     const negate = /^\s*not all and /.test(part);
-    const met = [...part.matchAll(/\(([\w-]+)\s*:\s*([\w-]+)\)/g)].every(([, name, value]) => {
-      if (name === "max-width") return on.narrow === Number.parseFloat(value!) >= 760;
-      if (name === "prefers-color-scheme") return on.scheme === value;
-      if (name === "prefers-reduced-transparency") return on.transparency === (value === "reduce");
-      if (name === "prefers-contrast") return on.contrast === (value === "more");
-      if (name === "hover" || name === "pointer") return value === "hover" || value === "fine";
-      return false;
-    });
+    const rest = part.replace(/^\s*not all and /, "").replace(/\(([\w-]+)\s*:\s*([\w-]+)\)/g, "").replace(/\band\b/g, "").trim();
+    if (rest) throw new Error(`unreadable media query: ${part.trim()}`);
+    const met = [...part.matchAll(/\(([\w-]+)\s*:\s*([\w-]+)\)/g)].every(([, name, value]) => feature(name!, value!, on));
     return negate ? !met : met;
   });
 }
 
-const applies = (rule: Rule, on: Features) =>
-  rule.conditions.every((condition) => condition.startsWith("@supports") || (condition.startsWith("@media") && query(condition.slice(6), on)));
+/** Whether a rule's conditions hold; `@layer`, `@container` or any other wrapper throws rather than being skipped. */
+function applies(rule: Rule, on: Features): boolean {
+  return rule.conditions.every((condition) => {
+    if (condition.startsWith("@supports")) return true;
+    if (condition.startsWith("@media")) return query(condition.slice(6), on);
+    throw new Error(`unknown condition ${condition} on ${rule.selector}`);
+  });
+}
 
 const fill = (body: string) => [...body.matchAll(/(?:^|;)\s*background(?:-color)?\s*:([^;]*)/g)].at(-1)?.[1]?.trim();
 
 const kit = rules(readFileSync(new URL("./kit/kit.css", import.meta.url), "utf8"));
+// blast-ui.css has no fill rule for the glass element today, so its chunk-order case guards the future only.
 const blast = rules(readFileSync(new URL("./blast-ui.css", import.meta.url), "utf8"));
 
-/** Whether `glass` matches `selector`; a selector jsdom cannot parse never matches. */
+/** Selectors jsdom could not parse; none may name the kit's glass. */
+const unparsed = new Set<string>();
+
+/** Whether `glass` matches `selector`; a selector jsdom cannot parse never matches, and is recorded. */
 function matches(glass: Element, selector: string): boolean {
   try {
     return glass.matches(selector);
   } catch {
+    unparsed.add(selector);
     return false;
   }
 }
@@ -53,8 +71,10 @@ function winningFill(theme: string, on: Features, sheets: readonly (readonly Rul
   const glass = document.getElementById("g")!;
   const candidates = sheets.flat().flatMap((rule) => {
     const value = fill(rule.body);
-    if (!value || !applies(rule, on)) return [];
-    return rule.selector.split(/,(?![^(]*\))/).map((selector) => ({ selector: selector.trim(), value })).filter(({ selector }) => matches(glass, selector));
+    if (!value) return [];
+    const hits = rule.selector.split(/,(?![^(]*\))/).map((selector) => ({ selector: selector.trim(), value })).filter(({ selector }) => matches(glass, selector));
+    // Conditions are read only for rules that paint the glass, and an unreadable one throws there.
+    return hits.length && applies(rule, on) ? hits : [];
   });
   return candidates.reduce<(typeof candidates)[number] | undefined>((best, next) => (!best || higher(specificity(next.selector), specificity(best.selector)) >= 0 ? next : best), undefined)?.value;
 }
@@ -74,4 +94,5 @@ test("a light or dark glass dialog paints the opaque fallback under Reduce Trans
       assert.match(value, /^var\(--c-raised/, `${name} ${JSON.stringify(mode)}: ${value}`);
     }
   }
+  assert.deepEqual([...unparsed].filter((selector) => selector.includes("k-glass")), [], "every selector naming the glass was read");
 });

@@ -135,7 +135,7 @@ test("nothing inside a glass surface paints the page or the card", () => {
   ] as const) {
     assert.ok(used.get(css)?.has(cls), `${css} .${cls} is inside glass`);
   }
-  const fill = /background(?:-color)?:[^;]*var\(--(?:card|bg)\)/;
+  const fill = /background(?:-color)?:[^;]*var\(--(?:c-)?(?:card|bg)[,)]/;
   const found: string[] = [];
   for (const [css, classes] of used) {
     for (const rule of rules(readFileSync(join(SRC, css), "utf8"))) {
