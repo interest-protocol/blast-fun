@@ -139,7 +139,7 @@ test("short-window volume keeps its own observation and only reaches clients tha
   });
   for (const [format, bytes] of Object.entries(variants)) {
     const frame = parse(bytes[0]!);
-    const expected = format === "recentVolume" ? recent.rv : undefined;
+    const expected = format === "recentVolume" || format === "rowStats" ? recent.rv : undefined;
     assert.deepEqual(frame.add?.[0]?.s.rv, expected, format);
     assert.deepEqual(frame.stat?.[0]?.rv, expected, format);
   }
@@ -168,4 +168,27 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   const [delta] = encodeHomeLaneFrames("graduated", 4, { drop: [1] });
   assert.equal(applyHomeLaneFrame(pending, parse(delta!)), null);
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
+});
+
+test("trade counts and the dev wallet stream on the row and only reach clients that accept them", () => {
+  const lane = homeLaneStatOf({
+    ...frameOf(), checkpoint: 9, timestamp_ms: 10,
+    windows: { "5m": { buys: 3, sells: 1 }, "1h": { volume_usd: "5" } },
+    window_24h: { buys: 40, sells: 12 },
+    health: { holders: 7, dev_bps: 1_250, dev_sold: true },
+  } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual(lane.n, { "5m": [3, 1], "24h": [40, 12] }, "a window without both sides stays out; 24h falls back to window_24h");
+  assert.deepEqual(lane.dw, [1_250, true]);
+  assert.equal(lane.nt, 10, "counts carry their own time");
+  const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, n: { "5m": [4, 1] }, nt: 11, dw: [null, false] });
+  assert.deepEqual([next.n, next.nt], [{ "5m": [4, 1] }, 11], "newer counts replace the set: a window they lack is not kept with a new time");
+  assert.deepEqual(next.dw, [1_250, false], "an unknown dev field keeps the last known");
+  const later = mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99 });
+  assert.deepEqual([later.n, later.nt], [next.n, 11], "a stat without counts moves on in time, its counts do not");
+  const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, nt: lane.nt, dw: lane.dw, i: 0 }] });
+  for (const [format, bytes] of Object.entries(variants)) {
+    const frame = parse(bytes[0]!);
+    assert.deepEqual([frame.stat?.[0]?.n, frame.stat?.[0]?.dw], format === "rowStats" ? [lane.n, lane.dw] : [undefined, undefined], format);
+    assert.equal(frame.stat?.[0]?.nt, format === "rowStats" ? lane.nt : undefined, format);
+  }
 });

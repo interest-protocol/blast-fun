@@ -4,7 +4,7 @@ import { APP_HOME_LAUNCHES_WINDOW, DEV_HOME_BOARD_MAX_BYTES, appHomeSchema, type
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import {
-  HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema,
+  HOME_LANES_FRESH_MS, HOME_LANES_PUBLISH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, homeLanesOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 // The cached Launches read must finish inside the lease.
@@ -64,7 +64,7 @@ export function createHomeLanesPublisher(options: Readonly<{
   const { redis, namespace, visible, read, publishDevBoard, now = Date.now } = options;
   const key = homeLanesSnapshotKey(namespace);
   const lease = key + ":lease";
-  const state = key + ":state";
+  const state = homeLanesStateKey(namespace);
   const holder = randomUUID();
   const shutdown = new AbortController();
   let active: ReturnType<typeof run> | undefined;
