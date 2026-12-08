@@ -39,7 +39,13 @@
  * ≤760px). Its rise and sink are `menu-motion.ts`.
  */
 @media (max-width: 760px) {
-  /* The sheets' scrim (`Sheet.module.css`): the page dims and blurs behind the docked menu. */
+  /*
+   * The sheets' scrim (`Sheet.module.css`): the page dims and blurs behind the docked menu, and a
+   * drag on it does not scroll the page underneath. base-ui unmounts it when the menu's own exit
+   * ends (`menu-motion.ts`: 180 ms sink, 100 ms fade under reduced motion), so its fade out is
+   * 100 ms to finish inside both, and a closing scrim lets presses through, as a closing sheet's
+   * does, so the trigger can catch the menu again.
+   */
   .backdrop {
     display: block;
     position: fixed;
@@ -48,9 +54,13 @@
     background: var(--scrim);
     -webkit-backdrop-filter: blur(0.5rem);
     backdrop-filter: blur(0.5rem);
+    touch-action: none;
     transition: opacity var(--t2) var(--ease-std);
   }
   .backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+  .backdrop[data-ending-style] { pointer-events: none; transition-duration: 100ms; }
+  /* A menu opened inside a sheet: the sheet's scrim already dims the page, so this one only catches the press. */
+  :root:has([data-sheet-scrim]:not([data-closing])) .backdrop { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .positioner:not([data-anchored]) {
     position: fixed !important;
     inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) 0.5rem !important;

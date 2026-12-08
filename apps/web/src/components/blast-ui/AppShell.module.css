@@ -641,7 +641,7 @@
   transition: transform var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
 @media (max-width: 760px), (pointer: coarse) {
-  .topbarAvatar { width: 44px; height: 44px; }
+  .topbarAvatar { width: max(44px, 2.75rem); height: max(44px, 2.75rem); }
 }
 .topbarAvatar[data-current],
 .topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
@@ -786,8 +786,8 @@
   .topbar .mark { width: 2.0625rem; height: 1.375rem; }
   .topbarTools { margin-inline-start: auto; }
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
-  /* The bell: the account ball's glass at the avatar's 44px, so the header's controls share one height. */
-  .topbar .nb[data-ui-size] { --control-height: 44px; --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
+  /* The bell: the account ball's glass at the avatar's size, so the header's controls share one height (44px, growing with larger text). */
+  .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
   /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
   .shell:not(:has([data-coin-page])) .topbar .searchTool, .topbar .launchAction { display: none; }
@@ -795,7 +795,7 @@
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
   .topbar .topbarSignin { margin-left: 0.5rem; }
-  .topbar .topbarSignin:global(.btn) { min-height: 44px; }
+  .topbar .topbarSignin:global(.btn) { min-height: max(44px, 2.75rem); }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }
 
   .pageWallet { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; max-width: 100%; }
