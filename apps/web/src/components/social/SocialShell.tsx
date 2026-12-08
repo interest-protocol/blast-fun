@@ -1,11 +1,12 @@
 "use client";
 
-import { NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
+import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
@@ -30,7 +31,8 @@ import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
-import { useHeaderSession, type HeaderSession } from "./use-header-session";
+import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
+import { useHeaderSession, usePendingHeaderAvatar, type HeaderProfileSeed, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
 import { HeldBalanceProvider } from "#web/components/launchpad/trade/held-balance.tsx";
 import { CoinsOverlay } from "./coins/CoinsOverlay";
@@ -63,15 +65,49 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * `rail` fills the right column on every page but the coin Home, whose ledger takes the width; it
  * column and `banner` sits above the page; both may be empty.
  */
-type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialSession?: HeaderSession | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
+type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
 
 export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><SocialShellContent {...props} /></CurveTradeSetupContext></ToastProvider>;
 }
 
+function useSocialHeader({
+  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
+}: Readonly<{
+  pathname: string | null;
+  initialSession: HeaderSession | null;
+  initialProfile: HeaderProfileSeed | null;
+  viewer: ReturnType<typeof useSocialViewer>;
+  shellViewer: HeaderSession["viewer"];
+  status: ReturnType<typeof useSocialAccount>["status"];
+  message?: string;
+  sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
+}>) {
+  const stable = pathname === LAUNCH_PATH;
+  const state = useHeaderAccountState();
+  const switchingWallet = useAccountSwitchPending();
+  const headerSession = useHeaderSession(stable ? null : initialSession, {
+    signedIn: viewer.signedIn,
+    viewer: shellViewer,
+    viewerLoading: status === "loading",
+    viewerError: status === "error",
+  }, viewer.signOut);
+  const initialAvatar = usePendingHeaderAvatar(initialProfile, {
+    loading: status === "loading",
+    signingOut: viewer.signingOut,
+    sessionIdentity,
+  });
+  return {
+    headerSession,
+    headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
+    previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
+  };
+}
+
 function SocialShellContent({
   banner,
   initialSession = null,
+  initialProfile = null,
   rail,
   presaleDeployed = false,
   children,
@@ -80,15 +116,10 @@ function SocialShellContent({
   const bridge = useBridge();
   useListTraversal(isHomePath);
   const viewer = useSocialViewer();
-  const { account, status, refresh: refreshAccount } = useSocialAccount();
+  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const headerSession = useHeaderSession(initialSession, {
-    signedIn: viewer.signedIn,
-    viewer: shellViewer,
-    viewerLoading: status === "loading",
-    viewerError: status === "error",
-  }, viewer.signOut);
+  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
@@ -124,7 +155,10 @@ function SocialShellContent({
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>
+    <HeaderProfilePreview value={previewAvatar}>
     <AppShell
+      homeHeader={isHomePath(pathname)}
+      headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={isHomePath(pathname) ? null : rail}
@@ -156,6 +190,7 @@ function SocialShellContent({
     >
       {children}
     </AppShell>
+    </HeaderProfilePreview>
     </HeldBalanceProvider>
     </FeedOverlaysProvider>
     </WatchlistProvider>

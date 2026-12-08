@@ -20,13 +20,6 @@
       "nesting": 4
     }
   },
-  "src/components/social/app-home/PhoneHome.tsx": {
-    "LaunchesTab": {
-      "cyclomatic": 16,
-      "cognitive": 17,
-      "nesting": 3
-    }
-  },
   "src/components/social/app-home/desktop/DesktopHomeLists.tsx": {
     "FollowingPanel": {
       "cyclomatic": 19,

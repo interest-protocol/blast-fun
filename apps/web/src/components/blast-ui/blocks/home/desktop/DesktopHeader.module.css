@@ -15,3 +15,32 @@
     display: none;
   }
 }
+
+[data-blast-ui] .actions {
+  --header-action-height: 2.25rem;
+  --header-gap: 0.5rem;
+  gap: var(--header-gap);
+}
+
+.account {
+  display: grid;
+  grid-template-columns: 9.5rem var(--header-action-height);
+  gap: var(--header-gap);
+  align-items: center;
+}
+
+.account > :is(span, button) { min-inline-size: 0; }
+.account > span { display: grid; }
+.account > :only-child { grid-column: 2; }
+.account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
+
+[data-blast-ui] .launch {
+  inline-size: 7.5rem;
+  transform: none;
+}
+
+[data-blast-ui] .ball { transform: none; }
+
+@media (max-width: 62rem) {
+  .account { grid-template-columns: 8rem var(--header-action-height); }
+}

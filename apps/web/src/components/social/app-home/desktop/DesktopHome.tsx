@@ -21,8 +21,11 @@ import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blo
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
+import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
-import { useHomeWallet } from "../use-trading-portfolio";
+import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
@@ -32,6 +35,7 @@ import { CLAIMS_PATH, HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
@@ -95,7 +99,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const run = useShellActions();
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
-  const activeWallet = useHomeWallet();
+  const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
+  const accountState = useHeaderAccountState(walletPending);
+  const switchingWallet = useAccountSwitchPending();
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
@@ -121,6 +127,14 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
+  const toast = useToast();
+  const logOut = () => {
+    setMenuOpen(false);
+    void viewer.signOut?.().catch((error: unknown) => {
+      const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
+      toast(message, { tone: "error", titleContent: <DiagnosticText message={message} /> });
+    });
+  };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
   const quick = home.quick;
   const viewable = tab !== "following";
@@ -181,10 +195,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
           buy={desktopBuyOf(tickerTrade(trades.latestTrade))} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          accountState={accountState}
+          switchingWallet={switchingWallet}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
-            onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
+            onMenuOpenChange: setMenuOpen, onLogOut: logOut,
           } : null}
         />
       </div>
