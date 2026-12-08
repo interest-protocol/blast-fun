@@ -63,10 +63,11 @@ tx.add(calls.migrateCetus({
   const tx = new PresaleTransactions(presaleDeployment(deployment)).migrate({
     saleTokenType, quoteType, presale,
     venue: "aftermathDao", lpType: reservation.lpType, poolCreation,
+    settle: sale.lifecycle === "Open", // settle and migrate together, as in section 1
   });
   ```
 
-  Dry-run it and send it alone in its transaction.
+  This call builds its own transaction, so do not add a separate `settle` from section 1. Dry-run it and send it alone.
 
 **Bluefin.** Pay exactly Bluefin's current SUI pool-creation fee (`config::get_pool_creation_fee_amount<SUI>`). Read it just before you build. Bluefin aborts on any other amount.
 
