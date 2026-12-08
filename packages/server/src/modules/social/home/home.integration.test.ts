@@ -485,7 +485,7 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
       try {
         assert.equal(await dayPublisher.tick(), "published");
         const day = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, "24h")]))));
-        assert.equal(day.kind, "home_discover_24h");
+        assert.equal(day.kind, "home_trending_24h");
         assert.ok(day.rows.length > 0);
         const seedKey = devTrendingSeedKey(namespace);
         const seed = homeCoinsPageReadSchema.parse(JSON.parse(String(await redis.execute(["GET", seedKey]))));

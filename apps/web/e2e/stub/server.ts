@@ -242,7 +242,7 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
     } as const;
   });
   rankWire = encodeHomeRankSnapshot({
-    kind: "home_discover_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
+    kind: "home_trending_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
     presale_checkpoint: checkpoint, dex_clock_ms: splits ? Date.now() : null, total: rows.length, rows,
   });
   return json({ ok: true });

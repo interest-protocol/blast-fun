@@ -527,10 +527,10 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: "home_discover_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
+    kind: "home_trending_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
-  const wrongWindow = { ...frame, kind: "home_discover_1h", revision: 50, rows: [rank(third)], total: 1 };
+  const wrongWindow = { ...frame, kind: "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
   await act(() => {
     socket.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
       network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 20, observed_ms: 20, lag_ms: 0,
@@ -608,7 +608,7 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     icon_url: null, score: 1, volume_usd: trades === null ? null : "12", volume_complete: trades !== null, volume_below_cent: false, volume_source: "dex_volume",
     activity_events: 7, participants: 3, trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
   });
-  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_discover_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_trending_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
   const rows = () => Array.from(host.querySelectorAll<HTMLElement>("[data-list-row]")).map(r => r.dataset.listRow);
   const accessibleCount = () => host.querySelector('p[aria-live="off"]')?.textContent;
   const find = (key: string) => host.querySelector<HTMLElement>(`[data-list-row="${key}"]`)!;
