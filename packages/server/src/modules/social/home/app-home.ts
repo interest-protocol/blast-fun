@@ -47,7 +47,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no progress floor, but `readAppHome` drops one under the cut with no trade in a day: the column answers "closest to
+ * the fullest curves its base holds (no progress floor, but on a 24h read one under the cut with no trade that day is out: the column answers "closest to
  * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
@@ -84,8 +84,13 @@ export function appHomeColumns(
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
   // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
+  // A curve under the cut is only "closest to graduating" while it still trades (ours). Only a 24h read can tell:
+  // a candidate's last trade is its window's, so a shorter window keeps every curve.
+  const dayAgo = bases.graduating.bounds.clockMs - HOME_WINDOW_MS["24h"];
+  const trading = (candidate: Candidate) => window !== "24h" || (candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS
+    || (candidate.lastTradeMs != null && candidate.lastTradeMs > dayAgo);
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)));
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && trading(candidate));
   // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
   for (const candidate of graduating) {
     if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
@@ -345,9 +350,6 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
-      // A curve under the cut is only "closest to graduating" while it still trades: one quiet for a day is not (ours).
-      if (column === "graduating" && (row.progress_bps ?? 0) < APP_HOME_PROGRESS_CUT_BPS
-        && (row.last_trade_ms ?? 0) <= oldest.bounds.clockMs - HOME_WINDOW_MS["24h"]) return [];
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
       return [withoutQuietChange({ ...row,

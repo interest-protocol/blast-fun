@@ -152,16 +152,17 @@ export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 
 /**
  * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
- * shown. A read whose trade time misses some venues (a DEX pool's swaps) counts as traded unless its 24h
- * volume is zero. Home and the coin page share this rule.
+ * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
+ * when a 24h read of its swaps counted none. Unknown is never quiet.
  */
-export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "volume_usd" | "activity">, clockMs: number): boolean {
+export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps">, clockMs: number): boolean {
   if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
-  return coin.activity.window === "24h" ? Number(coin.volume_usd ?? 0) === 0 : coin.last_trade_ms !== null;
+  if (coin.venue === "blast_curve") return true;
+  return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 
 /** The coin without the 24h change when {@link quietForDay}. */
-export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "volume_usd" | "activity" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
+export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
   if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
   const { change_24h_from_ms, ...rest } = coin;
   return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;
