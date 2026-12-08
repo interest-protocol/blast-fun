@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { appHomeReadPaths } from "@blast/core/modules/social/contracts/app-home.ts";
+import { socialHomePath, withHomeDiscoverDetails } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { verifyPrivateEnvelope } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { privateBackendRelay } from "./relay.ts";
 import { parseRelayConfig } from "./relay-config.ts";
@@ -72,7 +74,7 @@ test("outside production every relay value is optional", () => {
   });
 });
 
-test("Dev routes only the published Launches board to its reader and keeps the existing fallback", async () => {
+test("Dev routes the published Launches and Trending first reads to its reader and keeps the existing fallback", async () => {
   const dev = {
     ...preview,
     BLAST_BACKEND_API_ORIGIN: "https://api.blast.test",
@@ -138,6 +140,17 @@ test("Dev routes only the published Launches board to its reader and keeps the e
   assert.equal((await relay(request(preferred + "&new_min_holders=1"), "ssr-read")).status, 201);
   assert.equal((await relay(request(preferred + "&window=24h"), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["api.blast.test", "api.blast.test", "api.blast.test"]);
+  const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
+  assert.equal((await relay(request(trending), "ssr-read")).status, 200);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.equal((await relay(request(trending))).status, 201);
+  for (const other of ["&window=1h", "&sort=volume", "&page=2", "&limit=12", "&stage=new"]) {
+    assert.equal((await relay(request(trending + other), "ssr-read")).status, 201);
+  }
+  assert.deepEqual(calls.splice(0), Array(6).fill("api.blast.test"));
+  publishedStatus = 503;
+  assert.equal((await relay(request(trending), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
   publishedStatus = 429;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 429);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
