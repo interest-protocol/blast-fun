@@ -13,6 +13,7 @@ type Frame = {
   launch: Box | null;
   wallet: Box | null;
   profile: Box | null;
+  photo: string | null;
   signIn: boolean;
   state: string | null;
   viewport: number;
@@ -37,6 +38,7 @@ function recordHeader() {
         launch,
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
+        photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
         signIn: Array.from(document.querySelectorAll("header button, header a"))
           .some((node) => node.textContent?.trim() === "Sign in" && node.getBoundingClientRect().width > 0),
         state: visible("[data-header-account]")?.getAttribute("data-header-account") ?? null,
@@ -184,6 +186,77 @@ for (const frame of ["desktop", "phone"] as const) {
       }
     });
   }
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame} Home: first sign-in keeps the header stable and paints the profile with the verified wallet`, {
+    skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+  }, async (t) => {
+    const hasCard = frame === "phone";
+    const { context, page, wallet } = await openHome(t, { frame, reducedMotion: true });
+    const guest = page.locator(signIn);
+    await guest.waitFor();
+    assert.equal((await context.cookies()).some((cookie) => cookie.name === "__Host-blast_wallet"), false);
+    await page.evaluate(recordHeader);
+    await nextPaint(page);
+    const original = (await framesOf(page)).at(-1);
+    assert.ok(original?.signIn && !original.wallet, "starts as a visitor with no active wallet");
+
+    await guest.click();
+    const sheet = page.getByRole("dialog", { name: "Join Blast" });
+    wallet.autoApprovePersonalMessages = false;
+    await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).press("Enter");
+    assert.equal((await wallet.next()).kind, "signPersonalMessage");
+
+    const portrait = new URL("/e2e-profile-photo.png", page.url());
+    portrait.protocol = "https:";
+    const releasePhoto = Promise.withResolvers<void>();
+    await page.route(portrait.href, async (route) => {
+      await releasePhoto.promise;
+      await route.fulfill({ contentType: "image/png", body: Buffer.from(HEADER_AVATAR.split(",")[1]!, "base64") });
+    });
+    await page.route("**/api/social/me", (route) => route.fulfill({
+      json: { account: {
+        ...viewerAccount(),
+        ...(hasCard ? {} : { callsign: "new_trader", onboarding: { shown: false, completed: false } }),
+        avatar_url: portrait.href,
+      } },
+    }), { times: 1 });
+    const me = await holdRequest(page, "**/api/social/me", "GET");
+    try {
+      await wallet.approve();
+      await me.waiting();
+      await page.locator('[data-header-account="guest-pending"]:visible').waitFor();
+      assert.equal(await guest.isEnabled(), false);
+      assert.equal(await page.locator("[data-header-profile]:visible img").count(), 0, "private identity is absent while the read is pending");
+      await nextPaint(page);
+    } finally {
+      await me.allow();
+    }
+
+    const profile = page.locator(account);
+    const face = hasCard ? profile.locator("[data-card-edition]") : profile;
+    const photo = face.locator(`img[src="${portrait.href}"]`);
+    const settled = await settledFrame(page);
+    try {
+      await photo.and(page.locator("[data-photo-pending]")).waitFor();
+      await photo.locator("xpath=preceding-sibling::span[@aria-hidden]").waitFor();
+      assert.equal(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth), 0);
+    } finally {
+      releasePhoto.resolve();
+    }
+    await photo.and(page.locator(":not([data-photo-pending])")).waitFor();
+    assert.ok(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth > 0));
+    await nextPaint(page);
+    const frames = await framesOf(page);
+    assertBox(settled.launch, original.launch, "Launch after first sign-in");
+    assertStable(frames, settled);
+    const first = frames.find((sample) => sample.state === "signed-in");
+    assert.ok(first?.wallet && first.profile, "both signed-in controls appear together");
+    assert.equal(first.signIn, false);
+    assert.equal(first.photo, portrait.href, "the first signed-in frame uses the verified photograph source");
+    assert.ok(frames.every((sample) => sample.state !== "guest-pending" || sample.signIn));
+  });
 }
 
 test("Launch: an account read failure leaves the header aligned and retryable", async (t) => {
