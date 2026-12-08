@@ -45,14 +45,14 @@
   :global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) >
     :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):hover {
     background: color-mix(in srgb, var(--trade-accent) 20%, var(--track));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trade-accent) 50%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
   }
 }
 
 :global([data-blast-ui]) :is(.row > :global(.k-qbo), .pair) >
   :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):is(:active, [aria-expanded="true"]) {
   background: color-mix(in srgb, var(--trade-accent) 32%, var(--track));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trade-accent) 70%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 24%, transparent);
   opacity: 1;
   transform: none;
 }
