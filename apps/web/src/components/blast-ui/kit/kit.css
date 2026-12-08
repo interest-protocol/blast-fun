@@ -692,7 +692,8 @@
 [data-blast-ui] .lg-qb:active>span{transform:scale(.9)}
 [data-blast-ui] .lg-qb>span>svg{width:16px;height:16px;color:var(--c-warn,#F4C063)}
 [data-blast-ui] .lg-qb[aria-busy="true"]>span{opacity:.6}
-[data-blast-ui] .lg-qb:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-4px;border-radius:var(--rd-s);box-shadow:inset 0 0 0 2px var(--c-bg,#0A0A0D)}
+[data-blast-ui] .lg-qb:focus-visible{outline:2px solid transparent;outline-offset:-4px;border-radius:var(--rd-s)}
+[data-blast-ui] .lg-qb:focus-visible>span{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 0 2px var(--c-bg,#0A0A0D),0 0 0 4px var(--focus-color,var(--c-ink,#F5F5F7))}
 @media (prefers-reduced-motion:reduce){[data-blast-ui] .vw-ic>svg,[data-blast-ui] .lg-cw,[data-blast-ui] .lg-qb>span{transition:none}[data-blast-ui] .lg-cw:has(>.lg-card:active),[data-blast-ui] .lg-qb:active>span{transform:none;opacity:.7}}
 [data-blast-ui] button:where([data-kit], [data-kit] *).mp{margin:0;border:0;font:inherit;cursor:pointer}
 [data-blast-ui] .wl-sheet{}

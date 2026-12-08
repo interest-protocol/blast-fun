@@ -1015,8 +1015,10 @@ i.hm-pop{font-style:normal}
 .lg-qb:active>span{transform:scale(.9)}
 .lg-qb>span>svg{width:16px;height:16px;color:var(--c-warn,#F4C063)}
 .lg-qb[aria-busy="true"]>span{opacity:.6}
-/* Over coin artwork the ring is two-tone: a page-colour band just outside the ink ring keeps 3:1 on dark and light art. */
-.lg-qb:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-4px;border-radius:var(--rd-s);box-shadow:inset 0 0 0 2px var(--c-bg,#0A0A0D)}
+/* Over coin artwork the ring is two-tone and drawn around the glass, which can fill the whole button: a page-colour
+   band, then the ink ring, keeps 3:1 on dark and light art. The transparent outline is the forced-colours fallback. */
+.lg-qb:focus-visible{outline:2px solid transparent;outline-offset:-4px;border-radius:var(--rd-s)}
+.lg-qb:focus-visible>span{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 0 2px var(--c-bg,#0A0A0D),0 0 0 4px var(--focus-color,var(--c-ink,#F5F5F7))}
 @media (prefers-reduced-motion:reduce){.vw-ic>svg,.lg-cw,.lg-qb>span{transition:none}.lg-cw:has(>.lg-card:active),.lg-qb:active>span{transform:none;opacity:.7} }
 /* Wallet sheet (2026-12-01): the header pill opens it; drag it down or tap outside to close. */
 button.mp{margin:0;border:0;font:inherit;cursor:pointer}
