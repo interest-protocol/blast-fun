@@ -41,7 +41,6 @@ import { rowBuy, type RowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
 import { useRowFigures } from "../use-home-rows";
-import type { HomeTradeHistory } from "../use-home-board";
 import { homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
@@ -52,8 +51,6 @@ export type HomePostsInput = Readonly<{
   balances: Readonly<Record<QuickPay, string>> | null;
   /** `useQuickBuy(home).tap`: the one-tap buy (the screen renders its runner). */
   onBuy: (buy: RowBuy, coin: Readonly<{ key: string; href: string; symbol: string }>) => void;
-  /** The screen's ticker history, where it has no other trade feed (phone Posts): the posts' coins' trades land there. */
-  tradeHistory?: HomeTradeHistory;
 }>;
 
 const SHARED_MS = 1_400;
@@ -145,7 +142,7 @@ function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
   return { more, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, `${generation}:${shown}`, 800) };
 }
 
-export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHistory }: HomePostsInput) {
+export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePostsInput) {
   const client = useAppQueryClient();
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedItems }, client);
@@ -179,7 +176,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
     }
     return [...rows];
   }, [items, coins]);
-  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
+  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs });
 
   const live = (sale: FeedItemPresale): LiveCoin | undefined => {
     const coin = boardCoinOf(coins, sale);

@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -111,11 +111,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const swap = useSwap({ guestPreview: true });
   const client = useAppQueryClient();
   const { refresh: traded } = useShellPortfolioContext();
-  // The Launches board, read when Launches is not open to lend it: for Swap's coin list, and for
-  // Posts, whose coins and ticker trades come from it (desktop Posts reads the same board).
   const launchRead = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
-    enabled: (swap.host.request !== null || home.tab === "posts") && home.tab !== "launches" && board?.board == null,
+    enabled: swap.host.request !== null && home.tab !== "launches" && home.tab !== "posts" && board?.board == null,
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
   }, client);
@@ -132,10 +130,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} unreadPosts={unreadPosts}
-            ticker={<PhoneTicker buy={tickerTrade(tradeHistory.latestTrade)} />}>
-            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} tradeHistory={tradeHistory} />
-          </PhoneScreen>}
+          : <PostsTab {...shared} initial={initial} initialAt={initialAt} onBuy={tap} />}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
@@ -346,6 +341,24 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
+/**
+ * Posts: the posts list under the same live board desktop Posts keeps, so the ticker carries every
+ * board trade (not only trades on coins a post names) and each post finds its coin's row.
+ */
+function PostsTab({ home, nowMs, trading, onBuy, balances, portfolio, unreadPosts, onSwap, initial, initialAt, tradeHistory }: TabProps & Readonly<{
+  initial: AppHomeRead | null;
+  initialAt: number;
+  onBuy: ComponentProps<typeof HomePosts>["onBuy"];
+}>) {
+  const { trades } = useHomeBoard({ initial, initialAt, nowMs, followed: NO_LANES, tradeHistory });
+  return <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio} unreadPosts={unreadPosts}
+    ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}>
+    <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={onBuy} trading={trading} />
+  </PhoneScreen>;
+}
+
+const NO_LANES: readonly AppHomeColumn[] = [];
+
 function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
