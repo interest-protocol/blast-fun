@@ -23,15 +23,18 @@ export function useHomeWalletIdentity(enabled = true) {
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
   const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
   const walletCount = wallets?.length ?? 0;
+  const lookUpSigner = active && !embedded && walletCount > 0;
   const identity = useQuery({
     ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken),
-    enabled: active && !embedded && walletCount > 0,
+    enabled: lookUpSigner,
   }, client);
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
+  const pending = lookUpSigner && identity.isPending;
   return {
     address,
+    pending,
     ...homeWalletReadiness({
       active,
       address,
@@ -65,9 +68,13 @@ function homeWalletReadiness({ active, address, sessionPending, status, walletCo
 }
 
 export function useHomeWallet(enabled = true) {
-  const { address } = useHomeWalletIdentity(enabled);
+  return useHomeHeaderWallet(enabled).wallet;
+}
+
+export function useHomeHeaderWallet(enabled = true) {
+  const { address, pending } = useHomeWalletIdentity(enabled);
   const name = useWalletSuiName(address);
-  return homeWallet(address, name);
+  return { wallet: homeWallet(address, name), pending };
 }
 
 export function homeWallet(address: string | null | undefined, name: string | null): HomeWallet | undefined {

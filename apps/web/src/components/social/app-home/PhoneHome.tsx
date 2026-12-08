@@ -57,8 +57,9 @@ import {
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
+import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
-import { useHomeTradingPortfolio, useHomeWallet } from "./use-trading-portfolio";
+import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
@@ -227,7 +228,9 @@ let tabFocusMoves = false;
 function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
-  const activeWallet = useHomeWallet();
+  const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
+  const accountState = useHeaderAccountState(walletPending);
+  const switchingWallet = useAccountSwitchPending();
   const gate = useSignInGate();
   const run = useShellActions();
   const router = useRouter();
@@ -252,9 +255,10 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
-      homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => openWallet()} unread={unread}
+      homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }} unread={unread}
+      accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-      wallet={viewer.signedIn || viewer.sessionPending ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
+      wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
     {ticker}
     <section className={styles.section} ref={section}>
@@ -273,6 +277,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
         profile={<PhoneProfileMenu
           container={over} onOpenChange={setMenu} onQuickBuySettings={() => run("openQuickBuy")} open={menu}
           avatar={avatar.src} avatarCard={avatar.card}
+          pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}
         />}
       />
