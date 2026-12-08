@@ -29,12 +29,7 @@ type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddre
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
-  kitToast({
-    tone: "err",
-    text: <DiagnosticText message={message} />,
-    wrapText: true,
-    action: { label: "Dismiss", onClick: () => undefined },
-  }, { id, duration: Infinity });
+  kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { id });
 }
 
 /**

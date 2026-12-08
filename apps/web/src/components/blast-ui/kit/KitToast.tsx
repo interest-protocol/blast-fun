@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Toaster, type ToastClassnames } from "sonner";
+import { toast, Toaster, type ToastClassnames } from "sonner";
 
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
@@ -61,7 +61,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
 
   const glyph = icon ?? (tone === "err" ? <AlertIcon className="err" /> : tone === "neutral" ? <InfoIcon className={styles.neutral} /> : <CheckIcon className="ok" />);
   return (
-    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick is-solid k-toast", lg && "lg")} ref={ref}>
+    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
       {glyph}
       <span className={clsx("k-toast-text", wrapText && styles.wrapped, num && "num")}>{text}</span>
       {action === undefined ? null : "href" in action ? (
@@ -103,6 +103,13 @@ type KitToasterProps = Readonly<{
  * on the client, once a toast exists.
  */
 export function KitToaster({ offset = 24, phoneOffset = 84 }: KitToasterProps) {
+  // A failure stays until dismissed, and sonner replays live toasts to the next toaster it mounts:
+  // leaving Home closes this dock's toasts, so an old error does not greet the trader on return.
+  useEffect(() => () => {
+    for (const live of toast.getToasts()) {
+      if ("toasterId" in live && live.toasterId === KIT_TOASTER_ID) toast.dismiss(live.id);
+    }
+  }, []);
   const style = { "--k-dock-b": `${offset}px`, "--k-dock-b-lg": `${phoneOffset}px` } as CSSProperties;
   return (
     <div data-kit="">

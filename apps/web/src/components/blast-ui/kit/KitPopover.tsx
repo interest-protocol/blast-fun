@@ -28,6 +28,8 @@ const PLACEMENT: Record<KitPopPlacement, string | undefined> = {
 
 type SurfaceProps = Readonly<{
   placement?: KitPopPlacement;
+  /** `.is-solid`: the raised fill with no blur (Quick buy, Sound, Hotkeys). The default is the board's translucent glass. */
+  solid?: boolean;
   /** The board's width and spacing variants: `am`, `mm`, `wal`, `lane-pop`, `lane-pop sm`, `tb-pop`, `ky-pop`, `sr-pop`. */
   className?: string;
   children: ReactNode;
@@ -45,12 +47,8 @@ type PopoverSurfaceProps = SurfaceProps &
     finalFocus?: ComponentProps<typeof Popover.Popup>["finalFocus"];
   }>;
 
-/**
- * Every Home popup is the same solid raised surface (`.is-solid`: the raised fill, no blur), as
- * Jose ruled for the popovers and the Swap dialog (2026-12-02); glass stays on the bars only.
- */
-function surfaceClass({ placement = "below-end", className }: SurfaceProps) {
-  return clsx("k-glass-thick is-solid k-pop", PLACEMENT[placement], className);
+function surfaceClass({ placement = "below-end", solid = false, className }: SurfaceProps) {
+  return clsx("k-glass-thick", solid && "is-solid", "k-pop", PLACEMENT[placement], className);
 }
 
 /**

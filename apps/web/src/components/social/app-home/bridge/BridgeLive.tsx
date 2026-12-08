@@ -348,7 +348,7 @@ function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () 
       <BridgeView on={on} view={view} />
       {panel.watchers(form.rows)}
       {send.feeReview ? (
-        <BridgeFeeSheet surface="kit" onBack={send.dismissFee} onClosed={() => send.clearFee(send.feeReview!)} onSend={send.confirmFee} open={send.feeOpen} />
+        <BridgeFeeSheet onBack={send.dismissFee} onClosed={() => send.clearFee(send.feeReview!)} onSend={send.confirmFee} open={send.feeOpen} />
       ) : null}
     </>
   );
@@ -594,7 +594,6 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
       {panel.watchers(form.rows)}
       {feeReview ? (
         <BridgeFeeSheet
-          surface="kit"
           onBack={() => form.setFeeOpen(false)}
           onClosed={() => form.setFeeReview((active) => (active === feeReview ? null : active))}
           onSend={() => {

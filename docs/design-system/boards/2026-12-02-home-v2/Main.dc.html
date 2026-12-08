@@ -1666,7 +1666,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <span class="k-tip" aria-hidden="true">More</span>
 </button>
 <sc-if value="{{moreOpen}}" hint-placeholder-val="{{ false }}">
-<div id="rail-more" class="k-glass-thick is-solid k-pop mm" role="menu" aria-label="More">
+<div id="rail-more" class="k-glass-thick k-pop mm" role="menu" aria-label="More">
 <a role="menuitem" class="mm-i" href="Vesting.dc.html" onClick="{{closeMore}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path></svg>Vesting</a>
 <div class="mm-sep" role="separator"></div>
 <a role="menuitem" class="mm-i" aria-label="Docs, opens in a new tab" href="#" onClick="{{closeMore}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M14 3v5h5M9 13h7M9 17h5"></path></svg>Docs<svg class="mm-end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"></path></svg></a>
@@ -1872,7 +1872,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </button>
 <sc-if value="{{col.fltOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close filters" onClick="{{col.closePop}}"></button>
-<div class="k-glass-thick is-solid k-pop lane-pop" id="{{col.fltId}}" role="dialog" aria-labelledby="{{col.fltTid}}">
+<div class="k-glass-thick k-pop lane-pop" id="{{col.fltId}}" role="dialog" aria-labelledby="{{col.fltTid}}">
 <h3 class="k-pop-title" id="{{col.fltTid}}">{{col.fltTitle}}</h3>
 <sc-for list="{{col.fRows}}" as="g" hint-placeholder-count="4">
 <div class="lane-fg">
@@ -2186,7 +2186,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div style="position: relative">
 <div class="k-toast-dock" role="status" aria-live="polite" style="position: absolute; z-index: 37; left: 0; right: 0; bottom: calc(100% + 10px)">
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
-<div class="k-glass-thick is-solid k-toast" onMouseEnter="{{pauseToast}}" onMouseLeave="{{resumeToast}}">
+<div class="k-glass-thick k-toast" onMouseEnter="{{pauseToast}}" onMouseLeave="{{resumeToast}}">
 <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
 <sc-if value="{{toastBuy}}" hint-placeholder-val="{{ true }}"><span class="k-toast-text num">{{toastVerb}} <span style="font-weight: 600">{{toastT}}</span> for {{toastAmt}}</span>
 <a href="#" class="k-toast-act">View</a></sc-if>
@@ -5127,8 +5127,8 @@ class Component extends DCLogic {
       qbDone: function () { applyQb(); },
       trOn: isTr, trList: isTr && view !== 'grid', trGrid: isTr && view === 'grid', trRows: trV ? trV.rows : [], trTfs: trTfs, trTi: trV ? trV.ti : 1, trScopes: trScopes,
       trHeads: trHeads, trTblLabel: 'Trending coins, ' + TFN[trTf], sortOn: isTr, sortItems: sortItems,
-      fltCls: 'k-glass-thick is-solid k-pop' + (this.state.fltIn ? '' : ' tb-still'),
-      tabsOpen: !!this.state.tabsPop, tabsOpenStr: this.state.tabsPop ? 'true' : 'false', tabsCls: 'k-glass-thick is-solid k-pop tb-pop' + (this.state.tabsIn ? '' : ' tb-still'),
+      fltCls: 'k-glass-thick k-pop' + (this.state.fltIn ? '' : ' tb-still'),
+      tabsOpen: !!this.state.tabsPop, tabsOpenStr: this.state.tabsPop ? 'true' : 'false', tabsCls: 'k-glass-thick k-pop tb-pop' + (this.state.tabsIn ? '' : ' tb-still'),
       tbRows: tbRows, tbMsg: this.state.tbMsg || '', tbSame: this.tbDefault() ? 'true' : 'false',
       toggleTabs: function () { if (self.state.tabsPop) { self.closeTabs(); } else { self.openTabs(true); } },
       closeTabs: function () { self.closeTabs(); },
@@ -5151,7 +5151,7 @@ class Component extends DCLogic {
       toggleMore: function () { self.setState({ moreMenu: !self.state.moreMenu }); },
       closeMore: function () { self.setState({ moreMenu: false }); },
       barCls: 'bar' + (this.state.acctMenu || this.state.walOpen ? ' am-on' : ''),
-      amCls: 'k-glass-thick is-solid k-pop am' + (this.state.acctIn ? '' : ' tb-still'),
+      amCls: 'k-glass-thick k-pop am' + (this.state.acctIn ? '' : ' tb-still'),
       acctOpen: !!this.state.acctMenu, acctOpenStr: this.state.acctMenu ? 'true' : 'false',
       toggleAcct: function () {
         var open = !self.state.acctMenu;

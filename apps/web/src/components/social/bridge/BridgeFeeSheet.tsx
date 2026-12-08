@@ -3,13 +3,11 @@
 import { useId, useRef } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
-import { Sheet, SheetCta, SheetHeading, type SheetProps } from "#web/components/blast-ui/Sheet.tsx";
+import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 
 /** Direct routes without a guaranteed amount can charge a different final fee. */
-export function BridgeFeeSheet({ open, onBack, onSend, onClosed, surface }: Readonly<{
+export function BridgeFeeSheet({ open, onBack, onSend, onClosed }: Readonly<{
   open: boolean;
-  /** `kit` on Home, so it matches the Bridge dialog it opens from. */
-  surface?: SheetProps["surface"];
   onBack: () => void;
   onSend: () => void;
   onClosed: () => void;
@@ -17,7 +15,7 @@ export function BridgeFeeSheet({ open, onBack, onSend, onClosed, surface }: Read
   const titleId = useId();
   const back = useRef<HTMLButtonElement>(null);
   return (
-    <Sheet hasCta initialFocus={() => back.current} labelledBy={titleId} onClosed={onClosed} onRequestClose={onBack} open={open} surface={surface}>
+    <Sheet hasCta initialFocus={() => back.current} labelledBy={titleId} onClosed={onClosed} onRequestClose={onBack} open={open}>
       <SheetHeading id={titleId} title="Final fee may change" />
       <SheetCta>
         <Button onClick={onBack} ref={back} size="lg" variant="secondary">Back</Button>

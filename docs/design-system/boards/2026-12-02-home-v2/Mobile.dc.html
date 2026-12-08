@@ -337,7 +337,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-more{margin-top:8px}
 /* Tabs (V149): a row under View in the filter sheet opens the Tabs sheet. */
 /* Sheet actions stay in view while the sheet scrolls (-20px: sticky measures inside the sheet padding). */
-.k-sheet>.k-actions{position:sticky;bottom:-20px;z-index:1;margin:0 -20px -20px;padding:12px 20px 20px;background:var(--c-raised,#18181E);box-shadow:0 -1px 0 rgba(var(--c-fg-rgb,255,255,255),.08)}
+.k-sheet>.k-actions{position:sticky;bottom:-20px;z-index:1;margin:0 -20px -20px;padding:12px 20px 20px;background:rgba(var(--c-glass-rgb,22,22,28),.98);box-shadow:0 -1px 0 rgba(var(--c-fg-rgb,255,255,255),.08)}
 .tb-open{width:100%;min-height:52px;margin:0;padding:4px 0;border:0;border-top:1px solid rgba(var(--c-fg-rgb,255,255,255),.08);border-bottom:1px solid rgba(var(--c-fg-rgb,255,255,255),.08);display:flex;align-items:center;gap:12px;font:inherit;text-align:left;color:var(--c-ink,#F5F5F7);background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1)}
 .tb-open:active{transform:scale(.97)}
 .tb-open .flt-t{flex:1 1 auto;font-size:14px;font-weight:500;line-height:20px}
@@ -1349,10 +1349,10 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 
 <div class="k-toast-dock lg" role="status" aria-live="polite" style="bottom: 140px">
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
-<div class="k-glass-thick is-solid k-toast lg"><svg class="ok" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><span class="k-toast-text num">Bought <span style="font-weight: 600">{{toastT}}</span> for {{toastAmt}}</span><a href="CoinMobile.dc.html" class="k-toast-act">View</a></div>
+<div class="k-glass-thick k-toast lg"><svg class="ok" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg><span class="k-toast-text num">Bought <span style="font-weight: 600">{{toastT}}</span> for {{toastAmt}}</span><a href="CoinMobile.dc.html" class="k-toast-act">View</a></div>
 </sc-if>
 <sc-if value="{{hasNtf}}" hint-placeholder-val="{{ false }}">
-<div class="k-glass-thick is-solid k-toast lg"><svg class="ok" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg><span class="k-toast-text">We'll tell you when <span style="font-weight: 600">{{ntfT}}</span> opens</span></div>
+<div class="k-glass-thick k-toast lg"><svg class="ok" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg><span class="k-toast-text">We'll tell you when <span style="font-weight: 600">{{ntfT}}</span> opens</span></div>
 </sc-if>
 </div>
 
@@ -1383,13 +1383,13 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 </sc-if>
 <sc-if value="{{pmOpen}}" hint-placeholder-val="{{ false }}"><button type="button" class="m-pm-scrim" tabindex="-1" aria-label="Close menu" onClick="{{closePm}}"></button>
-<div class="k-glass-thick is-solid m-pm" id="pm-menu" role="menu" aria-label="Profile menu">
+<div class="k-glass-thick m-pm" id="pm-menu" role="menu" aria-label="Profile menu">
 <a href="ProfileMobile.dc.html" role="menuitem" class="m-pm-i press"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg><span class="t">Profile</span></a>
 <button type="button" role="menuitem" class="m-pm-i press" aria-haspopup="dialog" aria-label="{{qbSetLabel}}" data-low="{{qbLow}}" onClick="{{pmQb}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg><span class="t">Quick buy</span><span class="v"><span class="n num">{{qbAmtShow}}</span><img src="{{qbIcon}}" alt=""><span>{{qbCoin}}</span></span></button>
 </div></sc-if>
 
 <button type="button" class="k-scrim" tabindex="-1" aria-label="Close quick buy" aria-hidden="{{qbHidden}}" onClick="{{closeQb}}"></button>
-<div class="k-glass-thick is-solid k-sheet" id="qb-sheet" role="dialog" aria-modal="true" aria-labelledby="qb-t" aria-hidden="{{qbHidden}}">
+<div class="k-glass-thick k-sheet" id="qb-sheet" role="dialog" aria-modal="true" aria-labelledby="qb-t" aria-hidden="{{qbHidden}}">
 <span class="k-grab" aria-hidden="true"></span>
 <div class="k-head rf-hd"><button type="button" class="rf-x" aria-label="Close" onClick="{{closeQb}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button><div><h2 class="k-title qb-ttl" id="qb-t"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto"><path d="M6 7h12l1 13H5zM9 7V6a3 3 0 0 1 6 0v1"></path></svg>Quick buy</h2></div></div>
 <div style="display: flex; flex-direction: column; gap: 16px">
@@ -1416,7 +1416,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <button type="button" class="k-scrim" tabindex="-1" aria-label="Close wallet" aria-hidden="{{wlHidden}}" onClick="{{closeWl}}"></button>
-<div class="k-glass-thick is-solid k-sheet wl-sheet" id="wl-sheet" role="dialog" aria-modal="true" aria-labelledby="wl-t" aria-hidden="{{wlHidden}}" ref="{{wlRef}}" onPointerDown="{{wlDown}}">
+<div class="k-glass-thick k-sheet wl-sheet" id="wl-sheet" role="dialog" aria-modal="true" aria-labelledby="wl-t" aria-hidden="{{wlHidden}}" ref="{{wlRef}}" onPointerDown="{{wlDown}}">
 <span class="k-grab" aria-hidden="true"></span>
 <div class="wl-tot"><h2 class="vh" id="wl-t">Wallet</h2><span class="wl-v num">$14,251<span class="rf-c">.38</span></span><span class="k-delta num" data-dir="up">+$96 today</span></div>
 <div class="wl-bals">
@@ -1429,7 +1429,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <button type="button" class="k-scrim" tabindex="-1" aria-label="Close {{wsTitle}}" aria-hidden="{{wsHidden}}" onClick="{{closeWs}}"></button>
-<div class="k-glass-thick is-solid k-sheet" id="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-t" aria-hidden="{{wsHidden}}">
+<div class="k-glass-thick k-sheet" id="ws-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-t" aria-hidden="{{wsHidden}}">
 <span class="k-grab" aria-hidden="true"></span>
 <div class="k-head rf-hd"><button type="button" class="rf-x" aria-label="Back to wallet" onClick="{{closeWs}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button><div><h2 class="k-title qb-ttl" id="ws-t"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto"><path d="{{wsIco}}"></path></svg>{{wsTitle}}</h2></div></div>
 <div class="k-actions">
@@ -1438,7 +1438,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <button type="button" class="k-scrim" tabindex="-1" aria-label="Close filters" aria-hidden="{{sheetHidden}}" onClick="{{closeFilters}}"></button>
-<div class="k-glass-thick is-solid k-sheet" id="flt-sheet" role="dialog" aria-modal="true" aria-labelledby="flt-t" aria-hidden="{{sheetHidden}}">
+<div class="k-glass-thick k-sheet" id="flt-sheet" role="dialog" aria-modal="true" aria-labelledby="flt-t" aria-hidden="{{sheetHidden}}">
 <span class="k-grab" aria-hidden="true"></span>
 <div class="k-head rf-hd"><button type="button" class="rf-x" aria-label="Close" onClick="{{closeFilters}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button><div><h2 class="k-title" id="flt-t">{{filterTitle}}</h2></div></div>
 <div style="display: flex; flex-direction: column; gap: 16px">
@@ -1474,7 +1474,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </div>
 
 <button type="button" class="k-scrim" tabindex="-1" aria-label="Close tabs" aria-hidden="{{tbHidden}}" onClick="{{closeTabs}}"></button>
-<div class="k-glass-thick is-solid k-sheet" id="tabs-sheet" role="dialog" aria-modal="true" aria-labelledby="tb-t" aria-hidden="{{tbHidden}}">
+<div class="k-glass-thick k-sheet" id="tabs-sheet" role="dialog" aria-modal="true" aria-labelledby="tb-t" aria-hidden="{{tbHidden}}">
 <span class="k-grab" aria-hidden="true"></span>
 <div class="k-head rf-hd"><button type="button" class="rf-x" aria-label="{{tbXLabel}}" onClick="{{closeTabs}}"><sc-if value="{{tbBack}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></sc-if><sc-if value="{{tbShut}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></sc-if></button><div><h2 class="k-title" id="tb-t">Tabs</h2></div><button type="button" class="k-btn txt" style="margin-right: -12px" aria-disabled="{{tbSame}}" onClick="{{resetTabs}}">Reset</button></div>
 <ol class="tb-list" aria-labelledby="tb-t">

@@ -165,7 +165,7 @@ export function BlastMenu<Payload>({
   placement: (payload: Payload | undefined) => BlastMenuPlacement;
   finalFocus?: Menu.Popup.Props["finalFocus"];
   onOpenChange?: (open: boolean) => void;
-  /** `kit`: Home's popup surface (kit.css `.k-glass-thick.is-solid`, 12px corners), so a menu here matches the Home popovers; put `mm-i` on its rows. */
+  /** `kit`: Home's menu, with the kit popover's corners and inset and kit.css row styles; put `mm-i` on its rows. */
   surface?: "kit";
   children: ReactNode | ((payload: Payload | undefined) => ReactNode);
 }>) {
@@ -223,7 +223,7 @@ export function BlastMenu<Payload>({
                   aria-label={label}
                   // The menu is named by its label, not by its trigger.
                   aria-labelledby={undefined}
-                  className={clsx(surface === "kit" && ["k-glass-thick is-solid", menuStyles.kit], className, menuStyles.popup)}
+                  className={clsx(surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
                   data-kit={surface === "kit" ? "" : undefined}
                   id={id}
                   finalFocus={finalFocus}

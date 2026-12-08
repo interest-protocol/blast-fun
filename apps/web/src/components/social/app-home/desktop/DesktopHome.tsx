@@ -258,7 +258,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         />
       </div>
     </div>
-    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} surface="kit" />
+    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
     <SwapHost {...swap.host} desktopQuickPicks markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
     {runner}

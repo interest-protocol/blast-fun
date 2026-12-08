@@ -19,7 +19,7 @@
 .popup[data-side="top"] { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 100%); }
 .popup[data-side="right"] { transform-origin: var(--transform-origin, 0px 1.5rem); }
 
-/* Home's popup surface: kit.css paints it (`.k-glass-thick.is-solid`); these are the `.k-pop` menu's corners and inset (`.k-pop.am`). */
+/* Home's menu: the kit popover's corners and inset (`.k-pop.am`), so its rows line up with the other Home menus. */
 .kit { padding: 0.375rem; border-radius: var(--rd-l, 0.75rem); }
 /* Docked as a phone sheet, it takes the floating phone surfaces' corner. */
 @media (max-width: 760px) {

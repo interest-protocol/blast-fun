@@ -23,6 +23,7 @@ export function useHomeErrorToast(): HomeErrorToast {
   }, []);
   return function notify(message, detail, id) {
     if (mounted.current) kitToast({ tone: "err", text: detail, wrapText: true }, { id });
-    else shellToast(message, { id, tone: "error", titleContent: detail });
+    // No id here: a kit toast still holding it would swallow this one into the gone kit dock.
+    else shellToast(message, { tone: "error", titleContent: detail });
   };
 }

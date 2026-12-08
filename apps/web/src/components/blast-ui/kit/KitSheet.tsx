@@ -109,7 +109,7 @@ export function KitSheetPopup({ variant, className, children, container: own, ..
       <Dialog.Viewport className={styles.viewport} data-kit="">
         <Dialog.Popup
           {...popup}
-          className={clsx("k-glass-thick is-solid k-sheet", variant, className)}
+          className={clsx("k-glass-thick k-sheet", variant, className)}
           ref={setSheet}
           render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
         >

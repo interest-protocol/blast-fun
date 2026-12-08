@@ -41,7 +41,7 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />
         <Menu.Positioner className={styles.place}>
-          <Menu.Popup aria-label="Profile menu" className="k-glass-thick is-solid m-pm" data-kit="">
+          <Menu.Popup aria-label="Profile menu" className="k-glass-thick m-pm" data-kit="">
             <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
               <PersonGlyph size={20} />
               <span className="t">Profile</span>
