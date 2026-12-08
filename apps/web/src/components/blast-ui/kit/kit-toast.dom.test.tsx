@@ -30,11 +30,26 @@ test("on Home a failure stays with a Dismiss pill; a success and a linked failur
   assert.equal(live(kitToast({ tone: "err", text: "Stuck", action: { label: "View", href: "/x" } }, { lg: false }))?.duration, LIFE_MS);
 });
 
-test("after Home has gone, the toast goes to the shell's toaster now", (t) => {
+test("after Home has gone, the toast goes to the shell's toaster now, under its own id", (t) => {
   t.after(() => { toast.dismiss(); });
 
-  const shown = live(kitToast({ tone: "err", text: "Sell failed" }, { lg: false }));
+  const id = kitToast({ tone: "err", text: "Sell failed" }, { id: "sell:1", lg: false });
+  assert.equal(id, "kit:sell:1", "a kit record with the same id still closing cannot swallow it");
+  const shown = live(id);
   assert.ok(shown, "the toast is shown, not dropped");
   assert.equal(shown.toasterId, undefined);
   assert.equal(shown.duration, Infinity);
+});
+
+test("leaving Home moves a failure still up to the shell; a success just closes", (t) => {
+  t.after(() => { toast.dismiss(); });
+  const release = holdKitDock();
+  kitToast({ tone: "err", text: "Sign-out failed" }, { id: "sign-out", lg: false });
+  kitToast({ text: "Copied" }, { id: "copied", lg: false });
+
+  release();
+
+  assert.equal(live("sign-out"), undefined, "the kit dock's toast closes with the dock");
+  assert.equal(live("kit:sign-out")?.toasterId, undefined, "the failure is in the shell's toast");
+  assert.equal(live("kit:copied"), undefined, "a success is not moved");
 });
