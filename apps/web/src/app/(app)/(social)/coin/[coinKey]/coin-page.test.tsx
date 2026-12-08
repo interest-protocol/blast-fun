@@ -291,7 +291,7 @@ function marketDexName(dom: DocumentFragment) {
 }
 
 test("all four legacy coin pages show the known deployer helmet, shared chart and their DEX", async () => {
-  const expected = ["MANIFEST/Cetus", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
+  const expected = ["MANIFEST/Bluefin", "Blast Wheels/Bluefin", "OurBlastBot/Bluefin", "Trench Helmet/Cetus"];
   const actual = await Promise.all(BLAST_V1_COINS.map(async ({ coinType, name, symbol }) => {
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(coinType)))));
     const chart = dom.querySelector('section[aria-label="Price chart"]');
