@@ -85,18 +85,20 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
 }>) {
   const counted = holders != null && holders > 0 ? holders : null;
   return (
+    // Each part is hidden from assistive tech on its own (the card's label says them), except the
+    // holder change, which speaks its own sentence.
     <span className={styles.sub}>
-      <span aria-hidden="true" className={styles.parts}>
-        <span className={styles.symbol}>{symbol}</span>
+      <span className={styles.parts}>
+        <span aria-hidden="true" className={styles.symbol}>{symbol}</span>
         {counted === null ? null : (
           <span className={clsx("num", styles.holders)} data-holder-count={counted}>
             <HolderIcon />
-            <b><LiveRollText text={holdersText(counted)} /></b>
+            <b aria-hidden="true"><LiveRollText text={holdersText(counted)} /></b>
             <HolderChange change={holderChange} />
           </span>
         )}
-        {age ? <span className="num">{age}</span> : null}
-        {creator ? <span className={styles.creator}>{creator}</span> : null}
+        {age ? <span aria-hidden="true" className="num">{age}</span> : null}
+        {creator ? <span aria-hidden="true" className={styles.creator}>{creator}</span> : null}
       </span>
       {end}
     </span>

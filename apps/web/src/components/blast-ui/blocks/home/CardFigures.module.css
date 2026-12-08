@@ -62,7 +62,7 @@
 }
 
 /* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
-.parts > * + *::before { content: "·"; margin-inline-end: .375rem; }
+.parts > * + *::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
 
 /* The ticker keeps its room up to 10 characters; the creator gives way first. */
 .symbol { flex: 0 0 auto; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }

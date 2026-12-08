@@ -123,6 +123,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
+    // The grid cards' Sell needs the held coins: the full holdings read, as desktop Home loads it.
+    rowTrades: trading && home.tab === "launches" && home.view === "grid",
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory } as const;
