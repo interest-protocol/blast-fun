@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
+import { AGENT_SEARCH_PATH } from "#web/modules/agent-search/config.ts";
 import { LANDING_BRAND, SITE_NAME, SITE_ORIGIN } from "./site.ts";
 
-export function siteMetadata(socialUrl = SITE_ORIGIN): Metadata {
+export function siteMetadata(socialUrl = SITE_ORIGIN, agentSearchEnabled = false): Metadata {
   return {
     metadataBase: new URL(SITE_ORIGIN),
     title: {
@@ -24,6 +25,13 @@ export function siteMetadata(socialUrl = SITE_ORIGIN): Metadata {
       "Sui wallet",
     ],
     category: "finance",
+    ...(agentSearchEnabled && {
+      other: {
+        "agent:instructions": "Search the official Blast guides. Results are returned in Markdown.",
+        "agent:endpoint": `${SITE_ORIGIN}${AGENT_SEARCH_PATH}?q={query}`,
+        "agent:method": "GET",
+      },
+    }),
     formatDetection: {
       telephone: false,
       email: false,

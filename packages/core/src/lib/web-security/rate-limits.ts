@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { WebSecurityError } from "./errors.ts";
 
-export const RATE_POLICY_REGISTRY_VERSION = 30;
+export const RATE_POLICY_REGISTRY_VERSION = 31;
 
 /** A server-owned capacity window refused; commercial quota was not consumed. */
 export class OperationalRateLimited extends Error {
@@ -51,6 +51,8 @@ export const WEB_ROUTE_RATE_BUCKETS = [
   "partner_auth_global",
   "admin_login_ip",
   "admin_login_global",
+  "agent_search_ip",
+  "agent_search_global",
   "web_gate",
   "launchpad_search",
   "launchpad_discovery",
@@ -190,6 +192,7 @@ export interface RatePolicy {
 
 export interface RatePolicyRegistryOptions {
   oauth?: RateWindowPolicy;
+  agentSearchDailyCap?: number;
   /** Sponsor reservations per UTC day, platform-wide (`PRESALE_SPONSOR_DAILY_CAP`). */
   presaleSponsorDailyCap?: number;
   /** Sponsored executions per UTC day, platform-wide (`PRESALE_SPONSOR_EXEC_DAILY_CAP`). */
@@ -258,6 +261,10 @@ export function createRatePolicyRegistry(
   );
   const sponsorDaily = dailyCap(options.presaleSponsorDailyCap, DEFAULT_PRESALE_SPONSOR_DAILY_CAP);
   const sponsorExecDaily = dailyCap(options.presaleSponsorExecDailyCap, DEFAULT_PRESALE_SPONSOR_EXEC_DAILY_CAP);
+  const agentSearch = checkedWindow(
+    { limit: options.agentSearchDailyCap ?? 30, windowSeconds: 86_400 },
+    { maxLimit: 30, maxWindow: 86_400 },
+  );
   return Object.freeze({
     telegram: Object.freeze({
       bucket: "telegram", version: 1, subjectScope: "admission_or_session",
@@ -398,6 +405,7 @@ export function createRatePolicyRegistry(
       windows: WALLET_WINDOWS,
     }),
     ...WEB_ROUTE_RATE_POLICIES,
+    agent_search_global: singleWindow("agent_search_global", "global", [agentSearch]),
     ...PRESALE_RATE_POLICIES,
     presale_sponsor_global: presalePolicy("presale_sponsor_global", "global", sponsorDaily, 86_400),
     presale_sponsor_exec_global: presalePolicy("presale_sponsor_exec_global", "global", sponsorExecDaily, 86_400),
@@ -429,13 +437,17 @@ function singleWindow<Bucket extends RateBucket>(
 // standard-tier defaults, existing standard rows and CHECK constraint in 0127.
 export const PARTNER_STANDARD_LIMITS = Object.freeze({ requestsPerMinute: 300, requestsPerDay: 50_000 });
 
-const WEB_ROUTE_RATE_POLICIES: Readonly<Record<WebRouteRateBucket, RatePolicy>> = Object.freeze({
+const WEB_ROUTE_RATE_POLICIES: Readonly<Record<Exclude<WebRouteRateBucket, "agent_search_global">, RatePolicy>> = Object.freeze({
   admin_login_ip: singleWindow("admin_login_ip", "ip", [{ limit: 5, windowSeconds: 60 }]),
   admin_login_global: singleWindow("admin_login_global", "global", [{ limit: 100, windowSeconds: 60 }]),
   partner_read_global: singleWindow("partner_read_global", "global", [{ limit: 600, windowSeconds: 60 }]),
   partner_auth_ip: singleWindow("partner_auth_ip", "ip", [{ limit: 600, windowSeconds: 60 }]),
   // Bounds primary registry work before a key or preflight origin is trusted.
   partner_auth_global: singleWindow("partner_auth_global", "global", [{ limit: 3_000, windowSeconds: 60 }]),
+  agent_search_ip: singleWindow("agent_search_ip", "ip", [
+    { limit: 5, windowSeconds: 60 },
+    { limit: 10, windowSeconds: 86_400 },
+  ]),
   partner_read: singleWindow("partner_read", "api_key", [
     { limit: PARTNER_STANDARD_LIMITS.requestsPerMinute, windowSeconds: 60 },
     { limit: PARTNER_STANDARD_LIMITS.requestsPerDay, windowSeconds: 86_400 },

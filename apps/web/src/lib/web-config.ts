@@ -11,6 +11,7 @@ import { concurrencyFromEnvironment } from "@blast/server/lib/concurrency.ts";
 import { parseRelayConfig, type RelayConfig } from "@blast/server/private/relay-config.ts";
 
 import { readPresaleConfig, type PresaleConfig } from "../components/presale/config.ts";
+import { parseAgentSearchConfig, type AgentSearchConfig } from "../modules/agent-search/config.ts";
 import { boostsLinkUrl } from "./launchpad/boosts-link.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -51,6 +52,7 @@ export type WebConfig = Readonly<{
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
   liveSocket: LiveSocketConfig | null;
+  agentSearch: AgentSearchConfig;
 }>;
 
 /**
@@ -76,6 +78,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     presale: readPresaleConfig(environment),
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(environment, relay),
+    agentSearch: parseAgentSearchConfig(environment),
   };
 }
 

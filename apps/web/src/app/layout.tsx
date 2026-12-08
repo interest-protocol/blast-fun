@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { connection } from "next/server";
 import { LANDING_BRAND, SITE_NAME, SITE_ORIGIN, SITE_X_URL } from "#web/lib/site.ts";
 import { siteMetadata, siteViewport } from "#web/lib/site-metadata.ts";
+import { webConfig } from "#web/lib/server-config.ts";
 import { SiteAnalytics } from "#web/components/analytics/SiteAnalytics.tsx";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
@@ -13,7 +14,9 @@ import "@fontsource/vt323/400.css";
 import "./globals.css";
 import "#web/components/blast-ui/blast-ui.css";
 
-export const metadata: Metadata = siteMetadata();
+export function generateMetadata(): Metadata {
+  return siteMetadata(SITE_ORIGIN, webConfig().agentSearch !== null);
+}
 
 export const viewport: Viewport = siteViewport();
 

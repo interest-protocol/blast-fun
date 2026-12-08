@@ -22,6 +22,7 @@ import { isPartnerRequest, partnerResponseHeaders, PARTNER_KEY_HEADER } from "@b
 import { anonymousPartnerHeaders } from "@blast/server/modules/partner-api/v1/response.ts";
 import { applyPartnerBrowserHeaders } from "#web/lib/web-security/partner-response.ts";
 import { partnerV1Route, isRegionalPartnerRead } from "@blast/server/modules/partner-api/v1/paths.ts";
+import { AGENT_SEARCH_PATH } from "#web/modules/agent-search/config.ts";
 
 /**
  * `nonce: null` for the prerendered pages (`PRERENDERED_PAGES`), which the CDN
@@ -76,6 +77,10 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * older than 30 minutes.
  */
 export function proxy(request: NextRequest) {
+  // Public Markdown endpoint with its own admission and no first-party cookies.
+  if (request.nextUrl.pathname === AGENT_SEARCH_PATH) {
+    return NextResponse.next();
+  }
   // The dynamic regional route admits these reads before accessing data.
   // Forward the actual credential, never a spoofable authorization marker.
   if (isRegionalPartnerRead(request)) {

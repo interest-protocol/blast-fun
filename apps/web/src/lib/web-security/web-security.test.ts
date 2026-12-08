@@ -409,11 +409,13 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       partner_auth_global: { scope: "global", version: 1, windows: [{ limit: 3_000, windowSeconds: 60 }] },
       partner_read_global: { scope: "global", version: 1, windows: [{ limit: 600, windowSeconds: 60 }] },
       partner_read: { scope: "api_key", version: 1, windows: [{ limit: 300, windowSeconds: 60 }, { limit: 50_000, windowSeconds: 86_400 }] },
+      agent_search_ip: { scope: "ip", version: 1, windows: [{ limit: 5, windowSeconds: 60 }, { limit: 10, windowSeconds: 86_400 }] },
+      agent_search_global: { scope: "global", version: 1, windows: [{ limit: 30, windowSeconds: 86_400 }] },
     },
   );
   assert.equal(
     RATE_POLICY_REGISTRY_VERSION,
-    30,
+    31,
     "adding the trade quote bucket (15), the claim transaction's bucket (16), the server-built commit's bucket (17), the deposit's bucket (18), the cross-chain withdrawal's bucket (19), the coin page's market route buckets with WP3's bot-protection buckets (20), the sponsor's per-account daily share and wrong-signature count (21), the API key lookup and card image buckets (22), and the security review's per-IP wallet, recovery, owner-write, deposit-registration and failed-session buckets (23), PnL card publishing (24), partner reads (25), partner key lookups (26), shared partner admission (28), distributed registry admission (29), and isolated admin login buckets (30) bump the registry version",
   );
   // A wrong-signature count is keyed by the reservation alone.

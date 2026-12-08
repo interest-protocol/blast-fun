@@ -24,6 +24,7 @@ const SETUP = [
   ["apps/backend-api/test/partner-verifier-role.", { hooks: "runtime", redis: true }],
   ["apps/backend-api/test/", { redis: true, bun: true, timeout: 120000 }],
   ["apps/web/src/app/(launchpad)/coin/coin-route.", { redis: true }],
+  ["apps/web/src/modules/agent-search/search.integration.", { redis: true }],
   ["packages/core/src/lib/web-security/gateway-admission.", { redis: true, hooks: "runtime" }],
   ["packages/core/src/lib/web-security/redis-rate-limits.", { redis: true, hooks: "runtime" }],
   ["packages/core/src/modules/web-security/traffic-rate-limits.", { redis: true }],
@@ -181,6 +182,7 @@ function selfCheck() {
   const loader = "--import <root>/scripts/test-tsx-hooks.mjs";
   for (const [file, want] of [
     ["apps/web/src/app/(launchpad)/coin/coin-route.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} ${loader} --test --test-concurrency=1 --experimental-strip-types`],
+    ["apps/web/src/modules/agent-search/search.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} ${loader} --test --test-concurrency=1 --experimental-strip-types`],
     ["apps/web/src/components/social/blast-mode/workspace/PresalesData.integration.test.ts", `${db} ${loader} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/social/feed/feed.integration.test.ts", `${db} --import <root>/scripts/register-runtime-types.mjs --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/server/src/modules/read-routing/replica-streaming.integration.test.ts", "<root>/scripts/with-streaming-replica.sh node --no-warnings --test --experimental-strip-types"],

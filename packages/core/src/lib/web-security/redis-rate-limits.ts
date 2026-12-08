@@ -42,6 +42,8 @@ const REDIS_RATE_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "defillama_public_global",
   "admin_login_ip",
   "admin_login_global",
+  "agent_search_ip",
+  "agent_search_global",
   "partner_read",
   "partner_read_global",
   "partner_auth_ip",
