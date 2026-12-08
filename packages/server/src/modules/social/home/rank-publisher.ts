@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
+import { DEV_HOME_BOARD_MAX_BYTES } from "@blast/core/modules/social/contracts/app-home.ts";
+import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { HomeRankSource } from "./discover-shadow.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import {
@@ -12,9 +15,12 @@ const READ_BUDGET_MS = 6_000;
 // A delivery can outlive one slow read and a lease handoff. Its revision and
 // source floors stay durable when failed reads let the delivery itself expire.
 const FRESH_MS = 15_000;
+const TRENDING_SEED_FRESH_MS = 30_000;
 // Refresh a displayed positive without sending every checkpoint for an unchanged amount.
 const RECENT_VOLUME_REFRESH_MS = 20_000;
 export const HOME_RANK_POLL_MS = 2_000;
+export const devTrendingSeedKey = (namespace: string) =>
+  homeRankSnapshotKey(namespace, HOME_TRENDING_SEED_QUERY.window) + ":dev-seed:v1";
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -36,6 +42,7 @@ if previous[6] == ARGV[8] and redis.call('PEXPIRE', KEYS[3], ARGV[10]) == 1 then
   if previous[2] ~= ARGV[4] or previous[3] ~= ARGV[5] or previous[4] ~= ARGV[6] or previous[5] ~= ARGV[7] then
     redis.call('HSET', KEYS[2], 'clock', ARGV[4], 'dex', ARGV[5], 'market', ARGV[6], 'presale', ARGV[7])
   end
+  if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
   return 'unchanged'
 end
 -- Encode and size-check the prospective revision before entering Redis. Confirm it
@@ -44,6 +51,7 @@ if string.format('%.0f', tonumber(ARGV[2]) + 1) ~= ARGV[3] then return redis.err
 redis.call('HINCRBY', KEYS[2], 'revision', 1)
 redis.call('SET', KEYS[3], ARGV[9], 'PX', ARGV[10])
 redis.call('HSET', KEYS[2], 'clock', ARGV[4], 'dex', ARGV[5], 'market', ARGV[6], 'presale', ARGV[7], 'digest', ARGV[8])
+if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
 return 'published'
 `);
 
@@ -79,7 +87,7 @@ export function createHomeRankPublisher(options: Readonly<{
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
     signal.throwIfAborted();
     const readStarted = now();
-    const { snapshot: candidate, asOf } = await read(signal);
+    const { snapshot: candidate, asOf, trendingSeed } = await read(signal);
     signal.throwIfAborted();
     if (candidate.kind !== homeRankKind(window)) throw new Error("Unexpected Home rank window.");
     if (!visible()) return "disabled";
@@ -99,10 +107,20 @@ export function createHomeRankPublisher(options: Readonly<{
         Number(recent.usd) > 0 ? Math.floor(recent.as_of_ms / RECENT_VOLUME_REFRESH_MS) : null] };
     });
     const digest = createHash("sha256").update(JSON.stringify([snapshot.total, displayedRows])).digest("hex");
-    const result = await publish(redis, [lease, state, key], [
+    const keys = [lease, state, key];
+    const args = [
       holder, previous, String(revision), String(snapshot.clock_ms), String(snapshot.dex_clock_ms ?? -1),
       String(snapshot.market_checkpoint), String(snapshot.presale_checkpoint), digest, wire, String(ttl),
-    ]);
+    ];
+    if (trendingSeed && window === HOME_TRENDING_SEED_QUERY.window && trendingSeed.clock_ms === snapshot.clock_ms) {
+      const validated = homeCoinsPageReadSchema.safeParse(trendingSeed);
+      const seed = validated.success ? JSON.stringify(validated.data) : "";
+      if (seed && Buffer.byteLength(seed) <= DEV_HOME_BOARD_MAX_BYTES) {
+        keys.push(devTrendingSeedKey(namespace));
+        args.push(seed, String(Math.min(TRENDING_SEED_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1)));
+      }
+    }
+    const result = await publish(redis, keys, args);
     if (result === "published" || result === "unchanged" || result === "lost_lease" || result === "regressed") return result;
     throw new Error("Invalid rank publication outcome.");
   }

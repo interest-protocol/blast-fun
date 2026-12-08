@@ -22,7 +22,7 @@ import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
 import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
-import { openDevHomePublisherSource, withDevHomeBoard } from "./dev-home-publisher.ts";
+import { openDevHomePublisherSource, withDevHomeSnapshot } from "./dev-home-publisher.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
 import { logBackendListening } from "../logging.ts";
@@ -43,7 +43,18 @@ export function startBackend() {
     devHomeSource
       ? {
           ...PRIVATE_HANDLERS,
-          "app.home": withDevHomeBoard(redis, config.namespace, SOCIAL_HOME_HANDLERS["app.home"]),
+          "app.home": withDevHomeSnapshot(
+            redis,
+            config.namespace,
+            "launches",
+            SOCIAL_HOME_HANDLERS["app.home"],
+          ),
+          "social.home": withDevHomeSnapshot(
+            redis,
+            config.namespace,
+            "trending",
+            SOCIAL_HOME_HANDLERS["social.home"],
+          ),
         }
       : PRIVATE_HANDLERS,
   );
