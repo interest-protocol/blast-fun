@@ -37,7 +37,11 @@ const proSetSchema = z.object({
 });
 
 /** Where the set is shared; `null` keeps it in this process only. */
-export type ProSetStore = Readonly<{ get(): Promise<ProSet | null>; put(set: ProSet): Promise<void> }> | null;
+export type ProSetStore = Readonly<{
+  get(): Promise<ProSet | null>;
+  /** With `onlyIfAbsent`, the write is dropped when another process has stored a set since. */
+  put(set: ProSet, onlyIfAbsent?: boolean): Promise<void>;
+}> | null;
 
 type ProState = {
   store: ProSetStore;
@@ -62,8 +66,8 @@ function redisStore(): ProSetStore {
       const parsed = proSetSchema.safeParse(JSON.parse(raw));
       return parsed.success ? parsed.data : null;
     },
-    async put(set) {
-      await redis.execute(["SET", key, JSON.stringify(set), "PX", String(PRO_SET_MAX_AGE_MS)]);
+    async put(set, onlyIfAbsent = false) {
+      await redis.execute(["SET", key, JSON.stringify(set), "PX", String(PRO_SET_MAX_AGE_MS), ...(onlyIfAbsent ? ["NX"] : [])]);
     },
   };
 }
@@ -96,9 +100,11 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
     // A store outage keeps this process on its own set rather than losing it.
     const shared = await held.store.get().catch((error: unknown) => {
       observeMetric("social.home.pro_traders", { outcome: "store_unavailable", error: errorLabel(error) });
-      return null;
+      return undefined;
     });
     if (shared) { held.held = shared; held.published = true; }
+    // The store answered with no set (its key was lost): the held set goes back out on the next serve.
+    else if (shared === null && held.held) held.published = false;
   }
   return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
 }
@@ -115,7 +121,8 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
     const held = state();
     if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) {
       // The store had no set (it was down when this one was taken): publish it now.
-      if (!held.published && held.store) { await held.store.put(current); held.published = true; }
+      // Only into an empty key, so a set another process stored meanwhile is never overwritten.
+      if (!held.published && held.store) { await held.store.put(current, true); held.published = true; }
       return;
     }
     const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
@@ -131,8 +138,12 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
   }
 }
 
-/** The set's wallets whose owner is public and sharing now, so an account that goes private stops counting within a minute. */
-const PRO_WALLETS_SQL = namedWalletsSql("named_owner.account_id = ANY($1::uuid[])");
+/**
+ * The set's wallets whose owner is public, sharing and has a public
+ * portfolio now (the leaderboard's own opt-in), so an account that hides its
+ * profile or portfolio stops counting within a minute.
+ */
+const PRO_WALLETS_SQL = namedWalletsSql("named_owner.account_id = ANY($1::uuid[]) AND named_account.portfolio_public");
 const PRO_HOLDINGS_SQL = `SELECT cb.coin_type, cb.owner FROM chain_read_v1.coin_balances cb
   WHERE cb.coin_type = ANY($1::text[]) AND cb.owner = ANY($2::text[]) AND cb.balance > 0`;
 assertChainReadThroughViews(PRO_HOLDINGS_SQL);
