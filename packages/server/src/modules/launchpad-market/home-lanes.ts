@@ -87,6 +87,24 @@ export class HomeLaneFeed {
     this.#onStale = undefined;
   }
 
+  /** A body whose revision moved: a new snapshot reaches the listener; the same body only counts as seen. */
+  #read(json: string, revision: string): void {
+    if (json === this.#latest?.json) {
+      this.#revision = revision;
+      return this.#seen();
+    }
+    const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
+    // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
+    if (!result.success) return this.#age();
+    this.#seen();
+    this.#revision = revision;
+    // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
+    const latest = this.#latest?.snapshot;
+    if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return;
+    this.#latest = { json, snapshot: result.data };
+    this.#listener?.(result.data);
+  }
+
   async #poll(): Promise<void> {
     try {
       // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
@@ -100,21 +118,7 @@ export class HomeLaneFeed {
         this.#revision = "";
         return this.#setStale(true);
       }
-      if (json !== this.#latest?.json) {
-        const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
-        // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
-        if (!result.success) return this.#age();
-        this.#seen();
-        this.#revision = typeof revision === "string" ? revision : "";
-        // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
-        const latest = this.#latest?.snapshot;
-        if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return;
-        this.#latest = { json, snapshot: result.data };
-        this.#listener?.(result.data);
-        return;
-      }
-      this.#revision = typeof revision === "string" ? revision : "";
-      this.#seen();
+      this.#read(json, typeof revision === "string" ? revision : "");
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
       if (!this.#stopped) this.#age();
