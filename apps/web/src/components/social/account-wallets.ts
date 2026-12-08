@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+import type { SocialAccountWallet, SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { rememberedWalletName } from "#web/components/sign-in/wallet-sign-in-client.ts";
@@ -8,6 +10,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 
 import type { AccountSession } from "./account-selection";
+import { walletName } from "./settings/settings-model";
 import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { walletIdentityScope } from "./queries";
@@ -30,8 +33,34 @@ export function signInMethodName(user: PrivySession["user"]): string {
   return name;
 }
 
-export function walletSessionName(address?: string | null): string {
-  return (address && rememberedWalletName(address)) || "Sui wallet";
+export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null): string {
+  return (address && rememberedWalletName(address)) || (kind ? walletName(kind) : "Sui wallet");
+}
+
+export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null }>;
+
+/**
+ * The outside wallets the Wallets menu lists after the Privy wallet: each wallet the
+ * account lists that a browser wallet signs for (never an embedded one, never the Privy
+ * wallet itself), then the live wallet session's address when the list lacks it (a
+ * wallet-only sign-in, or a list still loading). Addresses are canonical, each once.
+ */
+export function outsideWalletRows(
+  wallets: readonly SocialAccountWallet[],
+  privyAddress: string | null | undefined,
+  sessionAddress: string | null | undefined,
+): readonly OutsideWalletRow[] {
+  const privy = privyAddress ? normalizeSuiAddress(privyAddress) : null;
+  const rows = new Map<string, OutsideWalletRow>();
+  for (const { address, kind } of wallets) {
+    const canonical = normalizeSuiAddress(address);
+    if (kind !== "embedded" && canonical !== privy && !rows.has(canonical)) rows.set(canonical, { address: canonical, kind });
+  }
+  if (sessionAddress) {
+    const canonical = normalizeSuiAddress(sessionAddress);
+    if (!rows.has(canonical)) rows.set(canonical, { address: canonical, kind: null });
+  }
+  return [...rows.values()];
 }
 
 export function useWalletSuiName(address?: string | null) {

@@ -1,0 +1,12 @@
+import { WalletMenuFrame } from "./WalletMenuFrame.tsx";
+import type { KitExample } from "./kit/catalog/example.ts";
+
+const examples: KitExample[] = [
+  { id: "wallet-menu-x-only", title: "Wallets menu: X only (press Wallets)", frame: "both", height: 520, render: () => <WalletMenuFrame state="x-only" /> },
+  { id: "wallet-menu-x-active", title: "Wallets menu: X active, Slush and Nightly linked", frame: "both", height: 520, render: () => <WalletMenuFrame state="x-active" /> },
+  { id: "wallet-menu-slush-active", title: "Wallets menu: Slush active (Disconnect on its row)", frame: "both", height: 520, render: () => <WalletMenuFrame state="slush-active" /> },
+  { id: "wallet-menu-switching", title: "Wallets menu: switching to Slush", frame: "both", height: 520, render: () => <WalletMenuFrame state="switching" /> },
+  { id: "wallet-menu-wallet-only", title: "Wallets menu: Slush sign-in only", frame: "both", height: 520, render: () => <WalletMenuFrame state="wallet-only" /> },
+];
+
+export default examples;
