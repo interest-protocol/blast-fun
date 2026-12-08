@@ -20,7 +20,7 @@ import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/phone/coin.t
 import type { PostHandlers } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import type { PostsSort } from "#web/components/blast-ui/blocks/home/posts/PostsPanel.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
