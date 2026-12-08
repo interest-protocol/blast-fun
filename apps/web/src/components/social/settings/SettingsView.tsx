@@ -53,6 +53,8 @@ export type SettingsViewProps = Readonly<{
   settings: SocialSettingsResponse | null;
   /** The account's wallets (`me.wallets`). */
   wallets: readonly SocialAccountWallet[];
+  /** The current account and its wallets are available independently of Settings. */
+  accountReady?: boolean;
   callsign: string | null;
   celebrate: boolean;
   /** This device's followed buy cards (`buyAlerts`). */
@@ -81,7 +83,7 @@ export type SettingsViewProps = Readonly<{
   loggingOut?: boolean;
 }>;
 
-function Group({ id, title, children, note }: Readonly<{ id: string; title: string; children: ReactNode; note?: string }>) {
+function Group({ id, title, children, note, busy }: Readonly<{ id: string; title: string; children: ReactNode; note?: string; busy?: boolean }>) {
   const phone = usePhoneLayout();
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -104,7 +106,7 @@ function Group({ id, title, children, note }: Readonly<{ id: string; title: stri
     </>
   );
   return (
-    <section aria-labelledby={phone ? undefined : id} className={styles.group}>
+    <section aria-busy={busy || undefined} aria-labelledby={phone ? undefined : id} className={styles.group}>
       {phone ? (
         <details className={styles.disclosure} id={id} ref={disclosure}>
           <DisclosureSummary>{title}</DisclosureSummary>
@@ -132,7 +134,7 @@ function Text({ title, sub, danger = false }: Readonly<{ title: string; sub?: Re
 /** A switch row: 60px under Appearance and Notifications, 68px (`tall`) where a line sits under the title. */
 function SwitchRow(props: Readonly<{ title: string; sub?: string; on: boolean | null; onChange(on: boolean): void; busy: boolean; disabled?: boolean; tall?: boolean }>) {
   return (
-    <div className={clsx(styles.row, props.tall && styles.tall)}>
+    <div aria-busy={props.busy || undefined} className={clsx(styles.row, props.tall && styles.tall)}>
       <Text sub={props.sub} title={props.title} />
       {props.busy ? <SkeletonText>Loading</SkeletonText> : props.on === null ? <span className={styles.unavailable}>Unavailable</span> : <Switch busy={false} disabled={props.disabled} label={props.title} on={props.on} onChange={props.onChange} />}
     </div>
@@ -252,6 +254,7 @@ export function SettingsView(input: SettingsViewProps) {
   const unavailable = mode === "visitor" || mode === "no-account";
   const settings = unavailable ? null : props.settings;
   const busy = mode === "loading";
+  const accountBusy = busy && !props.accountReady;
   const visitor = mode === "visitor";
   if (unavailable) props = { ...props, settings: null, wallets: [], callsign: null };
   if (visitor) props = {
@@ -265,7 +268,7 @@ export function SettingsView(input: SettingsViewProps) {
   return (
     // `data-surface`: the right column's card lines up with the top of this column, as the board draws it;
     // `data-shell-aside="settings"`: the board's 336px "Your wallet" column.
-    <div aria-busy={busy || undefined} className={styles.set} data-shell-aside="settings" data-surface="">
+    <div className={styles.set} data-shell-aside="settings" data-surface="">
       <Group id="settings-appearance" title="Appearance">
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
@@ -303,7 +306,7 @@ export function SettingsView(input: SettingsViewProps) {
 
       <PrivacySettings busy={busy} props={props} />
 
-      <WalletSettings props={props} busy={busy} />
+      <WalletSettings props={props} busy={accountBusy} />
 
       {mode === "error" ? (
         <EmptyState action={<Button onClick={props.onRetry} size="sm">Try again</Button>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
@@ -322,7 +325,7 @@ export function SettingsView(input: SettingsViewProps) {
             aria-busy={props.loggingOut || undefined}
             aria-label={props.callsign ? `Log out @${props.callsign}` : undefined}
             className={clsx(styles.row, styles.action, styles.dangerRow)}
-            disabled={busy || props.loggingOut}
+            disabled={accountBusy || props.loggingOut}
             onClick={props.onLogOut}
             type="button"
           >
@@ -337,7 +340,7 @@ export function SettingsView(input: SettingsViewProps) {
 
 function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
   return (
-    <Group id="settings-transactions" title="Transactions">
+    <Group busy={busy} id="settings-transactions" title="Transactions">
       <div className={clsx(styles.row, styles.tall)}>
         <Text title={COPY.holdCoin.title} />
         {busy ? <span aria-hidden="true" className={clsx(styles.skeleton, styles.fieldSize)} /> : (
@@ -377,7 +380,7 @@ function AccountOnly({ props, children }: Readonly<{ props: SettingsViewProps; c
 
 function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; busy: boolean }>) {
   return (
-    <Group id="settings-wallets" title="Wallets">
+    <Group busy={busy} id="settings-wallets" title="Wallets">
       {busy ? (
         <div className={clsx(styles.row, styles.tall, styles.wallet)}>
           <span aria-hidden="true" className={styles.walletIcon}>

@@ -120,7 +120,7 @@ function SocialShellContent({
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
   const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
-  useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
+  const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn,
@@ -165,6 +165,7 @@ function SocialShellContent({
       asideMini={<TrendingCoinStrip />}
       banner={banner}
       bridge={bridge}
+      onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
       onSoundToggle={setSound}

@@ -79,6 +79,7 @@ export type AppShellProps = Readonly<{
   renderAvatar?: RenderAvatar;
   headerActions?: Readonly<{ state: HeaderAccountState; switchingWallet: boolean; accountError?: string }>;
   accountMenuItems?: (closeMenu: () => void) => ReactNode;
+  onAccountMenuOpen?: () => void;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
   viewerError?: boolean;
@@ -431,6 +432,7 @@ function shellHeaderViewer({
 function ShellFrame({
   accountMenuItems,
   headerActions,
+  onAccountMenuOpen,
   signedIn,
   viewer,
   viewerLoading = false,
@@ -608,6 +610,7 @@ function ShellFrame({
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
+        onOpen={onAccountMenuOpen}
         onProfile={() => pushRoute(ownProfile)}
         onSettings={() => pushRoute(SETTINGS_PATH)}
         onInvites={() => pushRoute(INVITES_PATH)}

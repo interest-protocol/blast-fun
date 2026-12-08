@@ -1,7 +1,7 @@
 "use client";
 
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { adoptAccountSound, soundChangeMark } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
@@ -54,10 +54,10 @@ export function adoptAccountSettings(
 
 /**
  * One `GET /api/social/me/settings` per account per tab session, copied onto
- * the device (`adoptAccountSettings`); the settings page refreshes it on
- * every read. A visitor's choices stay on the device.
+ * the device (`adoptAccountSettings`). Opening the account menu warms the
+ * same private query for Settings. A visitor's choices stay on the device.
  */
-export function useAccountSettingsSync(accountId: string | null, getAccessToken: TokenSource | undefined): void {
+export function useAccountSettingsSync(accountId: string | null, getAccessToken: TokenSource | undefined): () => void {
   const client = useAppQueryClient();
   const tokens = useRef(getAccessToken);
   useEffect(() => {
@@ -79,4 +79,8 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
     );
     return () => controller.abort();
   }, [accountId, client]);
+
+  return useCallback(() => {
+    if (accountId && getAccessToken) void client.prefetchQuery(settingsQuery(getAccessToken, accountId));
+  }, [accountId, client, getAccessToken]);
 }
