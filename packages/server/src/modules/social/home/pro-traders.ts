@@ -90,7 +90,8 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
   const held = state();
   if (held.store && (fresh || nowMs - held.checkedMs >= PRO_SET_RECHECK_MS)) {
     held.checkedMs = nowMs;
-    const shared = await held.store.get();
+    // A store outage keeps this process on its own set rather than losing it.
+    const shared = await held.store.get().catch(() => null);
     if (shared) held.held = shared;
   }
   return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
