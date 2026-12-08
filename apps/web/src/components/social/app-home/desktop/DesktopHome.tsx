@@ -309,11 +309,6 @@ type HomeKeysInput = Readonly<{
 }>;
 
 /**
- * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
- * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
- * Returns what the last key did, for the dock to read out.
- */
-/**
  * Open state that belongs to the slot it opened in: a new slot (tab, view or lane) closes it, so a
  * popover that unmounted while open never reopens by itself on a later visit.
  */
@@ -323,6 +318,11 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
   return [openIn === slot, (open: boolean) => setOpenIn(open ? slot : null)] as const;
 }
 
+/**
+ * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
+ * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
+ * Returns what the last key did, for the dock to read out.
+ */
 function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();
