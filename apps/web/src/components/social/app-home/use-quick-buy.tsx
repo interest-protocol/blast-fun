@@ -7,6 +7,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -19,13 +20,15 @@ import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
-import { useHomeWalletPortfolio } from "./use-trading-portfolio";
+import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 type Runner = typeof QuickBuyRunner;
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
+
+export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
@@ -43,11 +46,11 @@ function quickBuyError(id: string, text: string, code: string) {
  * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
-export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void; runner: ReactNode }> {
+export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; runner: ReactNode; walletPending: boolean }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address } = useHomeWalletPortfolio();
+  const { address, walletPending } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -87,7 +90,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  const tap = (buy: RowBuy, coin: TapCoin, source: QuickBuyJob["source"] = "board") => {
+  const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
     const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
     if (step === "signIn") {
@@ -139,5 +142,9 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     });
   };
 
-  return { tap, runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null };
+  return {
+    tap: walletPending ? showQuickBuyWalletPending : tap,
+    walletPending,
+    runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
+  };
 }
