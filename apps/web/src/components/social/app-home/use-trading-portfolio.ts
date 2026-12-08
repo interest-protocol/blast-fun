@@ -37,9 +37,9 @@ export function useHomeWalletIdentity(enabled = true) {
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
-  const fixedBySignIn = signInFixes({ active, ready: status === "ready", walletCount, signerRead: lookUpSigner && identity.isSuccess, verified });
   const { reconnect, reconnected, reconnecting } = useWalletReconnect({
-    client, scope, refresh, address, rereadSigner: lookUpSigner ? () => identity.refetch({ throwOnError: true }) : null,
+    client, scope, refresh, address, identity, lookUpSigner,
+    fixedBySignIn: { active, ready: status === "ready", walletCount, verified },
   });
   return {
     address,
@@ -57,7 +57,7 @@ export function useHomeWalletIdentity(enabled = true) {
     }),
     reconnect,
     /** A reconnect ran and the account still has no wallet that signs here: reading again will not fix it. */
-    reconnected: reconnected && !address && fixedBySignIn,
+    reconnected,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
@@ -87,12 +87,15 @@ export function signInFixes({ active, ready, walletCount, signerRead, verified }
  * rechecks never blink the ⚡ or the portfolio. A wallet that checks out ends the episode, so a later
  * mismatch gets its own reconnect first.
  */
-function useWalletReconnect({ client, scope, refresh, address, rereadSigner }: Readonly<{
+function useWalletReconnect({ client, scope, refresh, address, identity, lookUpSigner, fixedBySignIn }: Readonly<{
   client: ReturnType<typeof useAppQueryClient>;
   scope: ReturnType<typeof walletIdentityScope>;
   refresh: () => void;
   address: string | undefined;
-  rereadSigner: (() => Promise<unknown>) | null;
+  /** The signer read: reread on the tap only while the account has a signer to look up. */
+  identity: Readonly<{ isSuccess: boolean; refetch: (options: { throwOnError: true }) => Promise<unknown> }>;
+  lookUpSigner: boolean;
+  fixedBySignIn: Omit<Parameters<typeof signInFixes>[0], "signerRead">;
 }>) {
   const reconnectKey = [...queryKeys.me.walletIdentity(scope), "reconnect"] as const;
   const reconnecting = useIsMutating({ mutationKey: reconnectKey }, client) > 0;
@@ -104,14 +107,19 @@ function useWalletReconnect({ client, scope, refresh, address, rereadSigner }: R
       // A read that fails rejects, so the reconnect fails rather than passing for a finished check.
       await Promise.all([
         client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false, throwOnError: true }),
-        rereadSigner?.(),
+        lookUpSigner ? identity.refetch({ throwOnError: true }) : null,
       ]);
     },
   }, client);
   useEffect(() => {
     if (address) reset();
   }, [address, reset]);
-  return { reconnect: (onError?: () => void) => mutate(undefined, { onError }), reconnected, reconnecting };
+  const stuck = signInFixes({ ...fixedBySignIn, signerRead: lookUpSigner && identity.isSuccess });
+  return {
+    reconnect: (onError?: () => void) => mutate(undefined, { onError }),
+    reconnected: reconnected && !address && stuck,
+    reconnecting,
+  };
 }
 
 function embeddedWalletAddress(wallets: readonly { kind: string; address: string }[] | undefined, directSession: boolean) {
