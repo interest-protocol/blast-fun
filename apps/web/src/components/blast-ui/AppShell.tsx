@@ -2,7 +2,7 @@
 
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
-import { Button, ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
@@ -221,7 +221,7 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
       <div className={styles.homeHeaderDesktop}>
-        <DesktopHeader account={null} accountState="loading" buy={null} launch={{ href: LAUNCH_PATH }} streamingFallback />
+        <DesktopHeader account={null} accountState="loading" buy={null} />
       </div>
       <div className={styles.homeHeaderPhone}>
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
@@ -245,7 +245,7 @@ function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean
   );
 }
 
-/** The top bar's right side: the wallet pill (or the account's state), Launch and the account. */
+/** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
 function TopbarEnd({ account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
@@ -259,12 +259,6 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
   signedIn: boolean;
   wallet: Omit<Parameters<typeof ShellWallet>[0], "size">;
 }) {
-  const launch = (
-    <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} data-header-launch={headerActions ? "" : undefined} href={LAUNCH_PATH} prefetch size="chip" variant="primary">
-      <PlusIcon />
-      Launch
-    </ButtonLink>
-  );
   const profile = (
     <TopbarAccount
       handle={handle}
@@ -281,11 +275,10 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
     />
   );
   if (!headerActions) {
-    return <>{account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}{launch}{profile}</>;
+    return <>{account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}{profile}</>;
   }
   return (
     <div className={styles.headerActions} data-header-actions="">
-      {launch}
       <div className={styles.headerAccount} data-header-account={headerActions.state}>
         {headerActions.state === "loading" ? (
           <><span data-header-wallet=""><HeaderWalletSkeleton /></span><span data-header-profile=""><HeaderPendingProfile /></span></>
@@ -513,6 +506,10 @@ function ShellFrame({
           <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
             <RailLabel>Blast</RailLabel>
+          </Link>
+          <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} href={LAUNCH_PATH} prefetch>
+            <PlusIcon />
+            <RailLabel>Launch</RailLabel>
           </Link>
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
           <Button variant="nav" aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")}>
