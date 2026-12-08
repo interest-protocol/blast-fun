@@ -4,7 +4,7 @@ import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
-import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
@@ -149,4 +149,21 @@ export const appHomeSchema = z.strictObject({
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
+
+/**
+ * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
+ * shown. A read whose trade time misses some venues (a DEX pool's swaps) counts as traded unless its 24h
+ * volume is zero. Home and the coin page share this rule.
+ */
+export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "volume_usd" | "activity">, clockMs: number): boolean {
+  if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
+  return coin.activity.window === "24h" ? Number(coin.volume_usd ?? 0) === 0 : coin.last_trade_ms !== null;
+}
+
+/** The coin without the 24h change when {@link quietForDay}. */
+export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "volume_usd" | "activity" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
+  if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
+  const { change_24h_from_ms, ...rest } = coin;
+  return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;
+}
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

@@ -210,6 +210,18 @@ test("live figures: a newer display price moves the market cap with it, also on 
   assert.equal(live.marketCapUsd, "30000.00");
 });
 
+test("live figures: a coin with no trade in a day shows no 24h change, even from the price stream; a traded one keeps it", () => {
+  const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, to_ms: NOW };
+  const quiet = coin("q", { activity: day, last_trade_ms: NOW - 2 * 86_400_000, change_24h_bps: -130 });
+  assert.equal(liveFigures(quiet).changeBps, null, "the read's drift is hidden");
+  const unknown = coin("u", { activity: day, last_trade_ms: null, volume_usd: "0.00", change_24h_bps: -130 });
+  assert.equal(liveFigures(unknown).changeBps, null, "no trade time and no volume: quiet too");
+  const dex = coin("d", { activity: day, last_trade_ms: null, volume_usd: "461.42", change_24h_bps: 729 });
+  assert.equal(liveFigures(dex).changeBps, 729, "a DEX coin with volume but no trade time keeps its move");
+  const traded = coin("t", { activity: day, last_trade_ms: NOW - 3_600_000, change_24h_bps: 420 });
+  assert.equal(liveFigures(traded).changeBps, 420);
+});
+
 test("ring: fills with progress, gold from 90 %, none once graduated", () => {
   assert.deepEqual(ringOf(null, "new"), { fill: 0, gold: false });
   assert.deepEqual(ringOf(4_250, "new"), { fill: 42.5, gold: false });

@@ -9,9 +9,10 @@ import {
   type AppHomeCoin,
   type AppHomeLinks,
   httpsUrlSchema,
+  withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
@@ -46,7 +47,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no floor: the column answers "closest to
+ * the fullest curves its base holds (no progress floor, but `readAppHome` drops one under the cut with no trade in a day: the column answers "closest to
  * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
@@ -344,12 +345,15 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       const coin = byKey.get(candidate.facts.presale_id ?? candidate.facts.coin_type);
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
+      // A curve under the cut is only "closest to graduating" while it still trades: one quiet for a day is not (ours).
+      if (column === "graduating" && (row.progress_bps ?? 0) < APP_HOME_PROGRESS_CUT_BPS
+        && (row.last_trade_ms ?? 0) <= oldest.bounds.clockMs - HOME_WINDOW_MS["24h"]) return [];
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
-      return [{ ...row,
+      return [withoutQuietChange({ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
-      }];
+      }, oldest.bounds.clockMs)];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };
