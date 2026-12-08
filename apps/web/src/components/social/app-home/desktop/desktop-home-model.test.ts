@@ -288,10 +288,11 @@ test("a Trending header and its sort chip are one control", () => {
   for (const sort of Object.values(HEADER_SORTS)) assert.ok(TRENDING_SORTS.some((option) => option.value === sort), sort);
   assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
   assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
-  assert.equal(sortOfHeader("marketCap", "vol"), "volume");
+  assert.equal(sortOfHeader("marketCap", "vol"), "trending", "Volume is Trending's own order");
+  assert.equal(headerOfSort("trending"), "vol", "so Trending shows on the Volume header");
+  assert.equal(sortOfHeader("trending", "vol"), "trending", "and pressing it again keeps Trending");
   assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
-  assert.equal(headerOfSort("trending"), null, "Trending and Newest are chip-only");
-  assert.equal(headerOfSort("newest"), null);
+  assert.equal(headerOfSort("newest"), null, "Newest is chip-only");
 });
 
 test("board coins: every lane's row as a search view and a swap market; a curve coin carries its launch", () => {

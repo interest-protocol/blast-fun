@@ -124,13 +124,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
   const [menuOpen, setMenuOpen] = useState(false);
-  // The open Filters belongs to the slot it opened in: a new tab, view or lane closes it, so a
-  // popover that unmounted while open never reopens by itself on a later visit.
-  const filtersSlot = `${tab}:${home.view}:${home.lane}`;
-  const [filtersOpenIn, setFiltersOpenIn] = useState<string | null>(null);
-  if (filtersOpenIn !== null && filtersOpenIn !== filtersSlot) setFiltersOpenIn(null);
-  const filtersOpen = filtersOpenIn === filtersSlot;
-  const setFiltersOpen = (open: boolean) => setFiltersOpenIn(open ? filtersSlot : null);
+  const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -319,6 +313,16 @@ type HomeKeysInput = Readonly<{
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the dock to read out.
  */
+/**
+ * Open state that belongs to the slot it opened in: a new slot (tab, view or lane) closes it, so a
+ * popover that unmounted while open never reopens by itself on a later visit.
+ */
+function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] {
+  const [openIn, setOpenIn] = useState<string | null>(null);
+  if (openIn !== null && openIn !== slot) setOpenIn(null);
+  return [openIn === slot, (open: boolean) => setOpenIn(open ? slot : null)] as const;
+}
+
 function useHomeKeys({ keys, home, viewable, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();

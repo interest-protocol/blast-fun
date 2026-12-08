@@ -142,19 +142,20 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
 
 /**
  * The Trending table's headers that are also a sort chip: the window's change is Gainers, Volume is
- * Volume, Market cap is Market cap. Trending and Newest stay chip-only. A header and its chip are one
- * control: either one picks the sort. Volume and Market cap read that order from the server; Gainers
- * reads Trending's order and ranks it by the window's move in the browser (the read has no gainers order).
+ * Trending (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only.
+ * A header and its chip are one control: either one picks the sort. Trending and Market cap read that
+ * order from the server; Gainers reads Trending's order and ranks it by the window's move in the
+ * browser (the read has no gainers order).
  */
-export const HEADER_SORTS = { c1: "gainers", vol: "volume", mc: "marketCap" } as const satisfies Partial<Record<TrendingColumn, string>>;
+export const HEADER_SORTS = { c1: "gainers", vol: "trending", mc: "marketCap" } as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
-/** The header the chosen sort shows on, highest first; null for a chip-only sort. */
+/** The header the chosen sort shows on, highest first; null for a chip-only sort (Newest). */
 export function headerOfSort(sort: string): HeaderSortColumn | null {
   return (Object.keys(HEADER_SORTS) as HeaderSortColumn[]).find((key) => HEADER_SORTS[key] === sort) ?? null;
 }
 
-/** A header press: its sort, or back to Trending when that sort is already on. */
+/** A header press: its sort, or back to Trending (the Volume header) when that sort is already on. */
 export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
   return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
 }
