@@ -274,6 +274,7 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   const info = console.info;
   const metricsMode = process.env.MISSION_CONTROL_METRICS;
   try {
+    // With MISSION_CONTROL_METRICS unset, metrics print as JSON lines on console.info.
     delete process.env.MISSION_CONTROL_METRICS;
     console.info = (line: string) => { metrics.push(line); };
     assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
