@@ -156,6 +156,11 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
   };
 }
 
+/** A press on this route signs a trade (a presale join only opens its sheet), so it waits for the signing wallet. */
+export function buySigns(route: HomeBuyRoute): boolean {
+  return route !== "join";
+}
+
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
@@ -172,7 +177,7 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay) },
+    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
 }
 

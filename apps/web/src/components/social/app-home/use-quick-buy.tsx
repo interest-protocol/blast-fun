@@ -57,7 +57,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address, walletPending } = useHomeWalletIdentity();
+  const { address, walletPending, reconnect } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -100,10 +100,12 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
     const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
-    if (step === "signIn") {
-      // A session still restoring may be a signed-in trader: wait for it rather than offer sign-in.
-      if (walletPending) showQuickBuyWalletPending();
-      else if (!run("openSignIn")) router.push(gate.signInHref);
+    // A session still restoring may be a signed-in trader or a guest: offer neither sign-in nor a
+    // wallet wait to a presale join, which opens its trade sheet (that sheet asks a guest to sign in);
+    // a buy that signs waits for the wallet below.
+    const restoring = step === "signIn" && walletPending;
+    if (step === "signIn" && !restoring) {
+      if (!run("openSignIn")) router.push(gate.signInHref);
       return;
     }
     if (step === "wait") return;
@@ -122,7 +124,10 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     }
     const walletAddress = coin.walletAddress ?? address;
     if (!walletAddress) {
-      quickBuyError("quick-buy-wallet", "Your Blast wallet is unavailable. Try again.", "blast_wallet_missing");
+      // The signer is not one the account lists, or its read failed: read both again. The ⚡ waits
+      // while they load, and the next tap buys once the wallet checks out.
+      reconnect();
+      kitToast({ tone: "neutral", text: "Reconnecting your Blast wallet. Try again in a moment.", wrapText: true }, { id: "quick-buy-wallet" });
       return;
     }
     active.current.add(key);

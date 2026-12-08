@@ -68,7 +68,7 @@ export type DesktopPortfolioCoin = Readonly<{
    * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ 5 ⬡").
    * Left out for the wallet's own SUI and USDC: they are cash, so that row sells and buys nothing.
    */
-  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean }>;
+  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean; signs?: boolean }>;
   sellBusy?: boolean;
   sellOut?: PayCoin;
   sellDisabled?: boolean;
@@ -364,7 +364,7 @@ function Actions({ coin, portfolio }: Readonly<{ coin: DesktopPortfolioCoin; por
     <span className={`pf-a ${styles.actions}`}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
-        onClick={() => portfolio.onBuy(coin.key)} />
+        onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} />
     </span>
   );
 }

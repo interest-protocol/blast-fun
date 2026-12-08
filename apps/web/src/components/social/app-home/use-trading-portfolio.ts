@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
@@ -18,7 +19,7 @@ const noToken = async () => null;
 
 export function useHomeWalletIdentity(enabled = true) {
   const viewer = useSocialViewer();
-  const { account, status } = useSocialAccount();
+  const { account, status, refresh } = useSocialAccount();
   const client = useAppQueryClient();
   const hydrated = useHydrated();
   const wallets = account?.wallets;
@@ -34,6 +35,13 @@ export function useHomeWalletIdentity(enabled = true) {
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
+  const { refetch } = identity;
+  // A signer the account does not list, or a failed read: read both again, so a wallet linked since
+  // the last read, or a passing error, clears without a reload.
+  const reconnect = useCallback(() => {
+    refresh();
+    if (lookUpSigner) void refetch();
+  }, [lookUpSigner, refetch, refresh]);
   return {
     address,
     pending,
@@ -45,8 +53,9 @@ export function useHomeWalletIdentity(enabled = true) {
       sessionPending: enabled && hydrated && viewer.sessionPending === true,
       status,
       walletCount,
-      signerPending: identity.isPending,
+      signerPending: identity.isPending || identity.isFetching,
     }),
+    reconnect,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };

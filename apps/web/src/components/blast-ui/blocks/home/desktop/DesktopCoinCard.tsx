@@ -184,7 +184,7 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
         // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
         <span className={clsx("gc-qb", quickSell && tradeStyles.card)} data-long-preset={(quickBuy.amount?.length ?? 0) > 8 || undefined}>
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-            disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+            disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
             onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
           {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
         </span>

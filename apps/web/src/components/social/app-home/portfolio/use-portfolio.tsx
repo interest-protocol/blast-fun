@@ -36,6 +36,7 @@ import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { NOT_SOLD, quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import type { HomeController } from "../use-home-controller";
+import type { QuickBuyTap } from "../use-quick-buy";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
@@ -75,7 +76,6 @@ function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): Readonl
 }
 
 type Runner = typeof SellRunner;
-type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
 
 /** The wallet's own money actions (the wallet owns these flows). */
 export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge: () => void }>;
@@ -83,7 +83,7 @@ export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () =>
 export type PortfolioInput = Readonly<{
   home: HomeController;
   /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
-  tap: (buy: RowBuy, coin: TapCoin, source: "portfolio") => void;
+  tap: QuickBuyTap;
   /** The screen's live board (`useHomeBoard`): its rows' streamed prices move the coins they list. */
   board: Readonly<{ board: Board | null; figuresOf: (coin: AppHomeCoin) => LiveFigures }> | null;
   /** The wallet's pay coin balances in atoms (`usePayBalances`). */
@@ -417,7 +417,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled },
+      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
       sellDisabled: !trading || owner === null,
@@ -506,11 +506,11 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
  * The ⚡'s button, as the board draws it: the amount and the coin one tap spends ("⚡ 5 ⬡"), and
  * the words that say so in full, or why it cannot. Without an amount it is the plain "Buy" button.
  */
-function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean }> {
+function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean; signs: boolean }> {
   const name = coin.name ?? coin.symbol;
-  if (!buy) return { label: `Buy ${name}`, disabled: false };
+  if (!buy) return { label: `Buy ${name}`, disabled: false, signs: false };
   // One wording for every bolt on Home, so a short one says what the wallet holds here too.
-  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough };
+  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs ?? false };
 }
 
 /**

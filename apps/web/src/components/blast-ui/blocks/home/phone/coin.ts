@@ -63,6 +63,8 @@ export type PhoneQuickBuy = Readonly<{
   enough: boolean;
   /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
   held?: string | null;
+  /** True when a press signs a trade, so it waits for the signing wallet; a presale join opens its sheet and never waits. */
+  signs?: boolean;
 }>;
 
 /**

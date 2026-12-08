@@ -76,7 +76,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   return (
     <QuickBuyDock place="row">
       <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
         onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>

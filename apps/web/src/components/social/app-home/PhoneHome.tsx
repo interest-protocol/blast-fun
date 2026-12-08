@@ -194,7 +194,7 @@ type TabProps = Readonly<{
   home: HomeController;
   nowMs: number;
   trading: boolean;
-  tap: (buy: RowBuy, coin: PhoneCoin) => void;
+  tap: QuickBuyTap;
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The live portfolio summary: the header's wallet pill. */
   portfolio: PortfolioSummaryState;

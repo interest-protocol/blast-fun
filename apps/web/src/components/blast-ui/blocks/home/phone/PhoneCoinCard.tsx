@@ -2,12 +2,12 @@
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useContext, useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
+import { QUICK_BUY_WALLET_PENDING_TEXT, useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -88,7 +88,7 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
   onQuickBuy: PhoneCoinCardProps["onQuickBuy"];
   quickBuy: PhoneQuickBuy;
 }>) {
-  const walletPendingDescription = useContext(QuickBuyWalletPending);
+  const walletPendingDescription = useQuickBuyWait(quickBuy.signs ?? false);
   const walletPending = walletPendingDescription !== null;
   const label = quickBuyLabel(quickBuy, coin.name);
   return (

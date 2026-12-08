@@ -1,10 +1,10 @@
 "use client";
 
-import { useContext, type MouseEventHandler, type ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "./quick-buy-wallet.ts";
+import { QUICK_BUY_WALLET_PENDING_TEXT, useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
 export type QuickBuyProps = Readonly<{
@@ -25,6 +25,8 @@ export type QuickBuyProps = Readonly<{
   busy?: boolean;
   /** Muted styling for an unavailable trade. When present, the handler explains why. */
   disabled?: boolean;
+  /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
+  signs?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -32,8 +34,8 @@ export type QuickBuyProps = Readonly<{
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
-  const walletPendingDescription = useContext(QuickBuyWalletPending);
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, onClick }: QuickBuyProps) {
+  const walletPendingDescription = useQuickBuyWait(signs);
   const walletPending = walletPendingDescription !== null;
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";

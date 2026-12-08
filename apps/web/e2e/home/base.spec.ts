@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, VIEWER, waitForToast, type Frame } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -693,6 +693,31 @@ for (const frame of FRAMES) {
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
     await expectTradeReceipt(home.page, /Bought MOON/, request, "suivision");
+  });
+
+  test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, unlistedSignerReads: 1 });
+    await showRow(home.page, frame, "MOON");
+    await home.row("MOON").waitFor();
+    await home.live();
+    const buy = home.buyButton("MOON");
+    const listed = home.page.waitForResponse(async (response) => new URL(response.url()).searchParams.get("identity") === "1"
+      && (await response.json().catch(() => null))?.address === VIEWER.address);
+    if (frame === "phone") await buy.tap();
+    else {
+      await home.row("MOON").hover();
+      await buy.click();
+    }
+    await waitForToast(home.page, /Reconnecting your Blast wallet/);
+    assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
+    assert.deepEqual(home.wallet.requests(), []);
+    assert.deepEqual(await stub.trades(), []);
+    // The tap read the signer again; this time the account lists it, so the next tap buys.
+    await listed;
+    await home.quickBuy("MOON");
+    await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await eventually(async () => (await stub.trades()).some((trade) => trade.kind === "execute"), "the second tap bought");
   });
 
   test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {

@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { QuickBuy } from "./QuickBuy.tsx";
+import { QuickBuyWalletPending } from "./quick-buy-wallet.ts";
+
+/**
+ * While the signing wallet loads, only a ⚡ that signs shows the waiting look. A presale join opens
+ * its sheet at once, so it keeps its live look and its own label.
+ */
+test("only a ⚡ that signs waits for the signing wallet", () => {
+  const render = (signs: boolean) => renderToStaticMarkup(
+    <QuickBuyWalletPending value="wallet-wait">
+      <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} signs={signs} />
+    </QuickBuyWalletPending>,
+  );
+  const signing = render(true);
+  assert.match(signing, /data-unavailable="true"/);
+  assert.match(signing, /aria-describedby="wallet-wait"/);
+  assert.match(signing, /title="Loading your Blast wallet"/);
+  const join = render(false);
+  assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
+  assert.match(join, /title="Quick buy 2 SUI of Cat"/);
+});
