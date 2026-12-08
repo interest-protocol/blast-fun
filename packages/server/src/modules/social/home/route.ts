@@ -171,7 +171,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
       const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
-      const includeDexHour = includeDexSwaps && params.get(HOME_DEX_HOUR_PARAM) === "1";
+      // Only a day read counts the hour, so only a day read keys on it.
+      const includeDexHour = includeDexSwaps && query.window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
       const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
