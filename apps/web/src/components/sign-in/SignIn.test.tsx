@@ -123,7 +123,7 @@ test("UI-08: as a sheet it is a labelled modal dialog with a Close button", () =
       <SignInContent state={SIGN_IN_IDLE} walletAvailable />
     </Sheet>,
   );
-  assert.match(html, /<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="blast-sign-in-title" aria-modal="true" class="sheet" open="" tabindex="-1">/);
+  assert.match(html, /<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="blast-sign-in-title" aria-modal="true" class="k-glass-thick sheet" open="" tabindex="-1">/);
   assert.ok(new JSDOM(html).window.document.querySelector('dialog button.close[aria-label="Close"][type="button"]'));
   assert.equal(render(<Sheet labelledBy="x" onRequestClose={() => undefined} open={false}><p>hidden</p></Sheet>), "");
 });
