@@ -73,9 +73,12 @@ export type LiveCoin = Readonly<{
   stats: LiveCoinStats | null;
   /** The stream is live on the chart's pool: its lists need no timer. */
   live: boolean;
+  /** The stream is still connecting, so its first stats may yet arrive; false once it is live or has failed. */
+  joining: boolean;
 }>;
 
-const IDLE: LiveCoin = { stats: null, live: false };
+const IDLE: LiveCoin = { stats: null, live: false, joining: false };
+const JOINING: LiveCoin = { stats: null, live: false, joining: true };
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -100,7 +103,7 @@ export function useLiveCoin(request: Readonly<{
     if (!hub || !coin) return;
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
-    const publish = () => setShown({ key, value: { stats, live: state === "live" } });
+    const publish = () => setShown({ key, value: { stats, live: state === "live", joining: state === null || state === "connecting" } });
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
@@ -123,5 +126,6 @@ export function useLiveCoin(request: Readonly<{
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
-  return enabled && shown?.key === key ? shown.value : IDLE;
+  if (!enabled || !coin || !poolList) return IDLE;
+  return shown?.key === key ? shown.value : JOINING;
 }

@@ -222,11 +222,11 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
 }
 
 /** A pool coin's price row, with Home's 24h move for the coin as a bonding coin's row has it (`useHomeDayChange`). */
-function PoolMarketPrice({ coinType, streamed, streamEnabled, ...price }: Omit<Parameters<typeof MarketPrice>[0], "changeBps" | "coinType"> & Readonly<{
-  coinType: string | null; streamed: LiveCoinStats | null; streamEnabled: boolean;
+function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<Parameters<typeof MarketPrice>[0], "changeBps" | "coinType"> & Readonly<{
+  coinType: string | null; streamed: LiveCoinStats | null; streamJoining: boolean;
 }>) {
   const read = price.read?.price != null ? price.read : null;
-  const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamEnabled);
+  const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamJoining);
   return <MarketPrice {...price} changeBps={changeBps} />;
 }
 
@@ -510,7 +510,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const priceRead = useChartPriceRead(poolKey, null, page.launchId);
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
-  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null && !live.live);
+  const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, live.joining);
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
@@ -685,11 +685,12 @@ function useKeptLaunch(coinType: string | null, launchedMs: number | null | unde
  * Home's day open as Home revalues its own row (`coinAtPrice`) while that open is current. Undefined while it is
  * still being read (the slot is held); null when there is none.
  */
-function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamEnabled: boolean): number | null | undefined {
+function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | null, units: PriceUnits | null, price: ChartPriceUpdate | null, streamJoining: boolean): number | null | undefined {
   const { coin, stats, isLoading } = useHomeCoin(coinType, streamed);
   const rate = useCoinPriceCurrency()?.rate;
   if (stats?.changeBps != null) return stats.changeBps;
-  if (!coin) return isLoading || (streamEnabled && !stats) ? undefined : null;
+  // Held while Home's read or the stream's first stats may still come; a quiet or failed stream shows no move.
+  if (!coin) return isLoading || (streamJoining && !stats) ? undefined : null;
   const asOf = price?.provenance.timestampMs;
   if (!price || !units || !rate || asOf == null) return coin.change_24h_bps;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
@@ -820,7 +821,6 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const liveScreen = useLiveScreen();
   const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
@@ -831,7 +831,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <ChartCard head={<CoinChartHeader
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamEnabled={liveScreen && !live.live} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
+                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
                 metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
