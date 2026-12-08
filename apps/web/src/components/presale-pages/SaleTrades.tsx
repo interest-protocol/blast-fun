@@ -128,7 +128,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   const key = useMemo(() => queryKeys.home.presaleTrades(presaleId, minUsd), [presaleId, minUsd]);
   const pending = useRef<FreshnessHint | undefined>(undefined);
   const hiddenAt = useRef(-Infinity);
-  const { data, isPending, refetch } = useQuery<TradeRead>({
+  const { data, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
     queryKey: key,
     async queryFn({ signal }) {
       const target = pending.current;
@@ -192,7 +192,10 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const latest = !streamed || compareEventCursors(frame.cursor, streamed) > 0 ? frame.cursor : streamed;
       const row = streamedRow(frame, sale);
       // A tiny trade, or dust while filtered, never takes a row: it only marks the trade seen, so its hint asks for no read.
-      if (isHomeTradeUnderDollar(row.event.quote, tradeFloor(minUsd !== null))) return previous && { ...previous, streamed: latest, traded: true };
+      // A tiny trade never shows, even with the switch off, so only dust marks the window as traded.
+      if (isHomeTradeUnderDollar(row.event.quote, tradeFloor(minUsd !== null))) {
+        return previous && { ...previous, streamed: latest, traded: previous.traded || !isHomeTradeUnderDollar(row.event.quote, tradeFloor(false)) };
+      }
       return {
         rows: [row, ...known].sort((a, b) => compareEventCursors(b.position, a.position)).slice(0, Math.max(LIMIT, known.length)),
         clockMs: previous?.clockMs ?? 0,
@@ -246,7 +249,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
     };
   }, [client, coinType, key, presaleId, refetch]);
 
-  return useMemo(() => ({ data, isPending, refetch, key }), [data, isPending, refetch, key]);
+  return useMemo(() => ({ data, isPending, isPlaceholderData, refetch, key }), [data, isPending, isPlaceholderData, refetch, key]);
 }
 
 const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{ filter: readonly [boolean, (hide: boolean) => void] }>) | null>(null);
@@ -315,13 +318,14 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
-  const { isPending, refetch } = read;
+  const { isPending, isPlaceholderData: switching, refetch } = read;
   if (isPending) return <TradeListSkeleton count={LIMIT} />;
   if (!data) return <EmptyState action={<Button onClick={() => void refetch()} size="sm">Try again</Button>} role="alert" title="Trades couldn’t load" />;
-  // Filtered, a window of only small trades still shows the switch, so they are one tap away.
-  if (!rows.length && (!visibility.hideSmallTrades || !data.traded)) return <EmptyState title="No trades in the last 24 hours" />;
+  // Filtered, a window that traded still shows the switch, so its small trades are one tap away; so does a
+  // switch whose read is still on its way, so focus stays on it.
+  if (!rows.length && !switching && (!visibility.hideSmallTrades || !data.traded)) return <EmptyState title="No trades in the last 24 hours" />;
 
-  return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+  return <CompactTradeList visibility={visibility} traded={data.traded} switching={switching} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
   </CompactTradeList>;
 });

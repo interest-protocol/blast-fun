@@ -79,12 +79,15 @@ test("confirmed presale trades update the list and headline without a read, incl
   const animations = recordAnimations();
   let latestCheckpoint = 100;
   let pollCanSeeLatest = false;
+  // While set, a read of every trade waits for it: the switch is between settings.
+  let holdUnfiltered: Promise<void> | null = null;
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === LIVE_TICKET_PATH) return liveTicket();
     if (!path.startsWith(activityPath)) return new Response(null, { status: 404 });
     reads.push(path);
+    if (holdUnfiltered && !path.includes("min_trade_usd")) await holdUnfiltered;
     const target = Number(path.match(/&at=(\d+)$/)?.[1] ?? 100);
     const page = tradePage(pollCanSeeLatest ? latestCheckpoint : Math.min(target, latestCheckpoint));
     // The server leaves trades under the floor out of the participants, never the totals.
@@ -217,7 +220,9 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.equal(reads.at(-1), `${filteredPath}&at=104`, "the history read asks for trades of a dollar or more, pinned to the newest one shown");
-    assert.match(panel() ?? "", /No trades match this filter/, "a window of only small trades keeps the switch");
+    // The read left the small trades out, so the list cannot say they are there; it only offers them.
+    assert.match(panel() ?? "", /No trades of \$1 or more/, "a window of only small trades keeps the switch");
+    assert.doesNotMatch(panel() ?? "", /all under \$1/, "the rows prove no small trade");
     // A burst of dust neither takes the list nor costs a read.
     const readsBeforeDust = reads.length;
     now += 6_000;
@@ -228,12 +233,21 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.equal(reads.length, readsBeforeDust, "a dust trade's hint asks for no read");
-    assert.match(panel() ?? "", /No trades match this filter/);
-    const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
-    assert.ok(filter);
-    await act(async () => filter.click());
-    await settle();
+    assert.match(panel() ?? "", /No trades of \$1 or more/);
+    const show = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show small trades");
+    assert.ok(show);
+    let release = () => {};
+    holdUnfiltered = new Promise<void>((resolve) => { release = resolve; });
+    await act(async () => show.click());
     assert.ok(!reads.at(-1)?.includes("min_trade_usd"), "turning the filter off reads every trade");
+    const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
+    assert.ok(filter, "the switch stays while every trade is read");
+    assert.equal(filter.getAttribute("aria-checked"), "false");
+    assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
+    assert.doesNotMatch(panel() ?? "", /No trades/, "the held list claims nothing");
+    holdUnfiltered = null;
+    release();
+    await settle();
     assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "buy", "the switch reveals the small trade");
   } finally {
     await act(async () => root.unmount());
@@ -279,4 +293,43 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   await act(async () => socket.emit("presale", frame));
   await act(async () => socket.emit("presale", frame));
   assert.equal(enters(), 1, "the first live fill enters once");
+});
+
+test("a streamed trade under a cent never marks a quiet sale as traded; a small one does", async (t) => {
+  t.mock.method(Date, "now", () => FIXTURE_NOW + 5_000);
+  const live = installLiveSocket();
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); live.restore(); container.remove(); });
+  const quiet = tradePage(100);
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    if (String(input) === LIVE_TICKET_PATH) return liveTicket();
+    return String(input).startsWith(activityPath)
+      ? Response.json({ ...quiet, participants: [], totals: { ...quiet.totals, participants: 0, events: 0, buyers: 0, sellers: 0 } })
+      : new Response(null, { status: 404 });
+  });
+  const fixture = fixtureDetail("kstl");
+  const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
+  await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  await act(async () => settleQueries(client));
+  const socket = live.sockets[0]!;
+  await act(async () => {
+    socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
+    socket.emit("hint", { type: "pong", presale_checkpoint: 100 });
+  });
+  const panel = () => container.querySelector('[role="tabpanel"]')?.textContent ?? "";
+  const emit = (checkpoint: number, usd: string) => act(async () => socket.emit("presale", {
+    type: "presale_trade", presale_id: ID, cursor: `${checkpoint}:0:4294967295:0`, kind: "trade_buy",
+    timestamp_ms: FIXTURE_NOW + 4_000, actor: address, digest, coin_atoms: "1000", quote_atoms: "1000",
+    quote_type: CREATE_SUI_QUOTE_TYPE, usd,
+  }));
+  assert.match(panel(), /No trades in the last 24 hours/);
+  await emit(101, "0.001");
+  assert.match(panel(), /No trades in the last 24 hours/, "a trade no list shows cannot be offered");
+  assert.equal(container.querySelector('button[role="switch"]'), null);
+  await emit(102, "0.50");
+  assert.match(panel(), /No trades of \$1 or more/, "a small trade is one tap away");
+  assert.ok(container.querySelector('button[role="switch"]'));
 });

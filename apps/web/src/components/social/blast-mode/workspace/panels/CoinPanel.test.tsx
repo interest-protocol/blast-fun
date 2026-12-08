@@ -1536,15 +1536,27 @@ test("with trades under $1 hidden, a burst of dust cannot empty Trades: the read
     assert.equal(rows().length, 12, "the dust shows");
     assert.ok(!rows().some((row) => row.textContent?.includes("0x7e01")), "the tiny trade does not");
 
-    // A window of only dust still offers the switch: there are trades, just none over $1.
+    // A window of only dust still offers the switch. The read left the dust out, so the list promises nothing.
     realInWindow = false;
     await act(async () => root.unmount());
     root = createRoot(document.getElementById("mount")!);
     await act(async () => root.render(<Subject />));
+    const panel = () => document.querySelector('[role="tabpanel"]')!.textContent!;
     assert.equal(rows().length, 0);
-    assert.match(document.querySelector('[role="tabpanel"]')!.textContent!, /No trades match this filter/);
-    assert.doesNotMatch(document.querySelector('[role="tabpanel"]')!.textContent!, /No recorded trades/);
+    assert.match(panel(), /No trades of \$1 or more/);
+    assert.doesNotMatch(panel(), /all under \$1|No recorded trades/);
     assert.ok(filter());
+    const show = [...document.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] button')].find((button) => button.textContent === "Show small trades");
+    assert.ok(show);
+    const shown = floors.length;
+    await act(async () => show.click());
+    assert.deepEqual(floors.slice(shown), [null], "the button reads every trade, once");
+    assert.ok(filter(), "the switch stays while every trade is read");
+    assert.equal(filter()!.getAttribute("aria-checked"), "false");
+    assert.equal(document.activeElement, filter(), "focus stays on the switch, not the page body");
+    assert.doesNotMatch(panel(), /No trades|No recorded trades/, "the held list claims nothing");
+    await act(async () => answerAll!());
+    assert.equal(rows().length, 12, "the dust shows once the read answers");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

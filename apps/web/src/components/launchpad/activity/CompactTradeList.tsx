@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { bxAgo, countWords } from "@blast/core/lib/format.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -21,7 +21,7 @@ import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
-import { OnlySmallTrades, SmallTradeSwitch } from "./SmallTradeSwitch";
+import { NoDollarTrades, OnlySmallTrades, SmallTradeSwitch } from "./SmallTradeSwitch";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "./TraderWallet";
@@ -118,9 +118,13 @@ export function useTradeVisibility<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, children,
+  visibility, entering, leaving, slide, hold, traded = false, switching = false, children,
 }: Readonly<{
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
+  /** The window traded, though the read may have left every trade under $1 out of the rows. */
+  traded?: boolean;
+  /** The read for the switch's new setting has not answered yet: the rows are the old setting's. */
+  switching?: boolean;
   entering?: string | null;
   leaving?: Row | null;
   slide?: boolean;
@@ -169,10 +173,22 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : onlySmall
-      ? <OnlySmallTrades filter={filterSwitch} onShow={() => changeFilter(false)} />
-      : <EmptyState compact title="No trades match this filter" />}
+    ) : <NoVisibleTrades filter={filterSwitch} onShow={() => changeFilter(false)} state={
+      switching ? "switching" : onlySmall ? "onlySmall" : hideSmallTrades && traded ? "filtered" : "none"
+    } />}
   </>;
+}
+
+/** The list is empty: hold its place while the other setting reads, else say why, and offer the small trades when there may be some. */
+function NoVisibleTrades({ state, filter, onShow }: Readonly<{
+  state: "switching" | "onlySmall" | "filtered" | "none";
+  filter: RefObject<HTMLButtonElement | null>;
+  onShow: () => void;
+}>) {
+  if (state === "switching") return <TradeListSkeleton count={3} />;
+  if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
+  if (state === "filtered") return <NoDollarTrades filter={filter} onShow={onShow} />;
+  return <EmptyState compact title="No trades match this filter" />;
 }
 
 function filteredTrades<Row extends { position: string }>(
