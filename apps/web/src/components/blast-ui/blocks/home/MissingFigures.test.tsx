@@ -166,7 +166,7 @@ test("a list row keeps every real figure in its gray line and drops zeros", asyn
   assert.ok(!/\$0|\b0 (DEX|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
-test("desktop card reasons are reachable separately from the coin link", async (t) => {
+test("a desktop card explains a missing market cap apart from its link, and keeps explained dashes for a coin with nothing yet", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -175,15 +175,18 @@ test("desktop card reasons are reachable separately from the coin link", async (
     await act(async () => root.unmount());
     container.remove();
   });
+  // Market cap is a required figure: with no read and no change, the card still keeps its explained dash.
   await act(async () => root.render(
     <ul><DesktopCoinCard coin={{ ...bare, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));
+  assert.ok(container.querySelector('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]'));
+  await act(async () => root.render(
+    <ul><DesktopCoinCard coin={{ ...bare, change: priced.change, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
+  ));
   const link = container.querySelector("a.gc-a");
   const marketCap = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]');
-  const change = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No trades in the last 24 hours"]');
-  assert.ok(link && marketCap && change);
+  assert.ok(link && marketCap);
   assert.equal(link.contains(marketCap), false);
-  assert.equal(link.contains(change), false);
 
   await act(async () => marketCap.focus());
   assert.equal(document.activeElement, marketCap);

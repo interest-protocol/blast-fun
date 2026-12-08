@@ -10,6 +10,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.tsx";
@@ -53,6 +54,8 @@ import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
   type RowBuy,
+  gridHoldings,
+  gridSell,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
@@ -122,9 +125,10 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
+    rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts, onSwap, tradeHistory } as const;
+  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
@@ -198,6 +202,8 @@ type TabProps = Readonly<{
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The live portfolio summary: the header's wallet pill. */
   portfolio: PortfolioSummaryState;
+  /** A held coin's quick sell, for the grid cards' Sell. */
+  quickSell: (coinType: string) => QuickSellControl;
   unreadPosts: boolean;
   onSwap: () => void;
 }>;
@@ -311,16 +317,18 @@ type RowContext = Readonly<{
   pop: TradePop | null;
   arrival?: number;
   showChart?: boolean;
+  /** The grid card's Sell; the card shows it only while the trader holds the coin. */
+  quickSell?: QuickSellControl;
   onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, onBuy }: RowContext) {
+function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
-    ? <PhoneCoinCard key={coin.key} {...shared} />
+    ? <PhoneCoinCard key={coin.key} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} showChart={showChart} {...shared} />;
 }
 
@@ -340,7 +348,7 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
-function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -387,10 +395,12 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
+          const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
           return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
-            buy: inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
+            buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
+            quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
           })}</div>;
         })}

@@ -384,10 +384,11 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-The stretched coin link sits beneath its separate social, copy and buy controls.
+A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, the live market cap with its change, and the volume when there was any.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `desktop-coin-card-states` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | desktop |
 | `desktop-coin-card-grid` | Grid cards, New lane (board) | desktop |
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
@@ -555,10 +556,11 @@ Launches' floating lane switch above the tab bar: New, Graduating, Graduated on 
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid: the tinted square with the coin's letter and its line, the name, ticker and creator, and the live market cap with the coin's age.
+A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap with its change, and the coin's activity figures (an empty volume left out).
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `phone-coin-card-pictures` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | phone |
 | `phone-coin-card` | Launches as a grid, New lane, as on the board | phone |
 | `phone-coin-card-graduated` | Launches as a grid, Graduated lane | phone |
 | `phone-coin-card-states` | Cards: unpriced, long name and handle, buying, not enough, trade bubble, pay coin, verified | phone |

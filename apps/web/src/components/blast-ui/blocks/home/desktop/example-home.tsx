@@ -111,10 +111,12 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
 }
 
 /** Cards in the grid, each buying on press like `RowsExample`. */
-export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2_SUI }: Readonly<{
+export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2_SUI, held }: Readonly<{
   coins: readonly DesktopCoin[];
   label?: string;
   quickBuy?: QuickBuySetting | null;
+  /** Coins the sample trader holds: their cards show Sell. */
+  held?: ReadonlySet<string>;
 }>) {
   const [buying, setBuying] = useState<string | undefined>();
   return (
@@ -123,6 +125,7 @@ export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2
       <DesktopCoinGrid label={label}>
         {coins.map((coin) => (
           <DesktopCoinCard busy={buying === coin.key} coin={coin} key={coin.key} quickBuy={quickBuy}
+            quickSell={held?.has(coin.key) ? { onSell: () => {}, out: "SUI", slippagePct: 5 } : undefined}
             onQuickBuy={(picked) => {
               setBuying(picked.key);
               setTimeout(() => setBuying(undefined), 1200);
