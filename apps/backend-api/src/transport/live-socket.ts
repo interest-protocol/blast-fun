@@ -15,11 +15,13 @@ import {
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-feed.ts";
+import type { SocketHealthFeed } from "@blast/server/modules/service-health/socket-sample.ts";
 import type { HintSink } from "@blast/server/lib/hint-subscription.ts";
 import { limitedPriceCoins } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import {
   trackedCuePools,
   type MarketSet,
+  type MarketSubscribeOptions,
   type MarketSubscription,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
@@ -105,7 +107,7 @@ export type LiveRelay = Readonly<{
   subscribe(
     request: Request,
     sink: HintSink,
-    options: Readonly<{ resume?: ReadonlyMap<string, string>; homeRank?: HomeRankFeed }>,
+    options: MarketSubscribeOptions,
   ): Response | MarketSubscription;
 }>;
 
@@ -124,6 +126,7 @@ export type LiveSocketOptions = Readonly<{
   /** Public rank remains in the publisher namespace and is exposed to selected trusted sites. */
   homeRank?: HomeRankFeed;
   homeRankSiteOrigins?: readonly string[];
+  socketHealth?: SocketHealthFeed;
   /** Drain closes sockets at random moments within this window. */
   drainMs?: number;
 }>;
@@ -582,6 +585,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const result = options.relay.subscribe(query.request, sink(ws), {
       resume: query.resume,
       homeRank: siteRank(data.site),
+      socketHealth: data.site.siteOrigin === options.siteOrigin ? options.socketHealth : undefined,
     });
     if (result instanceof Response) {
       if (!data.closing) {

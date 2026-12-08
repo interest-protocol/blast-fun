@@ -35,6 +35,7 @@ import {
 } from "./display-price-feed.ts";
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
 import type { HomeRankFeed } from "./home-rank-feed.ts";
+import type { SocketHealthFeed } from "../service-health/socket-sample.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
 
 /** Only the upstream operations this read-only relay needs. */
@@ -76,6 +77,7 @@ type Client = {
   presale: string | null;
   prices?: DisplayPriceSubscription;
   homeRank?: HomeRankFeed;
+  socketHealth?: SocketHealthFeed;
   wantsHomeRank: boolean;
   sendHomeRank: (frame: Uint8Array) => void;
   resume: Map<string, string>;
@@ -120,6 +122,7 @@ type Topic = {
 export type MarketSubscribeOptions = Readonly<{
   resume?: ReadonlyMap<string, string>;
   homeRank?: HomeRankFeed;
+  socketHealth?: SocketHealthFeed;
 }>;
 /** How long, and how many frames, each pool keeps for browser resume. */
 export const RESUME_RING = Object.freeze({ ms: 120_000, frames: 256, bytes: 65_536, replayBytes: 32_768 });
@@ -382,6 +385,7 @@ export class MarketStreamRelay {
     const client: Client = {
       pools: [],
       homeRank: options.homeRank,
+      socketHealth: options.socketHealth,
       wantsHomeRank: homeRank === true,
       sendHomeRank: frame => this.#send(client, frame),
       priceCoins: [],
@@ -394,6 +398,7 @@ export class MarketStreamRelay {
         if (!this.#clients.delete(client)) return;
         client.prices?.stop();
         client.homeRank?.unsubscribe(client.sendHomeRank);
+        client.socketHealth?.unsubscribe(client.sendHomeRank);
         this.#setDiscovery(client, false);
         this.#leavePresale(client);
         this.#releaseTopics(client, client.pools);
@@ -539,8 +544,13 @@ export class MarketStreamRelay {
   }
 
   #syncHomeRank(client: Client): void {
-    if (this.#hello && client.wantsHomeRank && this.#clients.has(client)) client.homeRank?.subscribe(client.sendHomeRank);
-    else client.homeRank?.unsubscribe(client.sendHomeRank);
+    if (this.#hello && client.wantsHomeRank && this.#clients.has(client)) {
+      client.homeRank?.subscribe(client.sendHomeRank);
+      if (this.#clients.has(client)) client.socketHealth?.subscribe(client.sendHomeRank);
+    } else {
+      client.homeRank?.unsubscribe(client.sendHomeRank);
+      client.socketHealth?.unsubscribe(client.sendHomeRank);
+    }
   }
 
   #greetHints(client: Client): void {

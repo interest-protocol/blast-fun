@@ -1237,6 +1237,53 @@ test("changes while a set is in flight go out as one set with the latest topics 
   assert.equal(s.sources.length, 1);
 });
 
+test("health is passive, expires without a new sample and rejects a closed source", async t => {
+  const s = setup();
+  t.mock.method(Date, "now", () => NOW + s.now());
+  const states: boolean[] = [];
+  const stopHealth = s.hub.observeHealth(() => states.push(s.hub.healthSnapshot()!.current));
+  await settle();
+  assert.equal(s.sources.length, 0);
+  const rank = s.hub.subscribe({ pools: [], homeRank: true, expected: null, listener: watcher().listener });
+  const joined = (source: Source) => {
+    source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_rank: true });
+    const { seq } = source.sets().at(-1)!;
+    source.emit("set", { seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_rank: true } });
+  };
+  const sample = (checkedAt = NOW, backend = "healthy", status = "healthy") => ({
+    checkedAt, backend, sui: { status, checkpoint: null, timestampMs: null },
+  });
+  const first = s.source();
+  first.emit("service_health", sample());
+  assert.equal(s.hub.healthSnapshot(), null);
+  joined(first);
+  first.emit("service_health", sample(NOW + 6_000));
+  assert.equal(s.hub.healthSnapshot(), null, "far-future samples cannot suppress HTTP");
+  first.emit("service_health", sample(NOW, "degraded"));
+  assert.equal(s.hub.healthSnapshot()?.sample.backend, "degraded");
+  s.advance(12_000);
+  first.emit("service_health", sample(NOW, "degraded"));
+  first.emit("heartbeat");
+  s.advance(3_000);
+  assert.deepEqual(states, [true, false], "same revision and heartbeats do not prolong health");
+  first.emit("service_health", sample(NOW, "degraded"));
+  assert.equal(s.hub.healthSnapshot()?.current, false);
+  first.emit("service_health", sample(Date.now(), "healthy", "stale"));
+  assert.equal(s.hub.healthSnapshot()?.sample.sui.status, "stale");
+  s.setOnline(false);
+  assert.equal(s.hub.healthSnapshot()?.current, false);
+  first.emit("service_health", sample(Date.now() + 1));
+  assert.equal(s.hub.healthSnapshot()?.current, false);
+  s.setOnline(true);
+  s.advance(RECONNECT_MIN_MS);
+  joined(s.source());
+  s.source().emit("service_health", sample(Date.now()));
+  assert.deepEqual(states, [true, false, true, false, true]);
+  rank.stop();
+  stopHealth();
+  s.advance(LINGER_MS);
+});
+
 test("the first Home rank after coming online is quiet and the next revision is fresh", () => {
   const s = setup();
   const ranks: [number, boolean][] = [];

@@ -17,6 +17,7 @@ import {
   LIVE_SOCKET,
   type LiveRelay,
   type LiveSocketData,
+  type LiveSocketOptions,
 } from "../src/transport/live-socket.ts";
 
 const SECRET = "s".repeat(48);
@@ -52,6 +53,7 @@ function harness(
   drainMs?: number,
   homeRank?: HomeRankFeed,
   homeRankSiteOrigins?: readonly string[],
+  socketHealth?: LiveSocketOptions["socketHealth"],
 ) {
   const { burned, ipSets } = shared;
   const ipSet = (key: string) => ipSets.get(key) ?? ipSets.set(key, new Set()).get(key)!;
@@ -82,6 +84,7 @@ function harness(
     extraSites,
     homeRank,
     homeRankSiteOrigins,
+    socketHealth,
     ingress: { mode: "direct" },
     relay: fake,
     drainMs,
@@ -296,11 +299,39 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     answerRead!(wire);
     answerRead = undefined;
   };
+  const healthListeners = new Set<(frame: Uint8Array) => void>();
+  const socketHealth = {
+    subscribe: (listener: (frame: Uint8Array) => void) => {
+      healthListeners.add(listener);
+    },
+    unsubscribe: (listener: (frame: Uint8Array) => void) => {
+      healthListeners.delete(listener);
+    },
+    stop: () => {
+      healthListeners.clear();
+    },
+  };
+  const publishHealth = (checkedAt: number) => {
+    const frame = new TextEncoder().encode(
+      `event: service_health\ndata: {"checkedAt":${checkedAt}}\n\n`,
+    );
+    for (const listener of healthListeners) {
+      listener(frame);
+    }
+  };
+  const healthCount = (client: Client) =>
+    client.messages.filter((frame) => frame.startsWith("event: service_health\n")).length;
   const staging = { siteOrigin: "https://staging.blast.fun", namespace: "staging" };
-  const { server, open } = harness(relay, false, store(), [DEV, staging], 0, feed, [
-    ORIGIN,
-    staging.siteOrigin,
-  ]);
+  const { server, open } = harness(
+    relay,
+    false,
+    store(),
+    [DEV, staging],
+    0,
+    feed,
+    [ORIGIN, staging.siteOrigin],
+    socketHealth,
+  );
   const hasRank = (client: Client) =>
     client.messages.some((frame) => frame.startsWith("event: home_rank\n"));
   const rankSet = (client: Client, seq: number, enabled: boolean) =>
@@ -350,6 +381,14 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     assert.ok(primary.messages.some((block) => block.includes('"home_rank":true')));
     assert.ok(!dev.messages.some((block) => block.includes('"home_rank":true')));
     await until(() => hasRank(initial) && hasRank(selectedExtra));
+    assert.equal(
+      healthListeners.size,
+      1,
+      "only the primary site with rank held receives public health",
+    );
+    publishHealth(1);
+    await until(() => healthCount(initial) === 1);
+    assert.deepEqual([primary, dev, selectedExtra].map(healthCount), [0, 0, 0]);
     assert.ok(selectedExtra.messages.some((block) => block.includes('"home_rank":true')));
     assert.ok(
       initial.messages.findIndex((block) => block.includes('"type":"hello"')) <
@@ -361,6 +400,9 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     await until(() => hasRank(primary) && answers(dev).length === 1);
     assert.equal(answers(primary)[0]?.held.home_rank, true);
     assert.equal(answers(dev)[0]?.held.home_rank, undefined);
+    assert.equal(healthListeners.size, 2);
+    publishHealth(2);
+    await until(() => healthCount(initial) === 2 && healthCount(primary) === 1);
     assert.ok(!hasRank(dev));
     assert.ok(
       primary.messages.findIndex((block) => block.startsWith("event: set")) <
@@ -369,6 +411,7 @@ test("Home rank negotiates only on selected sites and replays from one shared ca
     rankSet(primary, 2, false);
     await until(() => answers(primary).length === 2);
     assert.equal(answers(primary)[1]?.held.home_rank, undefined);
+    assert.equal(healthListeners.size, 1, "leaving rank unsubscribes from health");
     assert.ok(cacheReads <= 2, "all subscribers shared the first completed read");
     const lost = (client: Client) =>
       client.messages.filter((block) => block.startsWith("event: home_rank_unavailable\n")).length;

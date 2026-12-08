@@ -12,13 +12,14 @@ const backendHealthSchema = z.object({
 });
 
 /** Coalesce visitors' probes per process for `HEALTH_SHARED_MS`; the route lets the CDN keep the rest of it. */
-export function serviceHealth(): Promise<ServiceHealth> {
+export function serviceHealth({ maxAgeMs = HEALTH_SHARED_MS } = {}): Promise<ServiceHealth> {
   const cache = processSingleton("service-health", () => ({
     reading: null as Promise<ServiceHealth> | null,
     expiresAt: 0,
   }));
-  if (!cache.reading || Date.now() >= cache.expiresAt) {
-    cache.expiresAt = Date.now() + HEALTH_SHARED_MS;
+  const now = Date.now();
+  if (!cache.reading || now >= cache.expiresAt - HEALTH_SHARED_MS + maxAgeMs) {
+    cache.expiresAt = now + HEALTH_SHARED_MS;
     cache.reading = readServiceHealth({ backend: readBackend, sui: readSui });
   }
   return cache.reading;

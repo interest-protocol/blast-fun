@@ -4,6 +4,7 @@ import { HomeRankFeed } from "@blast/server/modules/launchpad-market/home-rank-f
 import { committedDisplayPrices } from "@blast/server/modules/launchpad-market/display-price-feed.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import { openActivitySocket } from "@blast/server/modules/social/activity/hint-runtime.ts";
+import { socketHealthFeed } from "@blast/server/modules/service-health/socket-sample.ts";
 import { createLiveSocket } from "../../transport/live-socket.ts";
 import { createBackendHttp } from "../server.ts";
 import { serveBackend, type BackendServerOptions } from "../../transport/server.ts";
@@ -21,6 +22,8 @@ export function createHintsServer(
 ) {
   const homeRank = config.homeRankEnabled ? new HomeRankFeed(redis, config.namespace) : undefined;
   const expected = config.marketEnabled ? config.marketExpected : null;
+  const health =
+    homeRank && expected && config.liveHost ? socketHealthFeed(redis, config.namespace) : undefined;
   const options: BackendServerOptions = {
     ...config,
     redis,
@@ -47,6 +50,7 @@ export function createHintsServer(
           extraSites: config.extraSites,
           redis: privateReplayRedis,
           homeRank,
+          socketHealth: health,
           homeRankSiteOrigins: config.homeRankSiteOrigins,
           ingress: config.ingress,
           relay: processSingleton(
@@ -69,6 +73,7 @@ export function createHintsServer(
     readinessDependencies: HINTS_READINESS_DEPENDENCIES,
     drain() {
       homeRank?.stop();
+      health?.stop();
       stopped ??= runtime.drain().finally(() => {
         redis.close();
         privateReplayRedis.close();

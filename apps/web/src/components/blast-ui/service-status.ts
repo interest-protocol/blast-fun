@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { observeTabSocketHealth, tabSocketHealth } from "#web/components/launchpad/market-stream-hub.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HEALTH_POLL_MS, HEALTH_STALE_MS, serviceHealthSchema, type ServiceHealth } from "#web/modules/service-health/contracts.ts";
@@ -16,9 +18,16 @@ class HealthReadError extends Error {
   }
 }
 
+function foregroundOnline(): boolean {
+  return typeof document === "undefined" || (document.visibilityState === "visible" && navigator.onLine);
+}
+
 export function useHealthRead() {
-  return useQuery({
+  const streamed = useSyncExternalStore(observeTabSocketHealth, tabSocketHealth, () => null);
+  const live = streamed?.current === true;
+  const read = useQuery({
     queryKey: ["service-health"],
+    enabled: () => !live && foregroundOnline(),
     async queryFn({ signal }) {
       const response = await fetch("/api/social/health", {
         cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
@@ -27,11 +36,27 @@ export function useHealthRead() {
       return serviceHealthSchema.parse(await response.json());
     },
     staleTime: HEALTH_STALE_MS,
-    refetchInterval: (query) => pollInterval(HEALTH_POLL_MS, query),
-    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => live ? false : pollInterval(HEALTH_POLL_MS, query),
+    refetchOnWindowFocus: live ? false : "always",
+    refetchOnReconnect: live ? false : streamed ? "always" : true,
     networkMode: "always",
     retry: false,
   }, useAppQueryClient());
+  const wasLive = useRef(false);
+  const { refetch } = read;
+  useEffect(() => {
+    if (wasLive.current && !live && foregroundOnline()) {
+      void refetch({ cancelRefetch: false });
+    }
+    wasLive.current = live;
+  }, [live, refetch]);
+
+  const sample = streamed?.sample;
+  if (sample) {
+    const data = !read.isStale && read.data && read.data.checkedAt > sample.checkedAt ? read.data : sample;
+    return { ...read, data, error: null, isPending: false, isStale: false, isError: false };
+  }
+  return read;
 }
 
 /**

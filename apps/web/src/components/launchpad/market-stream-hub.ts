@@ -7,6 +7,7 @@ import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modu
 import { parsePoolTradesPage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { HEALTH_SOCKET_MAX_BYTES, HEALTH_STALE_MS, healthSocketRemainingMs, serviceHealthSchema, type ServiceHealth } from "@blast/core/modules/service-health/contracts.ts";
 import { CREATE_QUOTE_TYPES } from "@blast/core/web/contracts/create.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
@@ -121,6 +122,7 @@ export type MarketStreamDependencies = Readonly<{
 /** `pending`: its first replay (the stream's progress so far) has not run yet. */
 type Subscriber = { request: MarketStreamRequest; pools: ReadonlySet<string>; priceCoins: ReadonlySet<string>; state: MarketStreamState | null; poolStates: Map<string, MarketStreamState>; pending: boolean };
 type Observer = { coin: string; listener: CoinTradeListener; seen: string | null };
+type SocketHealth = Readonly<{ sample: ServiceHealth; current: boolean }>;
 /**
  * `coin` survives reconnects: it names the pool, not the connection's progress through it.
  * `lastEvent`: a checkpoint after which every pool event arrives as a frame: the fence's cursor or a later frame.
@@ -383,6 +385,43 @@ export class MarketStreamHub {
   /** The close once nothing is wanted (`LINGER_MS`). */
   private cancelLinger: (() => void) | null = null;
   private seq = 0;
+  private health: SocketHealth | null = null;
+  private healthListeners = new Set<() => void>();
+  private cancelHealth: (() => void) | null = null;
+
+  readonly healthSnapshot = () => this.health;
+
+  /** A health consumer can watch an existing Home socket without adding demand. */
+  readonly observeHealth = (listener: () => void) => {
+    this.healthListeners.add(listener);
+    return () => { this.healthListeners.delete(listener); };
+  };
+
+  private publishHealth(sample: ServiceHealth): void {
+    const remaining = healthSocketRemainingMs(sample.checkedAt, Date.now());
+    if (!remaining || sample.checkedAt < (this.health?.sample.checkedAt ?? -1) ||
+      (this.health?.current && sample.checkedAt === this.health.sample.checkedAt)) return;
+    this.cancelHealth?.();
+    this.health = { sample, current: true };
+    this.cancelHealth = this.deps.schedule(() => this.releaseHealth(), remaining);
+    for (const listener of this.healthListeners) safely(listener);
+  }
+
+  private releaseHealth(): void {
+    if (!this.health?.current) return;
+    this.cancelHealth?.();
+    const sample = this.health.sample;
+    const remaining = HEALTH_STALE_MS - Math.max(0, Date.now() - sample.checkedAt);
+    this.health = remaining > 0 ? { sample, current: false } : null;
+    this.cancelHealth = remaining > 0
+      ? this.deps.schedule(() => {
+        this.health = null;
+        this.cancelHealth = null;
+        for (const listener of this.healthListeners) safely(listener);
+      }, remaining)
+      : null;
+    for (const listener of this.healthListeners) safely(listener);
+  }
 
   constructor(deps: MarketStreamDependencies) {
     this.deps = deps;
@@ -584,6 +623,7 @@ export class MarketStreamHub {
     }
     connection.priceCoins = wanted.priceCoins;
     connection.homeRank = wanted.homeRank;
+    if (!wanted.homeRank) this.releaseHealth();
     connection.discovery = wanted.discovery;
     connection.tradeCues = wanted.tradeCues;
     if (!connection.discovery && !connection.held.discovery && !connection.sent?.discovery) connection.discoveryPages.clear();
@@ -665,7 +705,10 @@ export class MarketStreamHub {
     this.cancelAnswer = null;
     connection.sent = null;
     connection.held = held;
-    if (!held.homeRank) connection.rankSnapshot = undefined;
+    if (!held.homeRank) {
+      connection.rankSnapshot = undefined;
+      this.releaseHealth();
+    }
     if (!held.discovery) connection.discoveryPages.clear();
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
@@ -930,6 +973,7 @@ export class MarketStreamHub {
     this.cancelHidden = null;
     this.cancelStable?.();
     this.cancelStable = null;
+    this.releaseHealth();
     if (!connection) return;
     connection.source?.close(deadline);
     connection.source = null;
@@ -1006,6 +1050,11 @@ export class MarketStreamHub {
     };
     // Anything after an `unavailable` shows this relay keeps the socket open (an older one closes it at once).
     source.addEventListener("heartbeat", () => { connection.unavailableLast = false; expectHeartbeat(); });
+    source.addEventListener("service_health", ({ data }) => {
+      if (!current() || !connection.hello || !connection.homeRank || !connection.held.homeRank || !data || data.length > HEALTH_SOCKET_MAX_BYTES) return;
+      const sample = serviceHealthSchema.safeParse(readObject(data));
+      if (sample.success) this.publishHealth(sample.data);
+    });
     source.addEventListener("status", (event) => { if (current()) this.status(connection, event.data ?? ""); });
     source.addEventListener("market", (event) => { if (!current()) return; connection.unavailableLast = false; this.market(connection, event.data ?? ""); });
     // The rank cache can expire while the price socket remains healthy. A new snapshot reestablishes the rank baseline.
@@ -1454,6 +1503,14 @@ export function tabMarketStream(): MarketStreamHub | null {
       return () => document.removeEventListener("visibilitychange", listener);
     },
   }));
+}
+
+export function observeTabSocketHealth(listener: () => void): () => void {
+  return tabMarketStream()?.observeHealth(listener) ?? (() => {});
+}
+
+export function tabSocketHealth(): SocketHealth | null {
+  return tab?.healthSnapshot() ?? null;
 }
 
 /**

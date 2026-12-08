@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import { startHomeRankPublisher } from "./home-rank.ts";
+import { startSocketHealthPublisher } from "./service-health.ts";
 import { createBackendApi } from "./routing.ts";
 import { createEffectHttp } from "./effect-http.ts";
 import { createCronHttp } from "./cron-http.ts";
@@ -77,6 +78,9 @@ export function startBackend() {
         (stop) => Effect.promise(stop),
       );
       yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled);
+      if (config.homeRankEnabled) {
+        yield* startSocketHealthPublisher(redis, config.namespace);
+      }
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
