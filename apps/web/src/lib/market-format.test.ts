@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, subscriptZeros } from "./market-format";
+import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros } from "./market-format";
 
 test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
@@ -59,4 +59,13 @@ test("tiny decimals share one subscript form and never print in exponent form", 
     assert.equal(numberDecimal(value), expected);
     assert.doesNotMatch(numberDecimal(value), /e/);
   }
+});
+
+test("a headline market cap reads in whole dollars from $10 to $1K and never rounds up to the milestone", () => {
+  assert.equal(readableUsdWhole("457.97"), "$458", "the cents add no signal beside $1.3K");
+  assert.equal(readableUsdWhole("36.87"), "$37");
+  assert.equal(readableUsdWhole("999.6"), "$999", "not $1,000: a short form never rounds up to a milestone");
+  assert.equal(readableUsdWhole("4.64"), "$4.64", "under $10 the cents still tell coins apart");
+  assert.equal(readableUsdWhole("1300"), "$1.3K");
+  assert.equal(readableUsdWhole("0.004"), "<$0.01");
 });

@@ -160,6 +160,7 @@ type Connection = {
   homeRank?: boolean; homeRankSupported?: boolean; rankRevision?: Pick<HomeRankSnapshot, "kind" | "revision">; rankSnapshot?: HomeRankSnapshot;
   homeLanes?: readonly AppHomeColumn[]; homeLanesSupported?: boolean; homeLaneMetricsSupported?: boolean; homeLaneHolderBaselineSupported?: boolean; laneStates: Map<AppHomeColumn, HomeLaneState>;
   homeLaneRecentVolumeSupported?: boolean;
+  homeLaneRowStatsSupported?: boolean;
   /** The relay said the lanes' membership stopped updating (`status` with `home_lanes`). */
   lanesStale?: boolean;
   discovery?: boolean; discoverySupported?: boolean; discoveryPages: Map<string, { revision: bigint; page: DiscoveryResponse }>;
@@ -772,9 +773,7 @@ export class MarketStreamHub {
       op: "set", seq, pools: next.pools, price_coins: next.priceCoins, presale: next.presale,
       ...(connection.homeRankSupported ? { home_rank: !!next.homeRank } : {}),
       ...(connection.homeLanesSupported ? { home_lanes: next.homeLanes ?? [] } : {}),
-      ...(connection.homeLaneMetricsSupported && next.homeLanes?.length ? { home_lane_metrics: true } : {}),
-      ...(connection.homeLaneHolderBaselineSupported && next.homeLanes?.length ? { home_lane_holder_baseline: true } : {}),
-      ...(connection.homeLaneRecentVolumeSupported && next.homeLanes?.length ? { home_lane_recent_volume: true } : {}),
+      ...laneFlags(connection, next),
       ...(connection.discoverySupported ? { discovery: !!next.discovery } : {}),
       ...(connection.tradeCuesSupported ? { trade_cues: !!next.tradeCues } : {}),
       ...(connection.coinTapeSupported ? { swap_coin: next.swapCoin ?? null } : {}),
@@ -1125,6 +1124,7 @@ export class MarketStreamHub {
     connection.homeLaneMetricsSupported = false;
     connection.homeLaneHolderBaselineSupported = false;
     connection.homeLaneRecentVolumeSupported = false;
+    connection.homeLaneRowStatsSupported = false;
     connection.laneStates.clear();
     connection.discoverySupported = false;
     connection.tradeCuesSupported = false;
@@ -1360,6 +1360,7 @@ export class MarketStreamHub {
           connection.homeLaneMetricsSupported = connection.homeLanesSupported && hint.home_lane_metrics === true;
           connection.homeLaneHolderBaselineSupported = hint.home_lane_holder_baseline === true;
           connection.homeLaneRecentVolumeSupported = hint.home_lane_recent_volume === true;
+          connection.homeLaneRowStatsSupported = hint.home_lane_row_stats === true;
           connection.discoverySupported = hint.discovery === true;
           connection.tradeCuesSupported = hint.trade_cues === true;
           connection.coinTapeSupported = hint.coin_tape === true;
@@ -1790,4 +1791,15 @@ export function tabMarketStream(): MarketStreamHub | null {
 export function resetTabMarketStream(): void {
   tab?.["close"](); // `close` stays private: nothing else may end the stream at once
   tab = null;
+}
+
+/** The lane format flags a `set` carries: each one the socket's hello offered, and only while it follows a lane. */
+function laneFlags(connection: Connection, next: Topics): Record<string, true> {
+  if (!next.homeLanes?.length) return {};
+  return {
+    ...(connection.homeLaneMetricsSupported ? { home_lane_metrics: true } : {}),
+    ...(connection.homeLaneHolderBaselineSupported ? { home_lane_holder_baseline: true } : {}),
+    ...(connection.homeLaneRecentVolumeSupported ? { home_lane_recent_volume: true } : {}),
+    ...(connection.homeLaneRowStatsSupported ? { home_lane_row_stats: true } : {}),
+  };
 }

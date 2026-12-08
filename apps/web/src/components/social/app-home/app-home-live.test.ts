@@ -120,6 +120,12 @@ test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint w
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });
 
+test("lane numbers: trade counts are dated when counted, not when the stat last moved, and the dev wallet rides along", () => {
+  const live = laneStat(stat({ t: NOW, n: { "5m": [3, 1] }, nt: NOW - 90_000, dw: [1_250, true] }))!;
+  assert.deepEqual(live.tapeTrades, { "5m": { buys: 3, sells: 1, atMs: NOW - 90_000 } });
+  assert.deepEqual(live.dev, { bps: 1_250, sold: true });
+});
+
 test("a coin shared between lanes keeps its own latest holder and volume observations", () => {
   const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, hs: 4, dv: ["3", true, 5, NOW] });
   const next = stat({ k: 9, t: NOW + 100, m: "2.00", h: null });
@@ -255,13 +261,22 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(row.market_cap_usd, "5.00");
   assert.equal(row.volume_usd, "7.00");
   assert.equal(row.known_deployer, false);
-  assert.equal(row.hot, undefined, "the lane carries no `hot`: a lane-only coin wears no flame until the read decides");
+  assert.equal(row.hot, undefined, "a lane coin without a flame wears none until the read decides");
   assert.equal(row.last_trade_ms, null);
   const known = laneRowOf(laneCoin(4, 0, { kd: 1, s: stat({ k: 0, a: NOW - 5 }) }), "1h")!;
   assert.equal(known.known_deployer, true, "the read's known deployer rides the lane, so the filter keeps it");
   assert.equal(known.last_trade_ms, NOW - 5, "and its last trade, for the traded-within filter");
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
+});
+
+test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
+  const read = coin(1, { hot: false });
+  const lit = laneBoard({ new: [read], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0, { f: 1 })]) }, "1h");
+  assert.equal(lit.new[0]!.hot, true);
+  assert.equal(laneRowOf(laneCoin(4, 0, { f: 0 }), "1h")!.hot, false);
+  const kept = laneBoard({ new: [coin(1, { hot: true })], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0)]) }, "1h");
+  assert.equal(kept.new[0]!.hot, true);
 });
 
 test("lane board: the lane's newer trade time reaches a read row, even under streamed numbers, so Traded keeps it", () => {
