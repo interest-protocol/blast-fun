@@ -1,5 +1,4 @@
 import type { RecentHolderChange } from "../holder-count-text.ts";
-import { useState } from "react";
 
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
@@ -90,20 +89,4 @@ export function spokenLinks(links: PhoneCoin["links"]): string | null {
   return names.length ? `on ${names.join(", ")}` : null;
 }
 
-type Figures = Readonly<{ marketCap?: string; change?: string }>;
-
-/**
- * The market cap and change as they stood before the latest `tick`, so a live update rolls only
- * the digits that changed. Derived during render: no effect, no extra paint.
- */
-export function useBefore(coin: PhoneCoin): Figures {
-  const tick = coin.tick ?? 0;
-  const now: Figures = { marketCap: coin.marketCap ?? undefined, change: coin.change?.text };
-  const [seen, setSeen] = useState<Readonly<{ tick: number; now: Figures; before: Figures }>>({ tick, now, before: {} });
-  if (seen.tick !== tick) {
-    const next = { tick, now, before: seen.now };
-    setSeen(next);
-    return next.before;
-  }
-  return seen.before;
-}
+export { useBefore } from "../use-before.ts";
