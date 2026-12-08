@@ -37,8 +37,12 @@ function toShell(content: KitToastContent, id: string): ToastOptions {
  * Shows it in the shell's toast now. The shell toast keeps its own ids (`kit:<id>`): sonner merges a create
  * into a record with the same id, so a kit toast's record still closing would swallow it.
  */
+function shellIdOf(id: string | number): string {
+  return `kit:${id}`;
+}
+
 function toShellNow(content: KitToastContent, id: string | number | undefined): string {
-  const shellId = `kit:${id ?? crypto.randomUUID()}`;
+  const shellId = shellIdOf(id ?? crypto.randomUUID());
   // The shell toast's title is only its loading label; `titleContent` is what it shows.
   shellToast("", toShell(content, shellId));
   return shellId;
@@ -51,6 +55,8 @@ function toShellNow(content: KitToastContent, id: string | number | undefined): 
  */
 export function kitToast(content: KitToastContent, { id, duration, lg = window.matchMedia(PHONE).matches, position }: KitToastOptions = {}) {
   if (!kitDockMounted()) return toShellNow(content, id);
+  // Back on Home, a toast for the same job replaces the copy that moved to the shell while the trader was away.
+  if (id !== undefined) toast.dismiss(shellIdOf(id));
   // A failure stays until dismissed (blast-ui "Say what is missing"); the board's toast has no swipe, so it gets a Dismiss pill unless it brings its own action.
   // A failure with a link closes on its timer: its only pill opens the link, and nothing else would close it.
   const failure = content.tone === "err";

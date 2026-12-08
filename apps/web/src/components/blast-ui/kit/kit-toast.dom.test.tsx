@@ -66,3 +66,19 @@ test("a retry's receipt under the same id takes the old failure's hand-off away"
 
   assert.deepEqual(shell, [], "no old failure for a sell that is going through");
 });
+
+test("back on Home, a retry under the same id closes the failure that moved to the shell", (t) => {
+  t.after(() => { toast.dismiss(); shell.length = 0; });
+  kitToast({ tone: "err", text: "Buy failed" }, { id: "quick-buy:3", lg: false });
+  assert.equal(shell[0]?.id, "kit:quick-buy:3");
+  const release = holdKitDock();
+  t.after(release);
+
+  // The shell's copy, as the real shell region stores it (this test's shell only records).
+  toast.custom(() => null, { id: "kit:quick-buy:3" });
+  kitToast({ text: "Bought" }, { id: "quick-buy:3", lg: false });
+
+  assert.equal(live("kit:quick-buy:3"), undefined, "the old failure closes");
+  assert.ok(live("quick-buy:3"), "the receipt shows");
+});
+
