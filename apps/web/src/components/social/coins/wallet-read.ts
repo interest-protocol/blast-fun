@@ -23,3 +23,14 @@ export async function rereadCancelled<T>(read: () => Promise<T>, signal?: AbortS
 export function readWalletOnce<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T | null> {
   return rereadCancelled(read, signal).catch(() => null);
 }
+
+/**
+ * `readWalletOnce` for the viewer of the moment it starts (`useCaptureViewerScope`): null when the viewer
+ * signed out or became another account meanwhile, so a read made again after the switch's cancel never
+ * hands one account's press the next account's wallet.
+ */
+export async function readViewerWallet<T>(captureViewer: () => () => boolean, read: () => Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  const sameViewer = captureViewer();
+  const wallet = await readWalletOnce(read, signal);
+  return sameViewer() ? wallet : null;
+}

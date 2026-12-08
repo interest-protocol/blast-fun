@@ -11,10 +11,10 @@ import { LAUNCH_CLAIM_KINDS } from "@blast/core/web/contracts/launch-claims.ts";
 
 import { CREATOR_CAPS_KIND, isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimKind, type ClaimOutcome, type ClaimPath } from "./claims";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
-import { readWalletOnce } from "../coins/wallet-read";
+import { readViewerWallet } from "../coins/wallet-read";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { walletQuery } from "../queries";
-import { useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import type { ClaimSigner } from "./claim-flow";
 
 /**
@@ -52,6 +52,7 @@ export type ClaimHostValue = Readonly<{
 
 export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostValue {
   const viewer = useSocialViewer();
+  const captureViewer = useCaptureViewerScope();
   const { play } = useFeelSound();
   const queries = useAppQueryClient();
   const privyMounted = usePrivySessionMounted();
@@ -67,7 +68,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     const api = { getAccessToken: getAccessToken ?? (async () => null) };
     const signer = async (): Promise<ClaimSigner | null> => {
       // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
-      const wallet = await readWalletOnce(() => queries.fetchQuery(walletQuery(api.getAccessToken)));
+      const wallet = await readViewerWallet(captureViewer, () => queries.fetchQuery(walletQuery(api.getAccessToken)));
       return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
     };
     const path = async (...args: Parameters<ClaimPath>) => {
@@ -96,7 +97,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
     path.kinds = kinds;
     return path;
-  }, [getAccessToken, play, presaleDeployed, queries, signedIn]);
+  }, [captureViewer, getAccessToken, play, presaleDeployed, queries, signedIn]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
   return { claimPath, node };
