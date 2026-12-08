@@ -7,6 +7,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -19,7 +20,7 @@ import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
-import { useHomeWalletPortfolio } from "./use-trading-portfolio";
+import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 type Runner = typeof QuickBuyRunner;
@@ -27,22 +28,31 @@ const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
 
+export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
+
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
   kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { id });
 }
 
+/** A bolt the wallet cannot cover: say what is missing. */
+function shortPillError(buy: RowBuy) {
+  if (Number(buy.pill.amount) > 0) quickBuyError("quick-buy-amount", `Not enough ${buy.pill.coin}.`, "insufficient_balance");
+  else quickBuyError("quick-buy-amount", "Set a Quick Buy amount.", "invalid_amount");
+}
+
 /**
  * Home's ⚡: one tap buys. Signed out it opens sign-in; a second tap on a coin whose buy is in flight
- * does nothing; a short wallet shows feedback. Otherwise the button goes busy in place and the
+ * does nothing; a short wallet shows feedback; a buy that signs waits for the verified signing wallet
+ * (the press explains and sends nothing). Otherwise the button goes busy in place and the
  * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
-export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void; runner: ReactNode }> {
+export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; runner: ReactNode; walletPending: boolean }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address } = useHomeWalletPortfolio();
+  const { address, walletPending } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -82,24 +92,27 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  const tap = (buy: RowBuy, coin: TapCoin, source: QuickBuyJob["source"] = "board") => {
+  const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
     const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
     if (step === "signIn") {
-      if (!run("openSignIn")) router.push(gate.signInHref);
+      // A session still restoring may be a signed-in trader: wait for it rather than offer sign-in.
+      if (walletPending) showQuickBuyWalletPending();
+      else if (!run("openSignIn")) router.push(gate.signInHref);
       return;
     }
     if (step === "wait") return;
     if (!buy.pill.enough) {
-      if (Number(buy.pill.amount) > 0) {
-        quickBuyError("quick-buy-amount", `Not enough ${buy.pill.coin}.`, "insufficient_balance");
-      } else {
-        quickBuyError("quick-buy-amount", "Set a Quick Buy amount.", "invalid_amount");
-      }
+      shortPillError(buy);
       return;
     }
     if (buy.route === "join") {
       if (!run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href);
+      return;
+    }
+    // Only a buy that signs waits for the verified signing wallet; an early press sends nothing.
+    if (walletPending) {
+      showQuickBuyWalletPending();
       return;
     }
     const walletAddress = coin.walletAddress ?? address;
@@ -134,5 +147,9 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     });
   };
 
-  return { tap, runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null };
+  return {
+    tap,
+    walletPending,
+    runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
+  };
 }
