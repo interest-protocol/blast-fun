@@ -13,6 +13,7 @@ import {
   resetSoundEnabledCache,
   setSoundEnabled,
   soundChangeMark,
+  startSoundSave,
   soundEnabledNow,
 } from "./feel-sound-pref.ts";
 
@@ -111,6 +112,36 @@ test("R3-12: the reader's change here beats a late account read, whatever that r
     assert.equal(adoptAccountSound(account === null ? null : !account, again), null);
     assert.equal(soundEnabledNow(), true, "the reader's newer on stands");
   }
+});
+
+// This fails if a read that started before a sound save answered can put the account's old value back.
+test("a read started before a sound save answered never undoes the choice", () => {
+  const { storage } = memoryStorage();
+  device(storage);
+  for (const kept of [true, false]) {
+    setSoundEnabled(false);
+    const answered = startSoundSave();
+    const mark = soundChangeMark();
+    if (kept) markSoundSaved(false);
+    answered();
+    assert.equal(adoptAccountSound(true, mark), null);
+    assert.equal(soundEnabledNow(), false, `the off stands whether the save was kept (${String(kept)}) or not`);
+  }
+  assert.equal(adoptAccountSound(false, soundChangeMark()), null, "a read after the save still applies");
+});
+
+// This fails if a read that answers while a sound save is still on its way can put the account's old value back.
+test("no account read is adopted while a sound save is in flight", () => {
+  const { storage } = memoryStorage();
+  device(storage);
+  setSoundEnabled(false);
+  const answered = startSoundSave();
+  assert.equal(adoptAccountSound(true, soundChangeMark()), null);
+  assert.equal(soundEnabledNow(), false, "the choice on its way stands");
+  answered();
+  answered();
+  adoptAccountSound(true, soundChangeMark());
+  assert.equal(soundEnabledNow(), true, "once the save answered (and only once), a new read applies");
 });
 
 test("OA-33: the reader's own choice is handed to an account that has none, until an account keeps it", () => {

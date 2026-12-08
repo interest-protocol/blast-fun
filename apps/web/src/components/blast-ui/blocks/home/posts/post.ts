@@ -97,12 +97,13 @@ export type RailCall = Readonly<{ id: string; who: string; avatar: string | null
 
 /** "Rocket, 41". */
 export function rocketWords(count: number): string {
-  return `Rocket, ${count}`;
+  return count ? `Rocket, ${count}` : "Rocket";
 }
 
 /** The reply button's name: "Reply, 6" on desktop, "Replies, 6" on the phone (the boards' words). */
 export function replyWords(count: number, form: "desktop" | "phone" = "desktop"): string {
-  return `${form === "desktop" ? "Reply" : "Replies"}, ${count}`;
+  const word = form === "desktop" ? "Reply" : "Replies";
+  return count ? `${word}, ${count}` : word;
 }
 
 /**

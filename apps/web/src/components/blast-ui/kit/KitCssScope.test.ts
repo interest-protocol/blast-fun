@@ -59,7 +59,7 @@ test("every rule in kit.css is scoped, and no keyframe step is", () => {
 
 test("Home skeletons wait 300ms before revealing at both breakpoint tiers", () => {
   const reveal = rules(CSS).filter((rule) => rule.selector === `${ROOT} .k-sk-visual`);
-  assert.deepEqual(reveal.map(({ media }) => media).sort(), ["@media (max-width:760px)", "@media (min-width:761px)"]);
+  assert.deepEqual(reveal.map(({ media }) => media).sort(), ["@media (max-width:760px)", "@media not all and (max-width:760px)"]);
   for (const { body } of reveal) {
     assert.match(body, /animation:k-sk-reveal 0s var\(--loading-delay,300ms\) both/);
   }

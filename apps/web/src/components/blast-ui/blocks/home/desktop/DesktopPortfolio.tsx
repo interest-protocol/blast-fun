@@ -240,7 +240,7 @@ function Sheet({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { coins, tabs } = portfolio;
   return (
     // The board lands on Close when the sheet rises; Base UI hands focus back to the total after.
-    <Dialog.Popup className={`pf-sheet ${styles.sheet}`} id="pf-sheet" initialFocus={close} render={<section />}>
+    <Dialog.Popup className={`k-glass-thick pf-sheet ${styles.sheet}`} id="pf-sheet" initialFocus={close} render={<section />}>
       <div className="pf-hd">
         <Dialog.Title className="vh">Portfolio</Dialog.Title>
         <SheetTotal portfolio={portfolio} />

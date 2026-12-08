@@ -1,10 +1,9 @@
-import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -14,7 +13,7 @@ import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketV
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
-import { traderHealthOf, type QuoteRate, type TraderHealth } from "./trader-stats.ts";
+import { traderHealthOf, type TraderHealth } from "./trader-stats.ts";
 
 /**
  * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
@@ -304,8 +303,6 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
-  /** Dollars per whole quote coin (`homeQuoteUsd`), which turns the feed's net flow and fees into dollars; absent hides them. */
-  quoteUsd?: number | null;
   /** False while the live feed is stale or down: held holder shares then say they are old. */
   feedLive?: boolean;
   nowMs?: number;
@@ -449,24 +446,15 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withStat(row, figures, live.stat);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, quoteRate(row, live.quoteUsd), live.feedLive === false);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume, health };
-}
-
-function quoteRate(row: AppHomeCoin, usd: number | null | undefined): QuoteRate {
-  return usd != null && usd > 0 && row.quote ? { decimals: row.quote.decimals, usd } : null;
-}
-
-/**
- * Dollars per whole quote coin for a row, from the tab's SUI rate (`useQuoteUsd`): SUI and test
- * SUI take it, the USDC quote is at par, any other quote has no rate (its net and fees hide).
- */
-export function homeQuoteUsd(row: Pick<AppHomeCoin, "quote">, suiUsd: string | null): number | null {
-  const type = row.quote ? quotePriceType(row.quote.type) : null;
-  if (type === CREATE_QUOTE_TYPE) return 1;
-  if (type !== CREATE_SUI_QUOTE_TYPE || suiUsd === null) return null;
-  const usd = Number(suiUsd);
-  return Number.isFinite(usd) && usd > 0 ? usd : null;
+  // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
+  // A coin's first trade after a quiet day shows its move once a read (the lanes' 10 s pass) carries that trade.
+  const volume = windowVolume(row, live);
+  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade.
+  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0;
+  const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
+  const change = windowChange(row, figures, live);
+  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false);
+  return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

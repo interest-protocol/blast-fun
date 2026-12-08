@@ -12,7 +12,9 @@ import styles from "./Figures.module.css";
  * way (`pending`) is a muted bar the size of a short figure, so nothing jumps when it lands. A
  * figure known to be missing shows nothing: a bar that never fills would read as forever loading.
  * A reason with a word of its own shows the word ("New"). The reason is always spoken, and with
- * `explain` a shown word opens it on a press, because a `title` never reaches a touch screen.
+ * `explain` a shown word opens it on a press, because a `title` never reaches a touch screen. An
+ * optional figure (volume, holders, trades) that does not exist leaves its cell empty; see
+ * "Missing optional metrics" in the design system.
  */
 
 /** A same-size stand-in for a figure that has not landed: decorative, the reason is spoken beside it. */
@@ -43,7 +45,7 @@ export function NoFigure({ note, text, pending = false, className, explain = fal
       <KitPopoverTrigger aria-label={note} className={clsx(className, styles.explain)} data-figure-explanation="" title={note}>
         <span aria-hidden="true">{text}</span>
       </KitPopoverTrigger>
-      <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end" solid>{note}</KitPopoverPopup>
+      <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end">{note}</KitPopoverPopup>
     </KitPopover>
   );
   return (

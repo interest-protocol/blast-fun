@@ -36,7 +36,7 @@
 
 [data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .625rem; }
 
-[data-blast-ui] .wrap[data-details-pending] :is(.figures, [data-figure-explanation], :global(.k-sep)) { display: none; }
+[data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
 [data-blast-ui] .rowLink {
   position: absolute;
@@ -73,46 +73,6 @@
   }
 }
 
-@media (pointer: coarse) {
-  [data-blast-ui] .row [data-figure-explanation] {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    touch-action: manipulation;
-  }
-
-  [data-blast-ui] .row [data-figure-explanation]::after {
-    content: none;
-  }
-
-  [data-blast-ui] .row > :global(.k-row-main):has([data-figure-explanation]) {
-    min-inline-size: 2.75rem;
-  }
-
-  /* Two unknown figures share the right-hand area; each gets its own target. */
-  [data-blast-ui] .figures:has(> [data-figure-explanation] ~ [data-figure-explanation]) {
-    display: grid;
-    grid-template-columns: repeat(2, max-content);
-    align-items: end;
-    justify-content: end;
-    column-gap: 0.5rem;
-  }
-
-  [data-blast-ui] .figures > :global(.k-spark) {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-}
-
-@media (pointer: coarse) and (max-width: 360px) {
-  /* Make room for the price target next to both right-side explanations. */
-  [data-blast-ui] .row:has(> :global(.k-row-main) [data-figure-explanation]):has(
-      > .figures > [data-figure-explanation] ~ [data-figure-explanation]
-    ) {
-    padding-inline-start: 0.125rem;
-    column-gap: 0.5rem;
-  }
-}
-
 @media (max-width: 24rem) {
   [data-blast-ui] .row:global(.m) {
     column-gap: .375rem;
@@ -123,19 +83,13 @@
     min-inline-size: 3.125rem;
   }
 
-  [data-blast-ui] .row .holderCount {
-    inline-size: 2.375rem;
-    gap: .125rem;
-  }
-
-  [data-blast-ui] .row .holderCount > svg {
-    flex: none;
-    inline-size: .6875rem;
-    block-size: .6875rem;
-  }
-
   [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
     min-inline-size: 0;
-    font-size: .875rem;
   }
+}
+
+/* Colour is signal: a market cap or a rise at the top of its lane (`laneStandouts`). */
+[data-blast-ui] .pink,
+[data-blast-ui] .pink:global(.k-delta)[data-dir] {
+  color: var(--c-pink-text, #FF80B8);
 }

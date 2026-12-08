@@ -28,7 +28,7 @@ import { FollowedBuyAlerts } from "./buy-alerts/FollowedBuyAlerts";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { useSoundSwitch } from "./settings/use-sound-switch";
-import { useAccountSettingsSync } from "./settings/use-account-settings-sync";
+import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
@@ -120,7 +120,7 @@ function SocialShellContent({
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
   const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
-  useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
+  const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn,
@@ -165,6 +165,7 @@ function SocialShellContent({
       asideMini={<TrendingCoinStrip />}
       banner={banner}
       bridge={bridge}
+      onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
       onSoundToggle={setSound}
@@ -188,7 +189,7 @@ function SocialShellContent({
       subscribeNotificationArrivals={subscribeNotificationArrivals}
       {...headerSession}
     >
-      {children}
+      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
     </HeaderProfilePreview>
     </HeldBalanceProvider>

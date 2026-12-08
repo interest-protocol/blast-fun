@@ -18,7 +18,7 @@
   display: block;
   min-width: 0;
   overflow: hidden;
-  color: var(--c-muted, #98989F);
+  color: var(--muted, #98989F);
   font-size: 0.75rem;
   line-height: 1rem;
   text-overflow: ellipsis;

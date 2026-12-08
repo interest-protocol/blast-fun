@@ -1,10 +1,10 @@
 import type { RecentHolderChange } from "../holder-count-text.ts";
-import { useState } from "react";
 
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
+import type { Standouts } from "../desktop/coin.ts";
 
 /**
  * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
@@ -43,6 +43,8 @@ export type PhoneCoin = Readonly<{
   verified: boolean;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: `name` is shown as is ("@handle", a callsign or a short wallet). */
   creator?: CoinCreator;
   /** Counts live updates; each new value rolls the digits that changed. */
@@ -52,6 +54,8 @@ export type PhoneCoin = Readonly<{
   stats?: CoinStats;
   /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
   statsPending?: boolean;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;
 }>;
@@ -93,20 +97,4 @@ export function spokenLinks(links: PhoneCoin["links"]): string | null {
   return names.length ? `on ${names.join(", ")}` : null;
 }
 
-type Figures = Readonly<{ marketCap?: string; change?: string }>;
-
-/**
- * The market cap and change as they stood before the latest `tick`, so a live update rolls only
- * the digits that changed. Derived during render: no effect, no extra paint.
- */
-export function useBefore(coin: PhoneCoin): Figures {
-  const tick = coin.tick ?? 0;
-  const now: Figures = { marketCap: coin.marketCap ?? undefined, change: coin.change?.text };
-  const [seen, setSeen] = useState<Readonly<{ tick: number; now: Figures; before: Figures }>>({ tick, now, before: {} });
-  if (seen.tick !== tick) {
-    const next = { tick, now, before: seen.now };
-    setSeen(next);
-    return next.before;
-  }
-  return seen.before;
-}
+export { useBefore } from "../use-before.ts";

@@ -1811,3 +1811,16 @@ test("a day of trades with no USD price is no $0 volume, and the summary still p
   const notLaunch = await renderFacts({ fdv_usd: null, holders: null }, null);
   assert.match(notLaunch.facts, /^24h volume—unavailableFDV—unavailableHolders—unavailable$/);
 });
+
+// Fails if the pool's own 24h volume hides that some of its trades had no USD price, or a complete one gains a note.
+test("the pool's 24h volume says when it is a priced subtotal, and a complete one is the figure alone", async () => {
+  const amount = (usd: string | null, usd_complete: boolean) => ({ quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1000000000", usd, usd_complete });
+  const activity = (bought: ReturnType<typeof amount>[]) => ({
+    scope: "pool", window: "24h", from_ms: 0, to_ms: 1790337660000, participants: 2, events: 2, buyers: 2, sellers: 0, backers: 0, claimers: 0,
+    bought, sold: [], committed: [], latest_ms: 1790337600000, preview: [],
+  });
+  const partial = await renderFacts({ fdv_usd: null, holders: null, activity: activity([amount("821.00", true), amount(null, false)]) }, null);
+  assert.match(partial.facts, /^24h volume\$82124h volume: \$821 \(priced tracked trades\)FDV/);
+  const complete = await renderFacts({ fdv_usd: null, holders: null, activity: activity([amount("821.00", true)]) }, null);
+  assert.match(complete.facts, /^24h volume\$821FDV/);
+});

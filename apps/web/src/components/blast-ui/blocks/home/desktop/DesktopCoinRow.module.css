@@ -1,0 +1,29 @@
+/* The tile and the verified helmet on its corner: the helmet no longer takes a spot beside the ticker. */
+[data-blast-ui] .tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+[data-blast-ui] .verified {
+  position: absolute;
+  right: 0;
+  bottom: -0.125rem;
+  display: inline-flex;
+  padding: 0.125rem 0.125rem 0.0625rem;
+  border-radius: 0.375rem;
+  background: var(--c-card, #151518);
+}
+
+/* Colour is signal: a market cap or rise at the top of its lane is pink (`laneStandouts`). */
+[data-blast-ui] .pink,
+[data-blast-ui] .pink:global(.k-delta)[data-dir] {
+  color: var(--c-pink-text, #FF80B8);
+}
+
+/* The ticker is never cut (blast-ui skill): whole when it fits, broken inside itself when it cannot. */
+[data-blast-ui] :global(.lr2-l1) > b.ticker {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}

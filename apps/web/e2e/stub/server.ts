@@ -190,7 +190,7 @@ const socket = createLiveSocket({
           if (laneMode === "new-only" && wire.startsWith("event: home_lane\n") && !wire.includes('"lane":"new"')) return true;
           if (!wire.startsWith("event: hint\n") || !wire.includes('"type":"hello"')) return sink.send(chunk);
           if (laneMode === "full" || laneMode === "stale" || laneMode === "new-only") return sink.send(chunk);
-          const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "").replace(',"home_lane_recent_volume":true', "").replace(',"home_lane_row_stats":true', "");
+          const basic = wire.replace(',"home_lane_metrics":true', "").replace(',"home_lane_holder_baseline":true', "").replace(',"home_lane_recent_volume":true', "").replace(',"home_lane_row_stats":true', "").replace(',"home_lane_trader_stats":true', "");
           return sink.send(encoder.encode(laneMode === "no-lanes" ? basic.replace(',"home_lanes":true', "") : basic));
         },
       }, options);
@@ -242,7 +242,7 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
     } as const;
   });
   rankWire = encodeHomeRankSnapshot({
-    kind: "home_discover_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
+    kind: "home_trending_24h", revision: ++rankRevision, clock_ms: Date.now(), market_checkpoint: checkpoint,
     presale_checkpoint: checkpoint, dex_clock_ms: splits ? Date.now() : null, total: rows.length, rows,
   });
   return json({ ok: true });

@@ -259,7 +259,7 @@ The board's table header sort (`.ct-sort`): the column label, and an arrow while
 
 [kit/Sparkline.tsx](kit/Sparkline.tsx) · examples [kit/Sparkline.example.tsx](kit/Sparkline.example.tsx) · `/dev/ui#kit/Sparkline`
 
-A coin's small price line (`k-spark`): muted at rest, green when it ended at or above where it started and red below, with a soft fill under it.
+A coin's small price line (`k-spark`): muted at rest, green or red as the change beside it (`trend`), else as it ended against where it started, with a soft fill under it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -384,10 +384,11 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-The stretched coin link sits beneath its separate social, copy and buy controls.
+A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, the live market cap with its change, and the volume when there was any.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `desktop-coin-card-states` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | desktop |
 | `desktop-coin-card-grid` | Grid cards, New lane (board) | desktop |
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
@@ -399,7 +400,7 @@ The stretched coin link sits beneath its separate social, copy and buy controls.
 
 [blocks/home/desktop/DesktopCoinRow.tsx](blocks/home/desktop/DesktopCoinRow.tsx) · examples [blocks/home/desktop/DesktopCoinRow.example.tsx](blocks/home/desktop/DesktopCoinRow.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinRow`
 
-A desktop Home lane row.
+A desktop Home lane row (`CoinRow`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -441,7 +442,7 @@ The desktop Home dock: the portfolio total with today's change and Deposit, With
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the logo, the live buy pill, then Launch and the account menu.
+The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -491,7 +492,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-Primary actions above, notifications and optional utilities below, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+The pink Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -522,7 +523,7 @@ Home's Search launcher and centered results dialog.
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
 | `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
-| `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
+| `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
 | `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
@@ -555,10 +556,11 @@ Launches' floating lane switch above the tab bar: New, Graduating, Graduated on 
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid: the tinted square with the coin's letter and its line, the name, ticker and creator, and the live market cap with the coin's age.
+A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap with its change, and the coin's activity figures (an empty volume left out).
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `phone-coin-card-pictures` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | phone |
 | `phone-coin-card` | Launches as a grid, New lane, as on the board | phone |
 | `phone-coin-card-graduated` | Launches as a grid, Graduated lane | phone |
 | `phone-coin-card-states` | Cards: unpriced, long name and handle, buying, not enough, trade bubble, pay coin, verified | phone |
@@ -683,8 +685,9 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
-| `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
+| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
+| `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
 ### TrendingBar
@@ -847,7 +850,7 @@ The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the 
 
 [blocks/home/wallet/WalletDialog.tsx](blocks/home/wallet/WalletDialog.tsx) · examples [blocks/home/wallet/WalletDialog.example.tsx](blocks/home/wallet/WalletDialog.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDialog`
 
-The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
+The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
 
 | Example | Title | Frame |
 | --- | --- | --- |

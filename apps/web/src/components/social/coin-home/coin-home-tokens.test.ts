@@ -16,13 +16,12 @@ test("#620: every custom property Home's stylesheet reads is defined, so no shad
   assert.deepEqual([...used].filter((name) => !defined.has(name) && !RUNTIME.has(name)), []);
 });
 
-test("#620: Home's sections and select menus are the library's menu box: the popover shadow and no border", () => {
+test("#620: Home's sections and select menus take the shared glass surface: no fill, shadow or border of their own", () => {
   const css = sheet("./CoinHome.module.css").replace(/\s+/g, " ");
   for (const selector of [".sectionsMenu {", ".selectMenu {"]) {
     const start = css.indexOf(selector);
     assert.ok(start >= 0, selector);
     const body = css.slice(start, css.indexOf("}", start));
-    assert.match(body, /box-shadow: var\(--sh-pop\);/, selector);
-    assert.doesNotMatch(body, /\bborder:/, `${selector} (dark --sh-pop already draws a 1px ring)`);
+    assert.doesNotMatch(body, /\b(background|box-shadow|border):/, `${selector} (the glass draws the fill, edge and shadow)`);
   }
 });

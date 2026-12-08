@@ -1,12 +1,13 @@
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { BOLT_PATH } from "../../kit/icons-coin.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
+import { hasVolume } from "./card-figures.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
@@ -43,48 +44,43 @@ export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPre
 /**
  * The volume line: the cue for an untraded coin (unless the surface draws it elsewhere, `cue`
  * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
+ * `hideEmpty` (the grid's picture card) leaves out a zero volume as well.
  */
-function VolumeLine({ volume, firstBuy, onFirstBuy, cue }: Readonly<{ volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean }>) {
+function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty }: Readonly<{
+  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean;
+}>) {
   if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
-  if (volume.text === null) return <span className="vh">{volume.label}</span>;
-  return <>
-    <span aria-hidden="true" className="num" title={volume.label}>
-      Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
-    </span>
-    <span className="vh">{volume.label}</span>
-  </>;
+  if (volume.text === null || (hideEmpty && !hasVolume(volume))) return <span className="vh">{volume.label}</span>;
+  return <Figure label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Figure>;
 }
 
 /**
  * The activity line. `counts={false}` leaves out the DEX swap count and the buys and sells, for a
  * surface that shows the window's trades as its own TX figure (the desktop card);
- * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card).
+ * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card);
+ * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero.
  */
-export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, className }: Readonly<{
-  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; className?: string;
+export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, className }: Readonly<{
+  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; className?: string;
 }>) {
   if (!activity && !holderChange) return null;
+  const period = activity?.volume.window;
   return <span className={clsx(styles.activity, className)}>
     <HolderChange change={holderChange} />
-    {activity ? <>
-      <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} onFirstBuy={onFirstBuy} volume={activity.volume} />
-      {activity.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-      {counts && activity.dexSwaps ? <>
-        <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
-          <LiveRollText key={`dex-${activity.volume.window}`} text={activity.dexSwaps.text} /> DEX
-        </span>
-        <span className="vh">{activity.dexSwaps.label}</span>
-      </> : null}
-      {counts && activity.tradeSides ? <>
-        <span aria-hidden="true" className="num" title={activity.tradeSides.label}>
-          <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tradeSides.sells} /> sells
-        </span>
-        <span className="vh">{activity.tradeSides.label}</span>
-      </> : null}
-      {activity.liquidity ? <>
-        <span aria-hidden="true" className="num" title={activity.liquidity.label}>Liq {activity.liquidity.text}</span>
-        <span className="vh">{activity.liquidity.label}</span>
-      </> : null}
-    </> : null}
+    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} volume={activity.volume} /> : null}
+    {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
+    {counts && activity?.dexSwaps ? <Figure label={activity.dexSwaps.label}><LiveRollText key={`dex-${period}`} text={activity.dexSwaps.text} /> DEX</Figure> : null}
+    {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
+      <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> sells
+    </Figure> : null}
+    {activity?.liquidity ? <Figure label={activity.liquidity.label}>Liq {activity.liquidity.text}</Figure> : null}
   </span>;
+}
+
+/** One figure: drawn for the eye, with its spoken sentence beside it. */
+function Figure({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
+  return <>
+    <span aria-hidden="true" className="num" title={label}>{children}</span>
+    <span className="vh">{label}</span>
+  </>;
 }

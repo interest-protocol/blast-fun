@@ -142,9 +142,7 @@
   max-inline-size: min(20rem, calc(100vw - 2rem));
   padding: .75rem;
   border-radius: var(--r-sm);
-  background: var(--card);
   color: var(--ink);
-  box-shadow: var(--sh-pop);
 }
 .exactValues dl { display: grid; gap: .5rem; margin: .5rem 0 0; }
 .exactValues dl > div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: .5rem; }

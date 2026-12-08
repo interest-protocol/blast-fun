@@ -21,7 +21,6 @@ import type { PostHandlers } from "#web/components/blast-ui/blocks/home/posts/po
 import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import type { PostsSort } from "#web/components/blast-ui/blocks/home/posts/PostsPanel.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
-import { readableUsdPrice } from "#web/lib/market-format.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { homeCoinKey } from "../../coin-home/home-model";
@@ -35,11 +34,13 @@ import { useSocialViewer } from "../../SignInGate";
 import { reactionErrorMessage } from "../../viewer-state-client";
 import { useViewerStateStore } from "../../ViewerState";
 import { appHomeQuery } from "../app-home-client";
+import { statKey } from "../app-home-live";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
 import { homeCoinView } from "../home-coin-view";
 import { rowBuy, type RowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
+import type { HomeTradeHistory } from "../use-home-board";
 import { useRowFigures } from "../use-home-rows";
 import { homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
 
@@ -51,6 +52,8 @@ export type HomePostsInput = Readonly<{
   balances: Readonly<Record<QuickPay, string>> | null;
   /** `useQuickBuy(home).tap`: the one-tap buy (the screen renders its runner). */
   onBuy: (buy: RowBuy, coin: Readonly<{ key: string; href: string; symbol: string }>) => void;
+  /** The screen's trade history, so a trade seen on Posts reaches the shared ticker. */
+  tradeHistory?: HomeTradeHistory;
 }>;
 
 const SHARED_MS = 1_400;
@@ -67,22 +70,30 @@ async function fetchNewPosts(since: number, signal: AbortSignal): Promise<Social
 
 type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 
-/** A sale's coin on Home's board: by its sale, else by its coin type (a launch's coin has no sale). */
+/**
+ * A sale's coin on Home's board: by its sale, else by its coin type (a launch's coin has no sale).
+ * Coin types meet in their normalized form, as the live stream's do: the feed and the board can
+ * spell one address differently, and a miss leaves the post with no market cap.
+ */
 function boardCoinOf(coins: ReadonlyMap<string, BoardCoin>, sale: FeedItemPresale | null | undefined): BoardCoin | undefined {
   if (!sale) return undefined;
-  return coins.get(sale.presale_id) ?? (sale.coin_type ? coins.get(sale.coin_type) : undefined);
+  return coins.get(sale.presale_id) ?? (sale.coin_type ? coins.get(statKey(sale.coin_type)) : undefined);
 }
 
-/** Home's board coins by sale and by coin type, from the board read already in the cache: never a request of its own. */
+/**
+ * Home's board coins by sale and by coin type. Posts reads the same public, CDN-cached board as
+ * Launches (one shared cache entry, so no extra request when Launches already has it): opened
+ * first, Posts had no board, and every post fell back to a bare price.
+ */
 function useBoardCoins(): ReadonlyMap<string, BoardCoin> {
   const client = useAppQueryClient();
-  const board = useQuery({ ...appHomeQuery(LAUNCHES_WINDOW), enabled: false }, client).data;
+  const board = useQuery(appHomeQuery(LAUNCHES_WINDOW), client).data;
   return useMemo(() => {
     if (!board) return NO_ROWS;
     const rows = new Map<string, BoardCoin>();
     for (const column of ["new", "graduating", "graduated"] as const) {
       for (const row of board.columns[column]) {
-        rows.set(row.coin_type, { row, column });
+        rows.set(statKey(row.coin_type), { row, column });
         if (row.presale_id !== null) rows.set(row.presale_id, { row, column });
       }
     }
@@ -142,7 +153,7 @@ function useFeedEnd(feed: FeedPaging, shown: number, generation: number) {
   return { more, setMoreRow: useEndReached(more && !feed.isFetching ? read : null, `${generation}:${shown}`, 800) };
 }
 
-export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePostsInput) {
+export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHistory }: HomePostsInput) {
   const client = useAppQueryClient();
   const options = feedQuery(HOME_FEED_ENDPOINT, null);
   const feed = useInfiniteQuery({ ...options, select: feedItems }, client);
@@ -176,7 +187,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
     }
     return [...rows];
   }, [items, coins]);
-  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs });
+  const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
 
   const live = (sale: FeedItemPresale): LiveCoin | undefined => {
     const coin = boardCoinOf(coins, sale);
@@ -186,7 +197,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
     const buy = rowBuy(coin.row, home.quick, nowMs, trading, balances);
     return {
       marketCap: view.marketCap,
-      price: view.marketCap || view.priceUsd === null ? null : readableUsdPrice(view.priceUsd),
+      price: null,
       change: view.change,
       spark: view.spark ?? null,
       curve: view.progress,

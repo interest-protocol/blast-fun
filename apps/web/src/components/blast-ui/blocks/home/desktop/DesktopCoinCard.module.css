@@ -4,126 +4,59 @@
   padding: 0;
 }
 
-/* Glue for the grid card. The picture's art is the kit's `tileFace`; the creator ball lives in `CoinCreatorLine`. */
+/*
+ * Glue for the picture card. The picture's art is the kit's `tileFace`; a coin's own picture
+ * covers it, cropped to the card's 16:10 (the kit's picture is square). The creator ball lives in
+ * `CoinCreatorLine`.
+ */
+
+/* The coin's links close the meta line at the kit's 16 px (a 26 px hit area). A coarse pointer
+   needs 44 px targets, which the line cannot hold: there the links take a row of their own. */
+@media (pointer: coarse) {
+  .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
+  .social:global(.gc-so)::after { content: none; }
+}
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
 [data-blast-ui] .art:has(> .logo[data-ready]) { background: transparent; }
-.art > .logo { object-fit: contain; }
 
-.social:global(.gc-so) { inline-size: 1.5rem; block-size: 1.5rem; }
-.social:global(.gc-so)::after { content: none; }
-
-.byline:global(.gc-m)[data-socials="true"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  overflow: visible;
+[data-blast-ui] .art.art {
+  aspect-ratio: 16 / 10;
+  margin-bottom: .25rem;
+  padding-bottom: 10%;
+  font-size: 2.25rem;
+  --pop-r: .5rem;
 }
 
-.byline:global(.gc-m) > .socials:not(:empty) {
-  display: flex;
-  gap: .25rem;
-  overflow: visible;
+[data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
+
+/* The market cap headline sits in the kit's `gc-mc` (13 px, muted, green figure); the card's
+   headline is 15 px in ink. */
+[data-blast-ui] .headline.headline { font-size: .9375rem; line-height: 1.25rem; }
+[data-blast-ui] .headline.headline b { color: var(--c-ink, #F5F5F7); }
+
+/* Buy and Sell fade in by opacity alone (the kit's also rises 4 px): nothing on the card moves. */
+[data-blast-ui] .actions.actions,
+[data-blast-ui] .actions.actions > :global(.k-qbuy) { transform: none; }
+
+/* Touch screens have no hover, so the kit keeps both showing there; give them 44 px targets. */
+@media (hover: none) {
+  [data-blast-ui] .actions.actions > :global(.k-qbuy),
+  [data-blast-ui] .actions.actions :global(.k-btn) { min-block-size: 44px; height: 44px; }
 }
-.socials:empty { display: none; }
-
-@media (pointer: coarse) {
-  .byline:global(.gc-m)[data-socials="true"] {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 0;
-  }
-  .byline:global(.gc-m) > .socials:not(:empty) {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-content: center;
-  }
-  .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
-}
-
-.age { flex: 0 0 auto; margin-inline-start: auto; color: var(--c-muted, #98989F); font-size: .75rem; }
-
-.stats {
-  display: flex;
-  justify-content: space-between;
-  align-items: start;
-  gap: .25rem;
-  margin-block-start: .25rem;
-}
-
-.holders { align-self: end; }
-.holders:empty { display: none; }
-
-.metric {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  white-space: nowrap;
-}
-
-.metric > strong { color: var(--c-ink, #F5F5F7); font-weight: 600; }
-.metric:last-child { align-items: end; }
-
-.chart {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .375rem;
-  block-size: 1.75rem;
-  margin-block: .125rem;
-}
-.chart > svg { display: block; inline-size: 100%; block-size: 100%; }
-.chartPeriod { color: var(--c-muted, #98989F); font-size: .75rem; }
-
-.bonding {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 4ch;
-  align-items: center;
-  gap: .375rem;
-  color: var(--c-muted, #98989F);
-  font-size: .75rem;
-  line-height: 1rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.bonding > span { justify-self: end; }
-
-.track {
-  appearance: none;
-  display: block;
-  inline-size: 100%;
-  block-size: .125rem;
-  border: 0;
-  border-radius: var(--r-xs);
-  overflow: hidden;
-  background: var(--c-track, #2C2C33);
-}
-
-.track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
-.track::-webkit-progress-value { background: var(--ring, #98989F); }
-.track::-moz-progress-bar { background: var(--ring, #98989F); }
 
 /*
  * Trader data. The creator block (the creator line, the copy control's 22 px, then the launches
- * line) and the two-row stat block are always drawn at a fixed height, filled or not, and the
- * picture gives back exactly that height. So every card is the same size, and nothing arriving,
- * loading or going changes the picture: the ⚡ on its foot and the name under it never move.
+ * line), the activity line and the two-row stat block are always drawn at a fixed height, filled
+ * or not, so every card in a row is the same size and nothing arriving, loading or going moves
+ * the lines under it.
  */
-.body {
-  container-type: inline-size;
-  --creator-block: calc(1.375rem + 1rem);
-  --stat-block: calc(.25rem + 2rem + .0625rem);
-  /* Each new block adds one of the body's 2 px gaps. */
-  --trader-area: calc(var(--creator-block) + var(--stat-block) + 4px);
-}
-.body > .art.art {
-  aspect-ratio: auto;
-  block-size: calc(100cqi - var(--trader-area));
-}
-
 .creator {
   display: grid;
   grid-template-rows: 1.375rem 1rem;
   min-inline-size: 0;
+  padding-inline: var(--card-pad, 0);
 }
 .creatorRow { display: block; block-size: 1.375rem; }
 .launches {
@@ -139,16 +72,18 @@
 }
 .launches > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* One line, so a long activity line never makes this card taller than its neighbours. */
-.body > .activity.activity { flex-wrap: nowrap; overflow: hidden; block-size: 1rem; }
+/* One line, always there, so a long or empty activity line never changes the card's height. */
+.body > .activity.activity { display: block; block-size: 1rem; overflow: hidden; white-space: nowrap; }
+.body > .activity.activity > * { flex-wrap: nowrap; }
 
 .statGrid {
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, 1rem);
   column-gap: .5rem;
   row-gap: .0625rem;
   margin-block-start: .25rem;
+  padding-inline: var(--card-pad, 0);
   color: var(--c-muted, #98989F);
   font-size: .75rem;
   line-height: 1rem;

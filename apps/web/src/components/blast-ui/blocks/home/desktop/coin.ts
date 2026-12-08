@@ -5,6 +5,9 @@ import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
+/** The row figures that can stand out in their lane; each one true is drawn pink. */
+export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
+
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
  * feeds both from one mapper; `address` is the full coin type the copy control writes.
@@ -40,7 +43,10 @@ export type DesktopCoin = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
-  sparkPeriod?: "24h" | "Live";
+  /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
+  sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: the card's creator line and the List row's byline. */
   creator?: CoinCreator;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
@@ -50,6 +56,8 @@ export type DesktopCoin = Readonly<{
   stats?: CoinStats;
   /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
   statsPending?: boolean;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
 }>;
 
 /**
@@ -98,15 +106,16 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 }
 
 /**
- * What a money cell shows where its figure is missing, as `NoFigure` props.
+ * Why a money figure is missing, as `NoFigure` props on a card, and as spoken words on a list row.
  *
- * Home never draws a dash (Jose, 2026-12-08). A figure that is known to be missing shows nothing
- * and its reason is spoken; a reason with a word of its own gets the word: a coin launched an
- * hour ago has no 24-hour move because the day has not happened yet, which is "New", not an
- * absence. A coin nobody has ever traded gets the `First buy` cue on its volume line instead.
+ * Home never draws a dash (Jose, 2026-12-08). A figure that is known to be missing shows nothing:
+ * its column keeps its width, and its reason is spoken (`missingFigureWords` on a row). A reason
+ * with a word of its own gets the word: a coin launched an hour ago has no 24-hour move because
+ * the day has not happened yet, which is "New", not an absence. A coin nobody has ever traded gets
+ * the `First buy` cue on its volume line instead.
  *
- * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
- * than being retyped in each row and card.
+ * Both Home blocks draw these from the same mapper, so the wording lives here once rather than
+ * being retyped in each row and card.
  */
 export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" | "changePeriod">) {
   const period = coin.changePeriod ?? "24 hours";
@@ -121,9 +130,30 @@ export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
   return { note: `No market cap read for ${coin.name} yet` };
 }
 
-/** As `missingChange`, for a coin with no price on the read. */
-export function missingPrice(coin: Pick<DesktopCoin, "name">) {
-  return { note: `No price read for ${coin.name} yet` };
+/**
+ * A figure worth showing on a list row's gray line: a real value above zero. "0", "$0" and blanks
+ * say nothing. The line (`CoinMeta`) and the row's spoken label use this one test, so what a
+ * screen reader hears never drifts from what the eye sees.
+ */
+export function shownCount(text: string | null | undefined): text is string {
+  return Boolean(text) && !/^\$?0$/.test(text!);
+}
+
+/** Every activity figure the row's gray line shows, in its words. */
+function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
+  const { volume, tradeSides, liquidity } = activity;
+  const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
+  return [
+    shownCount(volume.text) ? volume.label : null,
+    sides?.label,
+    shownCount(liquidity?.text) ? liquidity!.label : null,
+  ].filter((label): label is string => Boolean(label));
+}
+
+/** What a list row says for a market cap or change it does not show: the same reasons a card's dash gives. */
+export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "change" | "young" | "changeMissing" | "changePeriod">): string[] {
+  return [coin.marketCap ? null : missingMarketCap(coin).note, coin.change ? null : missingChange(coin).note]
+    .filter((words): words is string => words !== null);
 }
 
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
@@ -133,11 +163,12 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
+  if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
-  if (coin.activity) parts.push(coin.activity.volume.label, ...(coin.activity.dexSwaps ? [coin.activity.dexSwaps.label] : []));
+  if (coin.activity) parts.push(...activityWords(coin.activity));
   return parts.join(", ");
 }

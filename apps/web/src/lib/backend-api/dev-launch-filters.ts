@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, APP_HOME_PATH, appHomePath, appHomeSchema } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH, appHomePath, appHomeReadPaths, appHomeSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -17,8 +17,22 @@ function validatedFilters(params: URLSearchParams) {
   }
 }
 
-/** During a rolling deploy, Dev can narrow the published board from a legacy Home API. */
-export async function readDevLaunchFilters(request: Request, relay: Relay, enabled: () => boolean): Promise<Response> {
+const BOARD_PATHS = appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW);
+
+/** During a rolling deploy, Dev can use the published board from a legacy Home API. */
+export async function readDevLaunchFilters(
+  request: Request,
+  relay: Relay,
+  enabled: () => boolean,
+  legacyBoard = false,
+): Promise<Response> {
+  if (legacyBoard && request.method === "GET") {
+    const url = new URL(request.url);
+    // Only the default unfiltered board already falls back to this same response.
+    if (url.pathname + url.search === BOARD_PATHS.preferred) {
+      return relay(new Request(new URL(BOARD_PATHS.legacy, url), request));
+    }
+  }
   const response = await relay(request);
   if (response.status !== 400 || request.method !== "GET") return response;
 

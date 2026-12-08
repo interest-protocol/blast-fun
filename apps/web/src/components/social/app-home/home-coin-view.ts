@@ -7,13 +7,14 @@ import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 
 import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
@@ -46,11 +47,16 @@ export type HomeCoinView = Readonly<{
    * formatted age, which is a display string and would break the moment its wording changed.
    */
   young: boolean;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
-  sparkPeriod?: "24h" | "Live";
+  /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
+  sparkPeriod?: HomeWindow | "Live";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   tick?: number;
   activity?: CoinActivityView;
   /** TX, net flow, holder shares, liquidity, fees and pros; each absent when there is nothing to show. */
@@ -91,21 +97,39 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
  * also establishes activity in a longer window. Only full-pool counts from the exact period can
  * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
-export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): boolean | null {
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow, nowMs?: number): boolean | null {
   const duration = WINDOW_MS[window];
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
   const selectedDex = WINDOW_MS[figures.volume.window] <= duration ? figures.dexAsOfMs : null;
-  const start = Math.max(activity.to_ms, selectedDex ?? 0) - duration;
+  const end = windowEnd(activity.to_ms, selectedDex, nowMs);
+  if (end === null) return null;
+  const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
+  return noTradesVerdict(row, figures, window);
+}
+
+/** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
+function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): false | null {
+  const { activity } = row;
   const dexMarket = isMigratorVenue(row.venue) || row.lifecycle === "migrated";
   if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
-  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= duration;
+  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= WINDOW_MS[window];
   return fullPoolWindow ? false : null;
+}
+
+/**
+ * Where the window ends. A lane-only row carries an undated activity window (`to_ms` 0). Measured
+ * from 0 the window reaches back to 1970, any old trade vouches for today, and a curve that sat
+ * still all day shows SUI's own move as its change. Date it at the screen's clock, or say nothing.
+ */
+function windowEnd(activityTo: number, selectedDex: number | null, nowMs: number | undefined): number | null {
+  const end = Math.max(activityTo > 0 ? activityTo : nowMs ?? 0, selectedDex ?? 0);
+  return end > 0 ? end : null;
 }
 
 function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
@@ -140,16 +164,86 @@ export type HomeCoinViewContext = Readonly<{
   tick?: number;
   /** The coin's live market-cap line, when the read has no sparkline. */
   trail?: Trail;
+  /** The figures that stand out in the coin's lane (`laneStandouts`), drawn pink on a row. */
+  standout?: Standouts;
 }>;
 
+/**
+ * Which values stand out in one lane: at least twice the median of the lane's positive values. The
+ * median, not the mean, so one whale coin does not make every other coin look ordinary. Two values
+ * cannot clear twice their own median, so a lane needs three to compare. Pink stays rare, so it
+ * keeps meaning something.
+ */
+export function standoutValues(values: readonly (number | string | null | undefined)[]): boolean[] {
+  const numbers = values.map(Number);
+  const positive = numbers.filter((value) => value > 0).sort((a, b) => a - b);
+  if (positive.length < 2) return values.map(() => false);
+  const middle = positive.length >> 1;
+  const median = positive.length % 2 ? positive[middle]! : (positive[middle - 1]! + positive[middle]!) / 2;
+  return numbers.map((value) => value >= 2 * median);
+}
+
+/**
+ * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
+ * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ */
+export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
+  const of = (pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
+    standoutValues(rows.map((row, index) => pick(row, figures[index]!)));
+  const marketCap = of((row, figure) => marketCapOf(row, figure));
+  const change = of((_, figure) => figure.changeBps);
+  const holders = of((_, figure) => figure.holders);
+  const volume = of((_, figure) => figure.volume.usd);
+  const buys = of((_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
+  const liquidity = of((row) => currentPoolLiquidity(row)?.usd);
+  return rows.map((_, index) => ({
+    marketCap: marketCap[index], change: change[index], holders: holders[index],
+    volume: volume[index], buys: buys[index], liquidity: liquidity[index],
+  }));
+}
+
+/**
+ * Read points a shorter window needs before it draws its own line. The read's day line steps every
+ * 30 minutes, so an hour holds 3 or 4 of them, and a live tick on top would reach the drawing
+ * minimum and flip the line between the day and a 4-point stub on every tick. Six read points is
+ * more than a 30-minute line can put in an hour, so the choice comes from the read alone.
+ */
+const WINDOW_LINE_POINTS = 6;
+
+/**
+ * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
+ * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
+ * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
+ * its own period, then the screen's observed trail, else there is no line. The live price, when it
+ * is newer than the read, ends whichever line was chosen, and the window ends at it.
+ */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
-  const history = row.spark.map(([, price]) => Number(price));
+  const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
-  if (last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0) history.push(price);
-  if (hasSpark(history)) return { spark: history, sparkPeriod: "24h" };
+  const fresh = last !== undefined && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
+  if (last && window !== "24h") {
+    const from = (fresh ? figures.asOfMs! : last[0]) - WINDOW_MS[window];
+    const inWindow = row.spark.filter(([at]) => at >= from);
+    if (inWindow.length >= WINDOW_LINE_POINTS) return { spark: line(inWindow), sparkPeriod: window };
+  }
+  const day = line(row.spark);
+  if (hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
+}
+
+/**
+ * The line's colour. Over the change's own window it takes the change's colour, so the two never
+ * disagree; over another window (the day line standing in for 1h) it stays neutral, because a red
+ * day beside a green hour reads as a contradiction; the observed trail colours itself.
+ */
+function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
+  if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
+  if (spark.sparkPeriod !== window) return { ...spark, sparkTrend: "flat" };
+  const dir = changeView(changeBps)?.dir;
+  return dir === "up" || dir === "down" ? { ...spark, sparkTrend: dir } : spark;
 }
 
 export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
@@ -160,7 +254,7 @@ export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquid
 function poolLiquidityView(row: AppHomeCoin) {
   const liquidity = currentPoolLiquidity(row);
   if (!liquidity) return undefined;
-  const text = readableUsd(liquidity.usd);
+  const text = readableUsdWhole(liquidity.usd);
   if (text === "—") return undefined;
   const venue = liquidity.pool_key.startsWith("cetus:") ? "Cetus" : "Bluefin";
   return { text, label: `${venue} pool liquidity: ${text}` };
@@ -179,6 +273,7 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
+  // A partly priced total shows no `+`; the label says "partial coverage".
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
@@ -266,14 +361,13 @@ function linksView(links: AppHomeCoin["links"]): HomeCoinView["links"] {
 /** The market cap as shown, or null while there is none to show. */
 function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   const cap = marketCapOf(row, figures);
-  const shown = cap === null ? null : readableUsd(cap);
+  const shown = cap === null ? null : readableUsdWhole(cap);
   return shown === null || shown === "\u2014" ? null : shown;
 }
 
 /** The move and why it is missing. An untraded coin has no move to show, never "0%". */
-function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, firstBuy: boolean): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
+function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
-  const traded = firstBuy ? false : windowHasTrades(row, figures, window);
   return {
     change: traded === true ? changeView(figures.changeBps) : null,
     changeMissing: traded === false ? "no-trades" : "no-baseline",
@@ -282,10 +376,13 @@ function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
   };
 }
 
-export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const firstBuy = neverTraded(row, figures);
   const creator = creatorView(row.creator);
+  const window = figures.changeWindow;
+  // An untraded coin has no move to show, never "0%".
+  const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -299,7 +396,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     marketCap: shownMarketCap(row, figures),
     holders: figures.holders,
     ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
-    ...changeFields(row, figures, nowMs, firstBuy),
+    ...changeFields(row, figures, nowMs, traded),
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
@@ -307,7 +404,8 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     activity: activityView(row, figures, nowMs, firstBuy),
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
-    ...coinSpark(row, figures, trail),
+    standout,
+    ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
   };
 }

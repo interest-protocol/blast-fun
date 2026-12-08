@@ -2,7 +2,7 @@
 .panel { scroll-margin-top: calc(76px + var(--home-tabs-height, 0px)); }
 
 /* An empty or failed list: one muted line, and Retry under it when the read failed. */
-.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 0; }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 1rem 0; }
 .empty > p { margin: 0; }
 
 /* The phone list sits 16px under the tab row, as the board's list does. */
@@ -10,7 +10,8 @@
 
 .panel :global(.hp-wrap) { justify-content: start; }
 .panel :global(.hp-rail) {
-  top: calc(4rem + var(--home-tabs-height, 0px));
+  /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
+  top: calc(64px + var(--home-tabs-height, 0px));
   padding-top: 3.75rem;
 }
 

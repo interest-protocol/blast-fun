@@ -21,7 +21,19 @@
 }
 
 [data-blast-ui] .img:has(> .logo[data-ready]) { background: transparent; }
-.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* The picture card: a 16:10 picture (the kit's is square) so about three rows fit a phone screen.
+   The letter sits a little high, clear of the price line along the foot. */
+[data-blast-ui] .img.img {
+  aspect-ratio: 16 / 10;
+  margin-bottom: .25rem;
+  font-size: 2.5rem;
+  --pop-r: .5rem;
+}
+[data-blast-ui] .img.img > :global(.lg-l) { margin-top: -12%; }
+[data-blast-ui] .img.img > :global(.k-spark) { height: 40%; }
+[data-blast-ui] .img.img > :global(.hm-pop) { top: 42%; }
 
 [data-blast-ui] .enter[data-enter="1"] {
   animation-delay: 28ms;
@@ -47,19 +59,6 @@
   animation-delay: 168ms;
 }
 
-.byline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .25rem;
-}
-
-.identity {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 :global([data-blast-ui]) .buy[data-unavailable="true"] > span > svg {
   color: var(--c-muted, #98989f);
 }
@@ -67,6 +66,104 @@
 :global([data-blast-ui]) .buy[data-unavailable="true"]:active > span {
   transform: none;
   opacity: 1;
+}
+
+/* The kit's phone card lines sit 2 px in; the shared card lines follow. */
+.card { --card-pad: .125rem; }
+
+/* The headline and activity lines of a card with a missing reading, outside the link: the link's
+   own column (.125rem apart, in ink). */
+.explained { display: flex; flex-direction: column; gap: .125rem; margin-block-start: .125rem; color: var(--c-ink, #F5F5F7); }
+
+/* With its lines outside, the link still covers the whole card (as desktop's `gc-a` does): a tap
+   anywhere opens the coin and presses the card, and the reason button and the actions sit above
+   it. The focus ring goes round the whole card. */
+.card:has(> .explained) > :global(.lg-card) { position: static; }
+.card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; }
+.card:has(> .explained) > :global(.lg-card):focus-visible { outline: none; }
+.card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink, var(--c-ink, #F5F5F7))); outline-offset: .125rem; }
+
+/* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
+   inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
+   and on keyboard focus inside the card, by opacity alone, so nothing moves. Touch screens have no
+   hover: there they always show, at 44 px targets. */
+.actions {
+  position: absolute;
+  top: .5rem;
+  inset-inline: .5rem;
+  z-index: 2;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: .25rem;
+  padding: .25rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t2, .2s) var(--ease-std, ease);
+}
+
+.card:focus-within > .actions,
+.actions:has([aria-busy="true"], [aria-expanded="true"]) {
+  opacity: 1;
+}
+
+.card:focus-within > .actions > *,
+.actions:has([aria-busy="true"], [aria-expanded="true"]) > * {
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover > .actions { opacity: 1; }
+  .card:hover > .actions > * { pointer-events: auto; }
+}
+
+@media (hover: none) {
+  .actions { opacity: 1; }
+  .actions > * { pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions { transition: opacity .14s linear; }
+}
+
+:global([data-blast-ui]) .actions > .buy {
+  position: static;
+  width: auto;
+  min-width: 2rem;
+  height: 2rem;
+}
+
+:global([data-blast-ui]) .actions > .buy > span {
+  width: auto;
+  min-width: 2rem;
+  height: 2rem;
+  gap: .125rem;
+  padding-inline: .375rem;
+}
+
+.amount {
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amount:empty { display: none; }
+
+.sell { display: inline-flex; }
+.sell :global(.k-btn) { height: 2rem; }
+
+@media (hover: none) {
+  :global([data-blast-ui]) .actions > .buy { min-width: 44px; height: 44px; }
+  :global([data-blast-ui]) .actions > .buy > span { height: 2.25rem; }
+  .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
+}
+
+/* PortfolioSell hides a disabled card Sell on touch; drop its wrapper too (same query), so the bolt keeps the corner. */
+@media (hover: none) and (pointer: coarse) {
+  .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
 
 /*
@@ -82,6 +179,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: .5rem;
   min-block-size: 2.75rem;
   margin-block-start: auto;
   padding-block-start: .25rem;
@@ -92,7 +190,8 @@
   align-items: center;
   justify-content: center;
   gap: .375rem;
-  inline-size: 100%;
+  flex: 1 1 0;
+  min-inline-size: 0;
   min-block-size: 2.75rem;
   margin: 0;
   padding: 0 .5rem;
@@ -113,12 +212,14 @@
 .statsToggle[aria-expanded="true"] > .chevron { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 
-.firstBuy { min-block-size: 2.75rem; font-size: .8125rem; }
+.firstBuy { flex: none; min-block-size: 2.75rem; font-size: .8125rem; }
 
-/* The open list draws over the card above the slot, so nothing on the page moves. */
+/* The open list draws over the card between the picture and the slot, so nothing on the page
+   moves and the picture's ⚡ (`.actions`, the same 16:10 box) stays in reach. */
+.card { container-type: inline-size; }
 .statList {
   position: absolute;
-  inset: .5rem .5rem calc(2.75rem + .875rem) .5rem;
+  inset: calc(.5rem + (100cqi - 1rem) * 10 / 16 + .25rem) .5rem calc(2.75rem + .875rem) .5rem;
   z-index: 3;
   display: grid;
   align-content: start;

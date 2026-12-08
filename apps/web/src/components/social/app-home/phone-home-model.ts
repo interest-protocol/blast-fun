@@ -80,6 +80,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
   return {
     id,
     expiresAt,
+    atMs,
     who: { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
     verb: side === "sell" ? "sold" : "bought",
     amount,
@@ -160,6 +161,19 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
+ * The grid cards' Sell needs the held coins: the full holdings read, as desktop Home loads it. It
+ * runs only while a trader has the Launches grid showing.
+ */
+export function gridHoldings(trading: boolean, home: Readonly<{ tab: string; view: string }>): boolean {
+  return trading && home.tab === "launches" && home.view === "grid";
+}
+
+/** A grid card offers Sell when its coin trades on the curve or a pool; the list rows keep their own. */
+export function gridSell(view: string, buy: RowBuy | null): boolean {
+  return view === "grid" && (buy?.route === "curve" || buy?.route === "swap");
+}
+
+/**
  * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when the wallet's balance is known and short.
  */
 export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, trading: boolean, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {
@@ -176,11 +190,14 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   };
 }
 
-/** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
+/**
+ * The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move.
+ * Trending is the window's dollars ("trending means volume"): the one figure every coin has, Blast or
+ * outside, so the Volume column explains each row's place. A saved "volume" choice reads as Trending.
+ */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
-  trending: "relevant",
-  gainers: "relevant",
-  volume: "trending",
+  trending: "trending",
+  gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
 };

@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -39,6 +39,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
+import { WarmAccountSettingsContext } from "../../settings/use-account-settings-sync";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
@@ -99,6 +100,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const router = useRouter();
   const run = useShellActions();
   const viewer = useSocialViewer();
+  const warmSettings = useContext(WarmAccountSettingsContext);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
@@ -188,25 +190,29 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} onSignIn={signIn}
           accountState={accountState}
           switchingWallet={switchingWallet}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
-            onMenuOpenChange: setMenuOpen, onLogOut: logOut,
+            onMenuOpenChange: (open) => {
+              setMenuOpen(open);
+              if (open) warmSettings();
+            },
+            onLogOut: logOut,
           } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>
         <h1 className="vh">Home</h1>
-        <section aria-label="Lists" className={styles.lists}>
+        <section aria-label="Lists" className={styles.lists} data-lane-switch={tab === "launches" && home.view === "grid" ? "" : undefined}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
               filters={tab === "posts" ? undefined

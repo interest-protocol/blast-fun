@@ -35,6 +35,7 @@ export function AccountMenu({
   onCycleTheme,
   onFeedback,
   onLogOut,
+  onOpen,
 }: Readonly<{
   handle: MenuHandle<undefined>;
   children?: ReactNode;
@@ -47,6 +48,7 @@ export function AccountMenu({
   onCycleTheme: (origin: HTMLElement) => void;
   onFeedback: () => void;
   onLogOut: () => void;
+  onOpen?: () => void;
 }>) {
   if (viewer === null) return null;
   const handleText = viewer.callsign ? `@${viewer.callsign}` : null;
@@ -56,6 +58,7 @@ export function AccountMenu({
       handle={handle}
       id={ACCOUNT_MENU_ID}
       label="Account"
+      onOpenChange={onOpen ? (open) => { if (open) onOpen(); } : undefined}
       placement={accountMenuPlacement}
       // Keyboard closes return to the avatar; pointer closes keep the clicked target's focus.
       finalFocus={(closeType) => closeType === "keyboard"}
