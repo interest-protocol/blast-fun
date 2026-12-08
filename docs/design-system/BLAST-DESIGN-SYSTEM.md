@@ -219,6 +219,9 @@ input, a new payment interaction, financial copy or an animation library.
 
 ### Home hierarchy
 
+Desktop and mobile Home share the Blast UI color roles. Use the same tokens for
+page surfaces, text, controls and overlays, including panels rendered in a portal.
+
 Use contrast and weight to show what matters first. Coin names, market caps,
 wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable

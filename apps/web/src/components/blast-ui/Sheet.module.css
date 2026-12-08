@@ -35,7 +35,7 @@
 }
 .sheet::-webkit-scrollbar { display: none; }
 /* Keep the glass edge when the dialog container itself receives focus. */
-[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--layer-shadow); }
+[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
 .sheet > * { flex-shrink: 0; }
 .sheet.hasCta { padding-bottom: 0; }
 
@@ -85,7 +85,7 @@
   background-image:
     linear-gradient(transparent, var(--raised) 70%),
     radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent),
-    var(--layer-sheen);
+    var(--layer-sheen, none);
   background-position: bottom, bottom, top;
   background-size: 100% 2.5rem, 100% 1rem, 100% 100%;
   background-repeat: no-repeat;
