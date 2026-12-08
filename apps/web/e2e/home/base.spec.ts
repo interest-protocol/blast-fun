@@ -895,9 +895,9 @@ test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
   const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Quick buy", exact: true }) });
-  await pop.getByRole("radio", { name: "2 SUI" }).click();
+  await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI" }).click();
   if (await pop.isVisible()) await home.page.keyboard.press("Escape");
-  await eventually(async () => /2 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 2 SUI pill");
+  await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
