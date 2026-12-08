@@ -58,15 +58,34 @@ through one long-lived release PR; `main` requires the merge queue.
 | --- | --- |
 | Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
 | PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
-| PR to `main` ("Contributor gate") | lint, workspace types, changed-line React diagnostics and the React complexity ledger, backend formatting, dependency regressions and fast transport contracts |
+| PR to `main` ("Contributor gate", "Backend architecture gate") | lint, workspace types, changed-line React diagnostics and the React complexity ledger, backend formatting, dependency regressions and fast transport contracts |
 | `main` merge queue | lint, workspace types, unit and synthetic partner tests, backend formatting, dependency regressions, Bun and transport contracts, the backend integration suites listed for a PR to `dev`, production builds and import checks, on the combined revision |
 
 No CI job runs the rest of the database integration suites (most of
 `apps/web`, `packages/core` and `apps/workers`): only `npm run gate` and
 `npm run test:integration` do, locally. Run the affected workspace's
 `npm run test:integration` before requesting review when a change touches them.
-The real Rust reader suite has its own gate; see
-[backend real-reader verification](apps/backend-api/real-reader-verification.md).
+Three suites sit outside those commands too:
+
+- the real Rust reader suite has its own gate, see
+  [backend real-reader verification](apps/backend-api/real-reader-verification.md);
+- the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
+  runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
+  pinned Bun 1.4.2, and needs a published populated reader fixture: its ready file in
+  `BLAST_POPULATED_FIXTURE_READY` and the `BLAST_POPULATED_FIXTURE_*` bindings that
+  `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
+  `BLAST_BACKEND_READER_TEST_API_KEY` (32 to 512 printable non-space ASCII characters),
+  `MISSION_CONTROL_TEST_DATABASE_URL`, `BLAST_POPULATED_FIXTURE_DATABASE_URL` and
+  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. The two PostgreSQL URLs
+  must name separate servers on different ports (the suite asserts it, and
+  `populatedDependency` does not), with the fixture URL on the published fixture's
+  server. `populatedDependency` in
+  that script defines the exact URL rules; check the URLs against it first, because a
+  failed run can mark the fixture used;
+- the analytics dashboard is a standalone package, so its warehouse suite runs inside
+  `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
+  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
+  (see [private dashboard](docs/analytics/private-dashboard.md)).
 
 A failure in the queue removes the release PR for correction. Both
 required job names and queue triggers must remain intact; the PR-to-`main` split
