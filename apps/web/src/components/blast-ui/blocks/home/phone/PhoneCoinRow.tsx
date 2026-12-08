@@ -86,7 +86,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
           {coin.verified ? <VerifiedMark /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders}
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout}
           lead={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
@@ -113,7 +113,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
-        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} />
+        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} standout={coin.standout} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />

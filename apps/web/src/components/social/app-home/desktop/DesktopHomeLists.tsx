@@ -14,7 +14,7 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
@@ -33,7 +33,7 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, standoutVolumes } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -105,7 +105,7 @@ type CoinContext = DesktopListContext & Readonly<{
   arrival?: number;
   inactive?: boolean;
   observe?: Board["observe"];
-  standout?: boolean;
+  standout?: Standouts;
 }>;
 
 function sellable(buy: RowBuy | null): boolean {
@@ -180,7 +180,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
     const figures = rows.map(figuresOf);
-    const standout = standoutVolumes(figures.map((figure) => figure.volume.usd));
+    const standout = laneStandouts(rows, figures);
     return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);

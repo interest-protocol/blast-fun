@@ -7,8 +7,7 @@ import type { RecentHolderChange } from "./holder-count-text.ts";
 import { hasVolume } from "./card-figures.ts";
 
 export type CoinActivityView = Readonly<{
-  /** `standout`: well above the lane's usual volume (`standoutVolumes`), drawn pink on a list row. */
-  volume: Readonly<{ window: string; text: string | null; label: string; standout?: boolean }>;
+  volume: Readonly<{ window: string; text: string | null; label: string }>;
   recentVolume?: Readonly<{ text: string; label: string }>;
   liquidity?: Readonly<{ text: string; label: string }>;
   dexSwaps?: Readonly<{ text: string; label: string }>;

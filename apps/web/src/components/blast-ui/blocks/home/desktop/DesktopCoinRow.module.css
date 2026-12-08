@@ -14,3 +14,9 @@
   border-radius: 0.375rem;
   background: var(--c-card, #151518);
 }
+
+/* Colour is signal: a market cap or rise at the top of its lane is pink (`laneStandouts`). */
+[data-blast-ui] .pink,
+[data-blast-ui] .pink.k-delta[data-dir] {
+  color: var(--c-pink-text, #FF80B8);
+}

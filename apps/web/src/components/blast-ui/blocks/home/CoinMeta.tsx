@@ -4,7 +4,7 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { CoinActivityView } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { shownCount } from "./desktop/coin.ts";
+import { shownCount, type Standouts } from "./desktop/coin.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
@@ -15,6 +15,8 @@ export type CoinMetaProps = Readonly<{
   holders?: number | null;
   holderChange?: RecentHolderChange;
   activity?: CoinActivityView;
+  /** The figures at the top of the lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts;
   /**
    * Keep the line to one row, so every row in a lane has the same height. A part that does not fit
    * drops whole, with its dot, rather than wrapping or being cut mid-figure; the parts are in order
@@ -35,11 +37,11 @@ function Fact({ label, children }: Readonly<{ label: string; children: ReactNode
 
 type Part = Readonly<{ key: string; node: ReactNode }>;
 
-function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined): Part | null {
+function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false): Part | null {
   if (holders) return { key: "holders", node: (
     <span className={styles.holders} title={holdersLabel(holders)}>
       <HolderIcon />
-      <span aria-hidden="true" className={fastHolderGrowth(holders, holderChange) ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
+      <span aria-hidden="true" className={top || fastHolderGrowth(holders, holderChange) ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
       <span className="vh">{holdersLabel(holders)}</span>
       <HolderChange change={holderChange} />
     </span>
@@ -48,23 +50,23 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
 }
 
 /** Buys and sells, each only when someone made one. */
-function sidesPart(activity: CoinActivityView): Part | null {
+function sidesPart(activity: CoinActivityView, top = false): Part | null {
   const sides = activity.tradeSides;
   if (!sides) return null;
   const { window } = activity.volume;
-  const buys = shownCount(sides.buys) ? <><LiveRollText key={`buys-${window}`} text={sides.buys} /> buys</> : null;
+  const buys = shownCount(sides.buys) ? <><span className={top ? styles.standout : undefined}><LiveRollText key={`buys-${window}`} text={sides.buys} /></span> buys</> : null;
   const sells = shownCount(sides.sells) ? <><LiveRollText key={`sells-${window}`} text={sides.sells} /> sells</> : null;
   if (!buys && !sells) return null;
   return { key: "sides", node: <Fact label={sides.label}>{buys}{buys && sells ? " · " : null}{sells}</Fact> };
 }
 
-function activityParts(activity: CoinActivityView | undefined): Part[] {
+function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}): Part[] {
   if (!activity) return [];
   const { volume, liquidity } = activity;
   const parts: (Part | null)[] = [
-    shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol <span className={volume.standout ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
-    sidesPart(activity),
-    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq {liquidity!.text}</Fact> } : null,
+    shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
+    sidesPart(activity, standout.buys),
+    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
   ];
   return parts.filter((part): part is Part => part !== null);
 }
@@ -76,17 +78,17 @@ function activityParts(activity: CoinActivityView | undefined): Part[] {
  * The volume carries no window: the lane's header already names it. The DEX swap count and the
  * 5-minute volume are left out: the first is noise beside the volume, and the second read as a
  * price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
- * read at a glance; pink marks momentum, a volume that stands out in its lane or holders arriving
- * fast (`fastHolderGrowth`). Each part draws its own dot,
+ * read at a glance. Pink is signal: any figure at the top of its lane (`laneStandouts`), and holders
+ * arriving fast (`fastHolderGrowth`). Each part draws its own dot,
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
-export function CoinMeta({ lead, age, holders, holderChange, activity, oneLine = false }: CoinMetaProps) {
+export function CoinMeta({ lead, age, holders, holderChange, activity, standout = {}, oneLine = false }: CoinMetaProps) {
   const parts = [
     lead ? { key: "lead", node: lead } : null,
     age ? { key: "age", node: <span className="num">{age}</span> } : null,
-    holderPart(holders, holderChange),
-    ...activityParts(activity),
+    holderPart(holders, holderChange, standout.holders),
+    ...activityParts(activity, standout),
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
   return (

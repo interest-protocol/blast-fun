@@ -4,6 +4,9 @@ import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
+/** The row figures that can stand out in their lane; each one true is drawn pink. */
+export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
+
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
  * feeds both from one mapper; `address` is the full coin type the copy control writes.
@@ -47,6 +50,8 @@ export type DesktopCoin = Readonly<{
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
   activity?: CoinActivityView;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
 }>;
 
 /**
