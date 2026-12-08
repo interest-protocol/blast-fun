@@ -43,7 +43,7 @@ function quickBuyError(id: string, text: string, code: string) {
  * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
-export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin) => void; runner: ReactNode }> {
+export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void; runner: ReactNode }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
@@ -51,7 +51,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
-  const showReceipt = useTradeReceiptToast("top");
+  const showReceipt = useTradeReceiptToast();
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
@@ -78,6 +78,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
       id: `quick-buy:${job.key}`,
       coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
       side: "buy",
+      top: job.source === "board",
       status: outcome.sent ? "pending" : "confirmed",
       digest: outcome.digest,
       paid: `${job.buy.amount} ${job.buy.pill.coin}`,
@@ -86,7 +87,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  const tap = (buy: RowBuy, coin: TapCoin) => {
+  const tap = (buy: RowBuy, coin: TapCoin, source: QuickBuyJob["source"] = "board") => {
     const key = lockKey(buy);
     const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
     if (step === "signIn") {
@@ -113,7 +114,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
     }
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer() };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer() };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
       void quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress).then((outcome) => onSettled(job, outcome));

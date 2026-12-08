@@ -83,7 +83,7 @@ export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () =>
 export type PortfolioInput = Readonly<{
   home: HomeController;
   /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
-  tap: (buy: RowBuy, coin: TapCoin) => void;
+  tap: (buy: RowBuy, coin: TapCoin, source: "portfolio") => void;
   /** The screen's live board (`useHomeBoard`): its rows' streamed prices move the coins they list. */
   board: Readonly<{ board: Board | null; figuresOf: (coin: AppHomeCoin) => LiveFigures }> | null;
   /** The wallet's pay coin balances in atoms (`usePayBalances`). */
@@ -370,7 +370,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const coin = held(key);
     if (!coin) return;
     const href = coinPagePath(coin.coin_type);
-    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }) : kitToast({ text: "Quick Buy unavailable. Use Swap." });
+    const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }, "portfolio") : kitToast({ text: "Quick Buy unavailable. Use Swap." });
     if (!trading) return;
     const known = planNow(coin);
     if (known) return go(heldBuy(coin, known, home.quick, balances));
