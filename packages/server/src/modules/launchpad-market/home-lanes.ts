@@ -109,8 +109,8 @@ export class HomeLaneFeed {
 
   async #poll(): Promise<void> {
     try {
-      // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
-      const reply = await probe(this.#redis, [this.#key, this.#state], [this.#revision, String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
+      // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string; its end is inclusive.
+      const reply = await probe(this.#redis, [this.#key, this.#state], [this.#revision, String(HOME_LANES_SNAPSHOT_MAX_BYTES - 1)]);
       if (this.#stopped) return;
       if (reply === 1) return this.#seen();
       const [revision, json] = Array.isArray(reply) ? reply : ["", reply];
