@@ -76,7 +76,10 @@ Three suites sit outside those commands too:
   `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
   `BLAST_BACKEND_READER_TEST_API_KEY` (32 to 512 printable non-space ASCII characters),
   `MISSION_CONTROL_TEST_DATABASE_URL`, `BLAST_POPULATED_FIXTURE_DATABASE_URL` and
-  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. `populatedDependency` in
+  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. The two PostgreSQL URLs
+  must name separate servers on different ports (the suite asserts it, and
+  `populatedDependency` does not), with the fixture URL on the published fixture's
+  server. `populatedDependency` in
   that script defines the exact URL rules; check the URLs against it first, because a
   failed run can mark the fixture used;
 - the analytics dashboard is a standalone package, so its warehouse suite runs inside
