@@ -23,7 +23,8 @@ const draft = {
 };
 const api = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async () => Response.json(body) });
 const legacyList = { drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] };
-const resumeUrl = "https://dev.blast.test/api/social/me/launches?creator_fee_recipient=1&resume=true";
+const listUrl = "https://dev.blast.test/api/social/me/launches?creator_fee_recipient=1";
+const resumeUrl = `${listUrl}&resume=true`;
 
 test("launch reads accept unfinished stored drafts and reject malformed nested rules", async () => {
   const result = await fetchLaunchDraft(api(draft), id);
@@ -51,7 +52,7 @@ test("Launch resumes a versioned draft in one browser request against the legacy
   const result = await fetchLatestLaunchDraft({ ...api(null), fetch });
   assert.deepEqual(result, { status: "ok", body: draft, httpStatus: 200 });
   assert.deepEqual(browserPaths, [resumeUrl]);
-  assert.deepEqual(upstreamPaths, [resumeUrl, `https://dev.blast.test/api/social/me/launches/${id}?creator_fee_recipient=1`]);
+  assert.deepEqual(upstreamPaths, [listUrl, `https://dev.blast.test/api/social/me/launches/${id}?creator_fee_recipient=1`]);
 });
 
 test("a rolling deploy can still load the draft through the old web adapter", async () => {
@@ -66,25 +67,28 @@ test("a rolling deploy can still load the draft through the old web adapter", as
 });
 
 test("the launch adapter preserves refusals and only an authenticated empty result starts fresh", async () => {
-  for (const body of [{ drafts: [] }, { draft: null }, { draft }]) {
-    let calls = 0;
-    const output = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
-      calls++;
-      return Response.json(body);
-    });
-    assert.equal(calls, 1);
-    assert.equal(output.headers.get("cache-control"), "private, no-store");
-    assert.deepEqual(await output.json(), "draft" in body ? body : { draft: null });
-  }
+  let emptyCalls = 0;
+  const empty = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
+    emptyCalls++;
+    return Response.json({ drafts: [] });
+  });
+  assert.equal(emptyCalls, 1);
+  assert.equal(empty.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await empty.json(), { draft: null });
   for (const [status, code] of [[401, "unauthorized"], [403, "forbidden"], [429, "rate_limited"]] as const) {
-    const refusal = Response.json({ error: { code } }, { status, headers: { "Retry-After": "9" } });
+    const refusal = Response.json({ error: { code } }, { status, headers: { "Retry-After": "9", "X-Request-ID": "refusal-trace", "CDN-Cache-Control": "public, max-age=60" } });
     let calls = 0;
     const output = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
       calls++;
       return refusal;
     });
     assert.equal(calls, 1);
-    assert.equal(output, refusal);
+    assert.equal(output.status, status);
+    assert.equal(output.headers.get("cache-control"), "private, no-store");
+    assert.equal(output.headers.has("cdn-cache-control"), false);
+    assert.equal(output.headers.get("retry-after"), "9");
+    assert.equal(output.headers.get("x-request-id"), "refusal-trace");
+    assert.deepEqual(await output.json(), { error: { code } });
   }
   const bad = await readLatestLaunchDraft(new Request(resumeUrl), async () => Response.json({ drafts: [{ draft_id: "../settings" }] }));
   assert.equal(bad.status, 502);
@@ -105,8 +109,10 @@ test("a failed or aborted legacy detail read never creates a fresh launch", asyn
 
   const missing = Response.json({ error: { code: "not_found" } }, { status: 404, headers: { "X-Request-ID": "detail-trace" } });
   const result = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) =>
-    incoming.url === resumeUrl ? Response.json(legacyList) : missing);
-  assert.equal(result, missing);
+    incoming.url === listUrl ? Response.json(legacyList) : missing);
+  assert.equal(result.status, 404);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await result.json(), { error: { code: "not_found" } });
   assert.equal(result.headers.get("x-request-id"), "detail-trace");
 });
 
