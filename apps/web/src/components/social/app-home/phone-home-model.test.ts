@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { filterLabel, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
+import { filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -143,4 +143,17 @@ test("quick buy sheet: a preset the wallet cannot cover is switched off, and onl
   assert.deepEqual(quickBuySheetView("1", "sui", wallet, atoms, presets).over, ["10", "50"], "5 SUI held covers 1 and 5");
   assert.deepEqual(quickBuySheetView("1", "usdc", wallet, atoms, presets).over, presets, "9 cents covers nothing");
   assert.deepEqual(quickBuySheetView("1", "sui", wallet, null, presets).over, [], "no balance read yet switches nothing off");
+});
+
+test("the phone grid loads holdings and offers Sell only on the Launches grid for a tradable coin", () => {
+  assert.equal(gridHoldings(true, { tab: "launches", view: "grid" }), true);
+  assert.equal(gridHoldings(true, { tab: "launches", view: "list" }), false);
+  assert.equal(gridHoldings(true, { tab: "trending", view: "grid" }), false);
+  assert.equal(gridHoldings(false, { tab: "launches", view: "grid" }), false);
+  const buy = (route: string) => ({ route }) as unknown as Parameters<typeof gridSell>[1];
+  assert.equal(gridSell("grid", buy("curve")), true);
+  assert.equal(gridSell("grid", buy("swap")), true);
+  assert.equal(gridSell("list", buy("curve")), false);
+  assert.equal(gridSell("grid", buy("join")), false);
+  assert.equal(gridSell("grid", null), false);
 });

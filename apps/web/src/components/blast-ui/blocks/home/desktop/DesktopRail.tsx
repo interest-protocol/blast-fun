@@ -5,24 +5,24 @@ import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
-import { DotsIcon, MoonIcon, SunIcon } from "../../../Icons.tsx";
-import { Glass } from "../../../kit/Glass.tsx";
-import { BellIcon } from "../../../kit/icons.tsx";
+import { DotsIcon, HelmetMark, MoonIcon, SunIcon } from "../../../Icons.tsx";
+import { BellIcon, PlusIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { KitTooltip } from "../../../kit/KitTooltip.tsx";
+import { KeyChip } from "../../../kit/KeyChip.tsx";
+import { useRailOpen } from "../../../use-rail-open.ts";
 import { BlastModeBolt, ExternalArrow } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
 type RailItemBase = Readonly<{
   id: string;
-  /** One word: the tip and the accessible name ("Home", "Swap"). */
+  /** One word: the name beside the icon in the open rail, and the accessible name ("Home", "Swap"). */
   label: string;
   /** A 24 px line icon; the rail draws it at 20 px. */
   icon: ReactNode;
-  /** The key chip in the tip ("S"). */
+  /** The key chip beside the name in the open rail ("S"). */
   hotkey?: string;
 }>;
 
@@ -33,6 +33,8 @@ export type DesktopRailItem = RailItemBase & (Readonly<{ href: string }> | Reado
 export type DesktopRailMoreItem = Readonly<{ label: string; href: string; icon: ReactNode; external?: boolean }>;
 
 export type DesktopRailProps = Readonly<{
+  /** Launch: the rail's one pink action, under the helmet. Null leaves it out. */
+  launch: Readonly<{ href: string; hotkey?: string }> | null;
   /** The top group, in display order. */
   items: readonly DesktopRailItem[];
   /** The item for the current page: filled, pink icon, `aria-current="page"`. */
@@ -51,89 +53,109 @@ export type DesktopRailProps = Readonly<{
   notificationsHref: string;
   /** Signed in: the profile ball. Null leaves it out. */
   profileHref: string | null;
+  /** Where the helmet at the top goes. */
+  homeHref?: string;
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
 }>;
 
 /**
- * Primary actions above, notifications and optional utilities below. Each action shows its
- * name and shortcut in a tip on hover or keyboard focus.
+ * The pink Launch under the helmet, then the primary actions, with notifications and optional
+ * utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key
+ * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, avatar, avatarCard }: DesktopRailProps) {
+export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
+  const railOpen = useRailOpen();
   return (
-    <Glass aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} render={<nav />}>
-      <div className={clsx("rail-navs", styles.navs)}>
-        {items.map((item) => (
-          <RailItem active={item.id === active} item={item} key={item.id} />
-        ))}
-        {more.length ? (
-          <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
-        ) : null}
-      </div>
-      <div className={clsx("rail-foot", styles.foot)}>
-        {onFeedback ? (
-          <KitTooltip label="Send feedback">
-            <Button aria-haspopup="dialog" aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={onFeedback}>
-              <FeedbackIcon />
-            </Button>
-          </KitTooltip>
-        ) : feedbackHref ? (
-          <KitTooltip label="Send feedback">
-            <Link aria-label="Send feedback" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={feedbackHref}>
-              <FeedbackIcon />
-            </Link>
-          </KitTooltip>
-        ) : null}
-        {blastMode === null ? null : (
-          <KitTooltip hotkey={blastMode.hotkey} label="Blast mode">
-            <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press k-tip-host bm", styles.nav)} href={blastMode.href}>
-              <BlastModeBolt className={styles.bolt} />
-            </Link>
-          </KitTooltip>
-        )}
-        {theme ? <KitTooltip label="Theme">
-          <Button aria-label={`Theme: ${theme.current}`} className={clsx("nav press k-tip-host", styles.nav, styles.muted)} onClick={theme.onToggle}>
-            {/* kit.css shows the moon in dark and the sun in light. */}
-            <MoonIcon className="th-moon" />
-            <SunIcon className="th-sun" />
-          </Button>
-        </KitTooltip> : null}
-        <KitTooltip label="Notifications">
-          <Link aria-label="Notifications" className={clsx("nav press k-tip-host", styles.nav, styles.muted)} href={notificationsHref}>
-            <BellIcon />
+    <div className={styles.slot}>
+      <nav aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} {...railOpen}>
+        <Link aria-label="Blast home" className={clsx("press", styles.brand)} href={homeHref}>
+          <HelmetMark className={styles.logo} />
+          <Name>Blast</Name>
+        </Link>
+        {launch ? (
+          // `data-header-launch` marks the Home board as painted (AppShell hands its header over on it).
+          <Link aria-keyshortcuts={launch.hotkey} aria-label="Launch" className={clsx("nav press", styles.nav, styles.launch)} data-header-launch="" href={launch.href} prefetch>
+            <PlusIcon />
+            <Name hotkey={launch.hotkey}>Launch</Name>
           </Link>
-        </KitTooltip>
-        {profileHref === null ? null : (
-          <KitTooltip label="Your profile">
-            <Link aria-label="Your profile" className={clsx("nav press k-tip-host", styles.nav)} href={profileHref}>
+        ) : null}
+        <div className={clsx("rail-navs", styles.navs)}>
+          {items.map((item) => (
+            <RailItem active={item.id === active} item={item} key={item.id} />
+          ))}
+          {more.length ? (
+            <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
+          ) : null}
+        </div>
+        <div className={clsx("rail-foot", styles.foot)}>
+          {onFeedback ? (
+            <Button aria-haspopup="dialog" aria-label="Send feedback" className={clsx("nav press", styles.nav, styles.muted)} onClick={onFeedback}>
+              <FeedbackIcon />
+              <Name>Send feedback</Name>
+            </Button>
+          ) : feedbackHref ? (
+            <Link aria-label="Send feedback" className={clsx("nav press", styles.nav, styles.muted)} href={feedbackHref}>
+              <FeedbackIcon />
+              <Name>Send feedback</Name>
+            </Link>
+          ) : null}
+          {blastMode === null ? null : (
+            <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press bm", styles.nav)} href={blastMode.href}>
+              <BlastModeBolt className={styles.bolt} />
+              <Name hotkey={blastMode.hotkey}>Blast mode</Name>
+            </Link>
+          )}
+          {theme ? (
+            <Button aria-label={`Theme: ${theme.current}`} className={clsx("nav press", styles.nav, styles.muted)} onClick={theme.onToggle}>
+              {/* kit.css shows the moon in dark and the sun in light. */}
+              <MoonIcon className="th-moon" />
+              <SunIcon className="th-sun" />
+              <Name>Theme</Name>
+            </Button>
+          ) : null}
+          <Link aria-label="Notifications" className={clsx("nav press", styles.nav, styles.muted)} href={notificationsHref}>
+            <BellIcon />
+            <Name>Notifications</Name>
+          </Link>
+          {profileHref === null ? null : (
+            <Link aria-label="Your profile" className={clsx("nav press", styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
                 <AccountFace card={avatarCard} size={28} src={avatar}><ProfileIcon /></AccountFace>
               </span>
+              <Name>Your profile</Name>
             </Link>
-          </KitTooltip>
-        )}
-      </div>
-    </Glass>
+          )}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+/** A control's name (and its key) beside the icon while the rail is open; the control's `aria-label` names it. */
+function Name({ children, hotkey }: Readonly<{ children: ReactNode; hotkey?: string }>) {
+  return (
+    <>
+      <span aria-hidden="true" className={styles.name}>{children}</span>
+      {hotkey ? <span aria-hidden="true" className={styles.key}><KeyChip>{hotkey}</KeyChip></span> : null}
+    </>
   );
 }
 
 function RailItem({ item, active }: Readonly<{ item: DesktopRailItem; active: boolean }>) {
-  const className = clsx("nav press k-tip-host", styles.nav);
-  return (
-    <KitTooltip hotkey={item.hotkey} label={item.label}>
-      {"href" in item ? (
-        <Link aria-current={active ? "page" : undefined} aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} href={item.href}>
-          {item.icon}
-        </Link>
-      ) : (
-        <Button aria-current={active ? "page" : undefined} aria-haspopup="dialog" aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} onClick={item.onPress}>
-          {item.icon}
-        </Button>
-      )}
-    </KitTooltip>
+  const className = clsx("nav press", styles.nav);
+  const content = <>{item.icon}<Name hotkey={item.hotkey}>{item.label}</Name></>;
+  return "href" in item ? (
+    <Link aria-current={active ? "page" : undefined} aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} href={item.href}>
+      {content}
+    </Link>
+  ) : (
+    <Button aria-current={active ? "page" : undefined} aria-haspopup="dialog" aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} onClick={item.onPress}>
+      {content}
+    </Button>
   );
 }
 
@@ -144,11 +166,10 @@ function MoreMenu({ groups, open, onOpenChange }: Readonly<{ groups: DesktopRail
   return (
     <div className={styles.host}>
       <KitMenu onOpenChange={onOpenChange} open={open}>
-        <KitTooltip label="More">
-          <KitMenuTrigger aria-label="More" className={clsx("nav press k-tip-host mm-host", styles.nav)}>
-            <DotsIcon />
-          </KitMenuTrigger>
-        </KitTooltip>
+        <KitMenuTrigger aria-label="More" className={clsx("nav press mm-host", styles.nav)}>
+          <DotsIcon />
+          <Name>More</Name>
+        </KitMenuTrigger>
         <KitMenuPopup aria-label="More" className="mm" id={id}>
           {groups.map((group, index) => (
             <Fragment key={group.map((row) => row.label).join()}>

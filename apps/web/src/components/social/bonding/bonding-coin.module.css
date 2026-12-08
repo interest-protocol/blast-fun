@@ -310,6 +310,7 @@
   .headerMetadata :global([data-coin-type-tag]) code { display: none; }
 }
 .headerInfo :global([data-inspect-value]), .headerMetadata > :global([data-ui-button]) { justify-content: center; min-width: 2.75rem; }
+.heldInfo { display: inline-flex; justify-content: center; min-width: 2.75rem; }
 @container (width >= 30rem) {
   .headerExtra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
   .headerDescription, .explorerLabel { display: inline; }

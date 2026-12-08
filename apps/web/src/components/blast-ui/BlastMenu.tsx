@@ -126,7 +126,7 @@ export function BlastSubmenu({ label, className, trigger, triggerClassName, chil
           <Menu.Popup
             aria-label={label}
             aria-labelledby={undefined}
-            className={clsx(className, menuStyles.popup, menuStyles.submenuPopup)}
+            className={clsx("k-glass-thick", className, menuStyles.popup, menuStyles.submenuPopup)}
           >
             {children}
           </Menu.Popup>
@@ -223,7 +223,7 @@ export function BlastMenu<Payload>({
                   aria-label={label}
                   // The menu is named by its label, not by its trigger.
                   aria-labelledby={undefined}
-                  className={clsx(surface === "kit" && ["k-glass-thick", menuStyles.kit], className, menuStyles.popup)}
+                  className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
                   data-kit={surface === "kit" ? "" : undefined}
                   id={id}
                   finalFocus={finalFocus}

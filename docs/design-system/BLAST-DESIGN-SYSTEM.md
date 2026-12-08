@@ -219,6 +219,9 @@ input, a new payment interaction, financial copy or an animation library.
 
 ### Home hierarchy
 
+Desktop and mobile Home share the Blast UI color roles. Use the same tokens for
+page surfaces, text, controls and overlays, including panels rendered in a portal.
+
 Use contrast and weight to show what matters first. Coin names, market caps,
 wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
@@ -415,7 +418,9 @@ prior styling frozen.
     waits for in its accessible name.
 21. No placeholder is rendered as data. A required value that is missing,
     loading or failed shows the muted dash `—` (`NO_VALUE`), never a zero, a
-    sample ticker ("Ticker") or filler text in data styling.
+    sample ticker ("Ticker") or filler text in data styling. Home's list rows
+    are the one exception: their figure column stays empty and the label says
+    why (see "Missing optional metrics").
 22. One Edit path: the stepper. Review and summary screens list terms without
     per-group Edit links; the person goes back through the stepper.
 23. One dash glyph: the em dash `—` (`NO_VALUE` in `@blast/core/web/format.ts`)
@@ -687,6 +692,25 @@ corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
+Glass everywhere (Jose, 2026-12-08): opened surfaces and floating navigation
+use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included), dialogs (Swap included) and the phone tab bar share the same
+neutral tint, lit edge and elevation. Keep the existing layout for each role.
+The desktop rail is the exception: it is a flush strip on the page background
+that opens over the page (#373). The phone tab bars keep the thick fill and
+edge with the thin 24px blur, since they sit over a scrolling list. The
+material turns opaque, with no blur, under increased contrast or reduced
+transparency.
+
+Inside glass, a fill one step up from the surface (a highlighted or selected
+row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays
+visible on whatever shows through. A sticky footer or fade inside glass
+paints `--glass-solid`, the opaque colour that matches the glass (the card in
+light, the raised grey in dark), never `--card`. Faint text on glass reads
+`--glass-faint`, about 3.7:1 on the dark glass. The legacy `Sheet` keeps an
+opaque card fill with the glass edge: its content and sticky action bars are
+drawn on the card, and the scrim behind it already blurs the page.
+
 ### Compact market workspace
 
 Focus mode places discovery in a collapsible left rail on desktop; phones use
@@ -733,7 +757,13 @@ USD valuations, performance, ranks and market statistics. Do not replace them
 with “Unavailable”, a dash, or explanatory filler. (A required value that is
 missing shows the muted `—`; see acceptance rule 21.) Home’s market cap and change
 are required comparison figures in rows and grid cards. Keep their places and
-explain a missing reading. Preserve confirmed zero, exact-value inspection,
+explain a missing reading: a grid card shows the muted `—` with its reason; a
+list row leaves the reserved column empty and speaks the reason in its label,
+because a dash in a list's number column reads as a broken board (Home audit,
+2026-12-08). A list row's gray detail line also omits zero counts (0 holders,
+0 DEX, 0 sells, `$0`), and its spoken label omits the same zeros; a buys and
+sells pair is spoken whole when either side is above zero. Preserve
+confirmed zero elsewhere, exact-value inspection,
 private-value masks, loading skeletons and actionable errors with retries. A
 displayed partial valuation must identify itself as a priced subtotal and
 disclose excluded assets. Required transaction terms, pricing prerequisites and

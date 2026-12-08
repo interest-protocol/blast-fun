@@ -79,7 +79,7 @@ export function LaunchesExample({ lane = 0, loading = false, quickBuy = TEN_SUI,
   );
 }
 
-export type RowsExampleRow = Readonly<{ coin: PhoneCoin; lane: PhoneLane; busy?: boolean; pop?: TradePop | null; quickBuy?: PhoneQuickBuy | null }>;
+export type RowsExampleRow = Readonly<{ coin: PhoneCoin; lane: PhoneLane; busy?: boolean; pop?: TradePop | null; quickBuy?: PhoneQuickBuy | null; held?: boolean }>;
 
 /** A one-page card of hand-picked rows (or grid cards), each in its own state. */
 export function RowsExample({ rows, heading = "New", view = "list" }: Readonly<{ rows: readonly RowsExampleRow[]; heading?: string; view?: "list" | "grid" }>) {
@@ -93,7 +93,9 @@ export function RowsExample({ rows, heading = "New", view = "list" }: Readonly<{
         rows: rows.map((row) => {
           const quickBuy = row.quickBuy === undefined ? TEN_SUI : row.quickBuy;
           const shared = { bought: bought[row.coin.key], busy: row.busy || busy.has(row.coin.key), coin: row.coin, onQuickBuy, pop: row.pop, quickBuy };
-          return view === "grid" ? <PhoneCoinCard key={row.coin.key} {...shared} /> : <PhoneCoinRow key={row.coin.key} lane={row.lane} {...shared} />;
+          return view === "grid"
+            ? <PhoneCoinCard key={row.coin.key} quickSell={row.held ? { onSell: () => {}, out: "SUI", slippagePct: 5 } : undefined} {...shared} />
+            : <PhoneCoinRow key={row.coin.key} lane={row.lane} {...shared} />;
         }),
       }]}
       view={view}

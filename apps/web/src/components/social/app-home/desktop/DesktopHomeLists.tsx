@@ -336,7 +336,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false));
   const ordered = sortByFigure(trendingRows(kept, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null), tableSort,
     (row, key) => "activity" in row
-      ? trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key)
+      ? trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key, ctx.nowMs)
       : rankedTrendingFigure(row, key));
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],

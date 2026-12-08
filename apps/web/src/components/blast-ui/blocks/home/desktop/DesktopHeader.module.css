@@ -1,6 +1,5 @@
 .bar { position: sticky; top: 0; z-index: 20; }
 .in { max-width: 1180px; height: 64px; margin: 0 auto; padding: 12px 40px 0; display: flex; align-items: flex-start; justify-content: space-between; }
-.logo { width: 34px; height: 23px; }
 .ticker { position: relative; }
 .ball > svg { width: 16px; height: 16px; }
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
@@ -16,7 +15,7 @@
   }
 }
 
-[data-blast-ui] .actions {
+[data-blast-ui] .actions:global(.hd-r) {
   --header-action-height: 2.25rem;
   --header-gap: 0.5rem;
   gap: var(--header-gap);
@@ -33,11 +32,6 @@
 .account > span { display: grid; }
 .account > :only-child { grid-column: 2; }
 .account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
-
-[data-blast-ui] .launch {
-  inline-size: 7.5rem;
-  transform: none;
-}
 
 [data-blast-ui] .ball { transform: none; }
 

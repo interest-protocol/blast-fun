@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ, TSUI_TYPE } from "../../../../test/fixtures/social/commit/alon.ts";
 import type { CommitResult } from "./commit-flow";
 import type { CommitHostValue } from "./CommitHost";
@@ -66,24 +66,30 @@ test("confirmed contributions toast once with or without a receipt sheet", async
       <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "test-access-token"}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
     </SocialAccountContext></AppRouterContext>)));
   const opener = container.querySelector<HTMLButtonElement>("button")!;
-  const open = async () => { await act(async () => { opener.focus(); opener.click(); }); await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
+  const open = async () => { await act(async () => { opener.focus(); opener.click(); }); };
+  // Wait on conditions, never a fixed delay: the first press loads `./commit-run` lazily, and a busy runner loses a tick race.
   const begin = async () => {
     const pending = Promise.withResolvers<CommitResult>();
     let calls = 0;
     globalThis.__contributionExecution = () => { calls++; return pending.promise; };
-    const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
-    assert.ok(amount, dom.document.body.innerHTML);
+    const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
     await act(async () => { setInputValue(amount, "1000"); amount.dispatchEvent(testEvent("input")); });
-    const buy = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]')!;
-    assert.ok(buy && !buy.disabled);
-    await act(async () => { buy.click(); buy.click(); await new Promise((r) => setTimeout(r, 0)); });
+    // The Blast button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
+    // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
+    const buy = await waitFor(() => {
+      const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]');
+      return button && !button.disabled && button.textContent!.startsWith("Blast ") && button;
+    }, "an enabled Blast button");
+    await act(async () => { buy.click(); buy.click(); });
+    await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");
     assert.equal(calls, 1, "two presses in one tick sign once");
     assert.equal(container.querySelector("[data-contribution-receipt]"), null);
     assert.match(container.textContent!, /Confirm in your wallet/);
     return pending;
   };
   const sent = (last: string): Extract<CommitResult, { status: "sent" }> => ({ status: "sent", digest: `4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLK${last}`, amount: "1000000000001", registered: true, why: null });
-  const before = sonner.getToasts().length;
+  // Count toasts shown, not toasts still on screen: a slow runner outlives the 7 s toast timer.
+  const before = sonner.getHistory().length;
   await open();
   let pending = await begin();
   const readsBeforeRefusal = balanceReads;
@@ -106,7 +112,7 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   assert.equal(explorerLink?.href, "https://suiscan.xyz/mainnet/tx/" + sent("i").digest);
   assert.equal(explorerLink?.textContent, "View transaction");
   assert.equal(receipt.querySelector<HTMLAnchorElement>("a")?.getAttribute("href"), `/presale/${ALON_ID}`);
-  assert.equal(sonner.getToasts().length, before + 1, "the open receipt sheet also gets a toast");
+  assert.equal(sonner.getHistory().length, before + 1, "the open receipt sheet also gets a toast");
   assert.equal(refreshes, 1);
   assert.equal(dom.document.activeElement?.textContent, "Done");
   assert.equal(receipt.querySelectorAll('[role="status"]').length, 1);
@@ -122,18 +128,18 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   await act(async () => motion.finishAll());
   await act(async () => { pending.resolve(sent("j")); });
   assert.equal(container.querySelector("[data-contribution-receipt]"), null);
-  assert.equal(sonner.getToasts().length, before + 2, "dismissed pending purchase toasts exactly once");
+  assert.equal(sonner.getHistory().length, before + 2, "dismissed pending purchase toasts exactly once");
 
   await open(); pending = await begin();
   await act(async () => { host.overlays.openCommitTo?.(ALON_ID, null); });
   await act(async () => { pending.resolve(sent("k")); });
   assert.equal(container.querySelector("[data-contribution-receipt]"), null, "same-sale reopening is a new dialog");
   assert.ok(container.querySelector('input[inputmode="decimal"]'), "old success leaves the new form open");
-  assert.equal(sonner.getToasts().length, before + 3);
+  assert.equal(sonner.getHistory().length, before + 3);
   await act(async () => { host.overlays.openCommitTo?.(ALON_ID, null); });
   pending = await begin();
   await act(async () => { pending.resolve(sent("k")); });
-  assert.equal(sonner.getToasts().length, before + 3, "the same confirmed digest cannot notify twice");
+  assert.equal(sonner.getHistory().length, before + 3, "the same confirmed digest cannot notify twice");
   assert.equal(container.querySelector("[data-contribution-receipt]"), null);
 
   pending = await begin();
@@ -144,11 +150,11 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   await act(async () => { pending.resolve({ status: "failed", message: "Transaction failed on chain.", digest: sent("m").digest }); });
   assert.equal(container.querySelector("[data-contribution-receipt]"), null);
   assert.match(container.textContent!, /Transaction failed on chain/);
-  assert.equal(sonner.getToasts().length, before + 3);
+  assert.equal(sonner.getHistory().length, before + 3);
   pending = await begin();
   await act(async () => root.unmount());
   await act(async () => { pending.resolve(sent("n")); });
-  assert.equal(sonner.getToasts().length, before + 4, "confirmation survives the submitting host unmounting");
+  assert.equal(sonner.getHistory().length, before + 4, "confirmation survives the submitting host unmounting");
 });
 
 

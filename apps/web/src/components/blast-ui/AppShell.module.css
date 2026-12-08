@@ -6,7 +6,7 @@
 
 /* ---------- frame ---------- */
 /*
- * The boards' frame: the floating icon rail (`--rail`: 64px and its 12px inset),
+ * The boards' frame: the flush icon rail (`--rail`: 64px; open, it draws over the page),
  * then a column with the 64px top bar over the page. The page is at most 1180px
  * (`--page-max`) with 40px gutters (`--page-gutter`) and sits centred in the
  * space beside the rail: the rail's column grows by half the free space
@@ -59,7 +59,7 @@
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 .shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
@@ -78,7 +78,7 @@
 }
 
 /* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
@@ -87,7 +87,7 @@
 @supports not selector(:has(*)) {
   .shell[data-home-header]:not([data-home-board]) :is([data-desktop-home], [data-phone-home]) { visibility: hidden; }
   .shell[data-home-board] > .homeHeaderFallback { display: none; }
-  @media (min-width: 761px) {
+  @media not all and (max-width: 760px) {
     .shell[data-home-board] { display: block; }
     .shell[data-home-board] :is(.rail, .topbar, .aside) { display: none; }
     .shell[data-home-board] .main { padding: 0; }
@@ -115,7 +115,7 @@
 }
 
 /* The page sits centred beside the rail (owner, 2026-10-27); the top bar reaches back over the lead. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
@@ -131,7 +131,7 @@
   }
 }
 
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .shell:has(:global([data-presale-browse])) .main { padding-right: var(--page-gutter); }
   .shell:has(:global([data-presale-browse])) .aside { display: none; }
@@ -139,38 +139,53 @@
 
 /* ---------- left rail ---------- */
 /*
- * A floating glass column 12px from the window's edges: the places as 48px icon
- * cells whose names show in a tooltip, More, and the quiet tools at the foot
- * (service status when it is degraded, feedback, the theme, the bell).
+ * A flush 64px strip down the window's left edge on the page's own background
+ * (Jose, 2026-12-08): the places as 48px rows,
+ * More, and the quiet tools at the foot (service status when it is degraded,
+ * feedback, the theme, the bell). A resting mouse or keyboard focus opens it
+ * to 224px over the page with a raised shadow and the names beside the icons
+ * (`useRailOpen`); its grid column stays 64px, so the page never moves. It
+ * stays open while More is open.
  */
 .rail {
+  --rail-open: 14rem;
   --rail-footer-target: 3rem;
-  --rail-footer-glyph-inset: 0px;
-  --rail-footer-padding: 0;
-  --rail-footer-justify: center;
+  --rail-footer-padding: 0.875rem;
+  --rail-footer-justify: flex-start;
+  --rail-footer-control-gap: 0.75rem;
+  --rail-footer-glyph-inset: 0.0625rem;
+  --rail-footer-label-display: block;
+  --rail-footer-label-opacity: 0;
+  --rail-footer-label-visibility: hidden;
+  --rail-footer-label-delay: 0s;
+  --rail-footer-label-hide-delay: 160ms;
   grid-column: 1;
   grid-row: 1 / 3;
+  justify-self: start;
   position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
-  z-index: 30;
+  top: 0;
+  z-index: 45;
   box-sizing: border-box;
-  width: 4rem;
-  height: calc(100dvh - 1.5rem);
-  margin: 0.75rem 0 0.75rem 0.75rem;
-  padding: 1.5rem 0.5rem 0.625rem;
+  width: var(--rail);
+  height: 100dvh;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.625rem) 0.5rem 0.75rem;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 0.125rem;
-  border-radius: var(--r-md);
-  background: var(--float);
-  -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
-  backdrop-filter: blur(1.5rem) saturate(170%);
-  box-shadow: var(--float-edge);
+  background: var(--bg);
   color: var(--ink);
   overflow-x: clip;
   overflow-y: auto;
   scrollbar-width: none;
+  transition: width var(--t3) var(--ease-std), box-shadow var(--t3) var(--ease-std);
+}
+.rail[data-open] {
+  --rail-footer-label-opacity: 1;
+  --rail-footer-label-visibility: visible;
+  --rail-footer-label-delay: 60ms;
+  --rail-footer-label-hide-delay: 60ms;
+  width: var(--rail-open);
+  box-shadow: var(--sh-pop), 0 0.75rem 2rem rgba(0, 0, 0, .08);
 }
 
 .rail::-webkit-scrollbar { display: none; }
@@ -184,37 +199,121 @@
   height: 1.4375rem;
 }
 
+/* The helmet heads the rail on desktops; "Blast" joins it when the rail opens. */
+.railBrand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.75rem;
+  margin-bottom: 0.625rem;
+  padding: 0 0.4375rem;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  transition: background var(--t1) var(--ease-std);
+}
+.railBrand:active { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+
 .navItem {
   position: relative;
-  display: grid;
+  display: flex;
   flex: none;
-  place-items: center;
-  width: 3rem;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
   height: 3rem;
+  padding: 0 0.875rem;
+  border: 0;
   border-radius: var(--r-sm);
+  background: none;
   color: inherit;
+  font: 500 0.9375rem/1 var(--font);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
 .navItem svg { width: 1.25rem; height: 1.25rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 .navItem[aria-current="page"] { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.navItem[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
+.navItem[aria-current="page"] > svg { color: var(--pink); stroke-width: 2.2; }
+/* The rail's actions are the shared nav Button, drawn as the places' 48px rows. */
+.rail .navItem.navItem[data-ui-button] { --control-height: 3rem; --control-radius: var(--r-sm); --control-pad: 0.875rem; --control-gap: 0.75rem; color: inherit; }
 /* The foot's tools are quieter than the places. */
-.railQuiet { color: var(--muted); }
-/* A rail tool is the shared IconButton (touch: square on every pointer), drawn as the places' 48 px cell. */
-.rail .navItem.navItem[data-ui-button] { --control-height: 3rem; --control-radius: var(--r-sm); --control-hover: color-mix(in srgb, var(--ink) 6%, transparent); }
-.rail .navItem[data-ui-button]:not(.railQuiet) { color: inherit; }
+.railQuiet, .rail .navItem.navItem.railQuiet[data-ui-button] { color: var(--muted); }
+/* The shared Button rows take an attached ring (`Controls.module.css`); the links match it. */
+.navItem:focus-visible, .railBrand:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0; }
+
+/* A name and its trailing hint fade in once the rail has started to open; closed, they are hidden from find-in-page too. */
+.navLabel, .navEnd {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-0.25rem);
+  transition: opacity 160ms var(--ease-std), transform 200ms var(--ease-std), visibility 0s linear 160ms;
+}
+.navLabel { flex: 1; min-width: 0; }
+.navEnd { flex: none; display: flex; }
+.rail[data-open] :is(.navLabel, .navEnd) {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 60ms;
+}
+.railKey {
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.375rem;
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  color: var(--muted);
+  font: 500 0.75rem/1.25 var(--font);
+}
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
 .rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])),
 .shell:has([data-missing-page]) .navItem[aria-current="page"] { background: none; box-shadow: none; }
-.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) svg,
-.shell:has([data-missing-page]) .navItem[aria-current="page"] svg { color: inherit; stroke-width: inherit; }
+.rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) > svg,
+.shell:has([data-missing-page]) .navItem[aria-current="page"] > svg { color: inherit; stroke-width: inherit; }
 .rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.rail .navItem:has([data-pending]) svg { color: var(--pink); }
+.rail .navItem:has([data-pending]) > svg { color: var(--pink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
-.railFooter { display: flex; flex-direction: column; align-items: center; gap: 0.125rem; margin-top: auto; }
-.rail .badgeDot { top: 0.375rem; right: 0.375rem; }
+/*
+ * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
+ * pink so it calls for attention on every desktop page. The pink is a layer behind the row, so the
+ * current and pending row fills cannot wash it out; its margin puts Home's row at 124px, as on Home.
+ * Its glow stays inside the rail's 8px side padding (the rail clips overflow). Home's rail
+ * (`DesktopRail.module.css`) draws the same tile.
+ */
+.rail .railLaunch {
+  isolation: isolate;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.rail .railLaunch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--action-fill);
+  box-shadow: var(--control-action-inset), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+  transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
+}
+.rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
+/* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
+.rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
+/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
+.shell:not(:has([data-missing-page])) .rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
+.rail .railLaunch:has([data-pending])::before {
+  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+}
+
+.railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
+/* The count sits on the bell's shoulder, wherever the row's edge is. */
+.rail .badgeDot { top: 0.375rem; right: auto; left: 1.75rem; }
 
 /* The theme button shows the theme in use: the sun in light, the moon in dark. */
 .themeMoon { display: none; }
@@ -225,26 +324,21 @@
 :global([data-blast-ui][data-theme="dark"]) .themeMoon { display: block; }
 :global([data-blast-ui][data-theme="dark"]) .themeSun { display: none; }
 
-/* A place's name: a small raised tip 14px right of its cell. The next name in the rail is already there: no entrance. */
-.railTipLayer { z-index: 1100; pointer-events: none; }
-.railTip {
-  display: flex;
-  align-items: center;
-  height: 1.75rem;
-  padding: 0 0.625rem;
-  border-radius: 0.625rem;
-  background: var(--control-surface);
-  color: var(--ink);
-  font: 500 0.8125rem/1 var(--font);
-  white-space: nowrap;
-  box-shadow: var(--control-shadow), 0 0.625rem 1.25rem -0.75rem rgba(0, 0, 0, .5);
-  pointer-events: none;
-  transition: opacity 125ms var(--ease-std), transform 125ms var(--ease-std);
+/* The open rail's sun and moon switch, lit on the theme in use. */
+.themeSeg { display: inline-flex; gap: 0.125rem; padding: 0.125rem; border-radius: 0.5rem; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.themeSeg > span { display: grid; place-items: center; width: 1.625rem; height: 1.375rem; border-radius: 0.375rem; color: var(--muted); }
+.themeSeg svg { width: 0.8125rem; height: 0.8125rem; }
+.themeSeg > .segSun { background: var(--card); box-shadow: var(--sh-1); color: var(--ink); }
+@media (prefers-color-scheme: dark) {
+  :global([data-blast-ui]:not([data-theme="light"])) .themeSeg > .segSun { background: none; box-shadow: none; color: var(--muted); }
+  :global([data-blast-ui]:not([data-theme="light"])) .themeSeg > .segMoon { background: var(--card); box-shadow: var(--sh-1); color: var(--ink); }
 }
-.railTip:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translateX(-0.25rem); }
-.railTip[data-instant] { transition: none; }
+:global([data-blast-ui][data-theme="dark"]) .themeSeg > .segSun { background: none; box-shadow: none; color: var(--muted); }
+:global([data-blast-ui][data-theme="dark"]) .themeSeg > .segMoon { background: var(--card); box-shadow: var(--sh-1); color: var(--ink); }
+
 @media (prefers-reduced-motion: reduce) {
-  .railTip:is([data-starting-style], [data-ending-style]) { transform: none; }
+  .rail, .navLabel, .navEnd { transition: none !important; }
+  .navLabel, .navEnd { transform: none; }
 }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
@@ -252,8 +346,6 @@
   width: 18.75rem;
   padding: 0.5rem;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
 }
 
 .accountMenu,
@@ -318,6 +410,8 @@
 .mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .mtext b { font-weight: 600; display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .mtext > span { font-size: 0.8125rem; color: var(--muted); font-weight: 400; }
+/* A filled row (focus, hover, press) is a tint over glass, so its second line steps up to --ink-2 and keeps 4.5:1 over whatever shows through. */
+.mitem:is(:focus-visible, :hover, :active) .mtext > span { color: var(--ink-2); }
 .accountsTrigger[data-popup-open],
 .accountChoice[aria-checked="true"] { background: var(--track); }
 .accountMenu .mitem.accountsTrigger:focus-visible,
@@ -454,7 +548,7 @@
 }
 .tabbar,
 .pageWallet { display: none; }
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .topbar {
     align-items: flex-start;
     padding: 0.75rem calc(var(--lead) + var(--page-gutter)) 0;
@@ -474,14 +568,17 @@
     -webkit-mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
     mask-image: linear-gradient(180deg, #000 0, #000 50%, rgba(0, 0, 0, .55) 74%, transparent);
   }
-  .topbar .brand { margin-right: auto; }
+  /* The helmet lives at the top of the rail on wider screens. */
+  .topbar .brand { display: none; }
   /* The rail carries Search and the bell on wider screens. */
   .topbar .searchTool, .topbar .nb { display: none; }
   /* A coin page's terminal fills the width, so its top bar spans it too. */
   .shell:has(:global([data-coin-page])) .topbar { padding-inline: 1rem; }
 }
-@media (min-width: 761px) and (prefers-reduced-transparency: reduce), (min-width: 761px) and (prefers-contrast: more) {
-  .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media not all and (max-width: 760px) {
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
 }
 /* Search and sound share the same header controls at every width. */
 .topbarTools { display: flex; align-items: center; }
@@ -513,8 +610,6 @@
   width: min(20rem, calc(100vw - 1.625rem));
   padding: 1.3125rem;
   border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
   transform-origin: var(--transform-origin);
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
@@ -585,8 +680,6 @@
 .topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
 .accountBalance:active { opacity: .7; }
 .nb { position: relative; }
-.topbar .launchAction { flex: none; gap: 0.375rem; }
-.topbar .launchAction svg { width: 1rem; height: 1rem; stroke-width: 2.4; }
 .notificationHalo {
   position: absolute;
   inset: -0.1875rem;
@@ -625,6 +718,10 @@
 /* ---------- hover (fine pointers only) ---------- */
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+  .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
+  .rail .railLaunch:hover::before { background: var(--action-press); }
+  .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
   .mitem:not([aria-disabled="true"], :disabled):hover { background: var(--chip); }
@@ -724,9 +821,9 @@
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   /* The bell: the account ball's 48px glass, beside the wallet pill or Sign in. */
   .topbar .nb[data-ui-size] { --control-height: 48px; --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
-  /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own).
+  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
-  .shell:not(:has([data-coin-page])) .topbar .searchTool, .topbar .launchAction { display: none; }
+  .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
@@ -752,10 +849,6 @@
     height: 3.75rem;
     padding: 0.375rem;
     border-radius: var(--r-md);
-    background: var(--float);
-    -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
-    backdrop-filter: blur(1.5rem) saturate(170%); /* after the prefixed one: Lightning CSS keeps the last of the pair */
-    box-shadow: var(--float-edge);
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
     column-gap: 0.5rem;
@@ -858,7 +951,7 @@
 :global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
 
 /* Coin terminals use the whole space beside the rail for the price chart. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell[data-no-aside]:has(:global([data-coin-page])) {
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
@@ -929,7 +1022,7 @@
 
 .topbar .headerAccount .topbarSignin { grid-column: 1 / -1; justify-self: end; margin: 0; }
 
-.topbar .headerActions :is(.launchAction, .topbarAvatar, .accountBalance, .topbarSignin) {
+.topbar .headerActions :is(.topbarAvatar, .accountBalance, .topbarSignin) {
   animation: none;
   transform: none;
 }
@@ -947,7 +1040,8 @@
   .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
 }
 
-@media (min-width: 761px) and (pointer: coarse) {
-  .headerActions { --header-action-height: 2.75rem; }
-  .topbar .headerActions .launchAction { --control-height: var(--header-action-height); }
+@media not all and (max-width: 760px) {
+  @media (pointer: coarse) {
+    .headerActions { --header-action-height: 2.75rem; }
+  }
 }

@@ -9,9 +9,10 @@ import {
   type AppHomeCoin,
   type AppHomeLinks,
   httpsUrlSchema,
+  withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
@@ -34,6 +35,8 @@ import { readHomeRecentVolumes } from "./dex-volume.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
+import { readAppHomeCreators } from "./creator-facts.ts";
+import { readProTraders } from "./pro-traders.ts";
 
 /**
  * The base each column reads: Discover's New (the newest `HOME_NEW_LIMIT`
@@ -46,7 +49,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no floor: the column answers "closest to
+ * the fullest curves its base holds (no progress floor, but on a 24h read one under the cut with no trade that day is out: the column answers "closest to
  * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
@@ -83,8 +86,13 @@ export function appHomeColumns(
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
   // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
+  // A curve under the cut is only "closest to graduating" while it still trades (ours). Only a 24h read can tell:
+  // a candidate's last trade is its window's, so a shorter window keeps every curve.
+  const dayAgo = bases.graduating.bounds.clockMs - HOME_WINDOW_MS["24h"];
+  const trading = (candidate: Candidate) => window !== "24h" || (candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS
+    || (candidate.lastTradeMs != null && candidate.lastTradeMs > dayAgo);
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)));
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && trading(candidate));
   // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
   for (const candidate of graduating) {
     if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
@@ -320,7 +328,8 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
   const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
-  const [assembled, details, heat, recentVolume] = await Promise.all([
+  const pickedTypes = picked.map(({ facts }) => facts.coin_type);
+  const [assembled, details, heat, recentVolume, creators, pros] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -330,13 +339,16 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
     })),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
-    readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, picked.map(({ facts }) => facts.coin_type), {
+    readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, pickedTypes, {
       clockMs: heatClockMs, marketCheckpoint, kinds: visible,
     }), NO_HEAT_READ), { window }),
     context.includeRecentVolume
       ? readStep("app_home", "recent_volume", () => readHomeRecentVolumes(db.replica,
           picked.map(({ facts }) => facts), oldest.bounds, visible), { window })
       : undefined,
+    // Creator and pro-trader facts are additions to the row: a failed read leaves them out, never the board.
+    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
+    readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
@@ -346,10 +358,12 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
-      return [{ ...row,
+      return [withoutQuietChange({ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
-      }];
+        ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
+        ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
+      }, oldest.bounds.clockMs)];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

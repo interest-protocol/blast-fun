@@ -37,20 +37,29 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is icons named by tooltips: Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot", () => {
+test("the rail is the helmet, the pink Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
-  const places = [...rail.children].filter((child) => !child.classList.contains("railFooter"));
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Home", "Swap", "Portfolio", "Search", "More"]);
-  assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && !item.textContent), "icons only; the names are tooltips");
-  assert.deepEqual([...rail.querySelectorAll(".railFooter > *")].map((item) => item.getAttribute("aria-label")), ["Send feedback", "Switch light or dark", "Notifications"]);
+  const [brand, ...places] = [...rail.children].filter((child) => !child.classList.contains("railFooter"));
+  assert.equal(brand.getAttribute("aria-label"), "Blast home");
+  assert.equal(brand.getAttribute("href"), "/");
+  assert.equal(brand.textContent, "Blast");
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Portfolio", "Search", "More"]);
+  // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
+  assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
+  assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
+  const foot = [...rail.querySelectorAll(".railFooter > *")];
+  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Theme: switch light or dark", "Notifications"]);
+  assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
+  assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('a[aria-label="Portfolio"]')?.getAttribute("href"), "/portfolio");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
   assert.equal(rail.querySelector('button[aria-label="More"]')?.getAttribute("aria-haspopup"), "menu");
-  assert.equal(rail.querySelector("kbd"), null, "no key hints in the rail");
+  assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
+  assert.equal(rail.querySelectorAll("kbd").length, 1);
   assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|href="\/bonding"|Profile|Settings|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
@@ -66,15 +75,26 @@ test("the rail is icons named by tooltips: Home, Swap, Portfolio, Search and Mor
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });
 
-test("the account bar puts the bell, then the wallet pill, Launch and the account", () => {
+test("the phone tab bar floats on the kit's thick glass; the flush desktop rail stays on the page", () => {
+  const document = new JSDOM(shell()).window.document;
+  const tabs = document.querySelector('nav[aria-label="Tabs"]');
+  const rail = document.querySelector('nav[aria-label="Primary"]');
+  assert.ok(tabs && rail);
+  assert.ok(tabs.classList.contains("k-glass-thick"), "the tab bar is thick glass");
+  assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
+});
+
+test("the account bar puts the bell, then the wallet pill and the account; Launch heads the rail", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
   assert.ok(!rail.includes("data-nav-bal"));
+  // Launch is the rail's pink tile, straight under the helmet and above Home (Jose, 2026-12-08).
+  assert.match(rail, /aria-label="Blast home"[\s\S]*?<\/a><a(?=[^>]*aria-label="Launch")(?=[^>]*class="navItem railLaunch")(?=[^>]*href="\/launch")[^>]*><svg[\s\S]*?>Launch<\/span><\/a><a(?=[^>]*aria-label="Home")/);
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
-  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf(">Launch<") && bar.indexOf(">Launch<") < bar.indexOf("Account menu"));
-  assert.match(bar, /<a(?=[^>]*class="button launchAction")(?=[^>]*data-ui-variant="primary")(?=[^>]*href="\/launch")[^>]*><svg[^>]*>.*?<\/svg>Launch<\/a>/s);
+  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf("Account menu"));
+  assert.doesNotMatch(bar, /href="\/launch"/, "the top bar no longer carries Launch");
   assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
   for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
@@ -177,7 +197,7 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
       assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
       assert.equal([...bar.matchAll(/<button/g)].length, 2, "Home's top bar renders Search and Notifications (its dock has Audio)");
-      assert.match(bar, />Launch<\/a>/);
+      assert.doesNotMatch(bar, />Launch</, "Launch stays in the rail while the account loads");
     }
   }
 });

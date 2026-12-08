@@ -6,13 +6,11 @@ import { useId, useState, type ReactNode } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
-import { HelmetMark } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { PlusIcon } from "../../../kit/icons.tsx";
 import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
-import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
 import {
   KitMenu,
   KitMenuItem,
@@ -53,10 +51,8 @@ export type DesktopBuy = Readonly<{
 export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
-  homeHref: string;
   /** The latest buy; null before the first one arrives (the pill stays out). */
   buy: DesktopBuy | null;
-  launch: Readonly<{ href: string; hotkey?: string }>;
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
@@ -70,24 +66,20 @@ export type DesktopHeaderProps = Readonly<{
   walletSwitcher?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
-  streamingFallback?: boolean;
   guestMenu?: readonly DesktopAccountItem[];
   onSignIn?: () => void;
 }>;
 
 /**
- * The desktop Home bar: the logo, the live buy pill, then Launch and the account menu. Signed
+ * The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail). Signed
  * out, the header shows Sign in and optional preferences. The portfolio lives in the dock.
  */
 export function DesktopHeader({
-  homeHref,
   buy,
-  launch,
   account,
   walletSwitcher,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
-  streamingFallback = false,
   guestMenu,
   onSignIn,
 }: DesktopHeaderProps) {
@@ -95,25 +87,10 @@ export function DesktopHeader({
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
-        <Link aria-label="Blast home" className="press hm-logo" href={homeHref}>
-          <HelmetMark className={styles.logo} />
-        </Link>
+        {/* The helmet heads the rail now (Jose, 2026-12-08); this keeps the ticker centred. */}
+        <span aria-hidden="true" />
         {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          <KitButtonLink
-            aria-keyshortcuts={launch.hotkey}
-            hotkey={launch.hotkey}
-            href={launch.href}
-            icon={<PlusIcon className="k-ico" />}
-            className={styles.launch}
-            data-header-launch=""
-            id={streamingFallback ? undefined : "launch-b"}
-            prefetch
-            size="sm"
-            variant="primary"
-          >
-            <span>Launch</span>
-          </KitButtonLink>
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
               <>

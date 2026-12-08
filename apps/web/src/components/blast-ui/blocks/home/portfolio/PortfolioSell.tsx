@@ -11,6 +11,8 @@ export type PortfolioSellPct = 25 | 50 | 75 | 100;
 const SELL_PRESETS: readonly PortfolioSellPct[] = [25, 50, 75, 100];
 
 export type QuickSellControl = Readonly<{
+  /** The active wallet holds the coin; false or absent while it does not (or is unknown). */
+  held?: boolean;
   busy?: boolean;
   disabled?: boolean;
   disabledReason?: string;
@@ -19,9 +21,11 @@ export type QuickSellControl = Readonly<{
   out?: PayCoin;
 }>;
 
-export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact }: QuickSellControl & Readonly<{
+export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card }: QuickSellControl & Readonly<{
   name: string;
   compact?: boolean;
+  /** On a grid picture card, which keeps Sell on touch screens. */
+  card?: boolean;
 }>) {
   const label = `Sell ${name}`;
   const terms = slippagePct === undefined ? undefined : `${out ? `To ${out} · ` : ""}${slippagePct}% max slippage`;
@@ -39,7 +43,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
           title={disabledReason}
           disabled={busy || disabled}
           render={(
-            <KitButton className={styles.sellTrigger} data-compact={compact || undefined} size={compact ? "xs" : "sm"}
+            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : "sm"}
               status={busy ? "busy" : undefined} variant={compact ? "default" : "line"}>
               <span className={styles.sellLabel}>Sell</span>
             </KitButton>

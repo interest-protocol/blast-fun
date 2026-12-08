@@ -24,6 +24,14 @@
   --notification-dot: var(--pink-ink);
   /* The Known deployer helmet uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
+  /* The brand accent on a plain surface (the current place in navigation): deeper pink on light, bright on dark. */
+  --pink-accent: var(--pink-ink);
+  /* The RGB that tints a fill toward ink: glass rows and hairlines are this at a low alpha. */
+  --tint-rgb: 15, 14, 19;
+  /* An opaque fill that matches glass, for a sticky footer or fade inside it: the card in light, the raised grey in dark. */
+  --glass-solid: var(--card);
+  /* Incidental text on glass: the dark glass is lighter than the card, so its faint ink steps up to keep about 3.7:1. */
+  --glass-faint: var(--faint);
   --positive-action:#0f7f48; --on-positive-action:#ffffff; --positive-action-hover:#0b6539;
   --coin-chart-up: #086039; --coin-chart-down: #a81f38;
   --up: var(--blast-light-up); --up-soft: #e7f6ee; --down: var(--blast-light-down); --down-soft: #fdecee; --warn: #8f5400; --warn-soft: #fff4dd; --info: #2456c9; --info-soft: #edf2ff;
@@ -47,9 +55,7 @@
   --on-pink: #ffffff; --field: #ffffff; --chip: #f0f0f3;
   --thumb: #ffffff; --thumb-sh: 0 1px 0.1875rem rgba(15, 14, 19, .12), 0 0 0 .5px rgba(15, 14, 19, .16);
   --scrim: rgba(15, 14, 19, .34); --glass: rgba(244, 243, 247, .8); --glass-card: rgba(255, 255, 255, .82);
-  /* Floating glass (the rail and the phone tab bar) and the account ball. */
-  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(255, 255, 255, .6);
-  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(29, 29, 31, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .225);
+  /* The account ball. */
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #ffffff, #e3e3e8 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .135), 0 0 0 1px rgba(29, 29, 31, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .24);
   --tip-bg: #0f0e13; --tip-fg: #ffffff; --tip-link: #ff80b8;
@@ -80,7 +86,7 @@
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
-  --rail: 4.75rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.625rem; --page-title-gap: 1.25rem;
   --stick-top: 0.8125rem;
@@ -96,6 +102,7 @@
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
+    --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: var(--raised); --glass-faint: #7c7c84;
     --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -105,8 +112,6 @@
     --field: #16161b; --chip: #1d1d23;
     --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
     --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-    --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
-    --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
     --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
     --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
     --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
@@ -132,6 +137,7 @@
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
+  --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: var(--raised); --glass-faint: #7c7c84;
   --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -141,8 +147,6 @@
   --field: #16161b; --chip: #1d1d23;
   --thumb: #36363e; --thumb-sh: 0 1px 0.125rem rgba(0, 0, 0, .5), inset 0 0 0 .5px rgba(255, 255, 255, .18);
   --scrim: rgba(0, 0, 0, .6); --glass: rgba(10, 10, 13, .72); --glass-card: rgba(18, 18, 23, .8);
-  --float: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, .045)), rgba(20, 20, 26, .6);
-  --float-edge: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 0 0 1px rgba(255, 255, 255, .06), 0 1.25rem 2.75rem -1.25rem rgba(0, 0, 0, .75);
   --ball: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, .16), transparent 46%), linear-gradient(150deg, #36363e, #1d1d23 70%);
   --ball-edge: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 1px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .05), 0 .5rem 1rem -.5rem rgba(0, 0, 0, .8);
   --tip-bg: #f5f4f8; --tip-fg: #0b0a0f; --tip-link: #c0125e;
@@ -159,6 +163,36 @@
 }
 
 /*
+ * Glass (menus, popovers, dialogs and the phone tab bar) lets the page show
+ * through, so a fixed grey one step up from the card can match the surface
+ * it sits on. Inside glass the step-up fills are ink tints instead, visible on
+ * any tint behind: tiles (--raised), row highlights (--chip), selected rows
+ * (--track) and hairlines. Kit content reads the root palette (--c-*), so it
+ * keeps the board's values.
+ */
+[data-blast-ui] :is(.k-glass, .k-glass-thick) {
+  --raised: rgba(var(--tint-rgb), .05); --chip: rgba(var(--tint-rgb), .08); --track: rgba(var(--tint-rgb), .1);
+  --hair: rgba(var(--tint-rgb), .12); --hair-2: rgba(var(--tint-rgb), .18);
+  --faint: var(--glass-faint);
+}
+
+@media (prefers-contrast: more) {
+  [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
+}
+
+/* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */
+[data-blast-ui][data-blast-ui] .k-glass-thick.k-glass-thick:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
+
+/* Bars over a scrolling list (the phone tab bars) keep the thick fill and edge with the thin 24px blur (2026-12-08). */
+[data-blast-ui] .k-glass-thick.glass-bar {
+  -webkit-backdrop-filter: blur(1.5rem) saturate(180%);
+  backdrop-filter: blur(1.5rem) saturate(180%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-blast-ui] .k-glass-thick.glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/*
  * Reduce Transparency and Increase Contrast (OA-31, the gate's version 5).
  * Glass turns solid, so text never sits over moving content; with more
  * contrast, secondary text is a step darker (lighter in dark mode) and the
@@ -169,19 +203,19 @@
  * set is declared twice and must stay identical, as above.
  */
 @media (prefers-reduced-transparency: reduce) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --float: var(--raised); --muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
+  [data-blast-ui][data-blast-ui] { --glass: var(--bg); --glass-card: var(--card); --muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4; }
 }
 
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  [data-blast-ui][data-blast-ui]:not([data-theme="light"]) { --muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
+  [data-blast-ui][data-blast-ui]:not([data-theme="light"]) { --muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
 }
 
 @media (prefers-contrast: more) {
-  [data-blast-ui][data-blast-ui][data-theme="dark"] { --muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
+  [data-blast-ui][data-blast-ui][data-theme="dark"] { --muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967; }
 }
 
 @media (max-width: 760px) {
@@ -384,7 +418,6 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
 [data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.3125rem; min-width: 0; max-width: 100%; }
 [data-blast-ui] .coinNamed.sm { gap: 0.25rem; }
-[data-blast-ui] .coinLegacy { display: inline-flex; align-items: center; flex: none; color: var(--muted); font-size: 0.75rem; font-weight: 600; letter-spacing: normal; }
 /* The coin page's words beside the name: a pink tint with a pink ring, as approved on the board. */
 [data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.4375rem; flex: none; padding: 0.3125rem 0.75rem 0.3125rem 0.375rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 /* A name beside a `.verified` badge: the name ellipsises, the badge never shrinks, at any name length. Its flex parent needs `min-width: 0`. */
