@@ -22,16 +22,20 @@ test("SUI's page prices in USDC across its two allowlisted pools; community pool
   assert.equal(indexedPoolCoin(USDC_COIN_TYPE), undefined);
 });
 
-test("WAL reads both SUI-paired tapes but uses its canonical pool for price and chart", () => {
-  const wal = INDEXED_POOL_COINS.find((coin) => coin.symbol === "WAL")!;
-  const page = indexedPoolCoin(wal.coinType);
-  const second = "cetus:0xf4238fa592c9ed7f148fd091cb2c4147cb15ad81b797115ce42971923ebf6e4c";
-  assert.equal(page?.quote.coinType, SUI_COIN_TYPE);
-  assert.equal(page?.major, false);
-  const canonical = "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17";
-  assert.equal(page?.poolKey, canonical);
-  assert.deepEqual(page?.poolKeys, [canonical, second]);
-  assert.ok(isStandalonePool(second));
+test("a coin with a relevant second pool reads both SUI-paired tapes but charts its biggest pool", () => {
+  for (const [symbol, chart, second] of [
+    ["WAL", "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0"],
+    ["DEEP", "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2", "cetus:0xd978d331772a5b90d5a4781e1232d18afd12019d0c35db79e3674beeda8f9126"],
+    ["MANIFEST", "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6"],
+  ] as const) {
+    const coin = INDEXED_POOL_COINS.find((entry) => entry.symbol === symbol)!;
+    const page = indexedPoolCoin(coin.coinType);
+    assert.equal(page?.quote.coinType, SUI_COIN_TYPE, symbol);
+    assert.equal(page?.major, false, symbol);
+    assert.equal(page?.poolKey, chart, symbol);
+    assert.deepEqual(page?.poolKeys, [chart, second], symbol);
+    assert.ok(isStandalonePool(second), symbol);
+  }
 });
 
 test("Hashi BTC opens its tracked Bluefin coin page with a USDC quote", () => {
