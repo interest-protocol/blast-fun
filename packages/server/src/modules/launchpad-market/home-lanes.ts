@@ -16,13 +16,15 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
 export const HOME_LANES_POLL_MS = 250;
 
 /**
- * The lanes key's body only when the publisher's revision moved (it moves with the body, in one script):
- * 1 when the revision is the caller's and the key is still there, else `[revision, body]` ("" when gone).
+ * The lanes key's body only when the publisher's revision or digest moved (both move with the body, in one
+ * script; the digest also tells apart a revision a Redis flush reused): 1 when they are the caller's and the
+ * key is still there, else `[revision|digest, body]` ("" when gone).
  */
 const probe = redisScript(`
-local revision = redis.call('HGET', KEYS[2], 'revision')
-if revision and revision == ARGV[1] and redis.call('EXISTS', KEYS[1]) == 1 then return 1 end
-return { revision or '', redis.call('GETRANGE', KEYS[1], 0, ARGV[2]) }
+local state = redis.call('HMGET', KEYS[2], 'revision', 'digest')
+local token = state[1] and (state[1] .. '|' .. (state[2] or '')) or ''
+if token ~= '' and token == ARGV[1] and redis.call('EXISTS', KEYS[1]) == 1 then return 1 end
+return { token, redis.call('GETRANGE', KEYS[1], 0, ARGV[2]) }
 `);
 
 /**

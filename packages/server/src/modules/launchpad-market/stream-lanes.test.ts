@@ -541,8 +541,9 @@ test("lanes that want every pool take at most 96 of the 192 topics; coin pages k
   for (const tab of [lanes, ...pages]) tab.sub.stop();
 });
 
-test("the feed reads the lanes body only when the publisher's revision moves", async () => {
-  const store = { revision: "1", body: JSON.stringify(membership(1, [1])) };
+test("the feed reads the lanes body only when the publisher's revision or digest moves", async () => {
+  // The probe's token is the publisher's `revision|digest`.
+  const store = { revision: "1|a", body: JSON.stringify(membership(1, [1])) };
   let bodies = 0;
   let probes = 0;
   const redis = {
@@ -563,11 +564,15 @@ test("the feed reads the lanes body only when the publisher's revision moves", a
   };
   await polls(5);
   assert.equal(bodies, 1, "an unchanged revision skips the body");
-  Object.assign(store, { revision: "2", body: JSON.stringify(membership(2, [2])) });
+  Object.assign(store, { revision: "2|b", body: JSON.stringify(membership(2, [2])) });
+  await polls(5);
+  assert.equal(bodies, 2);
+  // A Redis flush restarts the revision: the same number with another digest is still read.
+  Object.assign(store, { revision: "2|c", body: JSON.stringify({ ...membership(2, [3]), clock_ms: 9_000 }) });
   await polls(5);
   feed.stop();
-  assert.equal(bodies, 2);
-  assert.deepEqual(seen, [1, 2]);
+  assert.equal(bodies, 3);
+  assert.deepEqual(seen, [1, 2, 2]);
 });
 
 test("a streamed trade re-ranks Graduating by progress at the next flush", () => {
