@@ -19,6 +19,7 @@ import { readPeople, type HomeReadContext } from "@blast/server/modules/social/h
 import { Params, ROW_ORDER, SIDES_GROUP, sidesSelect, homeSpan, readHomeBounds, rowsWithSql, selectHome, visibleKinds, type GroupedRow, type SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { readPnlLedgers } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
+import { noteLeaderboard } from "@blast/server/modules/social/home/pro-traders.ts";
 
 /** Global public PnL since launch; the activity window only scopes each visible row's details. */
 
@@ -260,6 +261,8 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
       portfolio: { public: portfolio.public, value_usd: portfolio.value_usd, pnl_usd: portfolio.pnl_usd }, coins: [], coins_total: 0 }];
   });
   const ranked = rankTraders(candidates);
+  // Home's pro traders are this ranking's accounts in profit, taken from it rather than ranked again (`pro-traders.ts`).
+  void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
   let matches = ranked;
   if (query.search) {
     const term = query.search.toLowerCase();
