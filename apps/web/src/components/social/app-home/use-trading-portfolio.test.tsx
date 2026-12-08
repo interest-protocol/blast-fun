@@ -10,7 +10,7 @@ installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { homeWalletReadiness, useHomeWalletIdentity } = await import("./use-trading-portfolio");
@@ -77,20 +77,24 @@ test("a signer the account does not list: background rechecks keep it steady; th
       <Probe />
     </SocialAccountContext>
   </SocialViewerProvider>);
-  // Wait for the reads in flight, without starting any: only the hook may ask again.
-  const settle = () => waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+  // Wait for the reads in flight, without starting any (only the hook may ask again), then let the
+  // observers hear it: TanStack tells them on a later timer, which `act` alone can beat.
+  const settle = async () => {
+    await waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+    await act(async () => settleQueries(client));
+  };
   const held = async (start: () => unknown) => {
     gate = Promise.withResolvers<void>();
     await act(async () => { void start(); });
     await waitFor(() => client.isFetching() > 0, "a signer read is in flight");
     return gate;
   };
-  // A reconnect's read can start after `settle` has already passed (seen under CI load): wait for
-  // that read itself to have been asked and answered.
+  // A reconnect: its own signer read is asked and answered, and the screen has heard the answer.
   const readAgain = async (start: () => unknown) => {
     const before = signerReads;
     await act(async () => { void start(); });
-    await waitFor(() => signerReads > before && client.isFetching() === 0, "the reconnect's signer read answers");
+    await waitFor(() => signerReads > before, "the reconnect asks the signer again");
+    await settle();
   };
   await act(async () => root.render(tree));
   // `settle` alone can pass before the first signer read starts; wait for that read to have answered.
@@ -121,14 +125,14 @@ test("a signer the account does not list: background rechecks keep it steady; th
   assert.equal(latest.seen?.unavailable, true);
   release.resolve();
   await settle();
+  await waitFor(() => latest.seen?.reconnected === true, "the next tap asks to sign in again");
   assert.equal(accountRefreshes, 2, "each reconnect reads the account again");
   assert.equal(latest.seen?.walletPending, false);
-  assert.equal(latest.seen?.reconnected, true, "the next tap asks to sign in again");
 
   // A wallet linked since: the next reconnect finds it and the episode ends.
   signer = listed;
   await readAgain(() => latest.seen?.reconnect());
-  assert.equal(latest.seen?.address, listed, "the next tap buys with the listed signer");
+  await waitFor(() => latest.seen?.address === listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
   assert.equal(latest.seen?.reconnected, false);
 });
