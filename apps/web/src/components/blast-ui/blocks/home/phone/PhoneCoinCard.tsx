@@ -73,8 +73,8 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
         </span>
         <CardSub age={coin.age} creator={coin.creator ? `@${coin.creator.name}` : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-        <CardActivity activity={coin.activity} />
         <span className="vh">{spokenCard(coin)}</span>
+        <CardActivity activity={coin.activity} />
       </Link>
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
@@ -106,7 +106,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           </span>
         </Button>
       ) : null}
-      {sell ? <span className={styles.sell}><PortfolioSell compact name={coin.name} {...sell} /></span> : null}
+      {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
     </span>
   );
 }

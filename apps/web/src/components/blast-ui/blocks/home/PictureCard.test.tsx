@@ -65,6 +65,9 @@ test("Sell shows to holders only", async () => {
     { control: ready, shown: true },
     { control: { ...ready, busy: true, disabled: true }, shown: true },
     { control: { ...ready, disabled: true, disabledReason: "No balance in your active wallet" }, shown: false },
+    { control: { ...ready, held: false, disabled: true, disabledReason: "Connect a wallet to sell" }, shown: false },
+    // A holder whose Sell cannot run right now keeps it, disabled with its reason.
+    { control: { ...ready, held: true, disabled: true, disabledReason: "Quick Sell unavailable" }, shown: true },
     { control: undefined, shown: false },
   ];
   for (const { control, shown } of cases) {
@@ -76,5 +79,20 @@ test("Sell shows to holders only", async () => {
       assert.equal(Boolean(card.container.querySelector('[aria-label="Sell Bag Holder"]')), shown, JSON.stringify(control));
       await card.done();
     }
+  }
+});
+
+test("the card's Sell stays on touch screens, where a row's inline Sell hides", async () => {
+  // The hide rule for touch lives in PortfolioSell's stylesheet; jsdom applies no CSS, so read it.
+  const { readFile } = await import("node:fs/promises");
+  const css = await readFile(new URL("./portfolio/PortfolioSell.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.sellTrigger\[data-compact\]:not\(\[data-card\]\)\s*\{\s*display:\s*none/);
+  for (const node of [
+    <ul key="d"><DesktopCoinCard coin={byKey("HOLD")} onQuickBuy={() => {}} quickBuy={null} quickSell={ready} /></ul>,
+    <PhoneCoinCard coin={byKey("HOLD")} key="p" onQuickBuy={() => {}} quickBuy={null} quickSell={ready} />,
+  ]) {
+    const card = await draw(node);
+    assert.ok(card.container.querySelector('[aria-label="Sell Bag Holder"][data-card]'), "the card marks its Sell");
+    await card.done();
   }
 });

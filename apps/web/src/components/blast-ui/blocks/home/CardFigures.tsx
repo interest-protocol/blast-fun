@@ -47,9 +47,15 @@ export function CardActivity({ activity }: Readonly<{ activity?: CoinActivityVie
   return <span className={styles.activity}><CoinActivity activity={activity} hideEmpty /></span>;
 }
 
-/** Sell shows to holders only: a control that is ready, or one whose sale is under way. */
+/**
+ * Sell shows to holders only: a wallet that holds the coin, or a sale under way. A holder whose
+ * Sell cannot run right now (trading paused, the payout is this coin) keeps it, disabled with its
+ * reason. Without `held`, a ready control counts as held.
+ */
 export function holderSell(control: QuickSellControl | undefined): QuickSellControl | undefined {
-  return control && (!control.disabled || control.busy) ? control : undefined;
+  if (!control) return undefined;
+  const held = control.held ?? !control.disabled;
+  return held || control.busy ? control : undefined;
 }
 
 /** The thin bar under a bonding coin's picture: the pink heat ramp, gold from 90%. */
@@ -86,12 +92,12 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
           <span className={clsx("num", styles.holders)} data-holder-count={counted}>
             <HolderIcon />
             <b><LiveRollText text={holdersText(counted)} /></b>
+            <HolderChange change={holderChange} />
           </span>
         )}
         {age ? <span className="num">{age}</span> : null}
         {creator ? <span className={styles.creator}>{creator}</span> : null}
       </span>
-      <HolderChange change={holderChange} />
       {end}
     </span>
   );

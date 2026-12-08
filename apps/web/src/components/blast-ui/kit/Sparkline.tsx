@@ -9,7 +9,8 @@ import { sparkPaths, type SparkTrend } from "./sparkline-data.ts";
  * - `card-body`: the chart below a grid card’s figures, sized by its wrapper.
  * - `image`: across the foot of a list picture (`.lg-img`), sized by kit.css.
  * - `posts`: a Posts coin chip (`hp-sp`, 64 x 24 from kit.css, hidden on narrow screens).
- * `card` and `image` sit inside a picture already hidden from assistive tech.
+ * `image` sits inside a picture already hidden from assistive tech; `card` hides itself, since the
+ * desktop card's picture also holds its buy and sell buttons.
  */
 export type SparkForm = "row" | "phone-row" | "table" | "table-s" | "card" | "card-body" | "image" | "posts";
 
@@ -18,7 +19,7 @@ const FORMS: Readonly<Record<SparkForm, Readonly<{ className: string; width?: nu
   "phone-row": { className: "k-spark", width: 46, height: 16, hidden: true },
   table: { className: "k-spark", width: 96, height: 28, hidden: true },
   "table-s": { className: "k-spark", width: 80, height: 24, hidden: true },
-  card: { className: "k-spark gc-sp", hidden: false },
+  card: { className: "k-spark gc-sp", hidden: true },
   "card-body": { className: "k-spark", hidden: true },
   image: { className: "k-spark", hidden: false },
   posts: { className: "k-spark hp-sp", hidden: true },

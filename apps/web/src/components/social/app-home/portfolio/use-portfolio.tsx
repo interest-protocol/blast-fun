@@ -400,6 +400,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       else if (payoutType && coinKey(coinType) === payoutType) disabledReason = "Choose a different payout currency";
     }
     return {
+      held: holdingsReady && available,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,

@@ -143,7 +143,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
           disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
           onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
-      {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
+      {quickSell ? <PortfolioSell card compact name={coin.name} {...quickSell} /> : null}
     </span>
   );
 }

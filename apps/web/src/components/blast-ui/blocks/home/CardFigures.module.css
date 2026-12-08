@@ -92,7 +92,7 @@
 @media (pointer: coarse) {
   .sub:has(> :global(a)) { flex-wrap: wrap; }
   .parts ~ :global(a):first-of-type { margin-inline-start: 0; }
-  .parts { flex-basis: 100%; }
+  .sub:has(> :global(a)) > .parts { flex-basis: 100%; }
 }
 
 [data-blast-ui] .headline {
