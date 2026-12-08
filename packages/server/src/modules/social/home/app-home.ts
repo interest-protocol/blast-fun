@@ -34,6 +34,8 @@ import { readHomeRecentVolumes } from "./dex-volume.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
+import { readAppHomeCreators } from "./creator-facts.ts";
+import { readProTraders } from "./pro-traders.ts";
 
 /**
  * The base each column reads: Discover's New (the newest `HOME_NEW_LIMIT`
@@ -320,7 +322,8 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
   const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
-  const [assembled, details, heat, recentVolume] = await Promise.all([
+  const pickedTypes = picked.map(({ facts }) => facts.coin_type);
+  const [assembled, details, heat, recentVolume, creators, pros] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -330,13 +333,16 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
     })),
     readStep("app_home", "details", () => readAppHomeDetails(db, picked.map(({ facts }) => facts), { kinds: visible, marketCheckpoint }), { window }),
     // The flame is decoration and the board is the product: if the heat read fails, no row is hot and the page still answers.
-    readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, picked.map(({ facts }) => facts.coin_type), {
+    readStep("app_home", "heat", () => optionalSource("app_home_heat", () => readAppHomeHeat(db.replica, pickedTypes, {
       clockMs: heatClockMs, marketCheckpoint, kinds: visible,
     }), NO_HEAT_READ), { window }),
     context.includeRecentVolume
       ? readStep("app_home", "recent_volume", () => readHomeRecentVolumes(db.replica,
           picked.map(({ facts }) => facts), oldest.bounds, visible), { window })
       : undefined,
+    // Creator and pro-trader facts are additions to the row: a failed read leaves them out, never the board.
+    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
+    readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
@@ -349,6 +355,8 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       return [{ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
+        ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
+        ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
       }];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
