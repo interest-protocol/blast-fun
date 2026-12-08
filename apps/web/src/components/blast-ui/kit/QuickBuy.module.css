@@ -25,10 +25,10 @@
   height: 14px;
 }
 
-/* The phone row's pill is on the row's meta ramp (13px figures), so its coin is 12px. */
+/* The phone row's pill is on the row's meta ramp (13px figures), so its coin is 12px (0.75rem). */
 .in[data-row] > .coin {
-  width: 12px;
-  height: 12px;
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
 :global([data-blast-ui]) .button.button[data-unavailable="true"] {

@@ -888,8 +888,8 @@ i.hm-pop{font-style:normal}
 .mn-lanes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0 12px}
 .mn-lthumb{position:absolute;top:4px;left:0;width:calc((100% - 16px) / 3);height:36px;border-radius:var(--rd-s);pointer-events:none;background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);transform:translateX(calc(var(--p) * (100% + 8px)))}
 .mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"],.mn-lanes>.k-chip:not([aria-checked="true"]):hover{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:7px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}
-/* The word sits on the thumb's centre and the dot hangs to its left: two equal side columns, so the dot never pushes the word off centre. */
-.mn-lanes>.k-chip{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:6px}
+/* The word sits on the thumb's centre and the dot hangs to its left: two equal side columns, so the dot never pushes the word off centre. The dot's column never narrows below the dot. */
+.mn-lanes>.k-chip{display:grid;grid-template-columns:minmax(min-content,1fr) auto minmax(0,1fr);align-items:center;column-gap:6px}
 .mn-lanes .ln-dot{flex:0 0 auto;justify-self:end;width:8px;height:8px;border-radius:50%;background:var(--ln)}
 .mn-lanes .tdot{position:absolute;top:3px;right:3px;margin:0}
 @media (prefers-contrast:more){.mn-lthumb{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.75)} }
@@ -1034,6 +1034,8 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-sub .mn-lthumb{top:0;height:40px;border-radius:calc(var(--rd-f) - 4px)}
 .m-sub>.mn-lanes>.k-chip{height:40px;padding:0 4px;font-size:14px;position:relative}
 .m-sub>.mn-lanes>.k-chip::after{content:"";position:absolute;inset:-4px 0}
+/* At 320px "Graduated" and its dot are wider than the chip's centred columns allow, so there the pair centres as one, edge to edge, and the dot stays on the thumb. */
+@media (max-width:340px){.m-sub>.mn-lanes>.k-chip{grid-template-columns:auto auto;justify-content:center;column-gap:4px;padding:0}}
 .m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
 @media (prefers-reduced-motion:reduce){.m-pm-scrim{animation-duration:.12s}}
 .m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:6px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
