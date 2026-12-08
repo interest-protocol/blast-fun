@@ -44,7 +44,7 @@
   background: linear-gradient(180deg, rgba(var(--c-fg-rgb, 255, 255, 255), 0.11), rgba(var(--c-fg-rgb, 255, 255, 255), 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 6px 12px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
 }
-.nav[aria-current="page"] > svg { stroke: var(--coin-verified); }
+.nav[aria-current="page"] > svg { stroke: var(--pink-accent); }
 
 /* The profile ball: the account ball's material at 28 px. */
 .ball {

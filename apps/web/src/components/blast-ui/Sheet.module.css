@@ -24,9 +24,19 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  /*
+   * The sheet's content is drawn on the card (tiles on --raised, sticky bars on --card), so the sheet
+   * keeps an opaque card fill and no blur of its own: the scrim behind it already blurs the page.
+   * It shares the glass surfaces' lit top edge and hairline.
+   */
+  --sheet-shadow: inset 0 1px 0 var(--sheet-lit), inset 0 0 0 1px var(--hair), var(--sh-pop);
+  --sheet-lit: rgba(255, 255, 255, .12);
+  background: var(--card);
+  color: inherit;
   border: 0;
   margin: 0;
   border-radius: var(--r-lg);
+  box-shadow: var(--sheet-shadow);
   padding: 1.75rem var(--sheet-px);
   display: flex;
   flex-direction: column;
@@ -34,8 +44,8 @@
   position: relative;
 }
 .sheet::-webkit-scrollbar { display: none; }
-/* Keep the glass edge when the dialog container itself receives focus. */
-[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
+/* The dialog itself takes focus only when nothing inside it should: no ring. */
+[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--sheet-shadow); }
 .sheet > * { flex-shrink: 0; }
 .sheet.hasCta { padding-bottom: 0; }
 
@@ -45,7 +55,7 @@
   z-index: 2;
   margin: -0.5rem calc(var(--sheet-px) * -1) 0;
   padding: 1.3125rem var(--sheet-px) 1.75rem;
-  background: linear-gradient(to bottom, transparent, var(--raised) 1.3125rem);
+  background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -69,7 +79,7 @@
   flex-direction: column;
   margin: -0.8125rem calc(var(--sheet-px) * -1) 0;
   padding: 0.8125rem var(--sheet-px) 1.75rem;
-  background: linear-gradient(to bottom, transparent, var(--raised) 0.8125rem);
+  background: linear-gradient(to bottom, transparent, var(--card) 0.8125rem);
 }
 
 /*
@@ -80,16 +90,15 @@
  * once the end is reached and never shows on a sheet that fits. A CTA or dock
  * already holds that edge.
  */
-/* Keep the glass sheen fixed while the scroll cue's cover moves with the content. */
-:global([data-blast-ui]) .sheet:not(.hasCta, .hasDock) {
+/* Longhands only: a browser without color-mix drops the cue and keeps the card colour. */
+.sheet:not(.hasCta, .hasDock) {
   background-image:
-    linear-gradient(transparent, var(--raised) 70%),
-    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent),
-    var(--layer-sheen, none);
-  background-position: bottom, bottom, top;
-  background-size: 100% 2.5rem, 100% 1rem, 100% 100%;
+    linear-gradient(transparent, var(--card) 70%),
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
+  background-position: bottom;
+  background-size: 100% 2.5rem, 100% 1rem;
   background-repeat: no-repeat;
-  background-attachment: local, scroll, scroll;
+  background-attachment: local, scroll;
 }
 
 .close {

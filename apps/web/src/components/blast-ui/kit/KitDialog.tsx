@@ -28,7 +28,7 @@ export const KitDialogTrigger = Dialog.Trigger;
 type KitDialogPopupProps = Readonly<{
   /** `.wide`: 520 px instead of 420 px. */
   wide?: boolean;
-  /** `.is-solid`, the raised fill with no blur, for dialogs that need an opaque surface. */
+  /** `.is-solid`, the raised fill with no blur. Leave it off: dialogs are glass (Jose, 2026-12-08). */
   solid?: boolean;
   /** A darker backdrop for dialogs that need more separation from the page. */
   strongBackdrop?: boolean;

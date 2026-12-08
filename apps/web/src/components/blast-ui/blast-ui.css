@@ -24,6 +24,10 @@
   --notification-dot: var(--pink-ink);
   /* The Known deployer helmet uses the deeper pink on light and the bright one on dark. */
   --coin-verified: var(--pink-ink);
+  /* The brand accent on a plain surface (the current place in navigation): deeper pink on light, bright on dark. */
+  --pink-accent: var(--pink-ink);
+  /* The RGB that tints a fill toward ink: glass rows and hairlines are this at a low alpha. */
+  --tint-rgb: 15, 14, 19;
   --positive-action:#0f7f48; --on-positive-action:#ffffff; --positive-action-hover:#0b6539;
   --coin-chart-up: #086039; --coin-chart-down: #a81f38;
   --up: var(--blast-light-up); --up-soft: #e7f6ee; --down: var(--blast-light-down); --down-soft: #fdecee; --warn: #8f5400; --warn-soft: #fff4dd; --info: #2456c9; --info-soft: #edf2ff;
@@ -94,6 +98,7 @@
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
+    --pink-accent: var(--pink); --tint-rgb: 255, 255, 255;
     --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -128,6 +133,7 @@
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
+  --pink-accent: var(--pink); --tint-rgb: 255, 255, 255;
   --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -150,6 +156,23 @@
   --focus: 0 0 0 0.125rem var(--ink);
   --glow: rgba(255, 76, 152, .15);
   --card-shadow: 0 1.875rem 4.375rem -1.75rem rgba(255, 76, 152, .5);
+}
+
+/*
+ * Glass (menus, popovers, dialogs, the rail and tab bar) lets the page show
+ * through, so a fixed grey one step up from the card can match the surface
+ * it sits on. Inside glass the step-up fills are ink tints instead, visible on
+ * any tint behind: tiles (--raised), row highlights (--chip), selected rows
+ * (--track) and hairlines. Kit content reads the root palette (--c-*), so it
+ * keeps the board's values.
+ */
+[data-blast-ui] :is(.k-glass, .k-glass-thick) {
+  --raised: rgba(var(--tint-rgb), .05); --chip: rgba(var(--tint-rgb), .08); --track: rgba(var(--tint-rgb), .1);
+  --hair: rgba(var(--tint-rgb), .12); --hair-2: rgba(var(--tint-rgb), .18);
+}
+
+@media (prefers-contrast: more) {
+  [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
 }
 
 /*

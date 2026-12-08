@@ -4,7 +4,8 @@
 Reads docs/design-system/boards/2026-12-02-home-v2/{Mobile,Main}.dc.html and writes
 src/components/blast-ui/kit/kit.css. `--check` writes nothing and fails when the file is stale.
 
-The phone board's rules sit under max-width 760px and the desktop board's under min-width 761px, each whole
+The phone board's rules sit under max-width 760px and the desktop board's under `not all and (max-width:760px)`
+(every width the phone query misses, fractional ones included), each whole
 and in source order, so each width gets exactly its
 board's cascade. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
 [data-kit] only. The board’s palette roles resolve to Blast UI’s shared tokens in the app. Board-specific
@@ -56,8 +57,6 @@ SHARED_PALETTE = {
     '--c-fill': 'var(--chip)',
     '--c-fill-2': 'var(--chip)',
     '--c-fill-hi': 'var(--chip)',
-    '--c-track': 'var(--track)',
-    '--c-track-hi': 'var(--hair-2)',
     '--c-ink': 'var(--ink)',
     '--c-ink-2': 'var(--ink-2)',
     '--c-ink-3': 'var(--ink-2)',
@@ -67,7 +66,7 @@ SHARED_PALETTE = {
     '--c-faint': 'var(--faint)',
     '--c-line': 'var(--hair)',
     '--c-line-2': 'var(--hair-2)',
-    '--c-pink-ink': 'var(--coin-verified)',
+    '--c-pink-ink': 'var(--pink-accent)',
     '--c-pink-text': 'var(--pink-text)',
     '--c-pink-line': 'var(--pink-line)',
     '--c-up': 'var(--up)',

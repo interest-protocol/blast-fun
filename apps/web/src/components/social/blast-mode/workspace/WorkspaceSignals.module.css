@@ -137,8 +137,6 @@
   box-sizing: border-box;
   padding: 1rem;
   border-radius: var(--r-sm);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
   color: var(--ink);
   font: 0.8125rem/1.5 var(--font);
 }

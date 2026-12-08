@@ -66,6 +66,15 @@ test("the rail is icons named by tooltips: Home, Swap, Portfolio, Search and Mor
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });
 
+test("the rail and the phone tab bar float on the kit's thick glass", () => {
+  const document = new JSDOM(shell()).window.document;
+  for (const label of ["Primary", "Tabs"]) {
+    const nav = document.querySelector(`nav[aria-label="${label}"]`);
+    assert.ok(nav, label);
+    assert.ok(nav.classList.contains("k-glass-thick"), `${label} navigation is thick glass`);
+  }
+});
+
 test("the account bar puts the bell, then the wallet pill, Launch and the account", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));

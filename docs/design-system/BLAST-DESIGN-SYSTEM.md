@@ -690,10 +690,18 @@ corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
 
-Opened surfaces and floating navigation use the kit's thick glass material.
-Use the same neutral tint, lit edge and elevation for menus, popovers,
-dialogs, sheets and the navigation rail. Keep the existing layout for each
-role and use an opaque fill when contrast or reduced transparency requires it.
+Glass everywhere (Jose, 2026-12-08): opened surfaces and floating navigation
+use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included), dialogs (Swap included), the navigation rail and the phone tab bar
+share the same neutral tint, lit edge and elevation. Keep the existing layout
+for each role. The material turns opaque, with no blur, under increased
+contrast or reduced transparency.
+
+Inside glass, a fill one step up from the surface (a highlighted or selected
+row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays
+visible on whatever shows through. The legacy `Sheet` keeps an opaque card
+fill with the glass edge: its content and sticky action bars are drawn on the
+card, and the scrim behind it already blurs the page.
 
 ### Compact market workspace
 

@@ -3,7 +3,7 @@
 .trigger:focus-visible,.marker:focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)); outline-offset:0; }
 :global([data-blast-ui]) .popup :is(button,a,input,[tabindex]):focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)); outline-offset:0; box-shadow:none; }
 .layer { z-index:1100; max-width:calc(100vw - 1.5rem); }
-.popup { composes:theme from "../WorkspaceTheme.module.css"; box-sizing:border-box; width:18.75rem; max-width:calc(100vw - 1.5rem); min-height:min(12rem,75dvh); max-height:min(40.625rem,75dvh,max(12rem,var(--available-height,75dvh))); overflow:auto; overscroll-behavior:contain; transform-origin:var(--transform-origin); padding:var(--s4); border:1px solid var(--hair); border-radius:var(--r-sm); background:var(--card); color:var(--ink); box-shadow:var(--sh-pop); font:400 0.75rem/1.5 var(--font); }
+.popup { composes:theme from "../WorkspaceTheme.module.css"; box-sizing:border-box; width:18.75rem; max-width:calc(100vw - 1.5rem); min-height:min(12rem,75dvh); max-height:min(40.625rem,75dvh,max(12rem,var(--available-height,75dvh))); overflow:auto; overscroll-behavior:contain; transform-origin:var(--transform-origin); padding:var(--s4); border-radius:var(--r-sm); color:var(--ink); font:400 0.75rem/1.5 var(--font); }
 .title { margin:0 0 0.625rem; font:600 0.9375rem/1.4 var(--font); }
 .options { min-width:0; margin:0.625rem 0 0; padding:0; border:0; }
 .options legend { padding:0; color:var(--muted); font-size:0.6875rem; }

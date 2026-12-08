@@ -59,7 +59,7 @@
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 .shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
@@ -78,7 +78,7 @@
 }
 
 /* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
@@ -87,7 +87,7 @@
 @supports not selector(:has(*)) {
   .shell[data-home-header]:not([data-home-board]) :is([data-desktop-home], [data-phone-home]) { visibility: hidden; }
   .shell[data-home-board] > .homeHeaderFallback { display: none; }
-  @media (min-width: 761px) {
+  @media not all and (max-width: 760px) {
     .shell[data-home-board] { display: block; }
     .shell[data-home-board] :is(.rail, .topbar, .aside) { display: none; }
     .shell[data-home-board] .main { padding: 0; }
@@ -115,7 +115,7 @@
 }
 
 /* The page sits centred beside the rail (owner, 2026-10-27); the top bar reaches back over the lead. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
@@ -131,7 +131,7 @@
   }
 }
 
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell:has(:global([data-presale-browse])) { grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr); }
   .shell:has(:global([data-presale-browse])) .main { padding-right: var(--page-gutter); }
   .shell:has(:global([data-presale-browse])) .aside { display: none; }
@@ -448,7 +448,7 @@
 }
 .tabbar,
 .pageWallet { display: none; }
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .topbar {
     align-items: flex-start;
     padding: 0.75rem calc(var(--lead) + var(--page-gutter)) 0;
@@ -474,8 +474,10 @@
   /* A coin page's terminal fills the width, so its top bar spans it too. */
   .shell:has(:global([data-coin-page])) .topbar { padding-inline: 1rem; }
 }
-@media (min-width: 761px) and (prefers-reduced-transparency: reduce), (min-width: 761px) and (prefers-contrast: more) {
-  .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media not all and (max-width: 760px) {
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .topbar::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
 }
 /* Search and sound share the same header controls at every width. */
 .topbarTools { display: flex; align-items: center; }
@@ -846,7 +848,7 @@
 :global(html[data-blast-input="keyboard"]) .accountBalance > svg { transition: none; }
 
 /* Coin terminals use the whole space beside the rail for the price chart. */
-@media (min-width: 761px) {
+@media not all and (max-width: 760px) {
   .shell[data-no-aside]:has(:global([data-coin-page])) {
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
@@ -935,7 +937,9 @@
   .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
 }
 
-@media (min-width: 761px) and (pointer: coarse) {
-  .headerActions { --header-action-height: 2.75rem; }
-  .topbar .headerActions .launchAction { --control-height: var(--header-action-height); }
+@media not all and (max-width: 760px) {
+  @media (pointer: coarse) {
+    .headerActions { --header-action-height: 2.75rem; }
+    .topbar .headerActions .launchAction { --control-height: var(--header-action-height); }
+  }
 }

@@ -80,14 +80,6 @@ test("boards: the page column ends 40px inside 1180px beside the right column, a
   has(find(shell, ".main", "(max-width: 1219px)"), "padding-right: var(--page-gutter);");
 });
 
-test("the shell navigation uses the kit's glass surface", () => {
-  const app = read("./AppShell.tsx");
-  for (const slot of ["rail", "tabbar"]) {
-    assert.ok(app.includes('clsx("k-glass-thick", styles.' + slot + ')'));
-  }
-  has(find(rules(read("./kit/kit.css")), "[data-blast-ui] .k-glass-thick"), "background-color:var(--layer-fill);");
-});
-
 test("the floating rail scrolls with no visible scrollbar and keeps 48px targets, its quiet tools at the foot", () => {
   for (const declaration of ["width: 64px;", "padding: 24px 8px 10px;", "gap: 2px;", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
   assert.equal(find(shell, ".rail::-webkit-scrollbar"), "display: none;");
