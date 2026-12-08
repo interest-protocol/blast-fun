@@ -404,14 +404,6 @@ export function dayVolume(
   return volume?.text == null ? null : volume;
 }
 
-/** `dayVolume`'s figure alone. */
-export function dayVolumeText(
-  coin: Parameters<typeof marketVolume>[0] | null,
-  live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
-): string | null {
-  return dayVolume(coin, live)?.text ?? null;
-}
-
 /** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
 export function portfolioText(value: string | null, atoms: string | null | undefined): string | null {
   return value === null ? null : dollars(servedUsd(value, atoms));
