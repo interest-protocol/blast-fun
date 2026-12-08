@@ -11,6 +11,7 @@ import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/reposit
 import { readDailyAnalytics } from "@blast/server/modules/partner-api/v1/daily-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { PRIVATE_HANDLERS } from "@blast/server/private/api.ts";
+import { SOCIAL_HOME_HANDLERS } from "@blast/server/private/social-home.ts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
@@ -21,7 +22,7 @@ import { createEffectHttp } from "./effect-http.ts";
 import { createAnalyticsHttp } from "./analytics-http.ts";
 import { createCronHttp } from "./cron-http.ts";
 import { backendConfig } from "./config.ts";
-import { openDevHomePublisherSource } from "./dev-home-publisher.ts";
+import { openDevHomePublisherSource, withDevHomeBoard } from "./dev-home-publisher.ts";
 import { createBackendOperators } from "./operators.ts";
 import { createPrivateHttp } from "./private-http.ts";
 import { logBackendListening } from "../logging.ts";
@@ -38,7 +39,9 @@ export function startBackend() {
   const effectHttp = createEffectHttp({ upstream: marketUpstream });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
   const analyticsHttp = config.analyticsOverviewToken && createAnalyticsHttp(readDailyAnalytics);
-  const privateHttp = createPrivateHttp(PRIVATE_HANDLERS);
+  const privateHttp = createPrivateHttp(devHomeSource
+    ? { ...PRIVATE_HANDLERS, "app.home": withDevHomeBoard(redis, config.namespace, SOCIAL_HOME_HANDLERS["app.home"]) }
+    : PRIVATE_HANDLERS);
   const handle = createBackendApi({
     keys: partnerKeyReader,
     recognition,
@@ -91,7 +94,7 @@ export function startBackend() {
       );
       yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled, config.homeRankWindow,
         devHomeSource?.readRank, devHomeSource ? 5_000 : undefined);
-      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled, devHomeSource?.readLanes);
+      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled, devHomeSource?.readLanes, devHomeSource !== undefined);
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");

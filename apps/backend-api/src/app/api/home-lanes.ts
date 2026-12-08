@@ -13,12 +13,13 @@ export function startHomeLanesPublisher(
   namespace: string,
   enabled: boolean,
   read = readPublicAppHome,
+  publishDevBoard = false,
 ) {
   const visible = () => enabled && isSocialEnabled() && isTradingVisible();
   if (!visible()) {
     return Effect.void;
   }
-  const publisher = createHomeLanesPublisher({ redis, namespace, read, visible });
+  const publisher = createHomeLanesPublisher({ redis, namespace, read, visible, publishDevBoard });
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
       Effect.sync(() => observeMetric("social.home.lanes", { outcome }, { sampleRate: 0.05 })),
