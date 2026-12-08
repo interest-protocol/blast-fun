@@ -75,7 +75,7 @@ test("back on Home, a retry under the same id closes the failure that moved to t
   t.after(release);
 
   // The shell's copy, as the real shell region stores it (this test's shell only records).
-  toast.custom(() => null, { id: "kit:quick-buy:3" });
+  toast.custom(() => <span />, { id: "kit:quick-buy:3" });
   kitToast({ text: "Bought" }, { id: "quick-buy:3", lg: false });
 
   assert.equal(live("kit:quick-buy:3"), undefined, "the old failure closes");

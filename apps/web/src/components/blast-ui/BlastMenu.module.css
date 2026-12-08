@@ -25,8 +25,9 @@
 @media (max-width: 760px) {
   .positioner:not([data-anchored]) .kit { border-radius: var(--rd-f, 1rem); }
 }
-/* Touch: every kit row is a 44px target (kit.css draws `.mm-i` at 40px for the mouse). */
-@media (pointer: coarse), (max-width: 760px) {
+/* Touch on a desktop-width screen: every kit row is a 44px target (the desktop board draws `.mm-i` at 40px
+   for the mouse; the phone board draws it at 48px). */
+@media (pointer: coarse) and (min-width: 761px) {
   :global([data-blast-ui]) .kit :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
 }
 
