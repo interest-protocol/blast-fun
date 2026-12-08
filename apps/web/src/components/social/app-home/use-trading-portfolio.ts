@@ -37,33 +37,10 @@ export function useHomeWalletIdentity(enabled = true) {
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
-  // The account is ready and the signer read succeeded, yet it names no signer the account lists (or
-  // no signer at all). Only that is fixed by a fresh sign-in; a failed read or an account error stays a reconnect.
-  const unlisted = lookUpSigner && status === "ready" && identity.isSuccess && !verified;
-  // What a fresh sign-in fixes and reading again does not: an unlisted signer, or a ready account with no wallet.
-  const signInFixes = unlisted || (active && status === "ready" && walletCount === 0);
-  // A signer the account does not list, or a failed read: the trader's tap reads both again, so a
-  // wallet linked since the last read, or a passing error, clears without a reload. Every reader of
-  // the wallet sees the same reconnect (one mutation key per viewer), and only that reconnect counts
-  // as waiting: the read's own background rechecks never blink the ⚡ or the portfolio.
-  const reconnectKey = [...queryKeys.me.walletIdentity(scope), "reconnect"] as const;
-  const reconnecting = useIsMutating({ mutationKey: reconnectKey }, client) > 0;
-  const { mutate, isSuccess: reconnected, reset } = useMutation({
-    mutationKey: reconnectKey,
-    mutationFn: async () => {
-      refresh();
-      // `refresh()` already starts the account read; awaiting it here is what keeps the ⚡ waiting.
-      // A read that fails rejects, so the reconnect fails rather than passing for a finished check.
-      await Promise.all([
-        client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false, throwOnError: true }),
-        lookUpSigner ? identity.refetch({ throwOnError: true }) : null,
-      ]);
-    },
-  }, client);
-  // A wallet that checks out ends the episode: a later mismatch gets its own reconnect first.
-  useEffect(() => {
-    if (address) reset();
-  }, [address, reset]);
+  const fixedBySignIn = signInFixes({ active, ready: status === "ready", walletCount, signerRead: lookUpSigner && identity.isSuccess, verified });
+  const { reconnect, reconnected, reconnecting } = useWalletReconnect({
+    client, scope, refresh, address, rereadSigner: lookUpSigner ? () => identity.refetch({ throwOnError: true }) : null,
+  });
   return {
     address,
     pending,
@@ -78,12 +55,63 @@ export function useHomeWalletIdentity(enabled = true) {
       signerPending: identity.isPending,
       reconnecting,
     }),
-    reconnect: (onError?: () => void) => mutate(undefined, { onError }),
+    reconnect,
     /** A reconnect ran and the account still has no wallet that signs here: reading again will not fix it. */
-    reconnected: reconnected && !address && signInFixes,
+    reconnected: reconnected && !address && fixedBySignIn,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
+}
+
+/**
+ * What a fresh sign-in fixes and reading again does not: on a ready account, a signer read that
+ * succeeded yet names no signer the account lists (or none at all), or an account with no wallet.
+ * A failed read or an account error stays a reconnect.
+ */
+export function signInFixes({ active, ready, walletCount, signerRead, verified }: Readonly<{
+  active: boolean;
+  ready: boolean;
+  walletCount: number;
+  /** The signer read ran and succeeded. */
+  signerRead: boolean;
+  verified: string | undefined;
+}>): boolean {
+  if (!active || !ready) return false;
+  return walletCount === 0 || (signerRead && !verified);
+}
+
+/**
+ * The trader's tap reads the account and the signer again, so a wallet linked since the last read,
+ * or a passing error, clears without a reload. Every reader of the wallet sees the same reconnect
+ * (one mutation key per viewer), and only that reconnect counts as waiting: the read's own background
+ * rechecks never blink the ⚡ or the portfolio. A wallet that checks out ends the episode, so a later
+ * mismatch gets its own reconnect first.
+ */
+function useWalletReconnect({ client, scope, refresh, address, rereadSigner }: Readonly<{
+  client: ReturnType<typeof useAppQueryClient>;
+  scope: ReturnType<typeof walletIdentityScope>;
+  refresh: () => void;
+  address: string | undefined;
+  rereadSigner: (() => Promise<unknown>) | null;
+}>) {
+  const reconnectKey = [...queryKeys.me.walletIdentity(scope), "reconnect"] as const;
+  const reconnecting = useIsMutating({ mutationKey: reconnectKey }, client) > 0;
+  const { mutate, isSuccess: reconnected, reset } = useMutation({
+    mutationKey: reconnectKey,
+    mutationFn: async () => {
+      refresh();
+      // `refresh()` already starts the account read; awaiting it here is what keeps the ⚡ waiting.
+      // A read that fails rejects, so the reconnect fails rather than passing for a finished check.
+      await Promise.all([
+        client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false, throwOnError: true }),
+        rereadSigner?.(),
+      ]);
+    },
+  }, client);
+  useEffect(() => {
+    if (address) reset();
+  }, [address, reset]);
+  return { reconnect: (onError?: () => void) => mutate(undefined, { onError }), reconnected, reconnecting };
 }
 
 function embeddedWalletAddress(wallets: readonly { kind: string; address: string }[] | undefined, directSession: boolean) {

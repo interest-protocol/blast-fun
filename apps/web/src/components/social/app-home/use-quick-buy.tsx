@@ -172,8 +172,9 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     if (viewer.signedIn || signInBy.current === 0) return;
     const due = Date.now() <= signInBy.current;
     signInBy.current = 0;
-    if (due && !run("openSignIn")) router.push(gate.signInHref);
-  }, [viewer.signedIn, run, router, gate.signInHref]);
+    // The shell's sign-in sheet; the click path falls back to the sign-in page when none is mounted.
+    if (due) run("openSignIn");
+  }, [viewer.signedIn, run]);
 
   const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
