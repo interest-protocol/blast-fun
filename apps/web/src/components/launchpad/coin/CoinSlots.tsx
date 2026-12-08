@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, use, type ComponentProps, type ReactNode } from "react";
 import { curvePrice, formatPrice } from "@interest-protocol/blast-sdk/launchpad";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
@@ -11,10 +11,10 @@ import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
 import { CoinHeader } from "./CoinHeader";
 import { CoinOverview } from "./CoinOverview";
 import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view";
-import { CoinActivity, type ActivitySource } from "../activity/CoinActivity";
+import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/CoinActivity";
 import type { PageOutcome } from "../activity/activity-model";
 import type { TransactionExplorer } from "../activity/ActivityView";
-import { CoinChart } from "../chart/CoinChart";
+import { CoinChart, CompactChartLoading } from "../chart/CoinChart";
 import type { ChartSnapshot, ChartSource } from "../chart/chart-client";
 import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model";
 import { CoinFees } from "../fees/CoinFees";
@@ -41,8 +41,8 @@ export type ActivityOptions = Readonly<{ explorer: TransactionExplorer | null; a
 /** The page request's own choices for its slots; each defaults when absent. */
 export type CoinSlotOptions = Readonly<{
   chartControls?: ChartControls;
-  initialChart?: ChartSnapshot;
-  initialActivity?: PageOutcome<ActivityRow>;
+  initialChart?: Promise<ChartSnapshot | undefined>;
+  initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
   compact?: boolean;
   quoteLabel?: string;
   activity?: ActivityOptions;
@@ -111,14 +111,24 @@ function marketPools(page: CoinPage): string[] {
  * this app's market routes. Without blast-infra or a confirmed launch it is
  * Unavailable, never empty.
  */
-function activitySlot(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string, compact?: boolean, initialActivity?: PageOutcome<ActivityRow>) {
+function activitySlot(page: CoinPage, market: BrowserMarket | null, options: ActivityOptions, quoteLabel?: string, compact?: boolean, initialActivity?: CoinSlotOptions["initialActivity"]) {
   const source = activitySource(page, market, options, quoteLabel);
-  if (typeof source !== "string") return <CoinActivity source={source} compact={compact} initialActivity={initialActivity} />;
+  if (typeof source !== "string") return <CoinActivitySlot source={source} compact={compact} initialActivity={initialActivity} />;
   return (
     <DataState state={{ status: "unavailable", reason: source }} subject="launch activity" recovery="">
       {() => null}
     </DataState>
   );
+}
+
+type ActivityProps = Pick<ComponentProps<typeof CoinActivity>, "source" | "compact">;
+
+function CoinActivitySlot({ source, compact, initialActivity }: ActivityProps & Pick<CoinSlotOptions, "initialActivity">) {
+  return <Suspense fallback={<TradeListSkeleton />}><CoinActivityWithSeed source={source} compact={compact} seed={initialActivity} /></Suspense>;
+}
+
+function CoinActivityWithSeed({ seed, ...props }: ActivityProps & { seed: CoinSlotOptions["initialActivity"] }) {
+  return <CoinActivity {...props} initialActivity={seed ? use(seed) : undefined} />;
 }
 
 /** Where the browser reads the coin's holder snapshot, or why it cannot. */
@@ -245,17 +255,24 @@ function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Rea
   market: BrowserMarket | null;
   controls: ChartControls;
   compact?: boolean;
-  initialSnapshot?: ChartSnapshot;
+  initialSnapshot?: CoinSlotOptions["initialChart"];
 }>) {
   const chart = coinChartOptions(page, market, controls);
   if (typeof chart !== "string") {
-    return <CoinChart key={chart.coinType} {...chart} compact={compact} initialSnapshot={initialSnapshot} />;
+    // Keep the chart mounted when a refresh of the same coin omits the seed.
+    return <Suspense fallback={<CompactChartLoading controls={chart.initialControls} />}>
+      <CoinChartWithSeed {...chart} compact={compact} seed={initialSnapshot} />
+    </Suspense>;
   }
   return (
     <DataState state={{ status: "unavailable", reason: chart }} subject="price chart" recovery="">
       {() => null}
     </DataState>
   );
+}
+
+function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinChart>, "initialSnapshot"> & { seed: CoinSlotOptions["initialChart"] }) {
+  return <CoinChart key={props.coinType} {...props} initialSnapshot={seed ? use(seed) : undefined} />;
 }
 
 /**

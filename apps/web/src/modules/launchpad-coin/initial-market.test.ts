@@ -36,7 +36,7 @@ test("the server's quote rate seeds the coin page's own rate read", () => {
   assert.equal(quoteRateSeed(SUI_COIN_TYPE, { error: "unavailable" }, now), null);
 });
 
-test("a wider server read cannot start a second entry timeout", async t => {
+test("entry market reads share one timeout", async t => {
   const clock = t.mock.method(performance, "now", () => 0);
   const market = initialMarketDependencies(null, new Headers());
   clock.mock.mockImplementation(() => 1200);

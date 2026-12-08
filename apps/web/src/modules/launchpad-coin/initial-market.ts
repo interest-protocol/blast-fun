@@ -49,7 +49,7 @@ export function initialMarketDependencies(expected: ExpectedDeployment | null, r
   const fetcher: typeof fetch = async (input) => {
     const remaining = deadline - performance.now();
     if (remaining <= 0) throw new Error("Initial market read timed out");
-    // Each visit spends one budget across both ranges. Other visits may still need the shared read.
+    // The chart and activity share one visit budget. Other visits may still need the shared read.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<never>((_, reject) => {

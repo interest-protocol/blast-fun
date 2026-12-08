@@ -21,6 +21,8 @@ import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
+export { CompactChartLoading } from "./ChartView";
+
 function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSource, controls: ChartControls, committed: ChartSource["migration"], venuePoolKey: string | null, requestAt: number) {
   const key = chartKey(controls);
   const shown = state.key === key ? state : initialChart(key, venuePoolKey !== null, committed ?? state.migration);

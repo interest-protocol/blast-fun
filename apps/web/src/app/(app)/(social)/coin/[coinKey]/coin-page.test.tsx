@@ -27,6 +27,7 @@ import { COIN_FIXTURE } from "../../../../../../../../packages/core/test/fixture
 import { FOREIGN_OBJECT_ID, startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
 import { BLAST_INFRA_KEY_HEADER } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { TEST_BLAST_INFRA_KEY } from "../../../../../../test/fixtures/modules/launchpad-market/testing.ts";
+import { waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 
 // The page reads through the private backend relay. This presentation test keeps the
 // real Web reader and the canonical backend handler, and skips only the signed
@@ -81,11 +82,15 @@ registerHooks({
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
           import * as relayed from ${JSON.stringify(initialMarket)};
-          export const { wantsInitialMarket, initialQuoteRate } = relayed;
+          export const { wantsInitialMarket } = relayed;
+          export const initialQuoteRate = async () => null;
           export function initialMarketDependencies(expected, headers) {
             const origin = globalThis.coinPageMarket;
             if (!origin) return relayed.initialMarketDependencies(expected, headers);
-            const keyed = (input, init) => fetch(input, { ...init, headers: { ${JSON.stringify(BLAST_INFRA_KEY_HEADER)}: ${JSON.stringify(TEST_BLAST_INFRA_KEY)} } });
+            const keyed = async (input, init) => {
+              await globalThis.coinPageMarketGate?.(new URL(input).pathname);
+              return fetch(input, { ...init, headers: { ${JSON.stringify(BLAST_INFRA_KEY_HEADER)}: ${JSON.stringify(TEST_BLAST_INFRA_KEY)} } });
+            };
             return { origin, fetch: keyed, now: Date.now, timeoutMs: 3000, statusCacheMs: 0, expected };
           }
         `)}`,
@@ -391,6 +396,47 @@ test("indexed lifecycle data never enables execution before the launch can be re
     assert.doesNotMatch(html, /<button(?![^>]*disabled)[^>]*>(Buy|Sell|Review|Join)/);
   }
   Object.assign(fixture.state, {indexed: "live", fresh: "live"});
+});
+
+test("the confirmed coin route is ready while entry chart and activity reads wait", { timeout: 15_000 }, async () => {
+  Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  const market = globalThis as { coinPageMarket?: string; coinPageMarketGate?: (path: string) => Promise<void> };
+  let activityStarted = false;
+  const chartGate = Promise.withResolvers<void>();
+  const activityGate = Promise.withResolvers<void>();
+  market.coinPageMarket = fixture.origin;
+  market.coinPageMarketGate = (path) => {
+    if (path.endsWith("/activity")) {
+      activityStarted = true;
+      return activityGate.promise;
+    }
+    return path.endsWith("/candles") ? chartGate.promise : Promise.resolve();
+  };
+  let ready: Awaited<ReturnType<typeof CoinPage>> | undefined;
+  const destination = CoinPage(params(COIN_FIXTURE.launchId)).then((rendered) => (ready = rendered));
+  const pending: Promise<unknown>[] = [];
+  try {
+    const first = await waitFor(() => activityStarted && ready, "the route with market reads pending", 5000);
+    assert.ok(isValidElement(first), "the route returned a screen without waiting for the market reads");
+    const { chart, activity, execution } = screenOf(first).props.slots;
+    assert.ok(isValidElement<{ initialSnapshot: Promise<unknown> }>(chart));
+    assert.ok(isValidElement<{ initialActivity: Promise<unknown> }>(activity));
+    assert.ok(execution);
+    pending.push(chart.props.initialSnapshot, activity.props.initialActivity);
+    assert.match(renderToStaticMarkup(chart), /Loading price history/);
+    assert.match(renderToStaticMarkup(activity), /Reading trades/);
+    let chartReady = false;
+    void chart.props.initialSnapshot.then((snapshot) => { chartReady = Boolean(snapshot); });
+    chartGate.resolve();
+    await waitFor(() => chartReady, "the chart with Activity still pending", 5000);
+  } finally {
+    chartGate.resolve();
+    activityGate.resolve();
+    await Promise.all([destination, ...pending]);
+    delete market.coinPageMarket;
+    delete market.coinPageMarketGate;
+    Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
+  }
 });
 
 test("a direct link's chart interval and range reach the chart, so a reload reads the same history", async () => {
