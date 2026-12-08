@@ -4,6 +4,7 @@ import { useContext, type MouseEventHandler, type ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
+import { rowAmount } from "./quick-buy-row-amount.ts";
 import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
@@ -60,14 +61,14 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
   );
 }
 
-/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; 12px on the phone row's small pill). */
+/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon and the amount cut short). */
 function AmountContent({ form, amount, coin, row }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; row: boolean }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
   const size = form === "desktop" ? 14 : row ? 12 : 16;
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{amount}</span>
+      <span>{row ? rowAmount(amount) : amount}</span>
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element

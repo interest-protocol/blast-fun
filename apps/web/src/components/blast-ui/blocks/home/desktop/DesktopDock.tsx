@@ -22,13 +22,15 @@ import type { DesktopHomeTab } from "./DesktopTabs.tsx";
 import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 import { useLandFocus } from "./land-focus.ts";
-import type { QuickPreset } from "../quick-preset.ts";
+import { presetSaid, type QuickPreset } from "../quick-preset.ts";
 
 export type DesktopDockQuickBuy = Readonly<{
   /** What one tap spends in the pay coin, as shown ("2"); null before one is set ("Set"). */
   amount: string | null;
   /** One-tap shares of the pay coin held (25, 50, 75, 100%), each with the amount it sets; null until the balance is read. */
   presets: readonly QuickPreset[];
+  /** The trader hides amounts: presets are named by their share alone. */
+  amountsHidden?: boolean;
   /** A preset, or the custom amount from Done or Enter (digits and a dot). */
   onAmount: (amount: string) => void;
   slippage: string;
@@ -188,7 +190,7 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
             }}
             options={quickBuy.presets.map((preset) => ({
               value: preset.label, label: preset.label, disabled: preset.amount === null,
-              "aria-label": preset.amount === null ? `${preset.label} of your ${pay}` : `${preset.label} of your ${pay}, ${preset.amount} ${pay}`,
+              "aria-label": presetSaid(preset, pay, quickBuy.amountsHidden),
             }))} />
           <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
             <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>

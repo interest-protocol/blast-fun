@@ -250,7 +250,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           onWallet={() => openWallet("deposit")}
           pay={PAY_COIN[quick.pay]}
           quickBuy={{
-            amount: quick.amount || null, presets: quickPercentPresets(quick.pay, balances?.[quick.pay]), onAmount: (amount) => home.setQuick({ ...quick, amount }),
+            amount: quick.amount || null, presets: quickPercentPresets(quick.pay, balances?.[quick.pay]), amountsHidden, onAmount: (amount) => home.setQuick({ ...quick, amount }),
             slippage: slippageText(quick.slippageBps), slippages: SLIPPAGE_CHOICES.map(slippageText),
             onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
           }}

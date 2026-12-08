@@ -63,15 +63,6 @@ const CASES: readonly Case[] = [
     at: 320,
   },
   {
-    what: "the phone graduated row's ticker, which holds its letters against the price",
-    classes: ["lr-tk"],
-    within: ["k-row-sub", "k-row", "k-row-main"],
-    property: "min-width",
-    wins: ".k-row-sub>.lr-tk",
-    value: "2.75rem",
-    at: 390,
-  },
-  {
     what: "the desktop graduated row's chart, which yields its width before the text does",
     classes: ["k-spark", "lr-spark"],
     within: ["k-row"],
@@ -172,8 +163,8 @@ function about(selector: string, probe: Case): boolean {
   const subject = subjectClasses(selector);
   if (subject.length === 0 || !subject.every((name) => probe.classes.includes(name))) return false;
   // A rule hung on anything else is about another element that happens to share a class:
-  // `.lr-l1>.lr-tk` is the rich row's ticker on line one, not the graduated row's on the line
-  // below, and `.lr-l2>.num:first-child~.num` is the age standing after the price, not the price.
+  // `.lr-l1>.lr-tk` is the rich row's ticker on line one, not a ticker on any other line,
+  // and `.lr-l2>.num:first-child~.num` is the age standing after the price, not the price.
   // So every class a rule asks of what comes before has to be one this element really sits under
   // or after.
   return ancestorClasses(selector).every((name) => probe.within.includes(name));

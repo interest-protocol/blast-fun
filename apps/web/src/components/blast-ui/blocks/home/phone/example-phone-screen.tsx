@@ -133,15 +133,17 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
 
 /** The board's sample wallet and SUI price. */
 const WALLET = { SUI: 140.1, USDC: 1930.12 } as const;
-/** A thin wallet, so the presets can be seen as shares of a small balance (a USDC share under a cent is not pickable). */
+/** A thin wallet, so the presets can be seen as shares of a small balance. */
 const THIN_WALLET = { SUI: 7.5, USDC: 0.09 } as const;
 const PRICE = { SUI: 3.62, USDC: 1 } as const;
-const DECIMALS = { SUI: 9, USDC: 6 } as const;
-/** The sheet's presets as Home builds them: 25, 50, 75, 100% of the balance, each with the amount it fills in. */
-const sharesOf = (held: number, coin: "SUI" | "USDC") => [25, 50, 75, 100].map((share) => {
-  const amount = Math.floor((held * share) / 100 * 10 ** Math.min(6, DECIMALS[coin])) / 10 ** Math.min(6, DECIMALS[coin]);
-  return { label: `${share}%`, amount: amount > 0 ? String(amount) : null };
-});
+const shares = (...amounts: readonly string[]) => amounts.map((amount, at) => ({ label: `${25 * (at + 1)}%`, amount }));
+/** The sheet's presets as Home's quickPercentPresets builds them for these wallets: 25, 50, 75 and 100%, cut down, never up. */
+const PRESETS_OF = new Map<number, ReturnType<typeof shares>>([
+  [WALLET.SUI, shares("35.025", "70.05", "105.075", "140.1")],
+  [WALLET.USDC, shares("482.53", "965.06", "1447.59", "1930.12")],
+  [THIN_WALLET.SUI, shares("1.875", "3.75", "5.625", "7.5")],
+  [THIN_WALLET.USDC, shares("0.02", "0.04", "0.06", "0.09")],
+]);
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The Quick buy sheet over the screen, with the board's wallet: each coin keeps its own amount. */
@@ -163,7 +165,7 @@ function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: R
       onCoin={setCoin}
       onOpenChange={onOpenChange}
       open={open}
-      presets={sharesOf(wallet[coin], coin)}
+      presets={PRESETS_OF.get(wallet[coin]) ?? []}
       receipt={good && !low ? { each: `$${units(n * PRICE[coin])}`, left: String(Math.floor(wallet[coin] / n)) } : null}
     />
   );

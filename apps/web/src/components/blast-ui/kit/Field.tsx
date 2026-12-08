@@ -255,7 +255,7 @@ export type PresetOption<V extends string> = Readonly<{
   label: ReactNode;
   /** The name when the label alone is not enough ("25% of balance"). */
   "aria-label"?: string;
-  /** Shown but not pickable: an amount the wallet cannot cover. */
+  /** Shown but not pickable: a share with no balance behind it. */
   off?: boolean;
 }>;
 

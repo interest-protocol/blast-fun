@@ -147,6 +147,8 @@ test("quick buy sheet: presets are 25, 50, 75 and 100% of the balance, each the 
   assert.deepEqual(presets("sui", { sui: "0", usdc: "0" }).map((preset) => preset.amount), [null, null, null, null], "nothing held: nothing to pick");
   assert.deepEqual(presets("sui", null).map((preset) => preset.label), ["25%", "50%", "75%", "100%"], "no balance read yet: the shares show, none pickable");
   assert.equal(presets("sui", null).every((preset) => preset.amount === null), true);
+  assert.deepEqual(presets("usdc", { sui: "0", usdc: "1930120000" }).map((preset) => preset.amount), ["482.53", "965.06", "1447.59", "1930.12"]);
+  assert.deepEqual(presets("usdc", { sui: "0", usdc: "20000" }).map((preset) => preset.amount), [null, "0.01", null, "0.02"], "a share that comes to the amount before it is not pickable, so one tap lights one chip");
 });
 
 test("the phone grid loads holdings and offers Sell only on the Launches grid for a tradable coin", () => {

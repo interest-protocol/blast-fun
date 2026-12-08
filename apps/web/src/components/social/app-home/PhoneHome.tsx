@@ -179,6 +179,7 @@ function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
   return <PhoneQuickBuySheet
     {...view}
     amount={draft}
+    amountsHidden={amountsHidden}
     balances={amountsHidden ? { SUI: view.balances.SUI && HIDDEN_AMOUNT, USDC: view.balances.USDC && HIDDEN_AMOUNT } : view.balances}
     coin={coin}
     onAmount={onAmount}

@@ -9,7 +9,7 @@ import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
 import { AlertGlyph, BagGlyph, WalletGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneQuickBuySheet.module.css";
-import type { QuickPreset } from "../quick-preset.ts";
+import { presetSaid, type QuickPreset } from "../quick-preset.ts";
 
 /** What the sheet says under the presets: a hint while the field is empty, red while the wallet holds less. */
 export type QuickBuyNote = Readonly<{ text: string; low: boolean }>;
@@ -26,6 +26,8 @@ export type PhoneQuickBuySheetProps = Readonly<{
   onAmount: (typed: string) => void;
   /** One-tap shares of the balance (25, 50, 75, 100%), each with the amount it fills in; null until the balance is read. */
   presets: readonly QuickPreset[];
+  /** The trader hides amounts: presets are named by their share alone. */
+  amountsHidden?: boolean;
   /** The field's amount is more than the wallet holds. */
   low: boolean;
   note: QuickBuyNote | null;
@@ -45,7 +47,7 @@ function CoinMark({ coin, size }: Readonly<{ coin: PayCoin; size: 14 | 18 | 20 }
  * with its presets, what one buy costs and how many the wallet covers, and Done. It only sets the
  * amount; a buy stays one tap. Every change applies as it is made.
  */
-export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, low, note, receipt }: PhoneQuickBuySheetProps) {
+export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances, amount, onAmount, presets, amountsHidden = false, low, note, receipt }: PhoneQuickBuySheetProps) {
   const payLabel = useId();
   const field = useId();
   const noteId = useId();
@@ -105,7 +107,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             options={presets.map((preset) => ({
               value: preset.label,
               label: preset.label,
-              "aria-label": preset.amount === null ? `${preset.label} of your ${coin}` : `${preset.label} of your ${coin}, ${preset.amount} ${coin}`,
+              "aria-label": presetSaid(preset, coin, amountsHidden),
               off: preset.amount === null,
             }))}
             value={presets.find((preset) => preset.amount !== null && Number(amount) === Number(preset.amount))?.label}

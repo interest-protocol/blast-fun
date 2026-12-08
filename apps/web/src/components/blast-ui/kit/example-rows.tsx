@@ -107,10 +107,8 @@ export function PhoneAugRow() {
         <a className="k-row m" href="#aug">
           <TileRing form="line" progress="graduated" symbol="AUG" tone="warn" />
           <span className="k-row-main">
-            <span className="k-row-title k-name"><span><span>August</span></span></span>
+            <span className="k-row-title k-name"><span><span>August</span><span className="vh">, AUG</span></span></span>
             <span className="k-row-sub">
-              <span className="lr-tk"><span>AUG</span></span>
-              <span aria-hidden="true" className="k-sep">·</span>
               <Price form="phone" text="$0.000148" />
             </span>
           </span>
