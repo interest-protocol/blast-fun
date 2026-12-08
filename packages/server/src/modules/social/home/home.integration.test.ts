@@ -2054,21 +2054,24 @@ test("Trending with presales: upcoming, live and ended sales in their bounds, sa
     // Maya's two wallets are one backer.
     assert.equal(trending.coins.find((coin) => coin.symbol === "HALO")?.activity.backers, 2);
 
-    // Keyset pages over the mixed list: the same items, none twice.
-    const paged: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
-      paged.push(...symbols(page.coins));
-      cursor = page.next_cursor;
-    } while (cursor);
-    assert.deepEqual(paged, shown);
+    // Keyset pages over the mixed list, under both Trending orders: the same items as one page, none twice.
+    for (const sort of ["relevant", "trending"]) {
+      const whole = symbols((await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&limit=50`), "home-coins-page")).coins);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
+        paged.push(...symbols(page.coins));
+        cursor = page.next_cursor;
+      } while (cursor);
+      assert.deepEqual(paged, whole, sort);
+    }
 
     // Without the flag, or on any other order, no presale that is not trading yet.
     const notTrading = ["SOON", "PEND", "ENDED", "HALO"];
     // Home's Trending (`sort=trending`) takes the same candidates as the legacy relevance order.
     const byVolume = symbols((await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&limit=50"), "home-coins-page")).coins);
-    assert.deepEqual(byVolume.filter((symbol) => notTrading.includes(symbol)).sort(), [...notTrading].sort());
+    assert.deepEqual([...byVolume].sort(), [...shown].sort());
     for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=held&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
       const page = await ok<HomeCoinsPage>(await discover(query), "home-coins-page");
       assert.deepEqual(symbols(page.coins).filter((symbol) => notTrading.includes(symbol)), [], query);
@@ -2121,15 +2124,18 @@ test("Trending with presales: live curves traded in the window rank beside every
     const hour = await ok<HomeCoinsPage>(await discover("?window=1h&sort=relevant&presales=1&limit=50"), "home-coins-page");
     assert.deepEqual(shownCurves(hour), ["HOT"], "only the curve traded in the last hour");
 
-    // Keyset pages over the mixed list: the same items, none twice.
-    const paged: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&curve=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
-      paged.push(...symbols(page.coins));
-      cursor = page.next_cursor;
-    } while (cursor);
-    assert.deepEqual(paged, symbols(day.coins));
+    // Keyset pages over the mixed list, under both Trending orders: the same items as one page, none twice.
+    for (const sort of ["relevant", "trending"]) {
+      const whole = symbols((await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&curve=1&limit=50`), "home-coins-page")).coins);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&curve=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
+        paged.push(...symbols(page.coins));
+        cursor = page.next_cursor;
+      } while (cursor);
+      assert.deepEqual(paged, whole, sort);
+    }
 
     // Only Home's Trending: not without the flag, not on another order or the Graduated tab, not while trades are hidden.
     // Home's Trending (`sort=trending`) shows the same traded curves.
