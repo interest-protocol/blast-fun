@@ -1038,12 +1038,12 @@
 }
 
 @media (max-width: 760px) {
-  .headerActions { --header-action-height: 2.75rem; --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
+  .headerActions { --header-action-height: max(44px, 2.75rem); --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
   .topbar .headerAccount .topbarSignin:global(.btn) { grid-column: 1 / -1; }
   .tabAvatar { --header-action-height: 1.875rem; }
   .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
 }
 
 @media (min-width: 761px) and (pointer: coarse) {
-  .headerActions { --header-action-height: 2.75rem; }
+  .headerActions { --header-action-height: max(44px, 2.75rem); }
 }

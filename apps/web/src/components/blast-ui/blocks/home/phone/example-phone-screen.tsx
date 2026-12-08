@@ -6,7 +6,7 @@
  * on the filter button, all wired together the way the screen wires them (the pill follows the
  * card's swipe, the menu floats in the frame, the sheet shows the chosen lane's filters).
  */
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import type { PhoneLane } from "./coin.ts";
 import { TabsExample } from "./example-phone-live.tsx";
@@ -55,9 +55,11 @@ export type LaunchesScreenStart = Readonly<{
   choices?: LaneChoices;
   /** Open the Quick buy sheet, with this amount typed (the board's 10 SUI by default). */
   quickBuy?: string;
+  /** The tab bar's last slot in place of the profile ball, for frames of another account menu. */
+  profile?: ReactNode;
 }>;
 
-export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy }: LaunchesScreenStart) {
+export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
   const [page, setPage] = useState(lane);
   const [position, setPosition] = useState<number | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -85,7 +87,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         homeHref="#home"
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
-        profile={(
+        profile={profile ?? (
           <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" />
         )}
         searchHref="#search"
