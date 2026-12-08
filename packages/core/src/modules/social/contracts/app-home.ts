@@ -157,7 +157,8 @@ export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
  */
 export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps">, clockMs: number): boolean {
   if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
-  if (coin.venue === "blast_curve") return true;
+  // A curve's trade time is its newest non-tiny trade; with none, only a 24h read proves the day was quiet.
+  if (coin.venue === "blast_curve") return coin.last_trade_ms !== null || coin.activity.window === "24h";
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
 

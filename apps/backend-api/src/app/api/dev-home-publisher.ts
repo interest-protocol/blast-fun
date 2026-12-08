@@ -153,9 +153,13 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     includeLiveMetrics: true,
     includeRecentVolume: true,
   });
+  // The tracked pools' market is a cached read on the API's own pool: warm it before a transaction opens, so a
+  // cold load never holds the publisher's transaction idle past its limit. A failure leaves the read without it.
+  const warmTrackedMarket = () => readTrackedPoolMarket().catch(() => undefined);
   let nextTrendingSeedAt = 0;
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
+      await warmTrackedMarket();
       const read = { ...context(signal), includePresales: true };
       const started = performance.now();
       const seedTrending =
@@ -211,8 +215,9 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       });
       return trendingSeed ? { ...source, trendingSeed } : source;
     },
-    readLanes: (window: HomeWindow) => {
+    readLanes: async (window: HomeWindow) => {
       const signal = AbortSignal.timeout(6_000);
+      await warmTrackedMarket();
       return withTransaction(
         pool,
         async (tx) => {

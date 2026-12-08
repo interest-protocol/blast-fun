@@ -211,7 +211,7 @@ test("live figures: a newer display price moves the market cap with it, also on 
 });
 
 test("live figures: a coin with no trade in a day shows no move, even from a stream; unknown is never quiet", () => {
-  const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, to_ms: NOW };
+  const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, to_ms: NOW } as unknown as AppHomeCoin["activity"];
   const old = NOW - 2 * 86_400_000;
   const quiet = coin("q", { venue: "blast_curve", activity: day, last_trade_ms: old, change_24h_bps: -130 });
   assert.equal(liveFigures(quiet).changeBps, null, "the read's drift is hidden");
