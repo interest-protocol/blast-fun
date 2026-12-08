@@ -32,7 +32,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     const startedAt = Date.now();
     // Reuse a fresh or in-flight menu read. A stale record can stay visible while it refreshes.
     void client.fetchQuery(query).then(
-      async () => {
+      () => {
         if (controller.signal.aborted) return;
         const settings = client.getQueryData(query.queryKey);
         if (!settings) return;
@@ -40,19 +40,17 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         // A warmed read with no account sound may predate a choice made on another device:
         // read it again before this device's choice is saved over it.
         const warmed = (client.getQueryState(query.queryKey)?.dataUpdatedAt ?? 0) < startedAt;
-        if (warmed && settings.sound === null && soundSavePending()) {
-          const fresh = await client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false);
+        const recheck = warmed && settings.sound === null && soundSavePending()
+          ? client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false)
+          : Promise.resolve(true);
+        void recheck.then((fresh) => {
           if (controller.signal.aborted) return;
+          // Use the current cache value if a save completed just after this read.
+          const latest = client.getQueryData(query.queryKey) ?? settings;
+          if (latest !== settings) setLoaded({ accountId, status: "ready", settings: latest });
           // Without a fresh read, keep the explorer but hand over no sound.
-          if (!fresh) {
-            adoptAccountSettings(client.getQueryData(query.queryKey) ?? settings, undefined, source);
-            return;
-          }
-        }
-        // Use the current cache value if a save completed just after this read.
-        const latest = client.getQueryData(query.queryKey) ?? settings;
-        if (latest !== settings) setLoaded({ accountId, status: "ready", settings: latest });
-        adoptAccountSettings(latest, settingsSoundReadMark(latest), source);
+          adoptAccountSettings(latest, fresh ? settingsSoundReadMark(latest) : undefined, source);
+        });
       },
       (error: unknown) => {
         if (controller.signal.aborted || client.getQueryData(query.queryKey)) return;
