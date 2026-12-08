@@ -25,12 +25,15 @@ export function useRailOpen() {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   // A rail that disappears under the mouse (Home's board taking over) never hears the pointer leave:
-  // while it is open, any pointer over something else closes it.
+  // while it is open, any pointer over something else closes it. Its open menu's popup lives outside
+  // the rail's DOM, and React counts a move from there back to the rail as no leave at all, so an
+  // open menu leaves the hover alone.
   useEffect(() => {
     if (!open) return;
     const onOver = (event: globalThis.PointerEvent) => {
       const node = rail.current;
       if (event.pointerType !== "mouse" || !node || node.contains(event.target as Node)) return;
+      if (node.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return;
       hovered.current = false;
       setOpen(keyboardFocusIn(node));
     };

@@ -8,13 +8,14 @@ const { createRoot } = await import("react-dom/client");
 const { createPortal } = await import("react-dom");
 const { RAIL_HOVER_INTENT_MS, useRailOpen } = await import("./use-rail-open.ts");
 
-function Rail() {
+function Rail({ menu = false }: Readonly<{ menu?: boolean }>) {
   return (
     <>
       <nav {...useRailOpen()}>
         <a href="#home">Home</a>
         <button type="button">Swap</button>
         {/* A menu's popup renders outside the rail but bubbles its keys through React. */}
+        <button aria-expanded={menu} aria-haspopup="menu" type="button">More</button>
         {createPortal(<button id="menu-row" type="button">Docs</button>, document.body)}
       </nav>
       <button type="button">Page</button>
@@ -123,4 +124,23 @@ test("a rail that vanished under the mouse closes on the next pointer elsewhere"
   Object.defineProperty(over, "pointerType", { value: "mouse" });
   await act(async () => page.dispatchEvent(over));
   assert.equal(nav.dataset.open, undefined);
+});
+
+test("a pointer over the open More menu's portaled popup keeps the hover, so closing the menu over the rail leaves it open", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<Rail />));
+  const nav = container.querySelector("nav")!;
+  const page = container.querySelector("nav + button")!;
+  await act(async () => move(page, nav));
+  await act(async () => t.mock.timers.tick(RAIL_HOVER_INTENT_MS));
+  await act(async () => root.render(<Rail menu />));
+  const over = new window.MouseEvent("pointerover", { bubbles: true });
+  Object.defineProperty(over, "pointerType", { value: "mouse" });
+  await act(async () => document.getElementById("menu-row")!.dispatchEvent(over));
+  await act(async () => root.render(<Rail />));
+  assert.equal(nav.dataset.open, "true");
 });

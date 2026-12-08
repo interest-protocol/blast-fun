@@ -104,8 +104,9 @@
 .desktop .label {
   display: var(--rail-footer-label-display, none);
   opacity: var(--rail-footer-label-opacity, 1);
+  visibility: var(--rail-footer-label-visibility, visible);
   white-space: nowrap;
-  transition: opacity 160ms var(--ease-std) 60ms;
+  transition: opacity 160ms var(--ease-std) var(--rail-footer-label-delay, 0s), visibility 0s linear var(--rail-footer-label-hide-delay, 0s);
 }
 @media (max-width: 760px) {
   .desktop { display: none; }
