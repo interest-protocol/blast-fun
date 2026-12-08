@@ -777,7 +777,7 @@
 @media (forced-colors:active){[data-blast-ui] #ws-sheet .ws-cht[aria-checked="true"]{border-color:Highlight;text-decoration:underline}}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] #ws-sheet .ws-cht:not([aria-checked="true"]):hover,[data-blast-ui] #ws-sheet .ws-pkh>.ws-bk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.08)}}
 @media (prefers-reduced-motion:no-preference){[data-blast-ui] #ws-sheet .ws-cht:active{transform:scale(.97)}}
-@media (prefers-reduced-motion:reduce){[data-blast-ui] #ws-sheet .ws-cht{transition:none}}
+@media (prefers-reduced-motion:reduce){[data-blast-ui] #ws-sheet .ws-cht{transition:none}[data-blast-ui] #ws-sheet .ws-cht:active{transform:none;opacity:.7}}
 [data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg){position:relative;flex:0 0 auto;display:inline-flex}
 [data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg)>img{border-radius:999px;object-fit:contain}
 [data-blast-ui] #ws-sheet .ws-ic:has(>.ws-bdg)>.k-tile{--k-s:32px;--k-r:999px;font-size:14px}
