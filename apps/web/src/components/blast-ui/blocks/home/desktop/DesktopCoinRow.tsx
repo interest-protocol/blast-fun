@@ -100,7 +100,7 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
         {coin.verified ? <span className={styles.verified}><VerifiedMark size="s" /></span> : null}
       </span>
       <span className="k-row-main">
-        <span className="lr2-l1">
+        <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           <CoinLinks className="lr2-so" coin={coin} />

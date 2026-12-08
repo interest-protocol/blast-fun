@@ -27,3 +27,13 @@
   white-space: normal;
   text-overflow: clip;
 }
+
+/*
+ * The coin's links give the ticker their room when a row is narrow; the coin page still has them.
+ * Below 340 px (two lanes in a 761-870 px window) a row with HOT and three links left the ticker
+ * 0 px, one letter per line. The query reads the nearest size container, kit's `.lane-col` or a held
+ * coin's quick-trade `.row`, both the lane's width; outside a lane there is none, so links stay.
+ */
+@container (width < 340px) {
+  [data-blast-ui] .line > :global(.lr2-so) { display: none; }
+}
