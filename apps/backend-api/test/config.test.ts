@@ -548,7 +548,8 @@ test("extra trusted sites are optional, each keyed by its own namespace, and fai
   }
 });
 
-const devPublisherSource = "postgresql://blast_reader:fixture@read.example.test:5432/market?sslmode=verify-full";
+const devPublisherSource =
+  "postgresql://blast_reader:fixture@read.example.test:5432/market?sslmode=verify-full";
 const devPublisherEnvironment = {
   BLAST_DEPLOYMENT_TARGET: "dev",
   BLAST_DEPLOYMENT_BRANCH: "dev",
@@ -561,8 +562,15 @@ test("the optional publisher source opens only in Dev and requires a read-only s
   assert.equal(url?.username, "blast_reader");
   assert.equal(url?.searchParams.get("sslmode"), "verify-full");
   assert.equal(url?.searchParams.get("options"), "-c default_transaction_read_only=on");
-  assert.throws(() => devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_TARGET: "production" }), /requires the Dev deployment/);
-  assert.throws(() => devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_BRANCH: "main" }), /requires the Dev deployment/);
+  assert.throws(
+    () =>
+      devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_TARGET: "production" }),
+    /requires the Dev deployment/,
+  );
+  assert.throws(
+    () => devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_BRANCH: "main" }),
+    /requires the Dev deployment/,
+  );
 });
 
 test("the publisher refuses a writer, unverified TLS or caller-supplied pg options", () => {
@@ -571,6 +579,13 @@ test("the publisher refuses a writer, unverified TLS or caller-supplied pg optio
     devPublisherSource.replace("verify-full", "require"),
     `${devPublisherSource}&options=-c+default_transaction_read_only%3Doff`,
   ]) {
-    assert.throws(() => devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: invalid }), /TLS-verified blast_reader URL/);
+    assert.throws(
+      () =>
+        devHomePublisherUrl({
+          ...devPublisherEnvironment,
+          BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: invalid,
+        }),
+      /TLS-verified blast_reader URL/,
+    );
   }
 });

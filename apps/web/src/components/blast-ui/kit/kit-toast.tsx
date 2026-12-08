@@ -31,4 +31,3 @@ export function kitToast(content: KitToastContent, { id, duration = LIFE_MS, lg 
     dismissible: false,
   });
 }
-
