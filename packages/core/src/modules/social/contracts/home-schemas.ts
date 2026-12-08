@@ -21,6 +21,11 @@ const homeIntegerSchema = z
   .refine(Number.isInteger)
   .meta({ type: "integer" });
 
+export const homeDexSidesSchema = z.strictObject({
+  buys: z.number().int().nonnegative(),
+  sells: z.number().int().nonnegative(),
+});
+
 /** Preserve readonly read models without freezing parsed JSON or changing wire output. */
 export type HomeWire<T> = T extends object
   ? { readonly [K in keyof T]: HomeWire<T[K]> }
@@ -222,6 +227,13 @@ export const homeCoinSchema = z.strictObject({
   dex_volume: homeDexVolumeSchema
     .describe("Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown.")
     .optional(),
+  dex_swaps: z.strictObject({
+    scope: z.literal("cetus_bluefin"),
+    count: homeIntegerSchema.min(0).nullable(),
+    market_checkpoint: homeIntegerSchema.min(0),
+    to_ms: feedItemDefinitions.millis,
+    sides: homeDexSidesSchema.optional(),
+  }).refine(({ count, sides }) => !sides || sides.buys + sides.sells === count).optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -251,14 +263,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

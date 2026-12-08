@@ -16,6 +16,8 @@ import {
   HOME_PRESALES_PARAM,
   isTrendingSort,
   HOME_DEX_VOLUME_PARAM,
+  HOME_DEX_SIDES_PARAM,
+  HOME_DEX_SWAPS_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
@@ -28,7 +30,7 @@ import {
   SOCIAL_HOME_ROUTE,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
 import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
@@ -130,13 +132,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
    * The app Home (`contracts/app-home.ts`): three bases of the window (New,
    * the app's Graduating, the whole list), cached like Discover's, and one
    * answer per window and visibility for the fleet. The flags match the web
-   * Discover's, so a 1h or 24h New base is shared with it.
+   * Discover's, so a 1h or 24h New base is shared with it. One build carries
+   * the DEX swap counts with their split; each response projects them to what
+   * its URL asked for (`appHomeView`), so every view shares that build.
    */
   const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"]): readonly [string, ReadLoad<AppHome>] => {
     const ctxRead: HomeReadContext = {
       nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
       includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
-      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false,
+      includeRecentBuys: true, includeRecentBuyUsd: true, includePresales: false, includeDexSwaps: true, includeDexSides: true,
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
@@ -144,7 +148,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
     };
     const key = JSON.stringify([window, hiddenKinds]);
-    return [key, sharedLoad(dependencies.shared, `app.home:v1:${key}`, load, now)];
+    // v2: the build carries `dex_swaps`, so a v1 entry (without it) is never served to a reader that asked for counts.
+    return [key, sharedLoad(dependencies.shared, `app.home:v2:${key}`, load, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
@@ -154,13 +159,22 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeRecentBuyUsd = recentBuys === HOME_RECENT_BUYS_WITH_USD;
       // Presales not trading yet, and live curves traded in the window, are Trending candidates only: the other orders rank traded markets.
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
-      const ctxRead = { ...context(ctx), ...marketOptions(params), trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales };
+      // The swap counts come from the DEX volume read, so asking for them turns it on.
+      const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
+      const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
+      const market = marketOptions(params);
+      const ctxRead = {
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides,
+        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
+      };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales,
+        // Only the new flags extend the key, so every existing URL keeps its cache entry.
+        ...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
@@ -170,9 +184,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
      * Discover's, so a 1h or 24h New base is shared with it.
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
-      const window = parseAppHomeWindow(new URL(ctx.request.url).searchParams);
+      const params = new URL(ctx.request.url).searchParams;
+      const window = parseAppHomeWindow(params);
       const [key, load] = appHome(window, ctx.hiddenKinds);
-      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, { now });
+      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, {
+        now,
+        project: (value) => appHomeView(value, { dexSwaps: params.has(HOME_DEX_SWAPS_PARAM), dexSides: params.has(HOME_DEX_SIDES_PARAM) }),
+      });
     }),
     /**
      * The same answer outside a request, as any visitor gets it (trades hidden by the same flag as
@@ -182,7 +200,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     readAppHome(window: HomeWindow): Promise<AppHome> {
       const [key, load] = appHome(window, isTradingVisible() ? [] : SOCIAL_FEED_TRADE_KINDS);
       const cache = dependencies.caches?.appHome;
-      return cache ? cache.read(key, load) : load(() => {});
+      // The lanes keep their shape: no swap counts.
+      const view = (value: AppHome) => appHomeView(value, { dexSwaps: false, dexSides: false });
+      return (cache ? cache.read(key, load) : load(() => {})).then(view);
     },
     COINS: kit.route({ name: SOCIAL_HOME_COINS_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
@@ -285,7 +305,7 @@ async function cachedResponse<T>(
   cache: ReadCache<T> | undefined,
   key: string,
   load: ReadLoad<T>,
-  options: Readonly<{ fresh?: boolean; now?: () => number }> = {},
+  options: Readonly<{ fresh?: boolean; now?: () => number; project?: (value: T) => T }> = {},
 ): Promise<Response> {
   let ageMs = 0;
   let readAtMs = options.now?.() ?? 0;
@@ -293,11 +313,27 @@ async function cachedResponse<T>(
     ? await cache.read(key, load, (age) => { ageMs = age; })
     : await load((ms) => { readAtMs = Math.min(readAtMs, ms); });
   if (!cache && options.now) ageMs = Math.max(0, options.now() - readAtMs);
-  const response = ctx.json(value);
+  const response = ctx.json(options.project ? options.project(value) : value);
   if ((cache || options.now) && response.headers.get("cache-control")?.startsWith("public,")) {
     const remaining = Math.max(0, Math.floor(10 - ageMs / 1000));
     const stale = options.fresh ? "" : ", stale-while-revalidate=20";
     response.headers.set("cache-control", remaining > 0 ? `public, s-maxage=${remaining}${stale}` : "no-store");
   }
   return response;
+}
+
+/** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and its split only with `dex_sides=1` too. */
+function appHomeView(value: AppHome, { dexSwaps, dexSides }: Readonly<{ dexSwaps: boolean; dexSides: boolean }>): AppHome {
+  if (dexSwaps && dexSides) return value;
+  const columns = { ...value.columns };
+  for (const column of APP_HOME_COLUMNS) {
+    columns[column] = columns[column].map((coin) => {
+      if (coin.dex_swaps === undefined) return coin;
+      const { dex_swaps, ...rest } = coin;
+      if (!dexSwaps) return rest;
+      const { scope, count, market_checkpoint, to_ms } = dex_swaps;
+      return { ...rest, dex_swaps: { scope, count, market_checkpoint, to_ms } };
+    });
+  }
+  return { ...value, columns };
 }

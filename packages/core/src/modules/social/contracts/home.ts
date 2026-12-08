@@ -101,6 +101,10 @@ export const SOCIAL_HOME_FOLLOWING_PATH = "/api/social/me/home/following";
 export const HOME_MOBILE_MARKET_PARAM = "mobile_market";
 export const HOME_ROLLING_CHANGE_PARAM = "rolling_change";
 export const HOME_DEX_VOLUME_PARAM = "dex_volume";
+/** Opts Discover and the app Home into `HomeCoin.dex_swaps`: physical Cetus and Bluefin swap counts. */
+export const HOME_DEX_SWAPS_PARAM = "dex_swaps";
+/** With `HOME_DEX_SWAPS_PARAM`, also carry the verified buy/sell split (`HomeCoin.dex_swaps.sides`). */
+export const HOME_DEX_SIDES_PARAM = "dex_sides";
 /**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
  * before the fields shipped rejects a field it does not know, so only a
