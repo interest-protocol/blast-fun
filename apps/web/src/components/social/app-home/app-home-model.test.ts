@@ -350,7 +350,7 @@ test("volume distinguishes a ranking placeholder, a covered zero and a partial s
   assert.equal(liveFigures(partial, { window: "1h" }).volume.text, "$3");
   const pool = stat({ windows: { "1h": { volumeUsd: "2.01", changeBps: null } } });
   assert.equal(liveFigures(partial, { window: "1h", stat: pool }).volume.text, "$3", "single-pool figures cannot replace the wider total");
-  assert.equal(liveFigures(row, { window: "1h", stat: pool }).volume.label, "1h volume: $2 (priced trades only, unpriced swaps left out; tracked trades)", "a pool's sum is a priced subtotal");
+  assert.equal(liveFigures(row, { window: "1h", stat: pool }).volume.label, "1h volume: $2 (priced tracked trades)", "a pool's sum is a priced subtotal");
   assert.equal(liveFigures(partial, { window: "24h" }).volume.text, null, "an hourly sum cannot stand in for the day");
 });
 

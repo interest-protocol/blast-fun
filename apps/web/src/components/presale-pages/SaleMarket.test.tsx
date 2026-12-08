@@ -246,7 +246,7 @@ test("Coin board: Volume 24h shows a compact total without a breakdown", () => {
   assert.equal(priced, "$31.7M");
   const unnamed = { ...amount(null, false), quote_type: "0x9::other::OTHER", quote_symbol: null };
   const partial = tile([amount("1200.00", true), unnamed]);
-  assert.equal(partial, "$1.2K", "the priced part, without a suffix");
+  assert.equal(partial, '<span title="24h volume: $1.2K (priced subtotal)"><span aria-hidden="true">$1.2K</span><span class="sr-only">24h volume: $1.2K (priced subtotal)</span></span>', "the priced part, without a suffix, saying it is a subtotal");
   const unpriced = tile([amount(null, false)]);
   assert.match(unpriced, /<i class="[^"]*sale-volume-amount[^"]*">/, "no dollar figure: the coins, at the figure's size");
   assert.match(unpriced, />31\.7M USDC</, "compact like the neighbouring figures, never a wrapped long amount");
@@ -257,9 +257,9 @@ test("Coin board: Volume 24h shows a compact total without a breakdown", () => {
     cetus: { usd: "52340.5", usd_complete: true }, bluefin: { usd: null, usd_complete: false },
   } } };
   const home = marketVolume(summed).text!;
-  assert.equal(renderToStaticMarkup(view(summed, { volume: [amount("31700000.00", true)] })).match(/<dt>Volume 24h<\/dt><dd>([\s\S]*?)<\/dd>/)?.[1],
-    home);
   assert.equal(home, "$52.3K");
+  assert.match(renderToStaticMarkup(view(summed, { volume: [amount("31700000.00", true)] })).match(/<dt>Volume 24h<\/dt><dd>([\s\S]*?)<\/dd>/)?.[1] ?? "",
+    /<span aria-hidden="true">\$52\.3K<\/span><span class="sr-only">24h volume: \$52\.3K \(priced subtotal\)<\/span>/, "Home's figure, saying it is a subtotal");
   const priceNamed = tile([amount(null, false), unnamed]);
   assert.equal((priceNamed.match(/<i class="[^"]*sale-volume-amount/g) ?? []).length, 1, "only the named coin's amount is drawn");
 });
@@ -531,7 +531,7 @@ test("the live coin's FDV, holders and day's volume replace the last read's", ()
   assert.match(html, /<dt>Holders<\/dt><dd>[^<]*1,204/);
   assert.match(html, /<dt>Volume 24h<\/dt><dd>\$8\.4K<\/dd>/);
   const short = renderToStaticMarkup(view(coin, { live: { ...live, volumeComplete: false }, chart: () => null }));
-  assert.match(short, /<dt>Volume 24h<\/dt><dd>\$8\.4K<\/dd>/, "a partial sum reads as Home's does");
+  assert.match(short, /<dt>Volume 24h<\/dt><dd><span title="24h volume: \$8\.4K \(priced subtotal\)"><span aria-hidden="true">\$8\.4K<\/span>/, "a partial sum keeps its figure and says it is a priced subtotal");
   // Missing live figures keep the read's.
   const partial = renderToStaticMarkup(view(coin, { market: fixtureCoinMarket(), live: { ...live, fdvUsd: null, volumeUsd: null }, chart: () => null }));
   assert.match(partial, /<dt>FDV<\/dt><dd>.*\$412\.7M/);

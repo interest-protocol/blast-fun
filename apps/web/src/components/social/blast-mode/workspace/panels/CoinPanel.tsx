@@ -57,7 +57,8 @@ import { useWorkspaceLiveClock } from "../live-clock";
 import { CoinTrade } from "./CoinTrade";
 import { CurveLaunchTrade } from "./CurveLaunchTrade";
 import { CoinProjectLinks } from "./ProjectLinks";
-import { compactUsdText, volumeText } from "#web/components/social/coin-home/home-model.ts";
+import { compactUsdText, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
+import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import type { ActionPreference } from "../ActionConfirmation";
 import { coinPollMs, useCoinRead } from "./use-coin-read";
 import { useMarketStream, type StreamedPrice } from "./use-market-stream";
@@ -776,9 +777,9 @@ type FactProps = Readonly<{ coin: CoinRecord | null; waiting: boolean; hidden: b
  */
 function VolumeFact({ coin, facts, waiting, hidden }: FactProps & Readonly<{ facts: CoinSummaryFacts | null }>) {
   const summaryVolume = facts?.volume24hUsd ?? null;
-  const volume = summaryVolume === null ? poolVolumeText(coin) : compactUsdText(summaryVolume);
+  const volume = summaryVolume === null ? poolVolume(coin) : { text: compactUsdText(summaryVolume), label: "", partial: false };
   return <MarketFact label="24h volume" loading={volume === null && waiting} hidden={hidden && volume !== null}>
-    {volume === null ? <MissingFigure /> : volume}
+    {volume === null ? <MissingFigure /> : <VolumeText volume={volume} />}
   </MarketFact>;
 }
 
@@ -808,9 +809,14 @@ function HolderRefresh({ label, onRefresh }: Readonly<{ label: string; onRefresh
   </IconButton>;
 }
 
-function poolVolumeText(coin: CoinRecord | null) {
+/** The pool's own 24h volume, a priced subtotal saying so. */
+function poolVolume(coin: CoinRecord | null) {
   if (!coin?.activity || coin.activity.scope !== "pool" || coin.activity.window !== "24h") return null;
-  return volumeText({ ...coin.activity, committed: [] });
+  const sides = { ...coin.activity, committed: [] };
+  const text = volumeText(sides);
+  if (text === null) return null;
+  const partial = volumeIsPartial(sides);
+  return { text, label: volumeLabel("24h", text, "pool", partial), partial };
 }
 
 /** An unknown market figure keeps its slot as a dash, so the header never changes shape when data resolves. */

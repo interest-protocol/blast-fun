@@ -321,11 +321,13 @@ function RowMarket({ coin }: Readonly<{ coin: HomeCoin }>) {
   const volume = volumeText(coin.activity);
   // A venue mark alone is not a state (live audit F30): an empty window says so, and an unpriced one says that.
   if (volume === "$0") return <span className={styles.rowIdentity}>No trades</span>;
-  if (volume !== null)
+  if (volume !== null) {
+    const label = volumeLabel(coin.activity.window, volume, coin.activity.scope, volumeIsPartial(coin.activity));
     return <span className={styles.rowIdentity}>
-      <span aria-hidden="true">{volume} vol</span>
-      <span className="sr-only">{volumeLabel(coin.activity.window, volume, coin.activity.scope, volumeIsPartial(coin.activity))}</span>
+      <span aria-hidden="true" title={label}>{volume} vol</span>
+      <span className="sr-only">{label}</span>
     </span>;
+  }
   if (coin.fdv_usd === null) return <span className={styles.rowIdentity}>No price yet</span>;
   return <span className={styles.rowIdentity}><InspectValue label="FDV in USD" value={coin.fdv_usd}>{`${marketFacts(coin, 0).fdv} FDV`}</InspectValue></span>;
 }

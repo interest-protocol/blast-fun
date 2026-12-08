@@ -444,6 +444,6 @@ test("trades above $1 pop, at most 3 a row and 12 a page, biggest first", () => 
 
 // Fails if a partial volume reads as a complete total: its figure is clean, its label says it is a priced subtotal.
 test("a partial volume says in its label that unpriced swaps are left out", () => {
-  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: false }).label, "1h volume: $1.2K (priced trades only, unpriced swaps left out)");
+  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: false }).label, "1h volume: $1.2K (priced subtotal)");
   assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: true }).label, "1h volume: $1.2K");
 });

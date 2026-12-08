@@ -331,12 +331,14 @@ export function compactUsdText(usd: string): string {
 
 /**
  * The spoken and hover label of a volume. A partial sum shows a clean figure, so its label says it is the priced
- * trades' subtotal and that unpriced swaps are left out (design system, "Missing optional metrics").
+ * subtotal and that some trades are left out: unpriced swaps, or coverage short of the window (design system,
+ * "Missing optional metrics").
  */
 export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"], partial = false): string {
   if (text === null) return `${window} volume unavailable`;
+  // Short enough to speak in six words: "24h volume: $1.2K (priced tracked trades)".
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
-  const detail = [partial ? "priced trades only, unpriced swaps left out" : null, coverage].filter(Boolean).join("; ");
+  const detail = partial ? (coverage ? `priced ${coverage}` : "priced subtotal") : coverage;
   return `${window} volume: ${text}${detail ? ` (${detail})` : ""}`;
 }
 
@@ -357,11 +359,14 @@ export type MarketVolume = Readonly<{
   usd: string | null;
   text: string | null;
   label: string;
+  /** A priced subtotal: the figure leaves some trades out, and `label` says so. */
+  partial?: boolean;
 }>;
 
 export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
-  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope, amount?.usd_complete === false) };
+  const partial = text !== null && amount?.usd_complete === false;
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope, partial), partial };
 }
 
 export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
@@ -390,12 +395,21 @@ export function marketVolume(coin: Readonly<{
  * A coin page's 24h volume by Home's rule: a newer `coin_stats` frame's `volume_24h` once the stream sends one,
  * else Home's read of the coin (`marketVolume`). Null when neither has a figure.
  */
+export function dayVolume(
+  coin: Parameters<typeof marketVolume>[0] | null,
+  live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
+): MarketVolume | null {
+  const volume = live?.volumeUsd != null ? volumeFigure("24h", { usd: live.volumeUsd, usd_complete: live.volumeComplete })
+    : coin ? marketVolume(coin) : null;
+  return volume?.text == null ? null : volume;
+}
+
+/** `dayVolume`'s figure alone. */
 export function dayVolumeText(
   coin: Parameters<typeof marketVolume>[0] | null,
   live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
 ): string | null {
-  if (live?.volumeUsd != null) return usdVolumeText({ usd: live.volumeUsd, usd_complete: live.volumeComplete });
-  return coin ? marketVolume(coin).text : null;
+  return dayVolume(coin, live)?.text ?? null;
 }
 
 /** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */
