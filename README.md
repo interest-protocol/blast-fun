@@ -59,14 +59,16 @@ through one long-lived release PR; `main` requires the merge queue.
 | Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
 | PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
 | PR to `main` ("Contributor gate") | lint, workspace types, changed-line React diagnostics, backend formatting, dependency regressions and fast transport contracts |
-| `main` merge queue | the full unit, synthetic partner and database integration suites, production builds and import checks on the combined revision |
+| `main` merge queue | unit and synthetic partner tests, the backend integration suites listed for a PR to `dev`, production builds and import checks, on the combined revision |
 
-The rest of the database integration suites (`apps/web`, most of
-`packages/core` and `apps/workers`) run only in the `main` merge queue, so a
-change on `dev` that touches them is first checked at release. Run the affected
-workspace's `npm run test:integration` locally before requesting review.
+No CI job runs the rest of the database integration suites (all of `apps/web`,
+most of `packages/core` and `apps/workers`): only `npm run gate` and
+`npm run test:integration` do, locally. Run the affected workspace's
+`npm run test:integration` before requesting review when a change touches them.
+The real Rust reader suite has its own gate; see
+[backend real-reader verification](apps/backend-api/real-reader-verification.md).
 
-A full-suite failure in the queue removes the release PR for correction. Both
+A failure in the queue removes the release PR for correction. Both
 required job names and queue triggers must remain intact; the PR-to-`main` split
 depends on `main` requiring the queue.
 
