@@ -57,6 +57,8 @@ export type LiveStat = Readonly<{
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
   tapeTrades?: Readonly<Partial<Record<HomeWindow, TapeTrades>>>;
+  /** The creator wallet's share of supply (bps) and whether it sold any; null when unknown. */
+  dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
   dayVolume?: LiveVolume;
   recentVolume?: LiveVolume;
 }>;
@@ -118,6 +120,9 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const holdersSinceCheckpoint = observedHolders ? frame.holders_since_checkpoint : current?.holdersSinceCheckpoint;
   const cap = frame.market?.market_cap_usd;
   const change = frame.market?.change_24h_bps;
+  const health = frame.health;
+  const dev = health && (health.dev_bps !== undefined || health.dev_sold !== undefined)
+    ? { bps: health.dev_bps ?? null, sold: health.dev_sold ?? null } : current?.dev;
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
@@ -131,6 +136,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     progressBps: frame.progress_bps ?? current?.progressBps ?? null,
     windows: mergeLiveWindows(current?.windows, frame),
     ...(tapeTrades && { tapeTrades }),
+    ...(dev && { dev }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
     ...(recentVolume === undefined ? {} : { recentVolume }),
   };
@@ -244,6 +250,11 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   };
   const dayVolume = stat.dv && { usd: stat.dv[0], complete: stat.dv[1], checkpoint: stat.dv[2], atMs: stat.dv[3] };
   const recentVolume = stat.rv && { usd: stat.rv[0], complete: stat.rv[1], checkpoint: stat.rv[2], atMs: stat.rv[3] };
+  let tapeTrades: Partial<Record<HomeWindow, TapeTrades>> | undefined;
+  for (const window of marketLive ? HOME_WINDOWS : []) {
+    const counted = stat.n?.[window];
+    if (counted) (tapeTrades ??= {})[window] = { buys: counted[0], sells: counted[1], atMs: stat.t };
+  }
   const market = marketLive
     ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
     : { atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null, progressBps: null };
@@ -254,6 +265,8 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     ...(holderBaseline5m === undefined ? {} : { holderBaseline5m }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
     ...(recentVolume === undefined ? {} : { recentVolume }),
+    ...(tapeTrades && { tapeTrades }),
+    ...(stat.dw && { dev: { bps: stat.dw[0], sold: stat.dw[1] } }),
   };
 }
 

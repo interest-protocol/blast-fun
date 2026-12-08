@@ -75,6 +75,7 @@ export type MarketSet = Readonly<{
   homeLaneMetrics?: boolean;
   homeLaneHolderBaseline?: boolean;
   homeLaneRecentVolume?: boolean;
+  homeLaneRowStats?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
 }>;
@@ -627,7 +628,7 @@ export class MarketStreamRelay {
     this.#setDiscovery(client, next.discovery === true);
     client.wantsHomeRank = next.homeRank === true;
     this.#syncHomeRank(client);
-    const laneFormat = next.homeLaneRecentVolume ? "recentVolume"
+    const laneFormat = next.homeLaneRowStats ? "rowStats" : next.homeLaneRecentVolume ? "recentVolume"
       : next.homeLaneHolderBaseline ? "holderBaseline" : next.homeLaneMetrics ? "current" : "legacy";
     this.#setLanes(client, next.homeLanes ?? [], laneFormat);
     if (!this.#clients.has(client)) return;
@@ -1309,7 +1310,7 @@ export class MarketStreamRelay {
     this.#ready = true;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true } : {}) };
+    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true, home_lane_row_stats: true } : {}) };
     const hello = event("hint", this.#hello);
     const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
     for (const client of this.#clients) {

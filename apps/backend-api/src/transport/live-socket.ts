@@ -181,6 +181,7 @@ export type LiveSocketData = {
   homeLaneMetrics?: boolean;
   homeLaneHolderBaseline?: boolean;
   homeLaneRecentVolume?: boolean;
+  homeLaneRowStats?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -305,6 +306,7 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
   (!("home_lane_holder_baseline" in frame) ||
     typeof frame.home_lane_holder_baseline === "boolean") &&
   (!("home_lane_recent_volume" in frame) || typeof frame.home_lane_recent_volume === "boolean") &&
+  (!("home_lane_row_stats" in frame) || typeof frame.home_lane_row_stats === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
 function laneFeatures(
@@ -313,10 +315,11 @@ function laneFeatures(
     homeLaneMetrics?: unknown;
     homeLaneHolderBaseline?: unknown;
     homeLaneRecentVolume?: unknown;
+    homeLaneRowStats?: unknown;
   }>,
 ): Pick<
   MarketSet,
-  "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume"
+  "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume" | "homeLaneRowStats"
 > {
   if (!lanes?.length) {
     return {};
@@ -326,6 +329,7 @@ function laneFeatures(
     ...(features.homeLaneMetrics === true && { homeLaneMetrics: true }),
     ...(features.homeLaneHolderBaseline === true && { homeLaneHolderBaseline: true }),
     ...(features.homeLaneRecentVolume === true && { homeLaneRecentVolume: true }),
+    ...(features.homeLaneRowStats === true && { homeLaneRowStats: true }),
   };
 }
 
@@ -341,6 +345,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     home_lane_metrics: homeLaneMetrics,
     home_lane_holder_baseline: homeLaneHolderBaseline,
     home_lane_recent_volume: homeLaneRecentVolume,
+    home_lane_row_stats: homeLaneRowStats,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -386,6 +391,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
       homeLaneMetrics,
       homeLaneHolderBaseline,
       homeLaneRecentVolume,
+      homeLaneRowStats,
     }),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
@@ -714,6 +720,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeLaneMetrics = next.homeLaneMetrics;
     data.homeLaneHolderBaseline = next.homeLaneHolderBaseline;
     data.homeLaneRecentVolume = next.homeLaneRecentVolume;
+    data.homeLaneRowStats = next.homeLaneRowStats;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
@@ -896,6 +903,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
           homeLaneMetrics: undefined,
           homeLaneHolderBaseline: undefined,
           homeLaneRecentVolume: undefined,
+          homeLaneRowStats: undefined,
         };
       }
     } catch {
