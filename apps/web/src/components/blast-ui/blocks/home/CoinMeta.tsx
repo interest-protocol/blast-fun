@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import type { CoinActivityView } from "./CoinActivity.tsx";
+import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import { shownCount, type Standouts } from "./desktop/coin.ts";
@@ -23,6 +23,8 @@ export type CoinMetaProps = Readonly<{
    * of importance, so the last ones (buys and sells, liquidity) go first.
    */
   oneLine?: boolean;
+  /** A never-traded coin's `First buy` press: the row's ⚡, outside the row's link. */
+  onFirstBuy?: FirstBuyPress;
 }>;
 
 /** One figure on the line: what it shows, and what a pointer's title and a screen reader say. */
@@ -60,8 +62,10 @@ function sidesPart(activity: CoinActivityView, top = false): Part | null {
   return { key: "sides", node: <Fact label={sides.label}>{buys}{buys && sells ? " · " : null}{sells}</Fact> };
 }
 
-function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}): Part[] {
+function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}, onFirstBuy?: FirstBuyPress): Part[] {
   if (!activity) return [];
+  // Nobody has bought it yet: the line's activity is the First buy cue (a press where the row has a ⚡).
+  if (activity.firstBuy) return [{ key: "first", node: <FirstBuyCue press={onFirstBuy} /> }];
   const { volume, liquidity } = activity;
   const parts: (Part | null)[] = [
     shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
@@ -83,16 +87,16 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
-export function CoinMeta({ lead, age, holders, holderChange, activity, standout = {}, oneLine = false }: CoinMetaProps) {
+export function CoinMeta({ lead, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy }: CoinMetaProps) {
   const parts = [
     lead ? { key: "lead", node: lead } : null,
     age ? { key: "age", node: <span className="num">{age}</span> } : null,
     holderPart(holders, holderChange, standout.holders),
-    ...activityParts(activity, standout),
+    ...activityParts(activity, standout, onFirstBuy),
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined}>
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined}>
       {parts.map(({ key, node }) => <span className={styles.part} key={key}>{node}</span>)}
     </span>
   );

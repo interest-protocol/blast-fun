@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+
+import { laneStat } from "./app-home-live.ts";
+import { liveFigures, type LiveFigures } from "./app-home-model.ts";
+import { rankFigure } from "./desktop/trending-rows.ts";
+import { trendingRows } from "./phone-home-model.ts";
+import { homeCoinView, neverTraded, windowTrades } from "./home-coin-view.ts";
+import { coinStatsOf, traderHealthOf, type TraderHealth } from "./trader-stats.ts";
+
+const NOW = 1_800_000_000_000;
+const WALLET = `0x3f2a${"0".repeat(56)}9c1d`;
+
+function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {}): AppHomeCoin {
+  return {
+    presale_id: null, coin_type: `0x${key}::c::C`, symbol: key.toUpperCase(), name: `${key} coin`, decimals: 9, icon_url: null,
+    market_cap_usd: "20000.00", volume_usd: "0.00", holders: 20, holders_as_of_ms: NOW - 60_000,
+    curve: { lifecycle: "live", progress_bps: 5_000, quote_remaining: "1" }, progress_bps: 5_000, known_deployer: false, launched_ms: NOW - 120_000, last_trade_ms: null,
+    price_usd: "0.00002", price_as_of_ms: NOW - 60_000, change_24h_bps: 180, spark: [], verified_team: false,
+    links: { x: null, website: null, telegram: null }, live_inputs: { circulating_supply: "1000000000000000000" },
+    activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] },
+    ...over,
+  } as unknown as AppHomeCoin;
+}
+
+const creator = (over: Partial<NonNullable<AppHomeCoin["creator"]>> = {}) => ({
+  address: WALLET, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0, ...over,
+});
+
+type Case = Readonly<{ row: AppHomeCoin; tape?: Readonly<{ buys: number; sells: number }>; dex?: Readonly<{ count: number; buys: number; sells: number }>; health?: TraderHealth }>;
+
+function view({ row, tape, dex, health }: Case, column: "new" | "graduated" = "new") {
+  const base = liveFigures(row);
+  const figures: LiveFigures = {
+    ...base,
+    ...(tape ? { tapeTrades: { ...tape, atMs: NOW } } : {}),
+    ...(dex ? { dexTrades: dex.count, dexAsOfMs: NOW, dexTradeSides: { buys: dex.buys, sells: dex.sells } } : {}),
+    ...(health ? { health } : {}),
+  };
+  return { view: homeCoinView(row, figures, { column, hot: false, nowMs: NOW }), figures };
+}
+
+const shown = (stats: Parameters<typeof shownStats>[0]) => Object.fromEntries(shownStats(stats).map(([key, stat]) => [key, stat.text]));
+const statsOf = (entry: ReturnType<typeof view>) => entry.view.stats ?? {};
+
+test("trader stats: the eight fixture cases show what they have and nothing else", () => {
+  const fresh = view({ row: coin("frog", { creator: creator({ x_handle: "frogdad", x_followers: 312 }) }) });
+  assert.deepEqual(shown(fresh.view.stats), {}, "new coin: no trades, no shares, no zeros");
+  assert.deepEqual(fresh.view.creator && { name: fresh.view.creator.name, followers: fresh.view.creator.followers, launches: fresh.view.creator.launches },
+    { name: "@frogdad", followers: "312 followers", launches: undefined }, "no earlier launches draws no launches item");
+  assert.deepEqual(phoneStatLines(fresh.view).map((line) => line.text), ["312 followers"]);
+
+  const busy = view({
+    row: coin("shibs", { pro_traders: 7, creator: creator({ x_handle: "shibmaxi", x_followers: 48_000, launches: 4, graduated: 1 }) }),
+    tape: { buys: 3_000, sells: 1_100 },
+    health: { top10Bps: 2_200, devBps: 300, netUsd: 18_000, sniperBps: 400, insiderBps: 100, bundledBps: 200, feesUsd: 1_800 },
+  });
+  assert.deepEqual(shown(statsOf(busy)), {
+    tx: "4,100", net: "+$18K", top10: "22%", dev: "3%", snipers: "4%", insiders: "1%", bundled: "2%", fees: "$1.8K", pros: "7",
+  });
+  assert.equal(statsOf(busy).net?.tone, "up");
+  assert.match(statsOf(busy).tx?.say ?? "", /4,100 trades in the last 24 hours: 3,000 buys, 1,100 sells/);
+  assert.equal(busy.view.creator?.followers, "48K followers");
+  assert.equal(busy.view.creator?.launches, "4 launches · 1 graduated");
+  assert.deepEqual(shownStats(busy.view.stats, CARD_STAT_KEYS).map(([key]) => key), ["tx", "net", "top10", "dev"], "the card's four, in order");
+  assert.deepEqual(phoneStatLines(busy.view).map((line) => line.word || line.text),
+    ["TX", "Net", "Top 10", "Dev", "Snipers", "Insiders", "Bundled", "Fees", "Pros", "48K followers", "4 launches · 1 graduated"]);
+
+  const quiet = view({ row: coin("ottr"), tape: { buys: 2, sells: 1 }, health: { netUsd: -120, top10Bps: 4_100, devBps: 900 } });
+  assert.deepEqual(shown(statsOf(quiet)), { tx: "3", net: "−$120", top10: "41%", dev: "9%" });
+  assert.equal(statsOf(quiet).net?.tone, "down");
+
+  const graduated = view({
+    row: coin("bcat", { pool_key: "cetus:0xpool", pool_liquidity: { pool_key: "cetus:0xpool", usd: "310000" }, pro_traders: 23 }),
+    dex: { count: 2_200, buys: 1_400, sells: 800 }, health: { top10Bps: 1_500, devBps: null, netUsd: 41_000 },
+  }, "graduated");
+  assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
+  assert.equal(phoneStatLines(graduated.view).some((line) => line.key === "liq"), false, "the phone Stats list leaves Liq to the activity line");
+
+  const plain = view({ row: coin("plain", { creator: creator() }), tape: { buys: 200, sells: 12 }, health: { devBps: 500 } });
+  assert.deepEqual(plain.view.creator && { name: plain.view.creator.name, named: plain.view.creator.named, address: plain.view.creator.address },
+    { name: "0x3f2a…9c1d", named: false, address: WALLET }, "no X and no callsign: the short wallet, copied whole");
+  assert.equal(view({ row: coin("call", { creator: creator({ callsign: "rocketman" }) }) }).view.creator?.name, "rocketman");
+  assert.equal(view({ row: coin("anon", { creator: null }) }).view.creator, undefined, "unknown creator: no line");
+
+  const sold = view({ row: coin("radar"), tape: { buys: 300, sells: 340 }, health: { devSold: true, devBps: 0, sniperBps: 600 } });
+  assert.equal(statsOf(sold).dev?.text, "Dev sold");
+  assert.equal(statsOf(sold).dev?.sold, true);
+  assert.equal(phoneStatLines(sold.view).find((line) => line.key === "dev")?.sold, true);
+
+  const snipers = view({ row: coin("fast"), tape: { buys: 600, sells: 303 }, health: { sniperBps: 3_800, bundledBps: 1_100, insiderBps: 700 } });
+  assert.deepEqual(shown(statsOf(snipers)), { tx: "903", snipers: "38%", insiders: "7%", bundled: "11%" }, "risk shares in plain numbers");
+  assert.equal(statsOf(snipers).snipers?.tone, undefined, "risk shares stay neutral");
+
+  const long = view({
+    row: coin("superlongtickerx", { name: "Extraordinarily Long Coin Name Of The Century", creator: creator({ x_handle: "averylonghandle", x_followers: 1_240_000, launches: 28, graduated: 11 }) }),
+    tape: { buys: 9_000, sells: 3_000 }, health: { devBps: 5, netUsd: 412_000 },
+  });
+  assert.deepEqual(shown(statsOf(long)), { tx: "12K", net: "+$412K", dev: "<0.1%" }, "a tiny share is <0.1%, never 0%");
+  assert.equal(long.view.creator?.followers, "1.2M followers");
+  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1, launches: 1 }) }) }).view.creator?.launches, "1 launch");
+  assert.equal(view({ row: coin("one", { creator: creator({ x_handle: "solo", x_followers: 1 }) }) }).view.creator?.followers, "1 follower");
+});
+
+test("trader stats: First buy is a lifetime fact, and TX holds when the tape lapses", () => {
+  const untouched = coin("zero", { holders: 0, progress_bps: 0, curve: { lifecycle: "live", progress_bps: 0, quote_remaining: "1" } });
+  const fresh = view({ row: untouched });
+  assert.equal(neverTraded(untouched, fresh.figures), true);
+  assert.equal(fresh.view.activity?.firstBuy, true);
+  assert.deepEqual(shown(fresh.view.stats), {}, "an untraded coin shows no zeros");
+
+  const quietNow = coin("calm", { last_trade_ms: NOW - 3_600_000, activity: { ...untouched.activity, window: "24h", events: 14 } });
+  assert.equal(neverTraded(quietNow, liveFigures(quietNow)), false, "a coin that traded once never turns back into First buy");
+  assert.deepEqual(windowTrades(quietNow, liveFigures(quietNow), "24h"), { total: 14 }, "tape lapsed: the read's tracked count");
+  assert.deepEqual(windowTrades(quietNow, { ...liveFigures(quietNow), tapeTrades: { buys: 9, sells: 6, atMs: NOW } }, "24h"), { total: 15, buys: 9, sells: 6 });
+});
+
+test("trader stats: shares never read as zero or round up to a milestone", () => {
+  assert.equal(shareText(null), null);
+  assert.equal(shareText(0), null);
+  assert.equal(shareText(-4), null);
+  assert.equal(shareText(9), "<0.1%");
+  assert.equal(shareText(10), "0.1%");
+  assert.equal(shareText(450), "4.5%");
+  assert.equal(shareText(400), "4%");
+  assert.equal(shareText(9_996), "99%");
+});
+
+test("trader stats: with no feed health, every health stat hides", () => {
+  assert.deepEqual(traderHealthOf(undefined, "1h", NOW), {});
+  const row = coin("a");
+  assert.deepEqual(liveFigures(row).health, {});
+  assert.deepEqual(shown(homeCoinView(row, liveFigures(row), { column: "new", hot: false, nowMs: NOW }).stats), {});
+  const held = laneStat(homeLaneStatSchema.parse({ k: 5, t: NOW, l: "live", m: "1000", c: 0, h: 20, p: 100, w: {}, dw: [0, true], t10: 2_200, sn: 400, ib: 100, bb: 200, fl: { "1h": [3, 1, "120.5"] }, flt: NOW }));
+  assert.ok(held);
+  const stale = coinStatsOf({}, { window: "1h", health: traderHealthOf(held, "1h", NOW, true) });
+  for (const key of ["net", "top10", "dev", "snipers", "insiders", "bundled"] as const) {
+    assert.equal(stale[key]?.old, true, `${key} says old while the feed is not live`);
+  }
+  assert.equal(stale.dev?.text, "Dev sold");
+});
+
+test("phone Stats: curve liquidity stays in the list unless the activity line shows a pool's", () => {
+  const stats = { liq: { text: "$4.1K", value: 4_100, say: "Curve liquidity: $4.1K" } };
+  assert.deepEqual(phoneStatLines({ stats }).map((line) => line.key), ["liq"], "a bonding coin's only liquidity figure");
+  assert.deepEqual(phoneStatLines({ stats, activity: { liquidity: { text: "$310K", label: "Liquidity $310K" } } }).map((line) => line.key), [], "not twice");
+});
+
+test("trader stats: a List header sort puts rows with no value last, and a sold dev as the riskiest", () => {
+  const rows = [
+    view({ row: coin("a"), health: { top10Bps: 200, devBps: 300 } }),
+    view({ row: coin("b") }),
+    view({ row: coin("c"), health: { top10Bps: 3_800, devSold: true, devBps: 0 } }),
+    view({ row: coin("d"), health: { netUsd: -50, devBps: 9_000 } }),
+  ];
+  const figures = new Map(rows.map((entry) => [entry.view.symbol, entry]));
+  const order = (sort: string) => trendingRows(["A", "B", "C", "D"], sort, (symbol, by) => {
+    const entry = figures.get(symbol)!;
+    return rankFigure(coin(symbol.toLowerCase()), entry.figures, by, "24h", NOW);
+  }).join("");
+  assert.equal(order("top10"), "CABD");
+  assert.equal(order("net"), "DABC", "only D has a net; the rest keep the read's order");
+  assert.equal(order("dev"), "CDAB", "Dev sold outranks any share");
+});
+
+test("trader stats: a lane wire frame reaches the card's stats", () => {
+  const wire = homeLaneStatSchema.parse({
+    k: 7, t: NOW, l: "live", m: "20000", c: 120, h: 40, p: 5_000, w: { "1h": ["900", 120] },
+    dw: [300, false], t10: 2_200, sn: 400, ib: 100, bb: 200, lq: "4100.5", fe: "8.25",
+    fl: { "1h": [3, 1, "-20.00"], "24h": [9, 4, "310.10"] }, flt: NOW - 60_000,
+  });
+  const stat = laneStat(wire);
+  assert.ok(stat);
+  const stats = coinStatsOf({ pro_traders: 2 }, { window: "1h", health: traderHealthOf(stat, "1h", NOW) });
+  assert.equal(stats.net?.text, "−$20");
+  assert.equal(stats.net?.tone, "down");
+  assert.equal(stats.top10?.text, "22%");
+  assert.equal(stats.dev?.text, "3%");
+  assert.equal(stats.snipers?.text, "4%");
+  assert.equal(stats.insiders?.text, "1%");
+  assert.equal(stats.bundled?.text, "2%");
+  assert.equal(stats.fees?.text, "$8.25");
+  assert.match(stats.liq?.say ?? "", /Curve liquidity/);
+  assert.equal(stats.pros?.say, "2 top traders hold it");
+  assert.equal(traderHealthOf(stat, "24h", NOW).netUsd, 310.1, "net is per window");
+  assert.equal(traderHealthOf(stat, "1h", NOW + 3_600_000).netUsd, null, "a window past its count hides its net");
+  assert.equal(traderHealthOf(stat, "24h", NOW + 3_600_000).netUsd, 310.1, "a longer window still holds");
+  const nulls = laneStat(homeLaneStatSchema.parse({ k: 8, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {}, t10: null, fe: null }));
+  assert.ok(nulls);
+  const empty = coinStatsOf({}, { window: "1h", health: traderHealthOf(nulls, "1h", NOW) });
+  assert.equal(empty.top10, undefined, "a null share shows nothing");
+  assert.equal(empty.fees, undefined);
+  assert.equal(traderHealthOf(nulls, "1h", NOW).sniperBps, undefined, "a key the feed has not sent stays absent");
+});

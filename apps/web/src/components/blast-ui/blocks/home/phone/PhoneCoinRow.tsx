@@ -9,6 +9,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
+import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { missingFigureWords, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
@@ -53,10 +54,14 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ].filter(Boolean).join(" ");
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
   const link = { coin, className: row, enter, pop, chart };
+  // A never-traded coin's `First buy` is the row's ⚡ tap, as on the card.
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
+    : undefined;
 
   return (
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
-      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
+      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} showAge={lane === "new"} />}
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
           onClick={() => {
@@ -72,8 +77,9 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
 /**
  * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
  * cap and change. The price lives on the coin page: at this size it is a row of zeros nobody can say.
+ * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
-function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
+function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: LinkProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
   return (
@@ -86,7 +92,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
           {coin.verified ? <VerifiedMark /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout}
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} standout={coin.standout}
           lead={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>

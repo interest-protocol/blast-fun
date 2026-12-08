@@ -1,7 +1,5 @@
 import clsx from "clsx";
 
-import { NO_FIGURE } from "./Figures.tsx";
-
 /** Which way a change went; `flat` keeps the muted text colour (kit.css has no rule for it). */
 export type DeltaDir = "up" | "down" | "flat";
 
@@ -13,10 +11,11 @@ export function deltaDir(change: number): DeltaDir {
 
 /**
  * A percent change the board's way: one decimal, a plus or a true minus sign (U+2212), no sign
- * at zero ("0.0%"). `null` (a coin too young for the window, or one nobody traded) is the dash.
+ * at zero ("0.0%"). `null` (a coin too young for the window, or one nobody traded) is empty: the
+ * caller shows its word or nothing, never a dash.
  */
 export function formatPercentChange(change: number | null): string {
-  if (change === null) return NO_FIGURE;
+  if (change === null) return "";
   const tenths = Math.round(change * 10) / 10;
   return `${tenths > 0 ? "+" : tenths < 0 ? "−" : ""}${Math.abs(tenths).toFixed(1)}%`;
 }

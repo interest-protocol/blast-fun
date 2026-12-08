@@ -14,6 +14,7 @@ import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/bloc
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
 import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { TRENDING_ORDER } from "../phone-home-model.ts";
 import {
   boardCoins,
   cashCoinOf,
@@ -29,6 +30,7 @@ import {
   passesTabFilter,
   portfolioCoinOf,
   shownRows,
+  headerPress,
   sortOfHeader,
   withRange,
   type HotkeyPress,
@@ -191,7 +193,7 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(hidden.gain, null);
   assert.notEqual(hidden.value, shown.value);
   assert.deepEqual(portfolioCoinOf({ ...COIN, pnl_usd: "-10.00", pnl_multiple: "0.9000" }, false).gain, { amount: "$10.00", dir: "down", pct: "−10.0%" });
-  assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "—");
+  assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
 });
 
 test("the dock shows the dollar amount available when some holdings have no price", () => {
@@ -199,10 +201,10 @@ test("the dock shows the dollar amount available when some holdings have no pric
   assert.deepEqual(dockFigures({ status: "ready", summary }, false), { total: "$226.77", compactTotal: "$226.77", today: null });
 });
 
-test("a row with no gain shows a dash and says why, never a blank cell", () => {
+test("a row with no gain draws no dash and says why", () => {
   const noBasis = portfolioCoinOf({ ...COIN, basis_usd: null, pnl_usd: null, pnl_multiple: null }, false);
   assert.equal(noBasis.gain, null);
-  assert.deepEqual(noBasis.gainMissing, { text: "\u2014", note: "What you paid for this isn\u2019t known yet, so there is no gain." });
+  assert.deepEqual(noBasis.gainMissing, { note: "What you paid for this isn\u2019t known yet, so there is no gain." });
   const unclassified = portfolioCoinOf({
     ...COIN, basis_usd: null, basis_complete: false, basis_unavailable_reason: "missing_trade_classification", pnl_usd: null, pnl_multiple: null,
   }, false);
@@ -243,7 +245,7 @@ test("the wallet's cash is a row of its own: an amount, no gain, no coin page an
   const usdc = cashCoinOf("USDC", { units: 0.0004, usd: 0.0004 }, false);
   assert.equal(usdc.amount, "<0.01 USDC");
   assert.equal(usdc.value, "<$0.01");
-  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "\u2014");
+  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");
 });
 
 test("the header's buy pill reads the phone ticker's buy", () => {
@@ -284,14 +286,26 @@ test("a list grows by the board's step from each tab's first rows", () => {
 });
 
 test("a Trending header and its sort chip are one control", () => {
-  // Every header sort is a chip the Filters offer, so the server reads that order.
-  for (const sort of Object.values(HEADER_SORTS)) assert.ok(TRENDING_SORTS.some((option) => option.value === sort), sort);
+  // Every header sort is a chip the Filters offer, or ranks Trending's read in the browser; the server reads an order for each.
+  for (const sort of Object.values(HEADER_SORTS)) {
+    assert.ok(TRENDING_SORTS.some((option) => option.value === sort) || TRENDING_ORDER[sort] === "trending", sort);
+    assert.ok(Object.hasOwn(TRENDING_ORDER, sort), sort);
+  }
   assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
   assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
   assert.equal(sortOfHeader("marketCap", "vol"), "trending", "Volume is Trending's own order");
   assert.equal(headerOfSort("trending"), "vol", "so Trending shows on the Volume header");
   assert.equal(sortOfHeader("trending", "vol"), "trending", "and pressing it again keeps Trending");
   assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
+  assert.equal(sortOfHeader("trending", "net"), "net", "a trader-stat header sorts highest first");
+  assert.equal(sortOfHeader("net", "net"), "trending", "and a second press goes back to Trending");
+  assert.equal(sortOfHeader("trending", "hold"), "holders");
+  // The chip and a header's own sort are stored apart: Net never overwrites Gainers.
+  assert.deepEqual(headerPress("gainers", null, "net"), { headerSort: "net" }, "Net leaves the chip as it was");
+  assert.deepEqual(headerPress("gainers", "net", "net"), { headerSort: null }, "a second press goes back to the chip's order");
+  assert.deepEqual(headerPress("gainers", "net", "mc"), { sort: "marketCap", headerSort: null }, "a chip header picks its chip and clears Net");
+  assert.deepEqual(headerPress("gainers", "net", "c1"), { sort: "gainers", headerSort: null }, "Gainers from Net picks Gainers, not Trending");
+  assert.deepEqual(headerPress("gainers", null, "c1"), { sort: "trending", headerSort: null }, "a second chip press goes back to Trending");
   assert.equal(headerOfSort("newest"), null, "Newest is chip-only");
 });
 

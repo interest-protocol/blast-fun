@@ -17,6 +17,7 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
+import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
@@ -50,13 +51,17 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const tick = coin.tick ?? 0;
   const bubble = pop ? popView(pop) : null;
+  // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+    : undefined;
   return (
     <div className={clsx("k-qb", tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
       {pop && bubble ? (
         // Keyed by the trade, so each new trade replays the bubble and an unrelated render never does.
         <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span>
       ) : null}
-      <CoinRow arrived={arrived} before={before} coin={coin} lane={lane} tick={tick} />
+      <CoinRow arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} lane={lane} tick={tick} />
       <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
     </div>
   );
@@ -85,7 +90,7 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
  * label and the coin page still say it. Graduated keeps its day chart and leaves out the age.
  */
-function CoinRow({ coin, before, tick, arrived, lane }: RowProps) {
+function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", arrived)}>
@@ -101,7 +106,7 @@ function CoinRow({ coin, before, tick, arrived, lane }: RowProps) {
           <CoinLinks className="lr2-so" coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} />
+        <CoinMeta activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span aria-hidden="true" className="num lr-end">

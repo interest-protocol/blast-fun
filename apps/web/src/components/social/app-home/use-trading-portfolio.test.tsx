@@ -77,6 +77,8 @@ test("a signer the account does not list: background rechecks keep it steady; th
   </SocialViewerProvider>);
   // Wait for the reads in flight, without starting any: only the hook may ask again.
   const settle = () => waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+  const settled = (screen: () => boolean, description: string) =>
+    waitFor(() => client.isFetching() === 0 && client.isMutating() === 0 && screen(), description);
   const held = async (start: () => unknown) => {
     gate = Promise.withResolvers<void>();
     await act(async () => { void start(); });
@@ -112,16 +114,15 @@ test("a signer the account does not list: background rechecks keep it steady; th
   await waitFor(() => latest.seen?.walletPending === true, "the ⚡ waits while the tap's reconnect reads");
   assert.equal(latest.seen?.unavailable, true);
   release.resolve();
-  await settle();
+  // `settle` passes once the cache is idle, which can be before React commits the reconnect's
+  // result; wait for the screen itself.
+  await settled(() => latest.seen?.reconnected === true && latest.seen.walletPending === false, "the reconnect lands: the next tap asks to sign in again");
   assert.equal(accountRefreshes, 2, "each reconnect reads the account again");
-  assert.equal(latest.seen?.walletPending, false);
-  assert.equal(latest.seen?.reconnected, true, "the next tap asks to sign in again");
 
   // A wallet linked since: the next reconnect finds it and the episode ends.
   signer = listed;
   await act(async () => latest.seen?.reconnect());
-  await settle();
-  assert.equal(latest.seen?.address, listed, "the next tap buys with the listed signer");
+  await settled(() => latest.seen?.address === listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
   assert.equal(latest.seen?.reconnected, false);
 });

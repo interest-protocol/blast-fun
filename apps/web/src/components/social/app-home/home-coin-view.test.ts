@@ -139,7 +139,7 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   const view = homeCoinView(claimed, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
-  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "", "no move: an empty cell, never a dash");
+  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "", "no dash: the cell draws the placeholder");
   assert.equal(windowMove(claimed, figures, "24h", NOW), null, "Gainers ranks by the same absence, so the row sorts last");
   // A coin with no 1 h comparison carries its 24 h move: under 1 h it has no move to rank by.
   const fallback = { ...liveFigures(ordinary), changeBps: 40_000, changeWindow: "24h" as const };

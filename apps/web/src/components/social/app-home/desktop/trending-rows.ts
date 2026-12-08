@@ -2,14 +2,14 @@
  * Trending's table rows from the Home read and its live figures.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { shortQty } from "@blast/core/lib/format.ts";
+import { holdersText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -22,6 +22,19 @@ export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { 
  */
 export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
   return figures.changeWindow === window && windowHasTrades(row, figures, window, nowMs) === true ? figures.changeBps : null;
+}
+
+/**
+ * A row's figure for a browser-ranked Trending sort (Gainers or a List header's); null ranks last.
+ * The trader stats rank by the value their cell shows, so a sold dev ranks as the riskiest.
+ */
+export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
+  switch (sort) {
+    case "gainers": return windowMove(row, figures, window, nowMs);
+    case "holders": return figures.holders;
+    case "tx": case "net": case "top10": case "dev": return rowStats(row, figures)[sort]?.value ?? null;
+    default: return null;
+  }
 }
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {
@@ -37,19 +50,12 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
   const note = windowHasTrades(row, figures, window, nowMs) === false
     ? `No trades in the last ${period}`
     : `Price comparison over the last ${period} unavailable`;
-  // No dash on Home: a missing move leaves its cell empty (same size, so nothing shifts), and the reason stays spoken.
   return { text: "", dir: "flat", say: note, note };
 }
 
 /** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */
 export function countText(value: number): string {
-  return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
-}
-
-/** Activity events give the scoped tape count when the physical swap count is unknown. */
-function trackedTrades(row: AppHomeCoin, window: TrendingWindow): number | null {
-  const { events, backers, claimers } = row.activity;
-  return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
+  return holdersText(value);
 }
 
 function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {

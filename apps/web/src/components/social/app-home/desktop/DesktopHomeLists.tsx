@@ -35,11 +35,11 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
-import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
-import { OTHER_WINDOW, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
+import { OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFilteredLaunches } from "../use-filtered-launches";
@@ -372,7 +372,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   onWindow: (window: TrendingWindow) => void;
   tradeHistory: HomeTradeHistory;
 }>) {
-  const sort = trendingSort(ctx.home.sort);
+  const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
@@ -380,9 +380,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
-  // Gainers ranks by the move the change column shows: a coin with no move in this window (its
-  // figure is the 24 h fallback, or it did not trade) sorts last, never above the "—" it reads.
-  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, ctx.nowMs) : null);
+  // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
+  // in this window, no stat yet) sorts last.
+  const ordered = trendingRows(kept, sort, (row, by) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);
@@ -410,7 +410,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
     sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
+    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
