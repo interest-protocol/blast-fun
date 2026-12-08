@@ -42,10 +42,13 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-ticker-kept",
-    title: "Ticker, the last trade after its timer (shows its age)",
+    title: "Ticker, the last trade after its timer (dimmed, age in its label)",
     frame: "phone",
     height: 60,
-    render: () => <PhoneTicker buy={{ ...RHO, id: "kept", atMs: 0, details: "Cetus · 12:04 UTC", fee: "Trade fee 0.04 SUI" }} fresh={false} nowMs={3 * 60_000} />,
+    render: () => <PhoneTicker buy={{
+      ...RHO, id: "kept", atMs: 0, who: { name: "0x77…7771", avatar: null }, amount: 1234.56, details: "Cetus · 12:04 UTC", fee: "Trade fee 0.04 SUI",
+      coin: { ...RHO.coin, symbol: "AUG", name: "August" },
+    }} fresh={false} nowMs={3 * 60_000} />,
   },
   { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
   {

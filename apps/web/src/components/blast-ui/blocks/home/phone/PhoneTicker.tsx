@@ -20,7 +20,7 @@ export type PhoneTickerBuy = Readonly<{
   /** The trade's id: the pill rolls only when it changes. */
   id: string;
   expiresAt?: number;
-  /** When the trade happened: the kept pill shows its age. */
+  /** When the trade happened: a kept trade's label reads its age. */
   atMs?: number;
   who: Readonly<{ name: string; avatar: string | null; tone?: TileTone }>;
   verb: "bought" | "sold" | "backed";
@@ -38,7 +38,7 @@ export type PhoneTickerBuy = Readonly<{
 export type PhoneTickerProps = Readonly<{
   /** The newest trade, kept after its timer runs out; null before the first one. */
   buy: PhoneTickerBuy | null;
-  /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill shows the trade's age. */
+  /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
   fresh?: boolean;
   /** The clock for that age. */
   nowMs?: number;
@@ -82,7 +82,7 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
   const incomingClass = live ? `tk-in tk-${ab}` : "tk-in";
   const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
-  const pill = pillClass(live ? buy : null, ab);
+  const pill = pillClass(live ? buy : null, ab, fresh);
   return (
     <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
       {buy && current ? (
@@ -96,7 +96,7 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
         >
           <span className={pill}>
             <BuyLifetime expiresAt={fresh ? buy.expiresAt : undefined} />
-            <Line age={age} buy={current} className={incomingClass} />
+            <Line buy={current} className={incomingClass} />
             {leaving}
           </span>
         </Link>
@@ -107,8 +107,9 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
 }
 
 /** A rolled-in buy flashes green, or gold when big; a sell and the first frame stay plain. */
-function pillClass(rolled: PhoneTickerBuy | null, ab: "a" | "b"): string {
-  return rolled && rolled.verb !== "sold" ? `tk ${rolled.big ? "au" : "g"}-${ab}` : "tk";
+function pillClass(rolled: PhoneTickerBuy | null, ab: "a" | "b", fresh: boolean): string {
+  const flash = rolled && rolled.verb !== "sold" ? `tk ${rolled.big ? "au" : "g"}-${ab}` : "tk";
+  return fresh ? flash : `${flash} ${styles.kept}`;
 }
 
 /** A kept trade's age ("3m"), or null while it is fresh or under a minute old. */
@@ -142,21 +143,21 @@ function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
   </KitPopover>;
 }
 
-function Line({ age = null, buy, className }: Readonly<{ age?: string | null; buy: PhoneTickerBuy; className: string }>) {
+function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: string }>) {
   const sell = buy.verb === "sold";
   const token = <>
     <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
-    <b className={styles.symbol}>{buy.coin.symbol}</b>
+    <b className={styles.symbol} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
     <span aria-hidden="true" className={className}>
-      <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} />
-      <span className="tk-who">{buy.who.name}</span>
+      {/* A bare wallet address has no face: its ball would only show "0". */}
+      {buy.who.avatar || !buy.who.name.startsWith("0x") ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
+      <span className="tk-who" dir="auto">{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
       <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay)}</b>
       {sell ? null : token}
-      {age ? <span className={`num ${styles.age}`}>{age}</span> : null}
     </span>
   );
 }

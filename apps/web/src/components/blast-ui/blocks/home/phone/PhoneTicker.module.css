@@ -3,18 +3,22 @@
   padding: 0 1rem;
 }
 
-/* A long line shrinks the handle and the coin symbol together (kit.css lets the handle shrink), so
-   each keeps a few letters and an ellipsis instead of one vanishing. */
+/* A long line shrinks the handle (to a letter and an ellipsis at worst); the coin symbol never
+   shrinks, and one longer than 8 characters is capped with an ellipsis. */
+[data-blast-ui] .wrap :global(.tk-who) {
+  min-inline-size: 2ch;
+}
+
 [data-blast-ui] .symbol {
-  min-inline-size: 0;
+  flex: none;
+  max-inline-size: 8ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The kept trade's age: quiet, so a fresh trade stays the loud thing. */
-[data-blast-ui] .age {
-  flex: none;
-  color: var(--c-muted, #98989F);
+/* A kept trade (its timer ran out) steps back, so the next fresh trade is the loud thing. */
+[data-blast-ui] .kept :global(.tk-in) {
+  opacity: .72;
 }
 
 [data-blast-ui] .live .sellAmount {
