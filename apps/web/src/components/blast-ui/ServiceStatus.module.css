@@ -21,7 +21,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .trigger:active { transform: none; opacity: .7; }
-  .desktop .label { transition: none; }
 }
 .navigation .trigger { padding-left: 1.75rem; color: var(--ink-2); font-size: 0.875rem; }
 .desktop .trigger {
@@ -107,6 +106,9 @@
   visibility: var(--rail-footer-label-visibility, visible);
   white-space: nowrap;
   transition: opacity 160ms var(--ease-std) var(--rail-footer-label-delay, 0s), visibility 0s linear var(--rail-footer-label-hide-delay, 0s);
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop .label { transition: none; }
 }
 @media (max-width: 760px) {
   .desktop { display: none; }

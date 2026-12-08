@@ -94,7 +94,9 @@ test("keyboard focus opens it; focus a mouse press handed to a dialog does not; 
 
   await act(async () => nav.querySelector("a")!.focus());
   assert.equal(nav.dataset.open, "true", "Tab into the rail opens it");
+  await act(async () => root.render(<Rail menu />));
   await act(async () => document.getElementById("menu-row")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await act(async () => root.render(<Rail />));
   assert.equal(nav.dataset.open, "true", "Escape in the menu is the menu's");
   await act(async () => page.focus());
   assert.equal(nav.dataset.open, undefined, "focus leaving closes it");
@@ -143,4 +145,24 @@ test("a pointer over the open More menu's portaled popup keeps the hover, so clo
   await act(async () => document.getElementById("menu-row")!.dispatchEvent(over));
   await act(async () => root.render(<Rail />));
   assert.equal(nav.dataset.open, "true");
+});
+
+test("an open More menu holds the rail open without CSS :has(), and Escape from the page closes a hover-opened rail", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  await act(async () => root.render(<Rail menu />));
+  const nav = container.querySelector("nav")!;
+  const page = container.querySelector("nav + button") as HTMLButtonElement;
+  assert.equal(nav.dataset.open, "true", "the menu alone keeps it open");
+  await act(async () => root.render(<Rail />));
+  assert.equal(nav.dataset.open, undefined);
+
+  await act(async () => move(page, nav));
+  await act(async () => t.mock.timers.tick(RAIL_HOVER_INTENT_MS));
+  page.focus();
+  await act(async () => page.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.equal(nav.dataset.open, undefined, "Escape with focus on the page closes it");
 });

@@ -179,7 +179,7 @@
   scrollbar-width: none;
   transition: width var(--t3) var(--ease-std), box-shadow var(--t3) var(--ease-std);
 }
-.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) {
+.rail[data-open] {
   --rail-footer-label-opacity: 1;
   --rail-footer-label-visibility: visible;
   --rail-footer-label-delay: 60ms;
@@ -255,7 +255,7 @@
 }
 .navLabel { flex: 1; min-width: 0; }
 .navEnd { flex: none; display: flex; }
-.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) :is(.navLabel, .navEnd) {
+.rail[data-open] :is(.navLabel, .navEnd) {
   opacity: 1;
   visibility: visible;
   transform: none;
