@@ -81,13 +81,17 @@ export function resetProTraders(store: ProSetStore = null): void {
   held.wallets = undefined;
 }
 
-/** The set as this process knows it, read from the store at most every `PRO_SET_RECHECK_MS`. */
-async function currentSet(nowMs: number): Promise<ProSet | null> {
+/**
+ * The set as this process knows it, read from the store at most every
+ * `PRO_SET_RECHECK_MS` (or now, with `fresh`). The shared set always wins,
+ * so processes that raced to write converge on whichever write landed last.
+ */
+async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> {
   const held = state();
-  if (held.store && nowMs - held.checkedMs >= PRO_SET_RECHECK_MS) {
+  if (held.store && (fresh || nowMs - held.checkedMs >= PRO_SET_RECHECK_MS)) {
     held.checkedMs = nowMs;
     const shared = await held.store.get();
-    if (shared && shared.takenMs >= (held.held?.takenMs ?? 0)) held.held = shared;
+    if (shared) held.held = shared;
   }
   return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
 }
@@ -99,7 +103,8 @@ async function currentSet(nowMs: number): Promise<ProSet | null> {
  */
 export async function noteLeaderboard(profitableAccountIds: readonly string[], nowMs: number): Promise<void> {
   try {
-    const current = await currentSet(nowMs);
+    // Read the store first, so a fresh process never overwrites a fresh shared set.
+    const current = await currentSet(nowMs, true);
     if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) return;
     const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
     if (accountIds.length === 0) return;
