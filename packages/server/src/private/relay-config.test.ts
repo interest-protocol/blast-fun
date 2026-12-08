@@ -195,6 +195,84 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   assert.deepEqual(calls, ["dev-api.blast.test"]);
 });
 
+// This fails if the dev branch's Launches miss retries the richer URLs the shared
+// API answers 400 to, signs that retry as the publisher, accepts a board for the
+// wrong window or a broken body, or sends Trending down the Launches-only path.
+test("on the dev branch a Launches publisher miss makes one signed legacy read", async () => {
+  const dev = {
+    ...preview,
+    BLAST_BACKEND_API_ORIGIN: "https://api.blast.test",
+    BLAST_BACKEND_GATEWAY_SECRET: SECRET,
+    BLAST_REDIS_NAMESPACE: "mainnet:deploy_1-a",
+    BLAST_DEV_HOME_API_ORIGIN: "https://dev-api.blast.test",
+    BLAST_DEV_HOME_API_GATEWAY_SECRET: "d".repeat(32),
+    BLAST_DEV_HOME_API_QUOTA_NAMESPACE: "1".repeat(64),
+    NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun",
+    VERCEL_TARGET_ENV: "dev",
+    VERCEL_GIT_COMMIT_REF: "dev",
+  };
+  const config = parseRelayConfig(dev);
+  assert.equal(config.devHomeBoard?.legacyFallback, true);
+  assert.equal(parseRelayConfig({ ...dev, VERCEL_GIT_COMMIT_REF: "feature-x" }).devHomeBoard?.legacyFallback, false);
+
+  const answer = {
+    window: "24h",
+    clock_ms: 100,
+    as_of: { checkpoint: 1, timestamp_ms: 90, lag_ms: 10 },
+    columns: { new: [], graduating: [], graduated: [] },
+  };
+  const calls: string[] = [];
+  let publishedStatus = 200;
+  let bodyText = JSON.stringify(answer);
+  const relay = privateBackendRelay(config, {
+    clientAddress: () => "192.0.2.1",
+    fetch: async (target, init) => {
+      const url = new URL(String(target));
+      calls.push(url.href);
+      if (url.origin === dev.BLAST_DEV_HOME_API_ORIGIN) {
+        return new Response(bodyText, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
+      }
+      assert.ok(config.quotaNamespace);
+      assert.ok(verifyPrivateEnvelope(new Request(target, init), SECRET, {
+        namespace: config.quotaNamespace,
+        siteOrigin: dev.NEXT_PUBLIC_SITE_URL,
+      }));
+      assert.equal(new Headers(init?.headers).get("cookie"), "fixture=1");
+      return new Response(null, { status: 201 });
+    },
+  });
+  const { preferred, legacy } = appHomeReadPaths("24h");
+  const publisherPreferred = dev.BLAST_DEV_HOME_API_ORIGIN + preferred;
+  const sharedLegacy = dev.BLAST_BACKEND_API_ORIGIN + legacy;
+  const request = (path: string) => new Request(dev.NEXT_PUBLIC_SITE_URL + path, { headers: { cookie: "fixture=1" } });
+
+  const firstPaint = await relay(request(preferred), "ssr-read");
+  assert.equal(firstPaint.status, 200);
+  assert.deepEqual(await firstPaint.json(), answer);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
+
+  publishedStatus = 502;
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+
+  publishedStatus = 200;
+  bodyText = JSON.stringify({ ...answer, window: "1h" });
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+
+  bodyText = "{";
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+
+  publishedStatus = 503;
+  const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
+  assert.equal((await relay(request(trending), "ssr-read")).status, 201);
+  assert.deepEqual(calls.map((call) => new URL(call).origin + new URL(call).pathname), [
+    dev.BLAST_DEV_HOME_API_ORIGIN + "/api/social/home",
+    dev.BLAST_BACKEND_API_ORIGIN + "/api/social/home",
+  ]);
+});
+
 // This fails if a set value that does not parse is ignored in a preview, or if
 // its refusal echoes the value.
 test("a set but invalid value fails outside production too, naming only the variable", () => {
