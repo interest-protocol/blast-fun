@@ -47,7 +47,7 @@ export function InspectValue({
           collisionPadding={16}
           className={styles.layer}
         >
-          <Popover.Popup className={styles.popup} aria-label={`Full ${label}`}>
+          <Popover.Popup className={`k-glass-thick ${styles.popup}`} aria-label={`Full ${label}`}>
             <Popover.Title className={styles.caption}>{label}</Popover.Title>
             <code className={styles.value} tabIndex={0}>
               {value}

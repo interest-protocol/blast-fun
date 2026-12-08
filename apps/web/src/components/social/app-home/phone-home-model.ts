@@ -190,11 +190,14 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   };
 }
 
-/** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
+/**
+ * The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move.
+ * Trending is the window's dollars ("trending means volume"): the one figure every coin has, Blast or
+ * outside, so the Volume column explains each row's place. A saved "volume" choice reads as Trending.
+ */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
-  trending: "relevant",
-  gainers: "relevant",
-  volume: "trending",
+  trending: "trending",
+  gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
 };

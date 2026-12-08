@@ -20,7 +20,7 @@ export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
 
 /** The filter button at the end of the row. */
 export type PhoneTabsFilter = Readonly<{
-  /** Its name, e.g. "New filters, set" or "Filters: sorted by Volume". */
+  /** Its name, e.g. "New filters, set" or "Filters: sorted by Market cap". */
   "aria-label": string;
   /** Any filter on: the pink dot. */
   on: boolean;

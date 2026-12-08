@@ -36,7 +36,7 @@ export function NoFigure({ note, text, className, explain = false }: NoFigurePro
       <KitPopoverTrigger aria-label={note} className={clsx(className, styles.explain)} data-figure-explanation="" title={note}>
         <span aria-hidden="true">{text ?? NO_FIGURE}</span>
       </KitPopoverTrigger>
-      <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end" solid>{note}</KitPopoverPopup>
+      <KitPopoverPopup aria-label={note} className={styles.reason} placement="above-end">{note}</KitPopoverPopup>
     </KitPopover>
   );
   return (

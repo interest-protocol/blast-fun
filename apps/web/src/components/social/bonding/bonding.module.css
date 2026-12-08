@@ -281,7 +281,7 @@
 }
 
 .filterLayer { z-index: 60; }
-.sortPopup { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: var(--r-sm); background: var(--card); box-shadow: var(--sh-pop); }
+.sortPopup { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: var(--r-sm); }
 .sortPopup :is(h2, h3) { font-size: 0.875rem; margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {

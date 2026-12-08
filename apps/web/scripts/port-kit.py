@@ -4,11 +4,12 @@
 Reads docs/design-system/boards/2026-12-02-home-v2/{Mobile,Main}.dc.html and writes
 src/components/blast-ui/kit/kit.css. `--check` writes nothing and fails when the file is stale.
 
-The phone board's rules sit under max-width 760px and the desktop board's under min-width 761px, each whole
+The phone board's rules sit under max-width 760px and the desktop board's under `not all and (max-width:760px)`
+(every width the phone query misses, fractional ones included), each whole
 and in source order, so each width gets exactly its
 board's cascade. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
-[data-kit] only. Dark is the board's var() fallbacks, so the --c-* tokens are defined in light only and reset
-to `initial` in dark. Font stacks point at the app's next/font variables."""
+[data-kit] only. The board’s palette roles resolve to Blast UI’s shared tokens in the app. Board-specific
+materials keep their light definitions and dark fallbacks. Font stacks use the app’s next/font variables."""
 import os, re, sys
 
 WEB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -47,8 +48,49 @@ LIGHT = '[data-theme="light"]'
 DROP = re.compile(r'^(body\b|sc-for|\*$|::selection|html\b)')
 ELEMENT = re.compile(r'^(a|button|input|:focus-visible)(?![\w-])')
 FONTS = [("'Bricolage Grotesque'", "var(--font-bricolage,'Bricolage Grotesque')"), ("'Geist Mono'", "var(--font-geist-mono,'Geist Mono')"), ("'Geist'", "var(--font-geist,'Geist')")]
-# The lane colours are named differently on each board (--ln-* on phone, --c-lane-* on desktop): keep both sets.
-tokens = {'root': '', 'light': None, 'lanes_dark': '', 'lanes_light': ''}
+# The boards keep a standalone palette for previews. In the app, both widths and
+# portalled components read these roles from blast-ui.css at the same theme root.
+SHARED_PALETTE = {
+    '--c-bg': 'var(--bg)',
+    '--c-card': 'var(--card)',
+    '--c-raised': 'var(--raised)',
+    '--c-fill': 'var(--chip)',
+    '--c-fill-2': 'var(--chip)',
+    '--c-fill-hi': 'var(--chip)',
+    '--c-ink': 'var(--ink)',
+    '--c-ink-2': 'var(--ink-2)',
+    '--c-ink-3': 'var(--ink-2)',
+    '--c-muted': 'var(--muted)',
+    '--c-muted-2': 'var(--muted)',
+    '--c-faint-ink': 'var(--muted)',
+    '--c-faint': 'var(--faint)',
+    '--c-line': 'var(--hair)',
+    '--c-line-2': 'var(--hair-2)',
+    '--c-pink-ink': 'var(--pink-accent)',
+    '--c-pink-text': 'var(--pink-text)',
+    '--c-pink-line': 'var(--pink-line)',
+    '--c-up': 'var(--up)',
+    '--c-down': 'var(--down)',
+    '--c-warn': 'var(--warn)',
+    '--ln-new': 'var(--c-lane-new)',
+    '--ln-almost': 'var(--c-lane-mid)',
+    '--ln-grad': 'var(--c-lane-done)',
+}
+MIXED_PALETTE = {
+    '--c-fill-2': 'color-mix(in srgb,var(--ink) 4%,var(--chip))',
+    '--c-fill-hi': 'color-mix(in srgb,var(--ink) 3%,var(--chip))',
+    '--c-ink-3': 'color-mix(in srgb,var(--ink-2) 65%,var(--muted))',
+}
+# The desktop lane names are already canonical in blast-ui.css.
+SHARED_NAMES = SHARED_PALETTE.keys() | {'--c-lane-new', '--c-lane-mid', '--c-lane-done'}
+
+def standalone_tokens(body):
+    return ';'.join(
+        declaration for declaration in body.split(';')
+        if declaration.split(':', 1)[0].strip() not in SHARED_NAMES
+    ).rstrip(';')
+
+tokens = {'root': '', 'light': None, 'light_aux': '', 'dark_aux': ''}
 
 def scope(sel):
     """One selector -> (dark-or-any selector, light-only?)"""
@@ -67,14 +109,20 @@ def emit_rule(rule):
     """A style rule -> list of css strings (possibly a light variant pair)."""
     head, body = rule.split('{', 1); head = head.strip(); body = body.rsplit('}', 1)[0]
     if head == LIGHT:
-        if body.startswith('color-scheme'): tokens['light'] = body
-        elif body not in tokens['lanes_light']: tokens['lanes_light'] += body.rstrip(';') + ';'
+        if body.startswith('color-scheme'):
+            tokens['light'] = body
+        else:
+            remaining = standalone_tokens(body)
+            if remaining and remaining not in tokens['light_aux']:
+                tokens['light_aux'] += remaining + ';'
         return []
     if head == ':root':  # theme-free tokens (the radius scale): they move to the Blast UI root
         if body not in tokens['root']: tokens['root'] += body.rstrip(';') + ';'
         return []
     if head == '[data-theme]':
-        if body not in tokens['lanes_dark']: tokens['lanes_dark'] += body.rstrip(';') + ';'
+        remaining = standalone_tokens(body)
+        if remaining and remaining not in tokens['dark_aux']:
+            tokens['dark_aux'] += remaining + ';'
         return []
     any_, light_ = [], []
     for s in split_sel(head):
@@ -104,19 +152,23 @@ mob = items(strip(board_css('Mobile.dc.html'))); main = items(strip(board_css('M
 # (the phone board resizes .k-chip before its base rule, which must still win).
 def block(L): return '\n'.join(css for x in L for css in emit(x))
 phone_css, desk_css = block(mob), block(main)
-light = tokens['light']; names = re.findall(r'(--c-[\w-]+)\s*:', light)
-reset = 'color-scheme:dark;' + ''.join(f'{n}:initial;' for n in names) + tokens['lanes_dark']
+light = standalone_tokens(tokens['light'])
+shared = ''.join(f'{name}:{value};' for name, value in SHARED_PALETTE.items())
+mixed = ''.join(f'{name}:{value};' for name, value in MIXED_PALETTE.items())
+names = re.findall(r'(--c-[\w-]+)\s*:', light)
+reset = 'color-scheme:dark;' + ''.join(f'{n}:initial;' for n in names) + tokens['dark_aux']
 out = f"""/* GENERATED by apps/web/scripts/port-kit.py from docs/design-system/boards/2026-12-02-home-v2
    (Mobile.dc.html and Main.dc.html). Do not edit by hand: change the board, then run the script again.
-   Dark values are the fallbacks inside each var(); the --c-* tokens are set in light only. */
-{ROOT}{{{tokens['root']}{light};{tokens['lanes_light']}}}
+   Shared palette aliases resolve to blast-ui.css. Board materials keep their dark fallbacks. */
+{ROOT}{{{tokens['root']}{shared}{light};{tokens['light_aux']}}}
+@supports (color:color-mix(in srgb,white,transparent)){{{ROOT}{{{mixed}}}}}
 @media (prefers-color-scheme:dark){{{ROOT}:not({LIGHT}){{{reset}}}}}
 {ROOT}[data-theme="dark"]{{{reset}}}
 {ROOT} [data-kit]{{font-family:'Geist',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;font-size:15px;line-height:1.47;color:var(--c-ink,#F5F5F7);-webkit-font-smoothing:antialiased}}
 @media (max-width:760px){{
 {phone_css}
 }}
-@media (min-width:761px){{
+@media not all and (max-width:760px){{
 {desk_css}
 }}
 """

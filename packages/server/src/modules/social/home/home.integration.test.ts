@@ -485,7 +485,7 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
       try {
         assert.equal(await dayPublisher.tick(), "published");
         const day = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, "24h")]))));
-        assert.equal(day.kind, "home_discover_24h");
+        assert.equal(day.kind, "home_trending_24h");
         assert.ok(day.rows.length > 0);
         const seedKey = devTrendingSeedKey(namespace);
         const seed = homeCoinsPageReadSchema.parse(JSON.parse(String(await redis.execute(["GET", seedKey]))));
@@ -716,7 +716,7 @@ test("public Trending 1h ranks and counts only eligible quote types before filli
     async function compare() {
       return withTransaction(replicaPool, async tx => {
         const db = tx.forModule("social");
-        const page = await discoverInstance({ database: () => db, now: () => now })(withHomeDiscoverDetails("?window=1h&presales=1"));
+        const page = await discoverInstance({ database: () => db, now: () => now })(withHomeDiscoverDetails("?window=1h&sort=trending&presales=1"));
         const http = homeCoinsPageReadSchema.parse(await page.json());
         const rank = await readDiscoverShadow(db, { nowMs: now, terms, hiddenKinds: [] }, 1);
         assert.deepEqual(rank.rows.map(row => row.key), http.coins.map(coin => coin.presale_id ?? coin.coin_type));
@@ -740,7 +740,7 @@ test("public Trending 1h ranks and counts only eligible quote types before filli
 
 test("Discover 1h shadow matches a full HTTP read as an off-page market enters and its last trade expires", { skip }, async (t) =>
   withFixture(async ({ admin, now, replicaPool, discoverInstance }) => {
-    const path = withHomeDiscoverDetails("?window=1h&presales=1");
+    const path = withHomeDiscoverDetails("?window=1h&sort=trending&presales=1");
     async function compare(revision: number, at: number) {
       return withTransaction(replicaPool, async (tx) => {
         const db = tx.forModule("social");
@@ -868,14 +868,17 @@ test("Discover reuses one facts read across API instances and preserves the full
     const [first, second] = connections.map(api);
     const uncached = discoverInstance({ database: () => db, now: readNow });
     const flags = "mobile_market=1&live_inputs=1&rolling_change=1&dex_volume=1&curve=1&recent_buys=2&ranked=1";
+    // The facts queries each pair costs. Trending's volume order (`sort=trending`) shares the relevance order's
+    // base, so right after it the same window costs none.
     const cases = [
-      ["stage=all&sort=relevant&presales=1", true],
-      ["stage=almost&sort=progress", true],
-      ["stage=new&sort=newest", true],
-      ["stage=all&sort=held", false],
+      ["stage=all&sort=relevant&presales=1", true, 1],
+      ["stage=all&sort=trending&presales=1", true, 0],
+      ["stage=almost&sort=progress", true, 1],
+      ["stage=new&sort=newest", true, 1],
+      ["stage=all&sort=held", false, 1],
     ] as const;
     for (const window of ["1h", "24h"]) {
-      for (const [query, trades] of cases) {
+      for (const [query, trades, facts] of cases) {
         const path = `?window=${window}&${query}&${flags}&limit=2`;
         const expected = await ok<HomeCoinsPage>(await uncached(path, { trades }), "home-coins-page");
         const nextPage = expected.next_cursor ? `&cursor=${encodeURIComponent(expected.next_cursor)}` : "&page=2";
@@ -891,7 +894,7 @@ test("Discover reuses one facts read across API instances and preserves the full
         proveOverlap = false;
         assert.deepEqual(await ok<HomeCoinsPage>(page, "home-coins-page"), expected);
         assert.deepEqual(await ok<HomeCoinsPage>(next, "home-coins-page"), expectedNext);
-        assert.equal(reads - before, 1, `exactly one facts query across both instances for ${path}`);
+        assert.equal(reads - before, facts, `${facts} facts queries across both instances for ${path}`);
       }
     }
     const query = "?window=24h&stage=all&sort=relevant&presales=1&" + flags;
@@ -2218,7 +2221,10 @@ test("Trending with presales: upcoming, live and ended sales in their bounds, sa
 
     // Without the flag, or on any other order, no presale that is not trading yet.
     const notTrading = ["SOON", "PEND", "ENDED", "HALO"];
-    for (const query of ["?sort=relevant&limit=50", "?sort=held&presales=1&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) takes the same candidates as the legacy relevance order.
+    const trendingShown = symbols((await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&limit=50"), "home-coins-page")).coins);
+    assert.deepEqual(trendingShown.filter((symbol) => notTrading.includes(symbol)).sort(), [...notTrading].sort());
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=held&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
       const page = await ok<HomeCoinsPage>(await discover(query), "home-coins-page");
       assert.deepEqual(symbols(page.coins).filter((symbol) => notTrading.includes(symbol)), [], query);
     }
@@ -2281,7 +2287,9 @@ test("Trending with presales: live curves traded in the window rank beside every
     assert.deepEqual(paged, symbols(day.coins));
 
     // Only Home's Trending: not without the flag, not on another order or the Graduated tab, not while trades are hidden.
-    for (const query of ["?sort=relevant&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) shows the same traded curves.
+    assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&curve=1&limit=50"), "home-coins-page")).sort(), ["HOT", "SOLD", "WARM"]);
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
       assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover(query), "home-coins-page")), [], query);
     }
     assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50", { trades: false }), "home-coins-page")), [], "trades hidden");
