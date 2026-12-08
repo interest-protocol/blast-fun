@@ -45,7 +45,7 @@
 
 /* sonner's row is focusable (`tabindex="0"`): show its ring on the toast. */
 [data-blast-ui] .row[data-sonner-toast]:focus-visible :global(.k-toast) {
-  outline: 2px solid var(--c-pink-text, #ff80b8);
+  outline: 2px solid var(--focus-color, var(--c-ink, #F5F5F7));
   outline-offset: 2px;
 }
 
