@@ -15,7 +15,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { SocialViewer } from "../SignInGate";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
+import { fetchLatestLaunchDraft, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions } from "./launch-client";
 import { admittedLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
@@ -53,14 +53,11 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
 }
 
 async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
-  const latest = await fetchLatestLaunchDraftId(api(signal));
+  const latest = await fetchLatestLaunchDraft(api(signal));
   if (signal.aborted) return;
   if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
-  const draft = await fetchLaunchDraft(api(signal), latest.body);
-  if (signal.aborted) return;
-  if (draft.status === "ok") adopt(draft.body, false);
-  else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
+  adopt(latest.body, false);
 }
 
 /** Loads the account's newest unpublished draft once the account is known; a visitor is asked to sign in. */
