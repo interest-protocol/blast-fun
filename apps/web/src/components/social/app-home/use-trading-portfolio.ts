@@ -15,7 +15,7 @@ import { useSocialAccount } from "../use-social-account";
 
 const noToken = async () => null;
 
-function useHomeWalletIdentity(enabled: boolean) {
+export function useHomeWalletIdentity(enabled = true) {
   const viewer = useSocialViewer();
   const { account, status } = useSocialAccount();
   const client = useAppQueryClient();
@@ -32,7 +32,14 @@ function useHomeWalletIdentity(enabled: boolean) {
   const address = active ? embedded ?? verified : undefined;
   return {
     address,
-    unavailable: active && !address && identityUnavailable(status, walletCount, identity.isPending),
+    ...homeWalletReadiness({
+      active,
+      address,
+      sessionPending: enabled && viewer.sessionPending === true,
+      status,
+      walletCount,
+      signerPending: identity.isPending,
+    }),
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
@@ -44,8 +51,17 @@ function embeddedWalletAddress(wallets: readonly { kind: string; address: string
   return wallet?.kind === "embedded" ? wallet.address : undefined;
 }
 
-function identityUnavailable(status: string, walletCount: number, pending: boolean) {
-  return status === "error" || (status === "ready" && (walletCount === 0 || !pending));
+function homeWalletReadiness({ active, address, sessionPending, status, walletCount, signerPending }: Readonly<{
+  active: boolean;
+  address: string | undefined;
+  sessionPending: boolean;
+  status: ReturnType<typeof useSocialAccount>["status"];
+  walletCount: number;
+  signerPending: boolean;
+}>) {
+  if (!active || address) return { unavailable: false, walletPending: sessionPending };
+  const unavailable = status === "error" || (status === "ready" && (walletCount === 0 || !signerPending));
+  return { unavailable, walletPending: !unavailable };
 }
 
 export function useHomeWallet(enabled = true) {
@@ -64,7 +80,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
+  const { address, unavailable, walletPending, walletCount, accountId } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address),
     enabled: Boolean(address),
@@ -81,6 +97,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   return {
     accountId,
     address,
+    walletPending,
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
