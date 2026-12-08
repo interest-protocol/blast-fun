@@ -43,6 +43,7 @@ import {
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
 import type { HomeRankFeed } from "./home-rank-feed.ts";
 import { HomeLanes, type HomeLaneFeed } from "./home-lanes.ts";
+import { LaneUpstream } from "./lane-upstream.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeLaneFormat } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { HintSink } from "../../lib/hint-subscription.ts";
@@ -160,10 +161,7 @@ type Topic = {
   /** The reader does not know the pool: its browsers were told `unavailable`. */
   missing?: boolean;
   /** The latest `coin_stats` (state, not log): sent after each fence, never in the ring. */
-  /** The latest `coin_stats`: encoded for tabs, and as received for lanes that take the topic later. */
-  stats?: { checkpoint: number; bytes: Uint8Array; frame: Frame; unsent?: boolean };
-  /** Held for the app Home lanes: their coins' numbers come from it, with or without a client. */
-  lane?: boolean;
+  stats?: { checkpoint: number; bytes: Uint8Array; unsent?: boolean };
 };
 /** Options for a direct socket subscriber. */
 export type MarketSubscribeOptions = Readonly<{
@@ -200,7 +198,7 @@ const STALE_MS = 30_000;
 /** While the upstream reconnects, browsers keep getting heartbeats this long, then fall back on their own. */
 const LOSS_HEARTBEAT_MS = 30_000;
 /** Ends every browser: a bad hello or another deployment's frame. Any other upstream fault is per pool or an upstream loss. */
-class Fatal extends Error {}
+export class Fatal extends Error {}
 const encoder = new TextEncoder();
 /** Frames that change a coin's stage. A tape skips them; a missed `candle_closed` is repaired by the chart's read at every fence. */
 const STAGE_FRAMES: ReadonlySet<unknown> = new Set(["lifecycle", "opening_round"]);
@@ -286,7 +284,7 @@ function marketPool(frame: Frame): string {
   return pool;
 }
 
-function validateEnvelope(frame: Frame, expected: ExpectedDeployment): string {
+export function validateEnvelope(frame: Frame, expected: ExpectedDeployment): string {
   const provenance = parseInfraProvenance(frame.provenance);
   if (
     !safeCount(frame.checkpoint) ||
@@ -449,15 +447,11 @@ export class MarketStreamRelay {
   #helloPending = false;
   /** The app Home lanes, when this process serves them; one copy shared by every tab. */
   readonly #lanes?: HomeLanes;
-  /** The pools the lanes want, best first, and those held for them now (within the topic budget). */
+  /** The pools the lanes want, best first; their own upstream holds them while a tab follows a lane. */
   #laneWanted: readonly string[] = [];
-  readonly #lanePools = new Set<string>();
-  #syncingLanes = false;
-  /** Lane demand changed while a lane pass ran: the pass runs again. */
-  #lanesDirty = false;
+  readonly #laneUpstream?: LaneUpstream;
   /** The lanes' membership stopped updating (`HomeLaneFeed`): lane tabs are told `stale`, scoped by `home_lanes`. */
   #lanesStale = false;
-
   constructor(
     connect: () => RelaySocket,
     expected: ExpectedDeployment,
@@ -475,6 +469,7 @@ export class MarketStreamRelay {
         this.#syncLanePools();
       });
       this.#lanes = home;
+      this.#laneUpstream = new LaneUpstream(connect, expected, home);
       lanes.subscribe((snapshot) => home.apply(snapshot), (stale) => {
         this.#lanesStale = stale;
         const bytes = this.#lanesStatus();
@@ -493,9 +488,7 @@ export class MarketStreamRelay {
     const requested = new Set([...pools, ...trackedCuePools(priceCoins, activity?.tradeCues)]);
     const added = [...requested].filter((pool) => !this.#topics.has(pool)).length;
     const addedCoins = trackedSwapCoins(priceCoins, activity).filter((coin) => !this.#coinSwaps.has(coin)).length;
-    // Topics held only for the lanes give way to a client's (`#reclaimLaneTopics`).
-    const spare = this.#laneOnlyTopics(requested).length;
-    return this.#topics.size + this.#coinSwaps.size + added + addedCoins - spare <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
+    return this.#topics.size + this.#coinSwaps.size + added + addedCoins <= B.maxTopics && (this.#prices?.admits(priceCoins) ?? true);
   }
 
   subscribe(request: Request, sink: HintSink, options: MarketSubscribeOptions = {}): Response | MarketSubscription {
@@ -511,7 +504,7 @@ export class MarketStreamRelay {
     const added = pools.filter((pool) => !this.#topics.has(pool));
     if (
       this.#clients.size >= this.#maxClients ||
-      this.#topics.size + this.#coinSwaps.size + added.length - this.#laneOnlyTopics(new Set(pools)).length > B.maxTopics
+      this.#topics.size + this.#coinSwaps.size + added.length > B.maxTopics
     )
       return publicErrorResponse(
         "service_unavailable",
@@ -536,17 +529,14 @@ export class MarketStreamRelay {
       sink,
       stop: () => {
         if (!this.#clients.delete(client)) return;
-        // The lanes take freed topics once, after every pool, cue and swap hold is gone.
-        this.#holdingLanes(() => {
-          client.prices?.stop();
-          client.homeRank?.unsubscribe(client.sendHomeRank);
-          this.#setLanes(client, []);
-          this.#setDiscovery(client, false);
-          this.#leavePresale(client);
-          this.#releaseTopics(client, client.pools);
-          this.#setCues(client, []);
-          this.#setCoinSwaps(client, [], undefined);
-        });
+        client.prices?.stop();
+        client.homeRank?.unsubscribe(client.sendHomeRank);
+        this.#setLanes(client, []);
+        this.#setDiscovery(client, false);
+        this.#leavePresale(client);
+        this.#releaseTopics(client, client.pools);
+        this.#setCues(client, []);
+        this.#setCoinSwaps(client, [], undefined);
         sink.close();
         if (!this.#clients.size) this.#disconnect();
       },
@@ -555,10 +545,7 @@ export class MarketStreamRelay {
     this.#setPrices(client, priceCoins);
     this.#joinPresale(client, presale);
     this.#send(client, event("status", { state: "connecting" }));
-    this.#holdingLanes(() => {
-      this.#reclaimLaneTopics(added.length, new Set(pools));
-      this.#joinTopics(client, pools);
-    });
+    this.#joinTopics(client, pools);
     this.#greetHints(client);
     this.#setDiscovery(client, discovery === true);
     const subscription = { stop: client.stop, set: (next: MarketSet) => this.#set(client, next) };
@@ -577,46 +564,7 @@ export class MarketStreamRelay {
    */
   #set(client: Client, next: MarketSet): void {
     if (!this.#clients.has(client)) return;
-    // `fits` counted this socket's own pools: topics it frees go to lane pools only after its own joins.
-    this.#holdingLanes(() => this.#setNow(client, next));
-  }
-
-  /** Runs `work` with lane pools held still, then gives them what is left once (unless an outer pass will). */
-  #holdingLanes(work: () => void): void {
-    const syncing = this.#syncingLanes;
-    this.#syncingLanes = true;
-    try {
-      work();
-    } finally {
-      this.#syncingLanes = syncing;
-      if (!syncing) this.#syncLanePools();
-    }
-  }
-
-  /** Topics held only for the lanes (no tab or cue holds them), but none of `except`. */
-  #laneOnlyTopics(except: ReadonlySet<string>): string[] {
-    const spare: string[] = [];
-    for (const pool of this.#lanePools) {
-      const topic = this.#topics.get(pool);
-      if (topic && !topic.clients.size && !topic.cueClients.size && !except.has(pool)) spare.push(pool);
-    }
-    return spare;
-  }
-
-  /**
-   * A tab's pools come before the lanes': frees lane-only topics, worst ranked first, until `need`
-   * new topics fit. The caller holds lane pools still, so a freed one is not taken straight back.
-   */
-  #reclaimLaneTopics(need: number, keep: ReadonlySet<string>): void {
-    const rank = new Map(this.#laneWanted.map((pool, index) => [pool, index]));
-    const spare = this.#laneOnlyTopics(keep).toSorted((a, b) => (rank.get(b) ?? Infinity) - (rank.get(a) ?? Infinity));
-    for (const pool of spare) {
-      if (this.#topics.size + this.#coinSwaps.size + need <= B.maxTopics) return;
-      const topic = this.#topics.get(pool)!;
-      this.#lanePools.delete(pool);
-      topic.lane = false;
-      this.#releaseEmptyTopic(pool, topic);
-    }
+    this.#setNow(client, next);
   }
 
   #setNow(client: Client, next: MarketSet): void {
@@ -638,8 +586,6 @@ export class MarketStreamRelay {
     }
     const cuePools = trackedCuePools(next.priceCoins, next.tradeCues);
     const fresh = [...new Set([...added, ...cuePools])].filter((pool) => !this.#topics.has(pool));
-    const freshCoins = trackedSwapCoins(next.priceCoins, next).filter((coin) => !this.#coinSwaps.has(coin));
-    this.#reclaimLaneTopics(fresh.length + freshCoins.length, new Set([...added, ...cuePools]));
     this.#joinTopics(client, added);
     if (this.#clients.has(client)) this.#setCues(client, cuePools);
     if (this.#clients.has(client)) {
@@ -679,75 +625,14 @@ export class MarketStreamRelay {
     this.#syncDiscovery();
   }
 
-  /**
-   * Holds the lanes' pools while any tab follows a lane, best first, within the shared topic budget;
-   * releases them when none does. A pool a tab also holds stays for it.
-   */
+  /** The lanes' own upstream holds their pools while any tab follows a lane, and closes when none does. */
   #syncLanePools(): void {
-    if (this.#syncingLanes) {
-      this.#lanesDirty = true;
-      return;
-    }
-    this.#syncingLanes = true;
-    try {
-      // A release inside a pass can stop the last lane tab; the pass then runs again on the new demand.
-      for (let pass = 0; pass < 3; pass += 1) {
-        this.#lanesDirty = false;
-        this.#syncLanePoolsNow();
-        if (!this.#lanesDirty) break;
-      }
-    } finally {
-      this.#lanesDirty = false;
-      this.#syncingLanes = false;
-    }
+    this.#laneUpstream?.set(this.#lanes?.listening ? this.#laneWanted : []);
   }
 
   /** The lanes' `status`: `stale` while their membership stopped updating, scoped by `home_lanes`. */
   #lanesStatus(): Uint8Array {
     return event("status", { state: this.#lanesStale ? "stale" : "fresh", home_lanes: true });
-  }
-
-  #syncLanePoolsNow(): void {
-    const wanted = this.#lanes?.listening ? this.#laneWanted : [];
-    const keep = new Set(wanted);
-    for (const pool of [...this.#lanePools]) {
-      if (keep.has(pool)) continue;
-      this.#lanePools.delete(pool);
-      const topic = this.#topics.get(pool);
-      if (!topic) continue;
-      topic.lane = false;
-      this.#releaseEmptyTopic(pool, topic);
-    }
-    const fresh: string[] = [];
-    const rank = new Map(wanted.map((pool, index) => [pool, index]));
-    for (const [index, pool] of wanted.entries()) {
-      if (this.#lanePools.has(pool)) continue;
-      const known = this.#topics.has(pool);
-      // A full table skips only a pool that needs a new topic: one a tab already holds is still the lanes'.
-      // It first frees the worst-ranked topic held only for the lanes, if that one ranks below this pool.
-      if (!known && this.#topics.size + this.#coinSwaps.size >= B.maxTopics && !this.#freeLaneTopicBelow(index, rank)) continue;
-      const topic = this.#topic(pool);
-      topic.lane = true;
-      this.#lanePools.add(pool);
-      if (!known) fresh.push(pool);
-      // A topic a tab already holds sends no new snapshot: give the lanes the numbers it has.
-      else if (topic.stats) this.#lanes?.stats(topic.stats.frame);
-    }
-    this.#subscribeFresh(fresh);
-  }
-
-  /** Frees the worst-ranked lane-only topic ranked below `index`; false when there is none. */
-  #freeLaneTopicBelow(index: number, rank: ReadonlyMap<string, number>): boolean {
-    let worst: string | undefined;
-    for (const pool of this.#laneOnlyTopics(new Set())) {
-      if ((rank.get(pool) ?? -1) > index && (!worst || rank.get(pool)! > rank.get(worst)!)) worst = pool;
-    }
-    if (!worst) return false;
-    const topic = this.#topics.get(worst)!;
-    this.#lanePools.delete(worst);
-    topic.lane = false;
-    this.#releaseEmptyTopic(worst, topic);
-    return true;
   }
 
   #syncDiscovery(): void {
@@ -1109,12 +994,11 @@ export class MarketStreamRelay {
   #stats(topic: Topic, frame: Frame): void {
     if (typeof frame.coin !== "string" || frame.coin.length > 320) throw new Error();
     if (topic.stats && (frame.checkpoint as number) < topic.stats.checkpoint) return;
-    if (topic.lane) this.#lanes?.stats(frame);
     const bytes = event("stats", stampRelay(withoutLabels(frame), Date.now()));
     if (bytes.byteLength > B.maxChunkBytes) return;
     const send = topic.fence !== undefined && !topic.resuming;
     // Held during a resume: the trailing snapshot sends it, or #endResume does when nothing changed.
-    topic.stats = { checkpoint: frame.checkpoint as number, bytes, frame, unsent: !send };
+    topic.stats = { checkpoint: frame.checkpoint as number, bytes, unsent: !send };
     if (send) for (const client of topic.clients) this.#send(client, bytes);
   }
 
@@ -1130,7 +1014,7 @@ export class MarketStreamRelay {
   }
 
   #releaseEmptyTopic(pool: string, topic: Topic): void {
-    if (topic.clients.size || topic.cueClients.size || topic.lane) {
+    if (topic.clients.size || topic.cueClients.size) {
       return;
     }
     clearTimeout(topic.deadline);
@@ -1139,8 +1023,6 @@ export class MarketStreamRelay {
     if (this.#ready && !this.#ending) {
       this.#subscribe("unsubscribe", [pool]);
     }
-    // A freed topic goes to a lane pool the full table turned away.
-    if (this.#lanes?.listening && this.#lanePools.size < this.#laneWanted.length) this.#syncLanePools();
   }
 
   #send(client: Client, data: Uint8Array): void {
@@ -1511,8 +1393,6 @@ export class MarketStreamRelay {
       const bytes = event("market", stampRelay(withoutLabels(marketFrame), Date.now()), cursor);
       if (bytes.byteLength > B.maxChunkBytes) throw new Error("frame-too-large");
       this.#remember(topic, cursor, bytes, frame.type);
-      if (topic.lane && frame.type === "lifecycle" && pool.startsWith("blast_curve:") && frame.replayed !== true && safeCount(frame.checkpoint) && safeCount(frame.timestamp_ms))
-        this.#lanes?.lifecycle(pool, frame.lifecycle, Number(frame.checkpoint), Number(frame.timestamp_ms));
       if (frame.type === "trade") {
         const trade = object(frame.trade);
         topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
@@ -1810,7 +1690,6 @@ export class MarketStreamRelay {
       clearTimeout(topic.retry);
     }
     this.#topics.clear();
-    this.#lanePools.clear();
     this.#coinSwaps.clear();
     this.#lostAt = undefined;
     this.#closeUpstream();
