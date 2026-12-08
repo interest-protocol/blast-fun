@@ -312,7 +312,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const { explorer } = useDevicePrefs();
   const data = read?.data;
   const rows = recent.length ? recent : data?.rows.slice(0, LIMIT) ?? [];
-  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER, data?.traded);
+  const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
   const { isPending, refetch } = read;

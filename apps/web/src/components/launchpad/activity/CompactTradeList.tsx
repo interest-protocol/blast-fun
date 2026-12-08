@@ -86,14 +86,12 @@ export type TradeRowState = Readonly<{
 /**
  * `isUnder(row, floor)`: the row is a trade proven under `floor` dollars. Tiny trades never show; with
  * the "Hide trades under $1" switch on (its state owned by whoever reads the rows), dust does not either.
- * `traded`: the read says the window has trades its rows left out (a server that drops dust with the switch on).
  */
 export function useTradeVisibility<Row extends { position: string }>(
   rows: readonly Row[],
   availableRows: readonly Row[] | undefined,
   isUnder: (row: Row, floor: Exact) => boolean,
   [hideSmallTrades, setHideSmallTrades]: readonly [boolean, (hide: boolean) => void],
-  traded = false,
 ) {
   const [heldRows, setHeldRows] = useState<readonly Row[] | null>(null);
   const floor = tradeFloor(hideSmallTrades);
@@ -106,7 +104,7 @@ export function useTradeVisibility<Row extends { position: string }>(
     rows: visibleRows,
     /** The switch hides every loaded trade: the list has trades, all of them under $1. */
     onlySmall: hideSmallTrades && visibleRows.length === 0 &&
-      (traded || filteredTrades(rows, availableRows, (row) => isUnder(row, tradeFloor(false))).length > 0),
+      filteredTrades(rows, availableRows, (row) => isUnder(row, tradeFloor(false))).length > 0,
     held: heldRows !== null,
     holdRows,
     hideSmallTrades,
