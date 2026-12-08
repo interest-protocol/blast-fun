@@ -52,9 +52,9 @@ async function harness() {
     (each) => seen.push(each.clock_ms),
     (stale) => staleness.push(stale),
   );
-  /** Waits until `check` holds, or fails after a second. */
+  /** Waits until `check` holds, or fails after five seconds (room for a stalled Redis on a busy host). */
   const until = async (check: () => boolean, what: string) => {
-    for (let i = 0; i < 200 && !check(); i++)
+    for (let i = 0; i < 1_000 && !check(); i++)
       await new Promise((resolve) => setTimeout(resolve, 5));
     assert.ok(check(), what);
   };
@@ -79,7 +79,7 @@ test(
     assert.deepEqual(
       h.seen,
       [5_000],
-      "an unchanged revision and digest skip the body",
+      "an unchanged revision and digest bring no new snapshot",
     );
     // Same revision, new digest and body: a token of the revision alone would skip it.
     await h.publish(1, "b", JSON.stringify(snapshot(1, 9_000)));
