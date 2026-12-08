@@ -149,7 +149,7 @@ for (const [name, wallets, identity] of [
       <Probe />
     </SocialAccountContext>
   </SocialViewerProvider>)));
-  await waitFor(() => client.isFetching() === 0 && latest.seen?.unavailable === true, "the signer read settles: no wallet signs here");
+  await waitFor(() => client.isFetching() === 0 && latest.seen?.walletPending === false && latest.seen?.unavailable === true, "the signer read answers: no wallet signs here");
   assert.equal(latest.seen?.reconnected, false, "the first tap reconnects");
   await act(async () => latest.seen?.reconnect());
   await waitFor(() => client.isMutating() === 0 && latest.seen?.reconnected === true, "the reconnect settles");

@@ -143,7 +143,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     try {
       await viewer.signOut();
     } catch {
-      if (!signedIn.current) return; // The session ended anyway: the effect below opened sign-in.
+      if (!signedIn.current) return; // The session ended anyway: the effect below opened, or will open, sign-in.
       // Still signed in: a menu sign-out later must not pop sign-in unasked.
       signInBy.current = signInDeadline(SIGN_IN_AFTER_FAILED_SIGN_OUT_MS);
       kitToast({
