@@ -3,13 +3,20 @@ import { encodeHomeRankSnapshot, homeRankKind, type HomeRankSnapshot, type HomeR
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { HOME_DEFAULT_QUERY, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
 import { isFillingCurve, readHomeDiscoverBase, selectHomeDiscoverPage, type HomeDiscoverBase, type HomeReadContext } from "./coins.ts";
 import { readHomeRecentVolumes } from "./dex-volume.ts";
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
-export type HomeRankSource = Readonly<{ snapshot: HomeRankSnapshot; asOf: AsOf; trendingSeed?: HomeCoinsPage }>;
+export type HomeRankSource = Readonly<{
+  snapshot: HomeRankSnapshot;
+  asOf: AsOf;
+  recentVolume?: ReadonlyMap<string, HomeRecentVolume>;
+  trendingSeed?: HomeCoinsPage;
+}>;
 
 /** Read rank and Home's slowest committed pipeline time from the same replica snapshot. */
 export async function readDiscoverRankSource(
@@ -17,7 +24,7 @@ export async function readDiscoverRankSource(
   context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume">,
   revision: number,
   window: HomeRankWindow = "1h",
-  sharedBase?: HomeDiscoverBase,
+  { sharedBase, seedTrending = false }: Readonly<{ sharedBase?: HomeDiscoverBase; seedTrending?: boolean }> = {},
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
@@ -26,12 +33,17 @@ export async function readDiscoverRankSource(
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeCurve: true,
   });
-  const { page, total } = selectHomeDiscoverPage(base, query, null);
-  const recentVolume = context.includeRecentVolume
-    ? await readHomeRecentVolumes(db, page.map(({ facts }) => facts)
-      .filter((facts) => isFillingCurve(facts) || facts.lifecycle === "migrated"), base.bounds, base.kinds)
-    : undefined;
-  const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
+  // The HTTP seed can show two more rows than the compact socket ranking.
+  const { page, total } = selectHomeDiscoverPage(base, seedTrending ? { ...query, limit: HOME_TRENDING_SEED_QUERY.limit } : query, null);
+  const trading = context.includeRecentVolume
+    ? page.filter(({ facts }) => isFillingCurve(facts) || facts.lifecycle === "migrated")
+    : [];
+  const volumeByType = await readHomeRecentVolumes(db, trading.map(({ facts }) => facts), base.bounds, base.kinds);
+  const recentVolume = new Map(trading.flatMap(({ coinType, facts }) => {
+    const volume = volumeByType.get(coinType);
+    return volume ? [[facts.presale_id ?? coinType, volume] as const] : [];
+  }));
+  const rows = page.slice(0, query.limit).map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;
     const market = base.dexVolumes?.get(candidate.coinType);
     const dex = market?.volume;
@@ -40,7 +52,7 @@ export async function readDiscoverRankSource(
     const amounts = ["trade_buy", "trade_sell", "presale_commit"].flatMap(kind => totalsOf(sides.filter(row => row.kind === kind)));
     const priced = amounts.flatMap(amount => amount.usd === null ? [] : [amount.usd]);
     const volume = dex ? dex.usd : priced.length ? priced.reduce(addDecimal) : null;
-    const shortVolume = recentVolume?.get(candidate.coinType);
+    const shortVolume = recentVolume.get(key);
     return {
       key, coin_type: candidate.coinType, ...coinLabel({ coinType: candidate.coinType, symbol: candidate.facts.symbol, name: candidate.facts.name }),
       icon_url: candidate.facts.icon_url || null, lifecycle: candidate.facts.lifecycle, venue: candidate.facts.venue, score: candidate.score,
@@ -56,7 +68,7 @@ export async function readDiscoverRankSource(
   });
   const snapshot: HomeRankSnapshot = { kind: homeRankKind(window), revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,
     presale_checkpoint: base.bounds.presaleCheckpoint, total, rows };
-  return { snapshot, asOf: base.asOf };
+  return { snapshot, asOf: base.asOf, ...(seedTrending && { recentVolume }) };
 }
 
 /** The one-shot projection can also compare historical source cuts. */
