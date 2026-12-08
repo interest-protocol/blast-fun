@@ -243,6 +243,11 @@
   user-select: none;
 }
 
+/* Touch screens raise every real button to 44px, so its placeholder matches. */
+@media (pointer: coarse) {
+  .buttonSkeleton { min-height: 44px; }
+}
+
 /* A pending title: the real words, unseen, so it wraps to the lines the settled title takes. */
 .titleSkeleton {
   border-radius: 0.25rem;

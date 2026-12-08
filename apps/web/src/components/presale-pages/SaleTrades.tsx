@@ -1,7 +1,7 @@
 "use client";
 
 import { hashKey, keepPreviousData, replaceEqualDeep, useQuery, type QueryClient } from "@tanstack/react-query";
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -255,14 +255,23 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   return useMemo(() => ({ data, isPending, isPlaceholderData, refetch, key }), [data, isPending, isPlaceholderData, refetch, key]);
 }
 
-const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{ filter: readonly [boolean, (hide: boolean) => void] }>) | null>(null);
+const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
+  filter: readonly [boolean, (hide: boolean) => void];
+  /** The trader has used the switch, so a read with nothing to hold yet still waits under it. */
+  touched: boolean;
+}>) | null>(null);
 
 const NO_FILTER = [true, () => {}] as const;
 
 export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresaleDetail["presale"]; children: ReactNode }>) {
   const [hideSmallTrades, setHideSmallTrades] = useState(true);
+  const [touched, setTouched] = useState(false);
+  const changeFilter = useCallback((hide: boolean) => {
+    setTouched(true);
+    setHideSmallTrades(hide);
+  }, []);
   const feed = useSaleTradeFeed(sale, hideSmallTrades);
-  const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, setHideSmallTrades] as const }), [feed, hideSmallTrades]);
+  const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, changeFilter] as const, touched }), [feed, hideSmallTrades, changeFilter, touched]);
   const { data } = read;
   const people = useMemo(() => data?.rows.flatMap(({ actor, event, position }): PersonTrade[] => {
     if (isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))) return [];
@@ -321,8 +330,10 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
-  const { isPending, isPlaceholderData: switching, refetch } = read;
-  if (isPending) return <TradeListSkeleton count={LIMIT} />;
+  const { isPending, isPlaceholderData, refetch, touched } = read;
+  // The first read holds the list's place; after the switch, even a read with nothing to hold waits under it.
+  if (isPending && !touched) return <TradeListSkeleton count={LIMIT} />;
+  const switching = isPlaceholderData || isPending;
   const retry = () => void refetch();
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
   if (view === "quiet") return <EmptyState title={NO_TRADES} />;
@@ -339,7 +350,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
  * in a window that traded, so its small trades are one tap away.
  */
 function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "quiet" | "retry" | "list" {
-  if (!data) return "retry";
+  if (!data) return switching ? "list" : "retry";
   return !listed && !switching && hideSmallTrades && !data.traded ? "quiet" : "list";
 }
 

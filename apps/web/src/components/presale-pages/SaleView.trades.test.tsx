@@ -361,6 +361,25 @@ test("a first read that fails shows under the switch, as a failure after the swi
   assert.ok(sale.filter(), "the switch stays above the failure");
 });
 
+test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const sale = await mountSale(t, async (path) => {
+    if (path.includes("min_trade_usd=1")) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  const filter = sale.filter();
+  assert.ok(filter, "the switch stays above the failure");
+  filter.focus();
+  await act(async () => filter.click());
+  assert.equal(sale.filter(), filter, "the switch stays while the other setting reads");
+  assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
+  assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
+  release();
+  await sale.settle();
+});
+
 test("after Show small trades, a failed read keeps the switch and its focus", async (t) => {
   const sale = await mountSale(t, (path) => path.includes("min_trade_usd=1") ? Response.json(quietPage(1)) : new Response(null, { status: 500 }));
   // Every trade of the window is under $1, and the read listed the whole window: say so.
