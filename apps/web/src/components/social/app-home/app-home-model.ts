@@ -447,10 +447,12 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
   // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
-  // A coin's first trade after a quiet day shows its move at once: the stream's trade count for the window proves it.
+  // A coin's first trade after a quiet day shows its move at once: the stream's trade count or a newer 5 min volume proves it.
   const volume = windowVolume(row, live, recentVolume);
-  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade.
-  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0;
+  // A newer count of trades in a window inside the day (DEX swaps or the tape), or volume in 5 min cut after
+  // the day read's DEX clock, is proof of a trade.
+  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0
+    || (Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > (row.dex_swaps?.to_ms ?? row.activity.to_ms));
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const change = windowChange(row, figures, live);
   return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume };
