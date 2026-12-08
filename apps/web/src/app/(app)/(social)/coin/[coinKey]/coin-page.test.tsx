@@ -38,6 +38,8 @@ const backendHandler = import.meta.resolve("@blast/server/private/coin-page.ts")
 const runtime = import.meta.resolve("@blast/server/modules/launchpad-coin/runtime.ts");
 const serverRead = import.meta.resolve("@blast/server/modules/launchpad-coin/read.ts");
 const initialMarket = import.meta.resolve("#web/modules/launchpad-coin/initial-market.ts");
+const serverConfig = import.meta.resolve("#web/lib/server-config.ts");
+const coinPageUrl = import.meta.resolve("./page.tsx");
 const SALE_TYPE = `0x${"12".repeat(32)}::sale::SALE`;
 const SALE_ID = `0x${"24".repeat(32)}`;
 const UNAVAILABLE_SALE_ID = `0x${"42".repeat(32)}`;
@@ -47,13 +49,21 @@ registerHooks({
       return {
         shortCircuit: true,
         url: `data:text/javascript,${encodeURIComponent(`
-          export const headers = async () => new Headers();
+          export const headers = async () => new Headers(globalThis.coinPageHeaders);
           export const cookies = async () => new Map(globalThis.coinPageChartControls
             ? [["blast-chart-controls", { value: globalThis.coinPageChartControls }]]
             : []);
         `)}`,
       };
     if (specifier === "server-only") return { shortCircuit: true, url: "data:text/javascript,export {}" };
+    if (specifier === "#web/lib/server-config.ts" && context.parentURL === coinPageUrl)
+      return {
+        shortCircuit: true,
+        url: `data:text/javascript,${encodeURIComponent(`
+          import { webConfig as configured } from ${JSON.stringify(serverConfig)};
+          export const webConfig = () => ({ ...configured(), canonicalDev: globalThis.coinPageCanonicalDev ?? false });
+        `)}`,
+      };
     if (specifier === "#web/lib/backend-api/coin-page.ts")
       return {
         shortCircuit: true,
@@ -533,6 +543,51 @@ test("the first quiet saved chart retains verified older trades, while a linked 
     delete testPage.coinPageMarketGate;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   }
+});
+
+test("only canonical Dev coin entry emits timing fields", async (t) => {
+  const tests = globalThis as {
+    coinPageMarket?: string;
+    coinPageHeaders?: Record<string, string>;
+    coinPageCanonicalDev?: boolean;
+  };
+  tests.coinPageMarket = fixture.origin;
+  tests.coinPageCanonicalDev = true;
+  t.after(() => {
+    delete tests.coinPageMarket;
+    delete tests.coinPageHeaders;
+    delete tests.coinPageCanonicalDev;
+  });
+
+  const events: Record<string, unknown>[] = [];
+  t.mock.method(console, "info", (line: unknown) => {
+    if (typeof line === "string" && line.includes('"metric":"launchpad.coin_entry"')) events.push(JSON.parse(line));
+  });
+  const navigate = async (host: string) => {
+    tests.coinPageHeaders = { host };
+    const screen = screenOf(await CoinPage(params(COIN_FIXTURE.launchId)));
+    const { chart, activity } = screen.props.slots;
+    assert.ok(isValidElement<{ initialSnapshot: Promise<unknown> }>(chart));
+    assert.ok(isValidElement<{ initialActivity: Promise<unknown> }>(activity));
+    await Promise.all([chart.props.initialSnapshot, activity.props.initialActivity]);
+  };
+
+  await navigate("dev.blast.fun");
+  assert.equal(events.length, 1);
+  const event = events[0]!;
+  assert.deepEqual(Object.keys(event).sort(), [
+    "at", "canonicalWaitMs", "chartMs", "chartSeeded", "chartWidened", "level", "metric",
+    "quoteMs", "quoteSeeded", "request", "setupMs", "shellReadWaitMs",
+  ]);
+  assert.equal(event.request, "document");
+  for (const field of ["canonicalWaitMs", "chartMs", "quoteMs", "setupMs", "shellReadWaitMs"]) {
+    assert.ok(typeof event[field] === "number" && Number.isFinite(event[field]), field);
+  }
+
+  await navigate("dev.blast.fun.example.com");
+  tests.coinPageCanonicalDev = false;
+  await navigate("dev.blast.fun");
+  assert.equal(events.length, 1);
 });
 
 test("a durable activity link opens Activity at its record, with the configured explorer", async () => {

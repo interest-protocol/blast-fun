@@ -112,14 +112,16 @@ test("the legacy Launches filter response is enabled only on Dev", () => {
   assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, false);
 });
 
-test("only canonical Dev selects the legacy default Home board", () => {
+test("only canonical Dev selects the legacy default Home board and canonical Dev gate", () => {
   const site = "https://dev.blast.fun";
   const canonical = { ...preview, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev", NEXT_PUBLIC_SITE_URL: site };
-  assert.equal(parseWebConfig(canonical).legacyDevHomeBoard, true);
-  assert.equal(parseWebConfig({ ...canonical, NEXT_PUBLIC_SITE_URL: "https://other.blast.fun" }).legacyDevHomeBoard, false);
-  assert.equal(parseWebConfig({ ...canonical, VERCEL_GIT_COMMIT_REF: "main" }).legacyDevHomeBoard, false);
-  assert.equal(parseWebConfig({ ...canonical, VERCEL_TARGET_ENV: "preview" }).legacyDevHomeBoard, false);
-  assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" }).legacyDevHomeBoard, false);
+  for (const key of ["legacyDevHomeBoard", "canonicalDev"] as const) {
+    assert.equal(parseWebConfig(canonical)[key], true);
+    assert.equal(parseWebConfig({ ...canonical, NEXT_PUBLIC_SITE_URL: "https://other.blast.fun" })[key], false);
+    assert.equal(parseWebConfig({ ...canonical, VERCEL_GIT_COMMIT_REF: "main" })[key], false);
+    assert.equal(parseWebConfig({ ...canonical, VERCEL_TARGET_ENV: "preview" })[key], false);
+    assert.equal(parseWebConfig({ ...production, NEXT_PUBLIC_SITE_URL: site, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" })[key], false);
+  }
 });
 
 test("reverse Bridge requires both flags and the exact dev site", () => {

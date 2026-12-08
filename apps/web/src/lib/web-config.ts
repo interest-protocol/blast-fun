@@ -66,6 +66,8 @@ export type WebConfig = Readonly<{
   legacyDevLaunchFilters: boolean;
   /** The canonical Dev backend currently serves the base 24-hour board only. */
   legacyDevHomeBoard: boolean;
+  /** The Dev custom environment on the dev branch with its canonical site origin. */
+  canonicalDev: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -92,6 +94,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
   const relay = parseRelayConfig(liveEnvironment);
   const presale = readPresaleConfig(environment);
   const bridge = readBridgeEnabled(environment) && !production;
+  const canonicalDev = target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun";
 
   return {
     relay,
@@ -109,7 +112,8 @@ export function parseWebConfig(environment: Environment): WebConfig {
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,
-    legacyDevHomeBoard: target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun",
+    legacyDevHomeBoard: canonicalDev,
+    canonicalDev,
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(liveEnvironment, relay),
     timingDrain: timingDrainConfig(environment),
