@@ -12,7 +12,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * `auth: "account"`, an account required, `Cache-Control: private, no-store`.
  *
  * - `GET /api/social/me/launches`: the account's unpublished drafts, most
- *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`).
+ *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`). A web request with
+ *   `resume=true` asks for the first full draft (or null).
  * - `GET /api/social/me/launches/{id}`: one draft (`LaunchDraftResponse`).
  * - `PUT /api/social/me/launches/{id}` `{ version, draft }`: creates at
  *   `version: 0` or replaces at the stored version; another version is
@@ -33,6 +34,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 /** Older web clients use a strict draft schema. They can only access drafts they can render. */
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
+
+export const LAUNCH_DRAFT_RESUME_PARAMETER = "resume";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -146,6 +149,8 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   })).readonly(),
   rules: launchRulesSchema,
 });
+
+export const launchDraftResumeSchema = z.strictObject({ draft: launchDraftResponseSchema.nullable() });
 
 export const launchPublishStepSchema = z.strictObject({
   kind: z.enum(LAUNCH_PUBLISH_STEPS), transaction: z.string().min(1),
