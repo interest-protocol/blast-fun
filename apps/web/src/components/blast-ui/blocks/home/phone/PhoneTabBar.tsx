@@ -33,7 +33,7 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
       <Button aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={`tab press ${styles.tab}`} onClick={onSwap}>
         <TabGlyph kind="swap" />
       </Button>
-      <Link aria-label="Launch a coin" className="tab-ln" href={launchHref} prefetch>
+      <Link aria-label="Launch a coin" className="tab-ln" data-header-launch="" href={launchHref} prefetch>
         <span aria-hidden="true" className="tab-ln-c"><LaunchPlus /></span>
       </Link>
       {onSearch ? (

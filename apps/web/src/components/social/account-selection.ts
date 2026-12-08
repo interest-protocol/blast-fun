@@ -8,6 +8,24 @@ export const accountSwitchSignal = accountSwitch.signal;
 
 export type AccountSession = "privy" | "wallet";
 
+// Share the verification lock across the wallet trigger and its neighboring controls.
+let verifyingSwitch = false;
+const switchListeners = new Set<() => void>();
+
+export function subscribeAccountSwitch(listener: () => void): () => void {
+  switchListeners.add(listener);
+  return () => { switchListeners.delete(listener); };
+}
+
+export function accountSwitchPending(): boolean {
+  return verifyingSwitch || accountSwitchSignal.aborted;
+}
+
+export function setAccountSwitchVerifying(verifying: boolean): void {
+  verifyingSwitch = verifying;
+  for (const listener of switchListeners) listener();
+}
+
 /** A non-secret preference. Authentication still requires the chosen session. */
 export function selectedAccountSession(cookie: string): AccountSession | null {
   const selection = cookie.split(";").map((part) => part.trim())
@@ -31,6 +49,7 @@ export function switchAccountSession(session: AccountSession): boolean {
     return false;
   }
   accountSwitch.abort();
+  setAccountSwitchVerifying(false);
   // Start the selected account with a fresh server render, query cache, and transaction forms.
   window.location.reload();
   return true;

@@ -5,10 +5,10 @@ import { readWalletSessionToken } from "@blast/core/modules/social/wallet-sign-i
 
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
-import type { HeaderSession } from "#web/components/social/use-header-session.ts";
+import type { HeaderProfileSeed, HeaderSession } from "#web/components/social/use-header-session.ts";
 import type { PrivyAccountSeed } from "#web/components/social/use-social-account.ts";
 
-type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed }>;
+type HeaderAccountRead = Readonly<{ session: HeaderSession; accountSeed?: PrivyAccountSeed; profileSeed?: HeaderProfileSeed }>;
 
 const SIGNED_OUT: HeaderAccountRead = { session: { signedIn: false, viewer: null, viewerLoading: false, viewerError: false } };
 const pageMeResponse = z.object({ account: socialMeResponseSchema.shape.account, privy: z.unknown().optional() });
@@ -51,7 +51,9 @@ export async function readHeaderSession(
   headers.delete("authorization");
   if (privyToken) headers.set("authorization", `Bearer ${privyToken}`);
   // Bun restores trusted SSR metadata only after verifying the separate read-only proof.
-  return readAccount(request, headers, readMe, privyEnabled, privyToken !== null);
+  // With Privy enabled, an unselected wallet cookie can coexist with a browser-only Privy session.
+  const explicitWallet = selection === "wallet" || !privyEnabled;
+  return readAccount(request, headers, readMe, { privyEnabled, sentPrivyToken: privyToken !== null, explicitWallet });
 }
 
 /** The me read within the header's wait; every outcome is timed (`recordWait`). */
@@ -59,8 +61,11 @@ async function readAccount(
   request: Request,
   headers: Headers,
   readMe: (request: Request) => Promise<Response>,
-  privyEnabled: boolean,
-  sentPrivyToken: boolean,
+  { privyEnabled, sentPrivyToken, explicitWallet }: Readonly<{
+    privyEnabled: boolean;
+    sentPrivyToken: boolean;
+    explicitWallet: boolean;
+  }>,
 ): Promise<HeaderAccountRead | null> {
   const startedMs = performance.now();
   const deadline = AbortSignal.timeout(HEADER_SESSION_TIMEOUT_MS);
@@ -80,14 +85,18 @@ async function readAccount(
     if (!account) return null;
     const session: HeaderSession = { signedIn: true, viewer: shellViewerOf(account), viewerLoading: false, viewerError: false };
     const proof = sentPrivyToken ? privyAccountReadProofSchema.safeParse(body.privy).data : undefined;
-    return proof && proof.expiresAtMs > Date.now()
-      ? { session, accountSeed: { ...proof, account } }
-      : { session };
+    const accountSeed = proof && proof.expiresAtMs > Date.now() ? { ...proof, account } : undefined;
+    return { session, accountSeed, profileSeed: profileSeedFor(account.avatar_url, accountSeed?.did, explicitWallet) };
   } catch (error) {
     const timedOut = error instanceof DOMException && error.name === "TimeoutError";
     recordWait(startedMs, timedOut ? "timeout" : (cutShort(request, deadline) ?? "failed"));
     return null;
   }
+}
+
+function profileSeedFor(avatarUrl: string | null, privyDid: string | undefined, explicitWallet: boolean): HeaderProfileSeed | undefined {
+  const sessionIdentity = privyDid ?? (explicitWallet ? "wallet" : null);
+  return sessionIdentity && avatarUrl ? { sessionIdentity, avatarUrl } : undefined;
 }
 
 /** Why the read ended early: the 1 s wait ran out, or the visitor left. */

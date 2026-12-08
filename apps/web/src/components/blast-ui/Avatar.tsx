@@ -1,9 +1,45 @@
 "use client";
 
+import { useState, type ComponentProps, type ReactNode } from "react";
+
 import { IdentityGradient } from "./IdentityGradient";
+import { SkeletonBox } from "./Skeleton";
 
 import styles from "./Avatar.module.css";
 import { useAvatarImage } from "./use-avatar-image";
+
+type AvatarPhotoProps = Pick<ComponentProps<"img">, "className" | "decoding" | "height" | "loading" | "width"> & Readonly<{
+  src: string;
+  onFailed: () => void;
+  placeholder?: ReactNode;
+  relaxedCrop?: boolean;
+}>;
+
+/** Keep the placeholder behind the photo so a server-rendered image can paint before hydration. */
+export function AvatarPhoto({ src, onFailed, placeholder, relaxedCrop, ...imageProps }: AvatarPhotoProps) {
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      {!ready ? placeholder : null}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        {...imageProps}
+        alt=""
+        data-photo-pending={placeholder && !ready ? "" : undefined}
+        data-relaxed-crop={relaxedCrop || undefined}
+        onError={onFailed}
+        onLoad={placeholder ? () => setReady(true) : undefined}
+        ref={(image) => {
+          if (!image?.complete) return;
+          if (!image.naturalWidth) onFailed();
+          else if (placeholder) setReady(true);
+        }}
+        referrerPolicy="no-referrer"
+        src={src}
+      />
+    </>
+  );
+}
 
 export type AvatarProps = Readonly<{ accountId: string; avatarUrl: string | null; size?: number }>;
 
@@ -23,22 +59,15 @@ export function Avatar({
 }: AvatarProps & Readonly<{ ring?: { edition: string; source: string }; relaxedCrop?: boolean }>) {
   const { image: src, onFailed: failed } = useAvatarImage(avatarUrl);
   const avatar = src ? (
-      // A remote avatar of any host; next/image would need every host configured.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        key={src}
-        ref={(image) => {
-          // An image that failed before hydration never fires onError.
-          if (image?.complete && image.naturalWidth === 0) failed();
-        }}
-        alt=""
+      <AvatarPhoto
         className={styles.avatar}
-        data-relaxed-crop={relaxedCrop || undefined}
         decoding="async"
         height={size}
+        key={src}
         loading="lazy"
-        onError={failed}
-        referrerPolicy="no-referrer"
+        onFailed={failed}
+        placeholder={relaxedCrop ? <SkeletonBox className={styles.photoPlaceholder} round /> : undefined}
+        relaxedCrop={relaxedCrop}
         src={src}
         width={size}
       />
