@@ -9,6 +9,7 @@ import {
 import { stripPrivateHeaders } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
 import { DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
+import { isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { relayConfig, type RelayConfig, type RelayUpstream } from "@blast/server/private/relay-config.ts";
 
@@ -20,6 +21,12 @@ type Dependencies = Readonly<{
 const DEV_HOME_BOARD_HEADERS_MS = 650;
 // A response that has started can use more of Home's 1 s first-render budget.
 const DEV_HOME_BOARD_TIMEOUT_MS = 900;
+
+function publishedHomeBoard(url: URL) {
+  if (isLiveLaunchesBoard(url)) return "launches";
+  if (isLiveTrendingSeed(url)) return "trending";
+  return null;
+}
 
 function unavailable(): Response {
   return Response.json(
@@ -37,6 +44,7 @@ function upstream(config: RelayConfig): RelayUpstream | null {
 }
 
 async function readDevHomeBoard(
+  boardType: "launches" | "trending",
   requestSignal: AbortSignal,
   call: (signal: AbortSignal) => Promise<Response>,
 ): Promise<Response | null> {
@@ -70,6 +78,7 @@ async function readDevHomeBoard(
     .catch(() => null);
   if ((!board || bodyReadAborted) && signal.aborted) outcome = requestSignal.aborted ? "cancelled" : "timeout";
   observeMetric("social.home.publisher_read", {
+    board: boardType,
     outcome,
     status,
     durationMs: Math.round(performance.now() - startedAt),
@@ -135,9 +144,10 @@ export function privateBackendRelay(
         fetch: bondingOriginAudit(request, dependencies.fetch, config.bondingAuditScope !== undefined),
       });
       const { devHomeBoard } = config;
-      if (purpose === "ssr-read" && devHomeBoard && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
+      const boardType = purpose === "ssr-read" && devHomeBoard && publishedHomeBoard(source);
+      if (boardType) {
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
-        const board = await readDevHomeBoard(request.signal, (signal) =>
+        const board = await readDevHomeBoard(boardType, request.signal, (signal) =>
           call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace));
         if (board) return board;
       }
