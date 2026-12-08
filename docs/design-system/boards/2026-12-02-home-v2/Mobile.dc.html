@@ -225,7 +225,8 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-14px;touch-action:manipulation;transform:none}
 .k-qbuy.m-qb svg{width:12px;height:12px}
 .m-qb::after{content:"";position:absolute;inset:-8px -6px}
-/* The wallet sheet's round close and back (.k-x, 36px, borrowed from the desktop board) reach 44px on a finger. */
+/* The wallet sheet's round close (.k-x, 36px, borrowed from the desktop board) reaches 44px on a finger; the
+   Bridge back is already 44px (#ws-sheet .ws-bk), so its reach is 52px. */
 .k-x{position:relative}
 .k-x::after{content:"";position:absolute;inset:-4px}
 /* The Withdraw address keeps its mono face at 16px on the phone: Safari zooms into a smaller input on focus. */
