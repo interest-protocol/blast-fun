@@ -112,6 +112,14 @@ test("the legacy Launches filter response is enabled only on Dev", () => {
   assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev" }).legacyDevLaunchFilters, false);
 });
 
+test("only canonical Dev selects the legacy default Home board", () => {
+  const target = { ...preview, VERCEL_TARGET_ENV: "dev" };
+  assert.equal(parseWebConfig({ ...target, VERCEL_GIT_COMMIT_REF: "dev" }).legacyDevHomeBoard, true);
+  assert.equal(parseWebConfig({ ...target, VERCEL_GIT_COMMIT_REF: "main" }).legacyDevHomeBoard, false);
+  assert.equal(parseWebConfig({ ...preview, VERCEL_GIT_COMMIT_REF: "dev" }).legacyDevHomeBoard, false);
+  assert.equal(parseWebConfig({ ...production, VERCEL_TARGET_ENV: "dev", VERCEL_GIT_COMMIT_REF: "dev" }).legacyDevHomeBoard, false);
+});
+
 test("reverse Bridge requires both flags and the exact dev site", () => {
   const dev = { ...preview, NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun", NEXT_PUBLIC_MAYAN_BRIDGE_ENABLED: "1" };
   const reverse = { NEXT_PUBLIC_MAYAN_BRIDGE_OUT_DEV: "1" };

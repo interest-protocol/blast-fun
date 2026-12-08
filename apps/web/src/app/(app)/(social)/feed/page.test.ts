@@ -6,7 +6,7 @@ import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@bl
 
 const fixture = "blast.test.appHomeRequest";
 type Mode = "missing" | "legacy" | "fail" | "hang";
-const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, mode: "missing" as Mode };
+const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -28,6 +28,9 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
       }
       if (specifier === "next/server" && context.parentURL?.includes("/(social)/feed/")) {
         return localModule("export async function connection() {}");
+      }
+      if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/social-reads.ts")) {
+        return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard }; }`);
       }
       if (specifier === "#web/lib/launch-flags.server.ts") {
         return localModule("export async function requestLaunchFlags() { return { trading: true }; }");
@@ -61,6 +64,10 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.mode = "legacy";
     await Home();
     assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);
+    state.legacyBoard = true;
+    await Home();
+    assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "Dev's current backend supports the base board");
+    state.legacyBoard = false;
     state.mode = "missing";
 
     state.cookie = saved({ window: "5m", view: "grid" });
