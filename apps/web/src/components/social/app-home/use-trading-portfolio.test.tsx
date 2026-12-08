@@ -125,8 +125,13 @@ test("a signer the account does not list: background rechecks keep it steady; th
   assert.equal(latest.seen?.reconnected, false);
 });
 
-test("a ready account with no wallets: the reconnect reads again, then asks to sign in again", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => Response.json({}));
+for (const [name, wallets, identity] of [
+  ["a ready account with no wallets", [], null],
+  ["a signer read that names no signer", [{ kind: "external", address: `0x${"e".repeat(64)}` }], { address: null }],
+] as const) test(`${name}: the reconnect reads again, then asks to sign in again`, async (t) => {
+  const { fixtureWallet } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) =>
+    Response.json(identity && String(url) === "/api/social/me/wallet?identity=1" ? { ...fixtureWallet("sponsored"), ...identity, coins: null } : {}));
   const latest: { seen?: ReturnType<typeof useHomeWalletIdentity> } = {};
   function Probe() {
     const identity = useHomeWalletIdentity();
@@ -139,11 +144,11 @@ test("a ready account with no wallets: the reconnect reads again, then asks to s
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider callsign="kai" signedIn>
-    <SocialAccountContext value={{ status: "ready", account: { account_id: "acct", wallets: [] } as never, refresh() {} }}>
+    <SocialAccountContext value={{ status: "ready", account: { account_id: "acct", wallets } as never, refresh() {} }}>
       <Probe />
     </SocialAccountContext>
   </SocialViewerProvider>)));
-  assert.equal(latest.seen?.unavailable, true);
+  await waitFor(() => client.isFetching() === 0 && latest.seen?.unavailable === true, "the signer read settles: no wallet signs here");
   assert.equal(latest.seen?.reconnected, false, "the first tap reconnects");
   await act(async () => latest.seen?.reconnect());
   await waitFor(() => client.isMutating() === 0 && latest.seen?.reconnected === true, "the reconnect settles");

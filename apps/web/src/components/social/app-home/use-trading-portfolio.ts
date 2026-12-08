@@ -37,9 +37,9 @@ export function useHomeWalletIdentity(enabled = true) {
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
-  // The account is ready and the signer read succeeded, yet the account does not list that signer.
-  // Only that is fixed by a fresh sign-in; a failed read or an account error stays a reconnect.
-  const unlisted = lookUpSigner && status === "ready" && identity.isSuccess && Boolean(signer) && !verified;
+  // The account is ready and the signer read succeeded, yet it names no signer the account lists (or
+  // no signer at all). Only that is fixed by a fresh sign-in; a failed read or an account error stays a reconnect.
+  const unlisted = lookUpSigner && status === "ready" && identity.isSuccess && !verified;
   // What a fresh sign-in fixes and reading again does not: an unlisted signer, or a ready account with no wallet.
   const signInFixes = unlisted || (active && status === "ready" && walletCount === 0);
   // A signer the account does not list, or a failed read: the trader's tap reads both again, so a

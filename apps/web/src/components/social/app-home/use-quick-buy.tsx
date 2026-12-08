@@ -142,8 +142,9 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
       return;
     }
     if (!isCurrentViewer()) return;
-    // Armed before the call: a sign-out that throws after the session ended still opens sign-in.
-    signInBy.current = signInDeadline(SIGN_IN_AFTER_SIGN_OUT_MS);
+    // Armed with no deadline while the sign-out runs, however long it takes: a signed-out render
+    // meanwhile opens sign-in, and so does a sign-out that throws after the session ended.
+    signInBy.current = Number.POSITIVE_INFINITY;
     try {
       await viewer.signOut();
     } catch {
@@ -158,8 +159,12 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
       }, { id: "quick-buy-wallet", duration: Infinity });
       return;
     }
-    // Still signed in: the effect below opens sign-in on the signed-out render. Disarmed: it already did.
-    if (signedIn.current || signInBy.current === 0) return;
+    if (signInBy.current === 0) return; // The signed-out render already opened sign-in.
+    if (signedIn.current) {
+      // Signed out, not yet rendered: the effect below opens sign-in once it does, within the window.
+      signInBy.current = signInDeadline(SIGN_IN_AFTER_SIGN_OUT_MS);
+      return;
+    }
     signInBy.current = 0;
     openSignIn();
   };
