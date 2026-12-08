@@ -35,7 +35,7 @@ export const HOME_LANES_PUBLISH_MS = 10_000;
 /** The lanes key lapses this long after the publisher's last pass: hints processes then call their lanes stale. */
 export const HOME_LANES_FRESH_MS = 6 * HOME_LANES_PUBLISH_MS;
 /** How often a hints process sends each changed lane. */
-export const HOME_LANE_FLUSH_MS = 500;
+export const HOME_LANE_FLUSH_MS = 200;
 /**
  * The most coins one lane holds: the union of its four windows. New and Graduating are the same
  * coins in every window (20); Graduated ranks by window, so its union can reach 80.
