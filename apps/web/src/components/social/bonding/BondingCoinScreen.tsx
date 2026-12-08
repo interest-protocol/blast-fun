@@ -533,16 +533,23 @@ function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; 
 }
 
 /** The coin's address, creator, creation date, Explorer link and description, each only where the coin has it. */
-function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null }: Readonly<{
-  coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
+/**
+ * `pending`: the date and description are still on their way from a client read, so their places are held at their
+ * size and nothing beside them moves when they land.
+ */
+function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null, pending = false }: Readonly<{
+  coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode; pending?: boolean;
 }>) {
   const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
+  const createdHeld = pending && createdAt == null;
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
-    {byline || createdAt != null ? <span className={styles.headerExtra}>{byline}
+    {byline || createdAt != null || createdHeld ? <span className={styles.headerExtra}>{byline}
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+      {createdHeld && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
     </span> : null}
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
+    {pending && !description && <span className={styles.headerDescription} aria-hidden="true"><SkeletonText>Description</SkeletonText></span>}
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
     {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel={creator ? "Token details: creator, creation date and description" : "Token details: creation date and description"}><InfoIcon /></InspectValue></span>}
   </>;
@@ -637,8 +644,17 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     pending: sourcePending || fdvPending !== undefined,
     asOf,
     /** When the coin launched, where Home knows it. */
-    launchedAt: coin?.launched_ms ?? null,
+    launchedAt: useKeptLaunch(coinType, coin?.launched_ms),
+    /** Home's first read of the coin is still on its way. */
+    launchPending: coinType !== null && coin === null && isLoading,
   };
+}
+
+/** The launch time a read carried, kept when a later read comes without it (its optional source failed). */
+function useKeptLaunch(coinType: string | null, launchedMs: number | null | undefined): number | null {
+  const [kept, setKept] = useState<Readonly<{ coinType: string | null; at: number }> | null>(null);
+  if (launchedMs != null && (kept?.coinType !== coinType || kept.at !== launchedMs)) setKept({ coinType, at: launchedMs });
+  return launchedMs ?? (kept?.coinType === coinType ? kept.at : null);
 }
 
 /**
@@ -796,7 +812,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamEnabled={liveScreen} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description} />} showCurrency={!major} />}
+                metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
+                  pending={homeMarket.launchPending || discovery.isLoading} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
             </ChartMarketCapSupply>
             <Card title="Trades">

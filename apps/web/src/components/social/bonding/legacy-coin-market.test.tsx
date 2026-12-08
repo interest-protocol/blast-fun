@@ -878,6 +878,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
     }],
     missing: [], clock_ms: now, window: "24h" as const, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
   };
+  const homeRead = Promise.withResolvers<void>();
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const url = new URL(String(input), window.location.origin);
     if (url.pathname.endsWith("/candles")) return Response.json({
@@ -888,7 +889,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
         volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
       }],
     });
-    if (url.pathname === "/api/social/home/coins") return Response.json(home);
+    if (url.pathname === "/api/social/home/coins") {
+      await homeRead.promise;
+      return Response.json(home);
+    }
     if (url.pathname !== "/api/launchpad/discovery") return Response.json({}, { status: 404 });
     return Response.json({
       view: "graduated",
@@ -904,6 +908,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(async () => {
+    homeRead.resolve();
     await act(async () => root.unmount());
     window.localStorage.removeItem("blast.coin-chart.unit");
     client.clear();
@@ -911,7 +916,11 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
     <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
   } />)));
-  await act(async () => settleQueries(client));
+  // While Home's read is on its way, the launch date's place is held at its size: the Explorer link beside it stays put.
+  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
+  assert.ok(held(), "the launch date's place is held");
+  await act(async () => { homeRead.resolve(); await settleQueries(client); });
+  await waitFor(() => !held(), "the held place gives way to the date");
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
   // The move beside the market cap, as a bonding coin's header has it.
   const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
