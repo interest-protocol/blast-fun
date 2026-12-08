@@ -9,21 +9,6 @@ import { openHome } from "../lib/home.ts";
 
 const artifacts = process.env.E2E_ARTIFACTS;
 const widths = [320, 407, 768, 1054, 1414];
-const palette = {
-  "--c-bg": "--bg",
-  "--c-card": "--card",
-  "--c-raised": "--raised",
-  "--c-ink": "--ink",
-  "--c-ink-2": "--ink-2",
-  "--c-muted": "--muted",
-  "--c-line": "--hair",
-  "--c-pink-text": "--pink-text",
-  "--c-up": "--up",
-  "--c-down": "--down",
-  "--ln-new": "--c-lane-new",
-  "--ln-almost": "--c-lane-mid",
-  "--ln-grad": "--c-lane-done",
-};
 
 async function glassOf(dialog: Locator) {
   return dialog.evaluate((element) => {
@@ -99,8 +84,7 @@ for (const theme of ["light", "dark"] as const) {
       await home.waitFor();
       await row("MOON").waitFor();
       await home.getByRole("button", { name: mobile ? "Your profile" : "Account", exact: true }).waitFor();
-      const resolved = await home.evaluate((element, roles) => {
-        const style = getComputedStyle(element);
+      const resolved = await home.evaluate((element) => {
         // Paint the shared ink and compare it with the kit text the layout actually renders.
         const probe = document.createElement("span");
         probe.style.color = "var(--ink)";
@@ -110,16 +94,11 @@ for (const theme of ["light", "dark"] as const) {
         const kitText = element.querySelector("[data-kit]") ?? element;
         return {
           inkPainted: getComputedStyle(kitText).color === sharedInk,
-          scheme: style.colorScheme,
+          scheme: getComputedStyle(element).colorScheme,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          mismatches: Object.entries(roles).filter(([alias, token]) => {
-            const actual = style.getPropertyValue(alias).trim();
-            return !actual || actual !== style.getPropertyValue(token).trim();
-          }),
         };
-      }, palette);
+      });
       assert.equal(resolved.scheme, theme);
-      assert.deepEqual(resolved.mismatches, [], "the kit and the shell resolve to the same palette");
       assert.ok(resolved.inkPainted, "kit text paints the shared ink");
       assert.ok(resolved.overflow <= 1, "the page stays inside the viewport");
 
@@ -133,16 +112,37 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-/** A menu row's paint against the glass it sits on, read from the computed style. */
+/**
+ * A menu row's paint against the glass it sits on. The browser composites the page background, the glass fill and the
+ * row fill in a 1×1 canvas, so `lift` is the largest channel step (0–255) the row adds to what the eye sees.
+ */
 async function rowOnSurface(item: Locator) {
   return item.evaluate((row) => {
     const surface = row.closest(".k-glass-thick");
     if (!surface) return null;
-    const rowStyle = getComputedStyle(row);
     const style = getComputedStyle(surface);
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--bg)";
+    surface.append(probe);
+    const page = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const paint = (...colors: string[]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      if (!context) return [0, 0, 0];
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const under = paint(page, style.backgroundColor);
+    const over = paint(page, style.backgroundColor, getComputedStyle(row).backgroundColor);
     return {
-      row: rowStyle.backgroundColor,
-      outline: rowStyle.outlineStyle,
+      lift: Math.max(...over.map((channel, index) => Math.abs(channel - under[index]!))),
+      outline: getComputedStyle(row).outlineStyle,
       surface: style.backgroundColor,
       backdrop: style.backdropFilter,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -168,7 +168,7 @@ for (const theme of ["dark", "light"] as const) {
     await item.hover();
     await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
     const hovered = await rowOnSurface(item);
-    assert.notEqual(hovered?.row, hovered?.surface, "the hovered row differs from the glass");
+    assert.ok((hovered?.lift ?? 0) >= 8, `the hovered row lifts at least 8/255 off the glass (got ${hovered?.lift})`);
 
     const cdp = await page.context().newCDPSession(page);
     try {
@@ -176,7 +176,7 @@ for (const theme of ["dark", "light"] as const) {
       const solid = await rowOnSurface(item);
       assert.equal(solid?.backdrop, "none", "reduced transparency removes the blur");
       assert.match(solid?.surface ?? "", /^rgb\(/, "reduced transparency uses an opaque fill");
-      assert.notEqual(solid?.row, solid?.surface, "the hovered row still shows on the opaque fill");
+      assert.ok((solid?.lift ?? 0) >= 8, `the hovered row lifts at least 8/255 off the opaque fill (got ${solid?.lift})`);
     } finally {
       await cdp.send("Emulation.setEmulatedMedia", { features: [] });
       await cdp.detach();

@@ -187,7 +187,8 @@
   margin: 0.5rem -1rem -1rem;
   padding: 0.5rem 1rem 1rem;
   border-top: 1px solid var(--hair);
-  background: var(--card);
+  /* The popover is glass: the opaque companion matches it where the card would draw a band. */
+  background: var(--glass-solid);
 }
 @media (hover: hover) and (pointer: fine) {
   a.event:hover {

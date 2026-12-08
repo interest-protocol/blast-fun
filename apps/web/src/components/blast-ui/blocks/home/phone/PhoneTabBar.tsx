@@ -26,7 +26,7 @@ export type PhoneTabBarProps = Readonly<{
 /** The floating five-icon navigation bar. Each icon has a 48 px tall touch target. */
 export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHref, onSwap, swapOpen = false, profile }: PhoneTabBarProps) {
   return (
-    <Glass aria-label="Main" className={styles.bar} render={<nav />} weight="thick">
+    <Glass aria-label="Main" className={`glass-bar ${styles.bar}`} render={<nav />} weight="thick">
       <Link aria-current={current === "home" ? "page" : undefined} aria-label="Home" className={`tab press ${styles.tab}`} href={homeHref}>
         <TabGlyph current={current === "home"} kind="home" />
       </Link>

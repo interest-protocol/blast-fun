@@ -34,8 +34,9 @@ const base = read("./blast-ui.css");
 const TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
 const CONTRAST = "(prefers-contrast: more)";
 const CONTRAST_DARK = "(prefers-contrast: more) and (prefers-color-scheme: dark)";
-const LIGHT = "--muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4;";
-const DARK = "--muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967;";
+// Faint ink on glass (--glass-faint) takes the same raised value as the page's faint ink.
+const LIGHT = "--muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4;";
+const DARK = "--muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967;";
 const SOLID = "--glass: var(--bg); --glass-card: var(--card);";
 const NO_BLUR = "[data-blast-ui] *, [data-blast-ui] *::before, [data-blast-ui] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }";
 const EDGE = "outline: 1px solid var(--hair-2); outline-offset: -1px;";

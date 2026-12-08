@@ -52,10 +52,11 @@
 .dots { display:flex; }
 .dots > span { width:0.75rem; height:0.75rem; border-radius:50%; background:var(--info); }
 .dots > span + span { margin-left:-0.25rem; background:var(--pink-text); }
-/* Done is the one shared secondary button, in a footer that stays in reach when the popover scrolls on a short screen (Blast mode audit 27, 2026-10-28). */
-.footer { position:sticky; bottom:calc(-1 * var(--s4)); display:flex; justify-content:flex-end; margin:var(--s5) calc(-1 * var(--s4)) calc(-1 * var(--s4)); padding:var(--s3) var(--s4) var(--s4); border-top:1px solid var(--hair); background:var(--card); }
+/* Done is the one shared secondary button, in a footer that stays in reach when the popover scrolls on a short screen (Blast mode audit 27, 2026-10-28).
+   The popover is glass, so the footer and its fade use the opaque glass companion, not the card. */
+.footer { position:sticky; bottom:calc(-1 * var(--s4)); display:flex; justify-content:flex-end; margin:var(--s5) calc(-1 * var(--s4)) calc(-1 * var(--s4)); padding:var(--s3) var(--s4) var(--s4); border-top:1px solid var(--hair); background:var(--glass-solid); }
 @media (pointer:coarse) { .footer > button { min-height:44px; min-width:44px; } }
 /* More below: a fade above the sticky footer says the list goes on instead of cutting a row mid-word (audit F38).
    It sits in the footer's top margin, so at the end of the list it covers only space. */
-.footer::before { content:""; position:absolute; inset-inline:0; bottom:calc(100% + 1px); height:var(--s5); background:linear-gradient(transparent,var(--card)); pointer-events:none; }
+.footer::before { content:""; position:absolute; inset-inline:0; bottom:calc(100% + 1px); height:var(--s5); background:linear-gradient(transparent,var(--glass-solid)); pointer-events:none; }
 .option:has(input:disabled) > :not(input,[data-ui-checkbox]) { color:var(--muted); }
