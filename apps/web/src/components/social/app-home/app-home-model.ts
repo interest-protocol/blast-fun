@@ -14,6 +14,7 @@ import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketV
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
+import { traderHealthOf, type QuoteRate, type TraderHealth } from "./trader-stats.ts";
 
 /**
  * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
@@ -33,6 +34,30 @@ export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
 export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
 export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
+
+/**
+ * Every window the Home chooser can offer, in order. Jose (2026-12-08) set the chooser to 1m, 5m,
+ * 1h, 6h and 24h; his ruling overrides trader-arcade's limit of four choices for this one control.
+ */
+export const HOME_WINDOW_CHOICES = ["1m", "5m", "1h", "6h", "24h"] as const;
+export type HomeWindowChoice = (typeof HOME_WINDOW_CHOICES)[number];
+
+/**
+ * Whether the live feed reports the 1-minute window. Nothing computes it yet (the indexer and the
+ * lane feed own it), so 1m stays hidden; flip this to the feed's own signal when it ships.
+ */
+export function feedHasOneMinute(): boolean {
+  return false;
+}
+
+/** The chooser's windows: those the reads answer, plus 1m once the feed reports it. */
+export function homeWindowChoices(available: readonly string[] = TRENDING_WINDOWS, oneMinute = feedHasOneMinute()): readonly HomeWindowChoice[] {
+  return HOME_WINDOW_CHOICES.filter((window) => window === "1m" ? oneMinute : available.includes(window));
+}
+
+export function isTrendingWindow(value: string): value is TrendingWindow {
+  return (TRENDING_WINDOWS as readonly string[]).includes(value);
+}
 
 /** The tabs with Filters: every list but Posts. */
 export const FILTER_TABS = ["launches", "trending", "following"] as const;
@@ -288,6 +313,8 @@ export type LiveFigures = Readonly<{
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
   asOfMs: number | null;
+  /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
+  health?: TraderHealth;
 }>;
 
 export type LiveInputs = Readonly<{
@@ -301,6 +328,8 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
+  /** Dollars per whole quote coin (SUI), which turns the feed's net flow and fees into dollars; absent hides them. */
+  quoteUsd?: number | null;
   nowMs?: number;
   rank?: Readonly<{ window: TrendingWindow; clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
@@ -442,7 +471,11 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withStat(row, figures, live.stat);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume };
+  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume, health: traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, quoteRate(row, live.quoteUsd)) };
+}
+
+function quoteRate(row: AppHomeCoin, usd: number | null | undefined): QuoteRate {
+  return usd != null && usd > 0 && row.quote ? { decimals: row.quote.decimals, usd } : null;
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {

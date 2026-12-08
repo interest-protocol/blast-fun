@@ -110,3 +110,70 @@
 .track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
 .track::-webkit-progress-value { background: var(--ring, #98989F); }
 .track::-moz-progress-bar { background: var(--ring, #98989F); }
+
+/*
+ * Trader data. The creator line and the stat block are new rows, so the picture gives back
+ * exactly their height and the card keeps its size: the square loses one creator line and one or
+ * two stat rows (each 1rem plus the column's .125rem gap, the block's .25rem top margin).
+ */
+.body { container-type: inline-size; }
+.body:has(> .creator) { --creator-row: 1.125rem; }
+.body:has(> .statGrid) { --stat-rows: 1.375rem; }
+.body:has(> .statGrid > :nth-child(3)) { --stat-rows: 2.4375rem; }
+.body > .art.art {
+  aspect-ratio: auto;
+  block-size: calc(100cqi - var(--creator-row, 0rem) - var(--stat-rows, 0rem));
+}
+
+.creator {
+  display: flex;
+  align-items: center;
+  gap: .3125rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.creator > b {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-ink-2, #D1D1D6);
+  font-weight: 500;
+}
+.creator > :global(.lr2-cp) { flex: none; }
+
+.fact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .1875rem;
+}
+.fact > svg,
+.stat > svg { flex: none; opacity: .85; }
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: .5rem;
+  row-gap: .0625rem;
+  margin-block-start: .25rem;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.stat > [aria-hidden] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.stat b { color: var(--c-ink-2, #D1D1D6); font-weight: 500; }
+.stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
+.stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
+.stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }

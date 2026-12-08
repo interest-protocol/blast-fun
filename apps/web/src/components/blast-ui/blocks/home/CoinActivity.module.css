@@ -24,3 +24,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The First buy cue: the pink of the ⚡, a word and the bolt; as a button it is the card's buy. */
+[data-blast-ui] .firstBuy {
+  display: inline-flex;
+  align-items: center;
+  gap: .1875rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-pink-text, #FF80B8);
+  font: inherit;
+  font-weight: 600;
+}
+[data-blast-ui] button.firstBuy {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  cursor: pointer;
+}
+[data-blast-ui] button.firstBuy::after { content: ""; position: absolute; inset: -.375rem -.25rem; }
+[data-blast-ui] button.firstBuy:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: 2px; border-radius: var(--rd-xs, 4px); }

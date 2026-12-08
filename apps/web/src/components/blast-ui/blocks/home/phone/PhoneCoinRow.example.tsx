@@ -43,36 +43,36 @@ export const WORST_PHONE: readonly PhoneCoin[] = [
   { key: "w-long", href: "#w-long", symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition",
     logo: null, kind: "bonding", progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" },
     age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true, spark: [0, 9, 4, 25],
-    creator: { name: "averyveryverylongcreatorhandle2026", avatar: null }, tone: "warn" },
+    creator: { name: "@averyveryverylongcreatorhandle2026", avatar: null }, tone: "warn" },
   // One letter, and a logo that 404s: the tile must fall back to the letter.
   { key: "w-one", href: "#w-one", symbol: "X", name: "A", logo: "/worst-case-logo-404.png", kind: "bonding", progress: 100,
     priceUsd: "0.5", marketCap: "$0", change: { text: "0.0%", dir: "flat" }, age: "1d", links: {}, hot: false, verified: false,
-    creator: { name: "jo", avatar: null }, tone: "cyan" },
+    creator: { name: "@jo", avatar: null }, tone: "cyan" },
   // Pure emoji, as memecoin metadata often is.
   { key: "w-emoji", href: "#w-emoji", symbol: "\ud83e\udd8a\ud83d\ude80", name: "\ud83e\udd8a\ud83d\ude80\ud83d\udc8e\ud83d\ude4c", logo: null, kind: "bonding", progress: 42,
     priceUsd: "0.0000094", marketCap: "$9.4K", change: { text: "+6.0%", dir: "up" }, age: "3m", links: { x: "#x" }, hot: false,
-    verified: false, spark: [0, 12, 3, 25], creator: { name: "\ud83e\udd8a\ud83d\ude80", avatar: null }, tone: "violet" },
+    verified: false, spark: [0, 12, 3, 25], creator: { name: "@\ud83e\udd8a\ud83d\ude80", avatar: null }, tone: "violet" },
   // CJK and Arabic (RTL).
   { key: "w-cjk", href: "#w-cjk", symbol: "\u67f4\u72ac", name: "\u67f4\u72ac\u30b3\u30a4\u30f3", logo: null, kind: "bonding", progress: 12,
     priceUsd: "0.0000064", marketCap: "$6.4K", change: { text: "\u22121.8%", dir: "down" }, age: "5h", links: { x: "#x" }, hot: true,
-    verified: false, spark: [25, 8, 10, 0], creator: { name: "\u738b\u79c0\u82f1", avatar: null }, tone: "neutral" },
+    verified: false, spark: [25, 8, 10, 0], creator: { name: "@\u738b\u79c0\u82f1", avatar: null }, tone: "neutral" },
   { key: "w-rtl", href: "#w-rtl", symbol: "\u0642\u0645\u0631", name: "\u0639\u0645\u0644\u0629 \u0627\u0644\u0642\u0645\u0631 \u0627\u0644\u0630\u0647\u0628\u064a", logo: null, kind: "bonding",
     progress: 88, priceUsd: "0.0000071", marketCap: "$7.1K", change: { text: "+2.0%", dir: "up" }, age: "6h", links: { x: "#x", web: "#web" },
-    hot: false, verified: true, spark: [0, 20, 9, 25], creator: { name: "\u0646\u0648\u0631 \u0627\u0644\u0647\u062f\u0649", avatar: null }, tone: "cyan" },
+    hot: false, verified: true, spark: [0, 20, 9, 25], creator: { name: "@\u0646\u0648\u0631 \u0627\u0644\u0647\u062f\u0649", avatar: null }, tone: "cyan" },
   // Forty characters with no space and nowhere to break.
   { key: "w-nobreak", href: "#w-nobreak", symbol: "UNSTOPPABLEMEMECOIN", name: "unstoppablememecoinsupercyclewagmi202612",
     logo: null, kind: "bonding", progress: 31, priceUsd: "0.0000171", marketCap: "$17.1K", change: { text: "+11.8%", dir: "up" },
     age: "7h", links: { x: "#x", web: "#web" }, hot: false, verified: false, spark: [0, 5, 18, 25],
-    creator: { name: "unstoppablememecoindeployer2026", avatar: null }, tone: "warn" },
+    creator: { name: "@unstoppablememecoindeployer2026", avatar: null }, tone: "warn" },
   // Both ends of the scale.
   { key: "w-huge", href: "#w-huge", symbol: "ASTRO", name: "Astronomical", logo: null, kind: "bonding", progress: 99.9,
     priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9,999,999%", dir: "up" }, age: "1,284h",
     links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true, spark: [0, 1, 12, 25],
-    creator: { name: "a", avatar: null }, tone: "warn" },
+    creator: { name: "@a", avatar: null }, tone: "warn" },
   // A total loss, and a creator picture that 404s.
   { key: "w-zero", href: "#w-zero", symbol: "RUGGED", name: "Rugged", logo: null, kind: "bonding", progress: 0.4,
     priceUsd: "0", marketCap: "$0", change: { text: "\u2212100.0%", dir: "down" }, age: "2d", links: {}, hot: false, verified: false,
-    spark: [25, 20, 5, 0], creator: { name: "brokenpicture", avatar: "/worst-case-avatar-404.png" }, tone: "neutral" },
+    spark: [25, 20, 5, 0], creator: { name: "@brokenpicture", avatar: "/worst-case-avatar-404.png" }, tone: "neutral" },
 ];
 
 /** The same coins as the Graduated lane draws them: no ring, name first, ticker and price. */

@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useContext, useEffect, useRef, type RefObject } from "react";
+import { useContext, useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
@@ -15,6 +15,10 @@ import { tileTone } from "../../../kit/Tile.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { CoinActivity } from "../CoinActivity.tsx";
+import { phoneStatLines } from "../coin-stats.ts";
+import { CreatorBall } from "../desktop/DesktopCoinCard.tsx";
+import { StatIcon } from "../StatIcon.tsx";
+import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -48,7 +52,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
   const logo = coinLogoUrl(coin.logo, undefined, images.failed);
   useShake(wrap, bought);
   return (
-    <div className="lg-cw" ref={wrap}>
+    <div className={`lg-cw ${styles.card}`} ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
           {logo ? (
@@ -68,15 +72,20 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
         <span className={`lg-sub ${styles.byline}`}>
-          <span className={styles.identity}>
-            {coin.symbol}
-            {coin.creator ? ` · @${coin.creator.name}` : null}
-          </span>
+          <span className={styles.identity}>{coin.symbol}</span>
           <HolderCount change={coin.holderChange} count={coin.holders} />
         </span>
+        {coin.creator ? (
+          <span className={`lg-sub ${styles.creator}`}>
+            <CreatorBall creator={coin.creator} />
+            <span aria-hidden="true" className={styles.identity}>{coin.creator.name}</span>
+            <span className="vh">{coin.creator.say ?? `by ${coin.creator.name}`}</span>
+          </span>
+        ) : null}
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
         <CoinActivity activity={coin.activity} />
       </Link>
+      <CardStats coin={coin} />
       {quickBuy ? <CardQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} /> : null}
     </div>
   );
@@ -103,6 +112,41 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
         </svg>
       </span>
     </Button>
+  );
+}
+
+/**
+ * The card's `Stats` toggle and the list it opens in place, one line per stat. It sits outside the
+ * card's link, like the bolt, and is left out when the coin has nothing to show. No height
+ * animation: the list simply appears, so Reduce Motion needs no special case.
+ */
+function CardStats({ coin }: Readonly<{ coin: PhoneCoin }>) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const lines = phoneStatLines(coin);
+  if (lines.length === 0) return null;
+  return (
+    <>
+      <button aria-controls={id} aria-expanded={open} aria-label={`Stats for ${coin.name}`} className={styles.statsToggle} type="button" onClick={() => setOpen((was) => !was)}>
+        <StatIcon kind="top10" />
+        <span>Stats</span>
+        <svg aria-hidden="true" className={styles.chevron} fill="none" height="10" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 12 12" width="10">
+          <path d="m3 4.5 3 3 3-3" />
+        </svg>
+      </button>
+      <ul className={`num ${styles.statList}`} hidden={!open} id={id}>
+        {lines.map((line) => (
+          <li data-sold={line.sold || undefined} key={line.key}>
+            <StatIcon kind={line.icon} />
+            {line.sold ? <span aria-hidden="true">{line.text}</span> : <>
+              <span aria-hidden="true">{line.word}</span>
+              <b aria-hidden="true" data-tone={line.tone}><LiveRollText text={line.text} /></b>
+            </>}
+            <span className="vh">{line.say}</span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

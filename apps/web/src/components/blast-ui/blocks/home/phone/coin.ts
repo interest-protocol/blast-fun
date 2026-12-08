@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
+import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 
 /**
  * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
@@ -42,11 +43,13 @@ export type PhoneCoin = Readonly<{
   verified: boolean;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
-  /** Who launched it: `name` is the handle shown after "@". */
-  creator?: Readonly<{ name: string; avatar: string | null }>;
+  /** Who launched it: `name` is shown as is ("@handle", a callsign or a short wallet). */
+  creator?: CoinCreator;
   /** Counts live updates; each new value rolls the digits that changed. */
   tick?: number;
   activity?: CoinActivityView;
+  /** Trader stats, behind the card's Stats toggle. */
+  stats?: CoinStats;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;
 }>;

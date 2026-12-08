@@ -1,5 +1,6 @@
 "use client";
 
+import { FigurePlaceholder } from "../../../kit/Figures.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -35,7 +36,6 @@ export type DesktopMove = Readonly<{
 }>;
 
 /** The one glyph for a figure that is not known, as the board draws it. */
-const NO_FIGURE = "—";
 
 /** One coin you hold, for the portfolio sheet. Every figure is already formatted. */
 export type DesktopPortfolioCoin = Readonly<{
@@ -339,13 +339,13 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Your gain, or the dash that stands in for it with the reason as its tooltip. */
+/** Your gain, or the same-size placeholder that stands in for it (the row speaks the reason). */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
   const { gain } = coin;
   if (!gain) {
     return (
       <span aria-hidden="true" className="pf-g num" title={missing.note}>
-        <b className={styles.none}>{missing.text ?? NO_FIGURE}</b>
+        <b className={styles.none}>{missing.text ?? <FigurePlaceholder />}</b>
       </span>
     );
   }

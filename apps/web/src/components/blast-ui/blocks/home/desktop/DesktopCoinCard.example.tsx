@@ -28,8 +28,8 @@ const WORST_CARDS: readonly DesktopCoin[] = WORST_COINS.map((coin, n) => ({
  */
 const HOT_CARDS: readonly DesktopCoin[] = [
   { ...NEW_GRID.find((entry) => entry.hot)!, hot: true },
-  { ...GRADUATED_LANE[1]!, creator: { name: "augustine", avatar: null }, hot: true },
-  { ...GRADUATED_LANE[0]!, creator: { name: "rclubdev", avatar: null }, hot: false },
+  { ...GRADUATED_LANE[1]!, creator: { name: "@augustine", avatar: null }, hot: true },
+  { ...GRADUATED_LANE[0]!, creator: { name: "@rclubdev", avatar: null }, hot: false },
 ];
 
 const examples: KitExample[] = [

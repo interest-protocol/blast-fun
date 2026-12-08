@@ -85,5 +85,5 @@ const GRID_EXTRAS: Readonly<Record<string, readonly [string, readonly number[]]>
 /** The New lane as grid cards. */
 export const NEW_GRID: readonly DesktopCoin[] = NEW_LANE.map((entry) => {
   const [creator, spark] = GRID_EXTRAS[entry.symbol]!;
-  return { ...entry, creator: { name: creator, avatar: null }, spark };
+  return { ...entry, creator: { name: `@${creator}`, avatar: null }, spark };
 });

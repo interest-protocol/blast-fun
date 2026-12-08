@@ -241,3 +241,26 @@
 .buys[data-buys="98"] { width: 98%; }
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
+
+/* Trader-stat and Creator columns after the kit's tracks; `--tr-x` is set by the table (useExtraColumns). */
+:global([data-blast-ui]) .extras :is(:global(.tr-hd), :global(.tr-r)) {
+  grid-template-columns: var(--tr) var(--tr-x, );
+}
+
+.stat[data-tone="up"] { color: var(--c-up, #3FD38B); }
+.stat[data-tone="down"] { color: var(--c-down, #FF6B7E); }
+.stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
+
+.creatorHead { justify-content: flex-start; }
+
+.creatorCell {
+  display: flex;
+  align-items: baseline;
+  gap: .25rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.creatorName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.creatorName:global(.num) { color: var(--c-muted, #98989F); }
+.creatorFollowers { flex: none; color: var(--c-muted, #98989F); }

@@ -16,10 +16,13 @@ const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
 const { NEW_GRID } = await import("./desktop/example-coins.ts");
 
 /**
- * No money cell is ever left blank. A blank reads as zero, and on a launchpad "nobody has traded
- * this" and "it did not move" are different facts that must not look the same — nor may either be
- * confused with a coin too young to have a 24-hour figure at all, which is not an absence but a
- * wait. Each missing figure draws the dash with its reason, or the word its reason has.
+ * No money cell is ever left blank, and Home never draws a dash (Jose, 2026-12-08). A blank reads
+ * as zero, and on a launchpad "nobody has traded this" and "it did not move" are different facts
+ * that must not look the same — nor may either be confused with a coin too young to have a 24-hour
+ * figure at all, which is not an absence but a wait. A figure still loading or unknown keeps its
+ * place with a same-size placeholder; a reason with a word shows the word ("New"); nobody trading
+ * is the First buy cue. The reason is spoken, and opens on a press where the cell is outside the
+ * link, because a `title` never reaches a touch screen.
  */
 async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   const container = document.createElement("div");
@@ -28,6 +31,7 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   await act(async () => root.render(<DesktopCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const end = container.querySelector(".lr-end")!;
   const result = {
+    placeholders: end.querySelectorAll("[data-figure-placeholder]").length,
     text: (end.textContent ?? "").replace(/\s+/g, " ").trim(),
     notes: [...end.querySelectorAll("[title]")].map((node) => node.getAttribute("title")),
     cells: end.childElementCount,
@@ -123,7 +127,8 @@ test("a coin with no figures still fills every money cell, and says why each is 
   const full = await row(priced);
   const empty = await row({ ...bare, young: false });
   assert.equal(empty.cells, full.cells, "the column keeps its shape, so rows stay aligned");
-  assert.ok(empty.text.includes("—"), `nothing is left blank, got "${empty.text}"`);
+  assert.ok(!empty.text.includes("—"), `no dash on Home, got "${empty.text}"`);
+  assert.ok(empty.placeholders > 0, "an unknown figure keeps its place with the placeholder, never a blank");
   assert.deepEqual(empty.notes, ["No market cap read for Paper Moon yet", "No trades in the last 24 hours"]);
 });
 
@@ -220,7 +225,8 @@ test("a missing phone figure opens from a separate button without navigating", a
   const button = [...container.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === reason);
   assert.ok(link && button);
   assert.equal(button.closest("a"), null);
-  assert.equal(button.textContent, "—");
+  assert.equal(button.textContent, "", "no dash");
+  assert.ok(button.querySelector("[data-figure-placeholder]"), "the placeholder holds the figure's place");
   button.focus();
   assert.equal(document.activeElement, button);
   await act(async () => { button.dispatchEvent(testEvent("click", { bubbles: true })); });

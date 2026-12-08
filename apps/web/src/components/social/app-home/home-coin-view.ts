@@ -13,12 +13,14 @@ import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
+import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 import type { RankedTrendingCoin } from "./use-trending-page.ts";
+import { coinStatsOf, creatorView } from "./trader-stats.ts";
 
 export type HomeCoinView = Readonly<{
   key: string;
@@ -51,6 +53,10 @@ export type HomeCoinView = Readonly<{
   sparkPeriod?: "24h" | "Live";
   tick?: number;
   activity?: CoinActivityView;
+  /** TX, net flow, holder shares, liquidity, fees and pros; each absent when there is nothing to show. */
+  stats: CoinStats;
+  /** Who launched it; absent when the creator is unknown. */
+  creator?: CoinCreator;
 }>;
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
@@ -180,6 +186,18 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   };
 }
 
+/** A coin's trader stats from the read and its live figures: the card, the List columns and their sort. */
+export function rowStats(row: AppHomeCoin, figures: LiveFigures): CoinStats {
+  const liquidity = poolLiquidityView(row);
+  return coinStatsOf(row, {
+    window: figures.volume.window,
+    dexTrades: figures.dexTrades,
+    sides: figures.dexTradeSides ?? (figures.dexTrades === null ? figures.tapeTrades : undefined),
+    health: figures.health,
+    liquidity: liquidity && { ...liquidity, usd: Number(currentPoolLiquidity(row)?.usd ?? 0) },
+  });
+}
+
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsd(cap);
@@ -187,6 +205,8 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;
   const traded = windowHasTrades(row, figures, window);
+  const liquidity = poolLiquidityView(row);
+  const creator = creatorView(row.creator);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -215,13 +235,16 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     activity: {
       volume: figures.volume,
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
-      liquidity: poolLiquidityView(row),
+      liquidity,
       tradeSides: tradeSidesView(figures),
+      ...(traded === false && { firstBuy: true }),
       dexSwaps: figures.dexTrades === null ? undefined : {
         text: shortQty(figures.dexTrades),
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
       },
     },
+    stats: rowStats(row, figures),
+    ...(creator ? { creator } : {}),
     ...coinSpark(row, figures, trail),
     ...(tick === undefined ? {} : { tick }),
   };
@@ -271,6 +294,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
         label: dexTradeSidesLabel(sides, window),
       },
     },
+    stats: coinStatsOf({}, { window, dexTrades: trades, sides: sides ?? undefined }),
   };
 }
 

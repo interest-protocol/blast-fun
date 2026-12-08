@@ -5,12 +5,11 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
-import { NO_FIGURE } from "#web/components/blast-ui/kit/Figures.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, rowStats, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -34,7 +33,7 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
   const note = windowHasTrades(row, figures, window) === false
     ? `No trades in the last ${period}`
     : `Price comparison over the last ${period} unavailable`;
-  return { text: NO_FIGURE, dir: "flat", say: note, note };
+  return { text: "", dir: "flat", say: note, note };
 }
 
 /** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */
@@ -154,6 +153,8 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
     case "tx": return figures.dexTrades ?? (figures.tapeTrades ? figures.tapeTrades.buys + figures.tapeTrades.sells : trackedTrades(row, timeframe));
+    case "net": case "top10": case "dev": case "snipers": case "insiders": case "bundled": case "fees": case "pros":
+      return rowStats(row, figures)[key]?.value ?? null;
     default: return null;
   }
 }

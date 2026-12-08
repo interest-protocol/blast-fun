@@ -2,6 +2,7 @@ import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
+import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
 /**
@@ -40,10 +41,13 @@ export type DesktopCoin = Readonly<{
   verified: boolean;
   spark?: readonly number[];
   sparkPeriod?: "24h" | "Live";
-  creator?: Readonly<{ name: string; avatar: string | null }>;
+  /** Who launched it: the card's creator line and the List view's Creator column. */
+  creator?: CoinCreator;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
   activity?: CoinActivityView;
+  /** Trader stats; the card shows TX, Top 10, Dev and Net, the List view a column each. */
+  stats?: CoinStats;
 }>;
 
 /**

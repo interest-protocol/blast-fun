@@ -1,4 +1,5 @@
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
+import { FigurePlaceholder } from "../../kit/Figures.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
@@ -9,6 +10,8 @@ export type CoinActivityView = Readonly<{
   liquidity?: Readonly<{ text: string; label: string }>;
   dexSwaps?: Readonly<{ text: string; label: string }>;
   tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
+  /** Nobody has traded it in the window (counted, not unknown): the volume line becomes the First buy cue. */
+  firstBuy?: boolean;
 }>;
 
 export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActivityView["recentVolume"]> }>) {
@@ -18,15 +21,32 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
   </span>;
 }
 
-export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange }>) {
+/**
+ * The volume line. No dash: a coin nobody has traded gets the `First buy` cue (a button that opens
+ * the buy when the card gives `onFirstBuy`, else the words), and a volume still loading keeps its
+ * place with the placeholder.
+ */
+function VolumeLine({ volume, firstBuy, onFirstBuy }: Readonly<{ volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: () => void }>) {
+  if (volume.text === null && firstBuy) {
+    const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z" /></svg>First buy</>;
+    return onFirstBuy
+      ? <button className={styles.firstBuy} type="button" onClick={onFirstBuy}>{cue}</button>
+      : <span className={styles.firstBuy}>{cue}</span>;
+  }
+  return <>
+    <span aria-hidden="true" className="num" title={volume.label}>
+      Vol {volume.window} {volume.text === null ? <FigurePlaceholder /> : <LiveRollText key={volume.window} text={volume.text} />}
+    </span>
+    <span className="vh">{volume.label}</span>
+  </>;
+}
+
+export function CoinActivity({ activity, holderChange, onFirstBuy }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: () => void }>) {
   if (!activity && !holderChange) return null;
   return <span className={styles.activity}>
     <HolderChange change={holderChange} />
     {activity ? <>
-      <span aria-hidden="true" className="num" title={activity.volume.label}>
-        Vol {activity.volume.window} <LiveRollText key={activity.volume.window} text={activity.volume.text} />
-      </span>
-      <span className="vh">{activity.volume.label}</span>
+      <VolumeLine firstBuy={activity.firstBuy} onFirstBuy={onFirstBuy} volume={activity.volume} />
       {activity.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
       {activity.dexSwaps ? <>
         <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
