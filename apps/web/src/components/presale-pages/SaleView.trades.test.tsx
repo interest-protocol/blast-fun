@@ -312,7 +312,8 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   });
   const fixture = fixtureDetail("kstl");
   const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
-  await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  const view = (visit: number) => withQueryClient(client, <SaleView key={visit} detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />);
+  await act(async () => root.render(view(0)));
   await act(async () => settleQueries(client));
   const socket = live.sockets[0]!;
   await act(async () => {
@@ -321,6 +322,9 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
   });
   return {
     container,
+    client,
+    /** Leaves the sale and comes back to it, with the same cache. */
+    revisit: () => act(async () => root.render(view(1))),
     settle: () => act(async () => settleQueries(client)),
     panel: () => container.querySelector('[role="tabpanel"]')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
@@ -365,6 +369,7 @@ test("a first read that fails shows under the switch, as a failure after the swi
 test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
   const sale = await mountSale(t, async (path) => {
     if (path.includes("min_trade_usd=1")) return new Response(null, { status: 500 });
     await held;
@@ -385,6 +390,7 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   let fail = true;
   let release = () => {};
   const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
   const sale = await mountSale(t, async () => {
     if (fail) return new Response(null, { status: 500 });
     await held;
@@ -393,9 +399,51 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   const again = sale.button("Try again");
   assert.ok(again);
   fail = false;
+  again.focus();
   await act(async () => again.click());
   assert.ok(sale.filter(), "the switch stays while the read runs again");
+  assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
   assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
+  release();
+  await sale.settle();
+});
+
+test("an automatic re-read after a failed first read keeps the switch", async (t) => {
+  let fail = true;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async () => {
+    if (fail) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  assert.ok(sale.filter(), "the switch stays above the failure");
+  fail = false;
+  // A freshness hint (or a focus refetch) reads again without the trader touching anything.
+  await act(async () => { void sale.client.refetchQueries(); });
+  // Wait for the re-read's own view: the failure view also shows the switch.
+  await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
+  assert.ok(sale.filter(), "the switch stays while the read runs again");
+  release();
+  await sale.settle();
+});
+
+test("coming back to a sale whose read failed earlier opens on the full skeleton", async (t) => {
+  let fail = true;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async () => {
+    if (fail) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  assert.match(sale.panel(), /Trades couldn’t load/);
+  fail = false;
+  await sale.revisit();
+  assert.equal(sale.filter(), null, "a fresh visit holds the list's place, not the switch");
+  assert.match(sale.panel(), /Reading trades/);
   release();
   await sale.settle();
 });
