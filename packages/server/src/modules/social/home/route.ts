@@ -17,6 +17,7 @@ import {
   isTrendingSort,
   HOME_DEX_VOLUME_PARAM,
   HOME_DEX_SIDES_PARAM,
+  HOME_DEX_HOUR_PARAM,
   HOME_DEX_SWAPS_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
@@ -162,9 +163,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       // The swap counts come from the DEX volume read, so asking for them turns it on.
       const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
       const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
+      // Only a day read counts the hour, so only a day read keys on it.
+      const includeDexHour = includeDexSwaps && query.window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides,
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
       };
       const { shared, caches } = dependencies;
@@ -174,7 +177,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales,
         // Only the new flags extend the key, so every existing URL keeps its cache entry.
-        ...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : [])]);
+        ...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**

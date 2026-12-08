@@ -887,6 +887,8 @@ export type HomeReadContext = Readonly<{
   includeDexSwaps?: boolean;
   /** With `includeDexSwaps`, keep the count's buy/sell split (`HOME_DEX_SIDES_PARAM`). */
   includeDexSides?: boolean;
+  /** With `includeDexSwaps`, a 24h read also returns `dex_swaps_1h`. */
+  includeDexHour?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
@@ -966,13 +968,18 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes] = await Promise.all([
+  const [grouped, holders, dexVolumes, hourSwaps] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
     input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
       : null),
+    // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
+    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
+      // Optional: a failed hour count drops the field (the hour then says nothing), never the page.
+      ? optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds)), undefined)
+      : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
   const [people, supplies, posts, sparks, mobileMarket, trackedMarkets] = await Promise.all([
@@ -1018,14 +1025,21 @@ export async function assembleCoins(
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
-    if (!dex) return coin;
-    // A sale's coin type can hold DEX swaps, but its row counts the sale, not the pool.
-    return {
-      ...coin,
-      dex_volume: dex.volume,
-      ...(context.includeDexSwaps && !candidate.sale && { dex_swaps: dexSwapsForReader(dex.swaps, context.includeDexSides) }),
-    };
+    const hour = hourSwaps?.get(candidate.coinType);
+    if (!dex && !hour) return coin;
+    return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)) };
   });
+}
+
+/** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
+function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
+  const counts = context.includeDexSwaps && !sale;
+  // The hour can be covered while the day is not yet (coverage restarted within the day).
+  return {
+    ...(dex && { dex_volume: dex.volume }),
+    ...(counts && dex && { dex_swaps: dexSwapsForReader(dex.swaps, context.includeDexSides) }),
+    ...(counts && context.includeDexHour && hour && { dex_swaps_1h: dexSwapsForReader(hour.swaps, false) }),
+  };
 }
 
 /** A reader that did not ask for the split gets the count alone. */
