@@ -11,6 +11,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
@@ -95,7 +96,7 @@ function CoinRow({ coin, before, tick, arrived, lane }: RowProps) {
       </span>
       <span className="k-row-main">
         <span className="lr2-l1">
-          <b><span>{coin.symbol}</span></b>
+          <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           <CoinLinks className="lr2-so" coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}

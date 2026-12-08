@@ -140,8 +140,9 @@ function useFigures(coin: PhoneCoin) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
-    marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
-    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? styles.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

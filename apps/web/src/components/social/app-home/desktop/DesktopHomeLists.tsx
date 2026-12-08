@@ -179,8 +179,11 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
-    const figures = rows.map(figuresOf);
-    const standout = laneStandouts(rows, figures);
+    // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
+    // first `limit`, so an index into the lane is an index into `rows`.
+    const lane = shown[column] ?? rows;
+    const figures = lane.map(figuresOf);
+    const standout = laneStandouts(lane, figures);
     return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
