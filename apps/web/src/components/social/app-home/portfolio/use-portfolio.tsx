@@ -458,7 +458,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 }
 
 function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boolean {
-  return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets;
+  return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets === true;
 }
 
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token }: Readonly<{
