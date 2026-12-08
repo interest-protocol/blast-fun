@@ -3,19 +3,6 @@
   padding: 0 1rem;
 }
 
-/* The slot before the first buy: the pill's shape, no fill, so a real buy still reads as the loud thing. */
-[data-blast-ui] .rest {
-  background: transparent;
-  color: var(--c-muted, #98989F);
-}
-
-[data-blast-ui] .bolt {
-  flex: 0 0 auto;
-  width: .8125rem;
-  height: .8125rem;
-  color: var(--c-bolt, #FFD233);
-}
-
 [data-blast-ui] .live .sellAmount {
   color: var(--c-down, var(--down));
 }

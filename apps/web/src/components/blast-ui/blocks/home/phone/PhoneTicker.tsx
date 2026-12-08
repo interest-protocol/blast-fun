@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type RefObject } from "react";
+import { useState } from "react";
 
 import { tickerAmount } from "#web/lib/market-format.ts";
 
-import { BoltIcon, InfoIcon } from "../../../Icons.tsx";
+import { InfoIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
@@ -32,7 +32,7 @@ export type PhoneTickerBuy = Readonly<{
 }>;
 
 export type PhoneTickerProps = Readonly<{
-  /** The latest trade. The reserved slot keeps the tabs in place. */
+  /** The latest trade, or null once its timer runs out. The pill keeps showing the last one. */
   buy: PhoneTickerBuy | null;
 }>;
 
@@ -57,14 +57,22 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
   return seen;
 }
 
+/** The newest trade, kept on screen after its timer runs out so the pill never goes blank. */
+function useLastBuy(buy: PhoneTickerBuy | null): PhoneTickerBuy | null {
+  const [last, setLast] = useState(buy);
+  if (buy && buy !== last) setLast(buy);
+  return buy ?? last;
+}
+
 /**
  * The phone Home ticker links to the traded coin. Each new trade slides in,
- * and buys flash green or gold. kit.css respects reduced motion.
+ * and buys flash green or gold. kit.css respects reduced motion. Before the
+ * first trade the slot stays empty, at the pill's height, so the tabs never move.
  */
-export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
+export function PhoneTicker({ buy: fresh }: PhoneTickerProps) {
+  const latest = useLastBuy(fresh);
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
   const { current, previous, count } = useRoll(buy);
-  const ticker = useRef<HTMLDivElement>(null);
   const live = count > 0;
   const ab = count % 2 ? "a" : "b";
   const action = buy ? tradeAction(buy) : null;
@@ -73,7 +81,7 @@ export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
   const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
   const pill = live && buy && buy.verb !== "sold" ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   return (
-    <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="" ref={ticker} tabIndex={-1}>
+    <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
       {buy && current ? (
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
@@ -84,22 +92,13 @@ export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
           onFocus={onFocus}
         >
           <span className={pill}>
-            <BuyLifetime expiresAt={buy.expiresAt} />
+            {fresh ? <BuyLifetime expiresAt={buy.expiresAt} /> : null}
             <Line buy={current} className={incomingClass} />
             {leaving}
           </span>
         </Link>
-      ) : (
-        <div className="tk-hit">
-          <span className={`tk ${styles.rest}`}>
-            <span className="tk-in">
-              <BoltIcon className={styles.bolt} />
-              <span>Live trades land here</span>
-            </span>
-          </span>
-        </div>
-      )}
-      <TradeDetails trade={trade} ticker={ticker} />
+      ) : <div aria-hidden="true" className="tk-hit" />}
+      <TradeDetails trade={trade} />
     </div>
   );
 }
@@ -112,7 +111,7 @@ function tradeAction(buy: PhoneTickerBuy) {
 
 type TickerDetails = Readonly<{ action: string; details: string; fee?: string }>;
 
-function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null; ticker: RefObject<HTMLDivElement | null> }>) {
+function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
   const [selected, setSelected] = useState<TickerDetails | null>(null);
   if (!trade && !selected) return null;
   return <KitPopover
@@ -120,7 +119,7 @@ function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null;
     onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
   >
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details" finalFocus={trade ? undefined : (closeType) => closeType === "keyboard" ? ticker.current : false} solid>
+    <KitPopoverPopup className={styles.detail} aria-label="Trade details" solid>
       <strong>{selected?.action}</strong>
       <span>{selected?.details}</span>
       {selected?.fee ? <span>{selected.fee}</span> : null}

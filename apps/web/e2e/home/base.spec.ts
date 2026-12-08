@@ -558,12 +558,17 @@ for (const frame of FRAMES) {
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
-      await home.page.getByText("Live trades land here").waitFor({ timeout: 12_000 });
+      const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
+      const slot = await lastSale.boundingBox();
+      const timer = home.page.locator("[data-home-live-trade] [class*=progress]");
+      await timer.waitFor({ state: "attached" });
+      await timer.waitFor({ state: "detached", timeout: 12_000 });
+      assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
+      assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true, "an open trade stays readable after the ticker expires");
       await home.page.keyboard.press("Escape");
       await popover.waitFor({ state: "hidden" });
-      await trigger.waitFor({ state: "hidden" });
-      assert.equal(await home.page.locator(":focus").getByText("Live trades land here").isVisible(), true);
+      assert.equal(await trigger.isVisible(), true, "the last trade keeps its details button");
     } else {
       assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
     }

@@ -683,7 +683,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
+| `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 

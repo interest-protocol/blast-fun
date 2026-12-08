@@ -40,7 +40,7 @@ const examples: KitExample[] = [
       </PhoneStage>
     ),
   },
-  { id: "phone-ticker-none", title: "Ticker, no buy yet (holds its slot)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
   {
     id: "phone-ticker-worst",
     title: "Worst case: longest buyer handle, longest ticker, a nine-figure buy",
