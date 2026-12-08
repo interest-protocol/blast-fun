@@ -916,6 +916,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
           homeLaneHolderBaseline: undefined,
           homeLaneRecentVolume: undefined,
           homeLaneRowStats: undefined,
+          homeLaneTraderStats: undefined,
         };
       }
     } catch {

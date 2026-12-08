@@ -212,12 +212,19 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   assert.equal(lane.lq, "6904.20", "2,000 SUI of curve liquidity");
   assert.equal(lane.fe, "10.35", "3 SUI of fees, cut to the cent");
   assert.deepEqual(lane.fl, { "5m": [4, 2, "-5.17"], "1h": [9, 3, "41.42"] }, "net buy is signed; a window without flow stays out");
+  assert.equal(lane.flt, 10, "flow carries its own time");
+  const usdc = { quote_usd: { price: "99980000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "6" };
+  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, net_quote_flow: "-4000" } } } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual([small.lq, small.fl?.["5m"]?.[2]], ["1.23", "0.00"], "a 6-decimal quote; a net sell under a cent shows 0.00, never -0.00");
   const unpriced = homeLaneStatOf({ ...frameOf(), liquidity_quote: "5", windows: { "5m": { buyers: 1, sellers: 0, net_quote_flow: "7" } } } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([unpriced.lq, unpriced.fl], [null, { "5m": [1, 0, null] }], "no quote price, no dollars");
   assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
 
   const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });
-  assert.deepEqual([next.t10, next.sn, next.lq, next.fl], [1_900, 400, lane.lq, lane.fl], "a newer frame updates what it carries and keeps the rest");
+  assert.deepEqual([next.t10, next.sn, next.lq, next.fl, next.flt], [1_900, 400, lane.lq, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
+  const older = mergeHomeLaneStat(next, { ...stat(0), k: 8, t: 9, t10: 100, lq: null, fl: { "5m": [0, 0, "0"] }, flt: 9 });
+  assert.deepEqual([older.t10, older.lq, older.fl, older.flt], [1_900, lane.lq, lane.fl, 10], "an older frame never overwrites trader stats");
+  assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 13, t: 13, lq: null }).lq, null, "graduation: a newer frame off the curve clears liquidity");
   assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, sn: null }).sn, null, "a known-unknown replaces a value");
 
   const variants = encodeHomeLaneVariants("graduated", 1, { add: [{ ...coin(0), s: { ...stat(0), t10: 1_800, fl: lane.fl } }], stat: [{ ...stat(1), lq: "1", i: 1 }] });

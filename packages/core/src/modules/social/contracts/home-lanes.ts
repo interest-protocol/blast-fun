@@ -115,12 +115,18 @@ export const homeLaneStatSchema = z.object({
   ib: share.nullable().optional(),
   /** Share (bps) wallets fed by a sniper hold; null when unknown. */
   bb: share.nullable().optional(),
-  /** The launch curve's liquidity, USD; null when the coin is not on a curve. */
+  /** The launch curve's liquidity, USD; null off a curve or when the frame has no quote price. */
   lq: usd.nullable().optional(),
-  /** Fees paid on the launch curve, USD; null without a curve. */
+  /** Fees paid on the launch curve, USD; null without a curve or when the frame has no quote price. */
   fe: usd.nullable().optional(),
-  /** Each window's curve flow: [buyers, sellers, net buy USD]. */
+  /**
+   * Each window's curve flow: [buyers, sellers, net buy USD]. Like `n`, a newer frame's set replaces the
+   * whole set, and `flt` dates it: the reader sends no frame when a window rolls past its last trade, so
+   * a reader ages a window by `flt`, not by `t`.
+   */
   fl: z.object({ "5m": flowStats, "1h": flowStats, "6h": flowStats, "24h": flowStats }).partial().optional(),
+  /** When `fl` was counted (ms). */
+  flt: ms.optional(),
 });
 export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
@@ -341,7 +347,7 @@ function flowOf(frame: CoinStatsFrame): Partial<Record<HomeWindow, [number | nul
 }
 
 /** Holder health, liquidity, fees and flow, each only when the frame carries its block. */
-function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl"> {
+function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt"> {
   const health = frame.health;
   const fl = flowOf(frame);
   return {
@@ -351,7 +357,7 @@ function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" |
     ...(health && health.bundled_bps !== undefined ? { bb: health.bundled_bps } : {}),
     ...(health && health.fees_quote !== undefined ? { fe: quoteUsd(frame, health.fees_quote) } : {}),
     ...(frame.liquidity_quote !== undefined ? { lq: quoteUsd(frame, frame.liquidity_quote) } : {}),
-    ...(Object.keys(fl).length ? { fl } : {}),
+    ...(Object.keys(fl).length ? { fl, flt: frame.timestamp_ms } : {}),
   };
 }
 
@@ -455,7 +461,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   };
 }
 
-const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "fe", "fl"] as const;
+const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "fe", "fl", "flt"] as const;
 type TraderKey = (typeof TRADER_KEYS)[number];
 
 /** Each trader stat from the newer frame when it carries one, else the last known. */
