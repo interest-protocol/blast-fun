@@ -2311,6 +2311,16 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     // D90's creator published its launch draft with links: read on the primary, the replica role cannot.
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
       VALUES (gen_random_uuid(), $1, 1, '{"site":"","x_handle":"d90team","telegram":"d90chat"}', $2, $3, now())`, [A.maya, coinsByPercent.get(90), hex("e900")]);
+    // Maya launched D99, D95 and a coin that graduated; priv (a private account) launched D80.
+    const launched = async (coinType: string, creator: string, poolKey: string) => admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      VALUES ($1,9,$2,$2,'{}',$3,41000,$4,1000000000000,0)`, [coinType, creator, poolKey, now - 2 * DAY]);
+    await launched(coinsByPercent.get(99)!, W.mayaA, `blast_curve:${hex("e990")}`);
+    await launched(coinsByPercent.get(95)!, W.mayaA, `blast_curve:${hex("e950")}`);
+    await launched(coinsByPercent.get(80)!, W.priv, `blast_curve:${hex("e800")}`);
+    const gone = coinOf(hex("e03"), "GONE");
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      VALUES ($1,'blast_curve',$2,$3,'migrated',41000,$4,'0',$5)`, [`blast_curve:${hex("e030")}`, gone, QUOTE, now - 5 * DAY, { graduation_target: "8000000000" }]);
+    await launched(gone, W.mayaA, `blast_curve:${hex("e030")}`);
     // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
     const traded = await curve("e45", "T45", 45, DAY);
     await seedChainRead(admin, {
@@ -2371,6 +2381,11 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });
     assert.deepEqual(row("D90").links, { x: "https://x.com/d90team", telegram: "https://t.me/d90chat", website: null });
     assert.deepEqual(row("D85").links, { x: null, telegram: null, website: null });
+    // The creator line: the public member behind the wallet and the wallet's other launches; X counts are not read here.
+    assert.deepEqual(row("D99").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 2, graduated: 1 });
+    assert.deepEqual(row("D80").creator, { address: W.priv, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a private member's wallet is not named");
+    assert.equal(row("D85").creator, null, "no indexed creator");
+    assert.equal(row("D99").pro_traders, undefined, "no leaderboard set yet");
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
     assert.equal(row("D90").last_trade_ms, null);
     assert.equal(row("T45").last_trade_ms, now - MINUTE);
