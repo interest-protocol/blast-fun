@@ -823,7 +823,7 @@ Home's Swap dialog.
 | `swap-search` | Swap, search results | desktop |
 | `swap-search-none` | Swap, search with no match | desktop |
 | `swap-short` | Swap, not enough SUI | desktop |
-| `swap-long-quote` | Swap, a long quote (every digit shows; the coin moves under it on a phone) | both |
+| `swap-long-quote` | Swap, a long quote (every digit shows; the coin moves under it) | both |
 | `swap-invalid-slippage` | Swap, invalid slippage | both |
 | `swap-busy` | Swap, signing | desktop |
 | `swap-done` | Swap, bought | both |
