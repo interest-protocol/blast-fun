@@ -51,7 +51,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: (buy: RowBuy,
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
-  const showReceipt = useTradeReceiptToast();
+  const showReceipt = useTradeReceiptToast("top");
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);

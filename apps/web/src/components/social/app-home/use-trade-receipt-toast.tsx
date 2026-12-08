@@ -19,7 +19,7 @@ type Receipt = Readonly<{
 }>;
 
 /** Home's compact receipt for a trade that reached submission. */
-export function useTradeReceiptToast() {
+export function useTradeReceiptToast(buyPlacement: "top" | "default" = "default") {
   const { explorer } = useDevicePrefs();
   return useCallback(({ id, coin, side, status, digest, paid }: Receipt) => {
     const href = digest && explorerTransactionUrl(explorer, digest);
@@ -31,6 +31,6 @@ export function useTradeReceiptToast() {
       text: <>{verb} <KitToastStrong>{coin.symbol}</KitToastStrong>{paid && <> for {paid}</>}</>,
       num: paid !== undefined,
       action: href ? { label: "View", ariaLabel: "View transaction in explorer", href, target: "_blank" } : undefined,
-    }, side === "buy" ? { id, position: "top-center", lg: false } : { id });
-  }, [explorer]);
+    }, side === "buy" && buyPlacement === "top" ? { id, position: "top-center", lg: false } : { id });
+  }, [buyPlacement, explorer]);
 }
