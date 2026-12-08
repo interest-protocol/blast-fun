@@ -1,4 +1,4 @@
-import { sparkPaths, type SparkTrend } from "./sparkline-data.ts";
+import { sparkPaths } from "./sparkline-data.ts";
 
 /**
  * Where the line sits, which sets its class and size:
