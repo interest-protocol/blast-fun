@@ -76,7 +76,7 @@ Three suites sit outside those commands too:
   `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
   `BLAST_BACKEND_READER_TEST_API_KEY`, loopback `MISSION_CONTROL_TEST_DATABASE_URL`,
   `BLAST_POPULATED_FIXTURE_DATABASE_URL` and `BLAST_TEST_REDIS_URL`. The script is the
-  source of truth, and a failed run marks the fixture used;
+  source of truth, and a failed run can mark the fixture used;
 - the analytics dashboard is a standalone package, so its warehouse suite runs inside
   `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
   against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
