@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
@@ -46,14 +46,69 @@ function adopt(body: LaunchDraftResponse, keepTyping: boolean): void {
 /** The page's calls with the viewer's current credentials. */
 export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api {
   const tokens = useRef(viewer.getAccessToken);
-  useEffect(() => {
+  useLayoutEffect(() => {
     tokens.current = viewer.getAccessToken;
   }, [viewer.getAccessToken]);
   return useCallback((signal?: AbortSignal): LaunchApiOptions => ({ getAccessToken: () => tokens.current?.() ?? Promise.resolve(null), signal }), []);
 }
 
-async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
-  const latest = await fetchLatestLaunchDraft(api(signal));
+type ResumeResult = ReturnType<typeof fetchLatestLaunchDraft>;
+type ResumeRead = Readonly<{
+  accountId: string;
+  principal: string;
+  controller: AbortController;
+  result: ResumeResult;
+}>;
+
+type LaunchResume = Readonly<{
+  take: (signal: AbortSignal) => ResumeResult;
+  discard: () => void;
+}>;
+
+/** Hold one foreground read until the rules arrive, scoped to the verified account and principal. */
+export function useLaunchResume({ api, accountId, principal }: Readonly<{
+  api: Api;
+  accountId: string | null;
+  principal?: string;
+}>): LaunchResume {
+  const pending = useRef<ResumeRead | null>(null);
+
+  useLayoutEffect(() => {
+    if (!accountId || !principal) return;
+    const controller = new AbortController();
+    const read = { accountId, principal, controller, result: fetchLatestLaunchDraft(api(controller.signal)) };
+    pending.current = read;
+    return () => {
+      controller.abort();
+      if (pending.current === read) pending.current = null;
+    };
+  }, [accountId, api, principal]);
+
+  return useMemo(() => ({
+    take(signal: AbortSignal) {
+      const read = pending.current;
+      if (read && read.accountId === accountId && read.principal === principal) {
+        pending.current = null;
+        signal.addEventListener("abort", () => read.controller.abort(), { once: true });
+        return read.result;
+      }
+      return fetchLatestLaunchDraft(api(signal));
+    },
+    discard() {
+      const read = pending.current;
+      if (read && read.accountId === accountId && read.principal === principal) {
+        read.controller.abort();
+        pending.current = null;
+      }
+    },
+  }), [accountId, api, principal]);
+}
+
+async function loadNewest(resume: LaunchResume, signal: AbortSignal): Promise<void> {
+  // The route commits its private read after this child commits the editor.
+  await Promise.resolve();
+  if (signal.aborted) return;
+  const latest = await resume.take(signal);
   if (signal.aborted) return;
   if (latest.status !== "ok") return launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, NOT_LOADED), latest) });
   if (latest.body === null) return launchStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
@@ -61,20 +116,30 @@ async function loadNewest(api: Api, signal: AbortSignal): Promise<void> {
 }
 
 /** Loads the account's newest unpublished draft once the account is known; a visitor is asked to sign in. */
-export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; ready: boolean; accountId: string | null; api: Api }>): void {
-  const { context, signedIn, sessionPending, ready, accountId, api } = input;
-  useEffect(() => {
-    if (!context.publish.available) return;
+export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; ready: boolean; accountId: string | null; resume: LaunchResume }>): void {
+  const { context, signedIn, sessionPending, ready, accountId, resume } = input;
+  useLayoutEffect(() => {
+    const initial = initialLaunchState(context);
+    if (!context.publish.available) {
+      // The parent may commit its read later in this same layout pass.
+      let mounted = true;
+      queueMicrotask(() => { if (mounted) resume.discard(); });
+      launchStore.reset(initial);
+      return () => { mounted = false; };
+    }
     if (!signedIn && !sessionPending) {
-      launchStore.reset({ ...initialLaunchState(context), phase: "visitor" });
+      launchStore.reset({ ...initial, phase: "visitor" });
       return;
     }
-    if (!ready || !accountId) return;
+    if (sessionPending || !ready || !accountId) {
+      launchStore.reset(initial);
+      return;
+    }
     const controller = new AbortController();
-    launchStore.reset({ ...initialLaunchState(context), accountId });
-    void loadNewest(api, controller.signal);
+    launchStore.reset({ ...initial, accountId });
+    void loadNewest(resume, controller.signal);
     return () => controller.abort();
-  }, [context, signedIn, sessionPending, ready, accountId, api]);
+  }, [context, signedIn, sessionPending, ready, accountId, resume]);
 }
 
 /**
