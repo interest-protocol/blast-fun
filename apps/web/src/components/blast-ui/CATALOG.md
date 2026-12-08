@@ -523,7 +523,7 @@ Home's Search launcher and centered results dialog.
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
 | `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
-| `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
+| `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
 | `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |

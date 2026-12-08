@@ -13,7 +13,6 @@ export const TRENDING_SORT: LaneFilterGroup = {
   options: [
     { value: "trending", label: "Trending" },
     { value: "gainers", label: "Gainers" },
-    { value: "volume", label: "Volume" },
     { value: "marketCap", label: "Market cap" },
     { value: "newest", label: "Newest" },
   ],
