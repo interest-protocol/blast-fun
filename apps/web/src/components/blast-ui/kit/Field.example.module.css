@@ -62,3 +62,9 @@
   z-index: 20;
   height: 64px;
 }
+
+/* The quoted amounts, stacked. */
+.quotes {
+  display: grid;
+  gap: 16px;
+}

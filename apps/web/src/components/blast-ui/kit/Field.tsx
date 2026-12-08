@@ -241,7 +241,7 @@ export function AmountOutput({ label, top, value, zero = false, trailing, sub, s
         <span>{label}</span>
         {top}
       </div>
-      <div className="k-amt-row">
+      <div className={clsx("k-amt-row", fit && styles.fitRow)}>
         {fit ? <AmountFit value={value}>{amount}</AmountFit> : amount}
         {trailing}
       </div>

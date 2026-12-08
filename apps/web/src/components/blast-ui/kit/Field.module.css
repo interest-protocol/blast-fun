@@ -25,6 +25,12 @@
   color: var(--c-muted-2, #8a8a92);
 }
 
+/* A fitted quote never goes below 1rem, so once that no longer fits beside the coin, the coin
+   moves under it (AmountFit's flex-basis is the amount's width at 1rem) and every digit shows. */
+:global([data-blast-ui] .k-amt) .fitRow {
+  flex-wrap: wrap;
+}
+
 :global([data-blast-ui] .k-amt .k-amt-row) .fitted {
   display: block;
   font-size: max(1rem, var(--amount-font-size));

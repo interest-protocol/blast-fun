@@ -18,9 +18,9 @@ const WORST_ROWS: readonly DesktopTrendingRow[] = [
   {
     coin: { ...WORST_COINS[7]!, spark: [0, 50, 10, 99] }, rank: 1284, blast: true, sub: "ASTRO \u00b7 1,284h",
     price: { text: "$123,456.79", say: "$123,456.79" },
-    c1: { text: "+9,999,999%", dir: "up", say: "+9,999,999% in 1 hour" },
-    c2: { text: "\u22129,999,999%", dir: "down", say: "\u22129,999,999% in 24 hours" },
-    chartSay: "+9,999,999% over 7 days", volume: "$9,999,999,999", liquidity: "$1,284,000,000", holders: "18,400,000",
+    c1: { text: "+9.9M%", dir: "up", say: "+9.9M% in 1 hour" },
+    c2: { text: "\u22129.9M%", dir: "down", say: "\u22129.9M% in 24 hours" },
+    chartSay: "+9.9M% over 7 days", volume: "$9,999,999,999", liquidity: "$1,284,000,000", holders: "18,400,000",
     trades: { text: "1,284,000", buyPct: 100, say: "1,284,000 trades" }, quickBuy: QUICK_BUY_2_SUI,
   },
   {
