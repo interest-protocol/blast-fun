@@ -22,7 +22,8 @@ import { MIGRATOR_POOL_KEY, POOL_KEY, type Venue } from "./venues.ts";
  * - A pool's candles are its own trades': a bucket without trades has no
  *   candle (a gap stays a gap, through a venue outage too), each open is the
  *   previous candle's close, `high` and `low` take in the open, and
- *   `buys + sells = trades ≥ 1`.
+ *   `buys + sells = trades ≥ 1`. A tracked pool that replaced a retired one
+ *   serves the retired pool's stored candles first, joined the same way.
  * - Every page names the migration that bounds it (`migration`): the
  *   `Migrated` cursor and checkpoint time, the curve's pool key and the venue
  *   pool the migration recorded. A curve candle starts no later than the
