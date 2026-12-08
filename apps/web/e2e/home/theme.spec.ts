@@ -10,6 +10,15 @@ import { openHome } from "../lib/home.ts";
 const artifacts = process.env.E2E_ARTIFACTS;
 const widths = [320, 407, 768, 1054, 1414];
 
+/** Waits for the glass layer under `target` to finish its transitions, so a media switch reads the settled fill, not a step of the fade. */
+async function settled(target: Locator) {
+  await target.evaluate(async (element) => {
+    const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick") ?? element;
+    await new Promise(requestAnimationFrame);
+    await Promise.all([layer, element].flatMap((node) => node.getAnimations()).map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function glassOf(dialog: Locator) {
   return dialog.evaluate((element) => {
     const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick");
@@ -62,6 +71,7 @@ async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: stri
   await shot("swap");
   await page.emulateMedia({ contrast: "more" });
   try {
+    await settled(swap);
     const solid = await glassOf(swap);
     assert.equal(solid?.backdrop, "none", "higher contrast disables blur");
     assert.match(solid?.background ?? "", /^rgb\(/, "higher contrast uses an opaque fill");
@@ -241,6 +251,10 @@ for (const theme of ["dark", "light"] as const) {
     const cdp = await page.context().newCDPSession(page);
     try {
       await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+      // The media switch can drop the pointer's hover until it moves again, so hover anew and let the fills settle.
+      await item.hover();
+      await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
+      await settled(item);
       const solid = await rowOnSurface(item);
       assert.equal(solid?.backdrop, "none", "reduced transparency removes the blur");
       assert.match(solid?.surface ?? "", /^rgb\(/, "reduced transparency uses an opaque fill");
