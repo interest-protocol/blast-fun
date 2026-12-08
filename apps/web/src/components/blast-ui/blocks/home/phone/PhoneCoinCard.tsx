@@ -9,7 +9,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
-import { CardBonding, CardHeadline, changeTrend, CardSub, CardVolume, holderSell, shownChange, shownVolume } from "../CardFigures.tsx";
+import { CardActivity, CardBonding, CardHeadline, changeTrend, CardSub, holderSell, shownChange } from "../CardFigures.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -38,8 +38,8 @@ export type PhoneCoinCardProps = Readonly<{
 
 /**
  * A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and
- * price line, the bonding bar, the name, `SYMBOL · holders · age`, the live market cap with its
- * change, and the volume when there was any. The card is one link; quick buy and Sell ride the
+ * price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap
+ * with its change, and the coin's activity figures (an empty volume left out). The card is one link; quick buy and Sell ride the
  * picture's corner, shown on hover or focus (always on touch screens).
  */
 export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
@@ -71,9 +71,9 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <CardSub age={coin.age} holders={coin.holders} symbol={coin.symbol} />
+        <CardSub age={coin.age} creator={coin.creator ? `@${coin.creator.name}` : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-        <CardVolume activity={coin.activity} />
+        <CardActivity activity={coin.activity} />
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
@@ -120,8 +120,8 @@ function spokenCard(coin: PhoneCoin): string {
   const moved = shownChange(coin.change);
   if (moved) parts.push(`${spokenChange(moved)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
-  const volume = shownVolume(coin.activity);
-  if (volume) parts.push(volume.label);
+  if (coin.creator) parts.push(`by @${coin.creator.name}`);
+  // The activity line under it speaks its own figures.
   return `, ${parts.join(", ")}`;
 }
 

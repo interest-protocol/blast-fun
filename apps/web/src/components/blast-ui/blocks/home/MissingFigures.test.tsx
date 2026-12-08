@@ -135,7 +135,7 @@ test("a coin too young for a 24-hour figure says New, not that nobody traded it"
   assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
 });
 
-test("a desktop card explains a missing market cap apart from its link, and leaves out a missing change", async (t) => {
+test("a desktop card explains a missing market cap apart from its link, and draws no dash for a coin with nothing yet", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -144,13 +144,16 @@ test("a desktop card explains a missing market cap apart from its link, and leav
     await act(async () => root.unmount());
     container.remove();
   });
+  // The picture card shows nothing for nothing (Jose, 2026-12-08): no headline, dash or 0% for a coin with no figures yet.
   await act(async () => root.render(
     <ul><DesktopCoinCard coin={{ ...bare, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));
+  assert.equal(container.querySelector(".gc-mc"), null);
+  await act(async () => root.render(
+    <ul><DesktopCoinCard coin={{ ...bare, change: priced.change, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
+  ));
   const link = container.querySelector("a.gc-a");
   const marketCap = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]');
-  // The picture card shows nothing for nothing (Jose, 2026-12-08): no dash or 0% where no change was read.
-  assert.equal(container.querySelector('.gc-mc button[aria-label="No trades in the last 24 hours"]'), null);
   assert.ok(link && marketCap);
   assert.equal(link.contains(marketCap), false);
 

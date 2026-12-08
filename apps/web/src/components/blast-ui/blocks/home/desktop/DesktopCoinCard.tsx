@@ -2,8 +2,9 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import type { HTMLAttributes, ReactNode, RefCallback } from "react";
+import { useState, type HTMLAttributes, type ReactNode, type RefCallback } from "react";
 
+import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -12,7 +13,8 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
-import { CardBonding, CardHeadline, changeTrend, CardSub, CardVolume, holderSell, shownChange, shownVolume } from "../CardFigures.tsx";
+import { CardActivity, CardBonding, CardHeadline, changeTrend, CardSub, holderSell, shownChange, shownVolume } from "../CardFigures.tsx";
+import { CoinLinks } from "./CoinLinks.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
@@ -57,10 +59,11 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
           {coin.verified ? <VerifiedMark size="s" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
         </span>
-        <CardSub age={coin.age} holders={coin.holders} symbol={coin.symbol} />
+        <CardSub age={coin.age} creator={coin.creator ? <CreatorName creator={coin.creator} /> : undefined}
+          end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         <CardHeadline before={before} change={coin.change} className={clsx("gc-mc", styles.headline)} explain marketCap={coin.marketCap}
           missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-        <CardVolume activity={coin.activity} />
+        <CardActivity activity={coin.activity} />
       </span>
     </li>
   );
@@ -84,9 +87,11 @@ export function cardLabel(coin: DesktopCoin): string {
   const moved = shownChange(coin.change);
   if (moved) parts.push(`${moved.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
+  if (coin.creator) parts.push(`by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
   const volume = shownVolume(coin.activity);
   if (volume) parts.push(volume.label);
+  if (coin.activity?.dexSwaps) parts.push(coin.activity.dexSwaps.label);
   return parts.join(", ");
 }
 
@@ -140,5 +145,35 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       ) : null}
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </span>
+  );
+}
+
+/** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
+export type CreatorTone = "violet" | "cyan" | "gold" | "pink";
+const CREATOR_TONES: readonly CreatorTone[] = ["violet", "cyan", "gold", "pink"];
+
+export function creatorTone(name: string): CreatorTone {
+  let hash = 7;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return CREATOR_TONES[(Math.imul(hash, 2654435761) >>> 0) % CREATOR_TONES.length]!;
+}
+
+/** The creator on the meta line: their ball (picture, or initial on a creator tint) and name. */
+function CreatorName({ creator }: Readonly<{ creator: NonNullable<DesktopCoin["creator"]> }>) {
+  const url = avatarSource(creator.avatar);
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <>
+      <span className={`gc-av ${styles.av}`} data-tone={creatorTone(creator.name)}>
+        {url && failed !== url ? (
+          // A remote picture of any host; a failure falls back to the initial.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} ref={(image) => settledImage(image, url, setFailed)} />
+        ) : (
+          <span>{[...creator.name][0] ?? ""}</span>
+        )}
+      </span>
+      <span>{creator.name}</span>
+    </>
   );
 }

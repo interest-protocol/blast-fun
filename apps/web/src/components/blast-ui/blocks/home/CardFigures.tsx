@@ -1,15 +1,16 @@
 "use client";
 
 import clsx from "clsx";
+import type { ReactNode } from "react";
 
 import { Delta, RollText } from "../../kit/Delta.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { SparkTrend } from "../../kit/sparkline-data.ts";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
-import type { CoinActivityView } from "./CoinActivity.tsx";
-import { HolderIcon } from "./HolderCount.tsx";
-import { holdersText } from "./holder-count-text.ts";
+import { CoinActivity, hasVolume, type CoinActivityView } from "./CoinActivity.tsx";
+import { HolderChange, HolderIcon } from "./HolderCount.tsx";
+import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import type { QuickSellControl } from "./portfolio/PortfolioSell.tsx";
 import styles from "./CardFigures.module.css";
 
@@ -36,10 +37,14 @@ export function changeTrend(change: Readonly<{ dir: "up" | "down" | "flat" }> | 
   return moved ? (moved.dir === "down" ? "down" : "up") : undefined;
 }
 
-/** A volume worth showing: read, and above zero ("$0" and a missing read both hide the line). */
+/** A volume worth saying: read, and above zero. */
 export function shownVolume(activity: CoinActivityView | undefined): CoinActivityView["volume"] | null {
-  const volume = activity?.volume;
-  return volume?.text && /[1-9]/.test(volume.text) ? volume : null;
+  return activity && hasVolume(activity.volume) ? activity.volume : null;
+}
+
+/** The activity under the headline: every figure the coin has, with an empty volume left out. */
+export function CardActivity({ activity }: Readonly<{ activity?: CoinActivityView }>) {
+  return <span className={styles.activity}><CoinActivity activity={activity} hideEmpty /></span>;
 }
 
 /** Sell shows to holders only: a control that is ready, or one whose sale is under way. */
@@ -59,19 +64,35 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
   );
 }
 
-/** `SYMBOL · 1.2K holders · 3h`: the muted line under the name. Zero or unknown holders drop out. */
-export function CardSub({ symbol, holders, age, className }: Readonly<{ symbol: string; holders?: number | null; age: string | null; className?: string }>) {
+/**
+ * `SYMBOL · 👥 1.2K +3 5m · 3h · @creator`: the gray line under the name. The holder count is
+ * bold ink so it stands out (Jose, 2026-12-08); zero or unknown holders drop out. `end` takes the
+ * desktop card's links.
+ */
+export function CardSub({ symbol, holders, holderChange, age, creator, end }: Readonly<{
+  symbol: string;
+  holders?: number | null;
+  holderChange?: RecentHolderChange;
+  age: string | null;
+  creator?: ReactNode;
+  end?: ReactNode;
+}>) {
   const counted = holders != null && holders > 0 ? holders : null;
   return (
-    <span aria-hidden="true" className={clsx(styles.sub, className)}>
-      <span className={styles.symbol}>{symbol}</span>
-      {counted === null ? null : (
-        <span className={clsx("num", styles.holders)} data-holder-count={counted}>
-          <HolderIcon />
-          <LiveRollText text={holdersText(counted)} />
-        </span>
-      )}
-      {age ? <span className="num">{age}</span> : null}
+    <span className={styles.sub}>
+      <span aria-hidden="true" className={styles.parts}>
+        <span className={styles.symbol}>{symbol}</span>
+        {counted === null ? null : (
+          <span className={clsx("num", styles.holders)} data-holder-count={counted}>
+            <HolderIcon />
+            <b><LiveRollText text={holdersText(counted)} /></b>
+          </span>
+        )}
+        {age ? <span className="num">{age}</span> : null}
+        {creator ? <span className={styles.creator}>{creator}</span> : null}
+      </span>
+      <HolderChange change={holderChange} />
+      {end}
     </span>
   );
 }
@@ -80,8 +101,8 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
 
 /**
  * The headline: the live market cap in ink (a size, not a gain), and on the right the green or
- * red change with its window. A missing market cap keeps its explained dash; a missing or flat
- * change is left out.
+ * red change with its window. A missing or flat change is left out; a missing market cap keeps its
+ * explained dash only beside a change, so a fresh launch shows no headline at all.
  */
 export function CardHeadline({ marketCap, change, period, before, tick, missing, explain = false, className }: Readonly<{
   marketCap: string | null;
@@ -96,6 +117,8 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
   className?: string;
 }>) {
   const moved = shownChange(change);
+  // A coin with no market cap read and no move yet (a fresh launch) has no headline: no dash.
+  if (!marketCap && !moved) return null;
   return (
     <span className={clsx("num", styles.headline, className)}>
       {marketCap
@@ -107,17 +130,6 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
           <span className={styles.window}>{shortPeriod(period)}</span>
         </span>
       ) : null}
-    </span>
-  );
-}
-
-/** `Vol 24h $12K`, only when the window saw trades. */
-export function CardVolume({ activity }: Readonly<{ activity?: CoinActivityView }>) {
-  const volume = shownVolume(activity);
-  if (!volume?.text) return null;
-  return (
-    <span aria-hidden="true" className={clsx("num", styles.volume)} title={volume.label}>
-      Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
     </span>
   );
 }

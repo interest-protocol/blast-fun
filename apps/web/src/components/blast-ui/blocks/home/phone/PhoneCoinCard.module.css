@@ -68,6 +68,9 @@
   opacity: 1;
 }
 
+/* The kit's phone card lines sit 2 px in; the shared card lines follow. */
+.card { --card-pad: 2px; }
+
 /* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
    inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
    and on keyboard focus inside the card, by opacity alone, so nothing moves. Touch screens have no

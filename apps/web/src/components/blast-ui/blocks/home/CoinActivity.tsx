@@ -18,15 +18,27 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
   </span>;
 }
 
-export function CoinActivity({ activity, holderChange }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange }>) {
+/** A volume read above zero: "$0" and a missing read are both empty. */
+export function hasVolume(volume: CoinActivityView["volume"] | undefined): boolean {
+  return Boolean(volume?.text && /[1-9]/.test(volume.text));
+}
+
+/**
+ * The coin's activity figures. `hideEmpty` (the grid's picture card) leaves out a volume that is
+ * missing or zero instead of drawing "Vol 24h —"; every figure with a value still shows.
+ */
+export function CoinActivity({ activity, holderChange, hideEmpty = false }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange; hideEmpty?: boolean }>) {
   if (!activity && !holderChange) return null;
+  const volume = activity && (!hideEmpty || hasVolume(activity.volume)) ? activity.volume : null;
   return <span className={styles.activity}>
     <HolderChange change={holderChange} />
     {activity ? <>
-      <span aria-hidden="true" className="num" title={activity.volume.label}>
-        Vol {activity.volume.window} <LiveRollText key={activity.volume.window} text={activity.volume.text} />
-      </span>
-      <span className="vh">{activity.volume.label}</span>
+      {volume ? <>
+        <span aria-hidden="true" className="num" title={volume.label}>
+          Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
+        </span>
+        <span className="vh">{volume.label}</span>
+      </> : null}
       {activity.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
       {activity.dexSwaps ? <>
         <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
