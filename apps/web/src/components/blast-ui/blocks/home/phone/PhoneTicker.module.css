@@ -16,19 +16,19 @@
   text-overflow: ellipsis;
 }
 
-/* A kept trade (its timer ran out) steps back to the muted ink, so the next fresh trade is the loud thing.
-   Colour, not opacity: the muted words keep their 4.5:1 in both themes. Only the incoming line: kit.css
-   hides the leaving one. */
-[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
+/* A kept trade (its timer ran out) steps back: its handle and coin symbol turn the muted ink, so the next
+   fresh trade is the loud thing. Its amount keeps its green or red, and tiles keep their tones. Colour, not
+   opacity, so the text keeps 4.5:1 in both themes. Only the incoming line: kit.css hides the leaving one. */
+[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
   transition: color var(--t2) var(--ease-std);
 }
 
-[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
+[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
   color: var(--c-muted, #98989F);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
+  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) > :is(:global(.tk-who), .symbol) {
     transition: none;
   }
 }
