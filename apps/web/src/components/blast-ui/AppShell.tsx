@@ -2,7 +2,7 @@
 
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
-import { ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { Button, ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
@@ -57,14 +57,15 @@ import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
 import { ToastProvider, useToast } from "./Toasts";
 import { TooltipGroup } from "./TooltipGroup";
-import { Tooltip, TooltipSurface } from "./Tooltip";
+import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
 /**
- * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a floating
- * glass rail of icons with their names in tooltips, the top bar (the helmet,
- * the wallet pill, Launch and the account), the page column centred beside the
+ * The canonical UI's app shell (the V2 Home boards, 2026-12-02): a flush rail
+ * of icons on the page's own background that opens over the page to show their
+ * names (Jose, 2026-12-08), the top bar (the wallet pill, Launch and the
+ * account; the helmet on phones), the page column centred beside the
  * rail, the sticky right column (Home's collapses to a 44px button), and on
  * phones a floating glass tab bar. It hosts the account menu, the toasts and the shell actions that
  * later sections fill (`shell-actions.tsx`). Layout and preferences are pure
@@ -220,7 +221,7 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
       <div className={styles.homeHeaderDesktop}>
-        <DesktopHeader account={null} accountState="loading" buy={null} homeHref={HOME_PATH} launch={{ href: LAUNCH_PATH }} streamingFallback />
+        <DesktopHeader account={null} accountState="loading" buy={null} launch={{ href: LAUNCH_PATH }} streamingFallback />
       </div>
       <div className={styles.homeHeaderPhone}>
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
@@ -363,16 +364,9 @@ function tabMenuPlacement(): BlastMenuPlacement {
   return { side: "top", align: "end", sideOffset: 14, alignOffset: -6, avoid: "shift", originX: "calc(100% - 1.5rem)" };
 }
 
-/** A rail control's name, in a tooltip to its right (the rail shows icons only). */
-function RailTip({ label, children }: Readonly<{ label: string; children: React.ReactElement }>) {
-  return (
-    <Tooltip.Root disableHoverablePopup>
-      <Tooltip.Trigger render={children} />
-      <TooltipSurface popup={{ className: styles.railTip }} positioner={{ className: styles.railTipLayer, side: "right", sideOffset: 14 }}>
-        {label}
-      </TooltipSurface>
-    </Tooltip.Root>
-  );
+/** A rail control's name, shown beside its icon while the rail is open. The control's own `aria-label` names it. */
+function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; end?: boolean }>) {
+  return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
 }
 
 const MORE_LINKS: readonly Readonly<{ label: string; href: string; icon: ReactNode }>[] = [
@@ -390,7 +384,7 @@ function RailMore() {
       className={clsx(styles.menu, styles.moreMenu)}
       label="More"
       placement={moreMenuPlacement}
-      trigger={<RailTip label="More"><BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /></BlastMenuTrigger></RailTip>}
+      trigger={<BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
     >
       <BlastMenuLinkItem className={styles.mitem} render={<Link href={CLAIMS_PATH} />}>
         <PieIcon />
@@ -456,6 +450,7 @@ function ShellFrame({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
+  const railOpen = useRailOpen();
   const topbar = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const header = topbar.current;
@@ -514,33 +509,40 @@ function ShellFrame({
   return (
     <>
       <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
-        <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
+        <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
+          <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
+            <BrandMark />
+            <RailLabel>Blast</RailLabel>
+          </Link>
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <RailTip label="Swap">
-            <IconButton aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")} size="touch">
-              <SwapIcon />
-            </IconButton>
-          </RailTip>
+          <Button variant="nav" aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")}>
+            <SwapIcon />
+            <RailLabel>Swap</RailLabel>
+          </Button>
           <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
-          <RailTip label="Search">
-            <IconButton aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="Search" className={styles.navItem} onClick={runOr("openSearch")} size="touch">
-              <SearchIcon />
-            </IconButton>
-          </RailTip>
+          <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="Search" className={styles.navItem} onClick={runOr("openSearch")}>
+            <SearchIcon />
+            <RailLabel>Search</RailLabel>
+            <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>
+          </Button>
           <RailMore />
           <div className={styles.railFooter}>
             <ServiceStatus />
-            <RailTip label="Send feedback">
-              <IconButton aria-haspopup="dialog" aria-label="Send feedback" className={clsx(styles.navItem, styles.railQuiet)} onClick={() => setFeedbackOpen(true)} size="touch">
-                <PencilIcon />
-              </IconButton>
-            </RailTip>
-            <RailTip label="Theme">
-              <IconButton aria-label="Switch light or dark" className={clsx(styles.navItem, styles.railQuiet)} onClick={(event) => applyTheme(themeAfter(prefs.theme), event.currentTarget)} size="touch">
-                <MoonIcon className={styles.themeMoon} />
-                <SunIcon className={styles.themeSun} />
-              </IconButton>
-            </RailTip>
+            <Button variant="nav" aria-haspopup="dialog" aria-label="Send feedback" className={clsx(styles.navItem, styles.railQuiet)} onClick={() => setFeedbackOpen(true)}>
+              <PencilIcon />
+              <RailLabel>Send feedback</RailLabel>
+            </Button>
+            <Button variant="nav" aria-label="Theme: switch light or dark" className={clsx(styles.navItem, styles.railQuiet)} onClick={(event) => applyTheme(themeAfter(prefs.theme), event.currentTarget)}>
+              <MoonIcon className={styles.themeMoon} />
+              <SunIcon className={styles.themeSun} />
+              <RailLabel>Theme</RailLabel>
+              <RailLabel end>
+                <span className={styles.themeSeg}>
+                  <span className={styles.segSun}><SunIcon /></span>
+                  <span className={styles.segMoon}><MoonIcon /></span>
+                </span>
+              </RailLabel>
+            </Button>
             <NotificationsIconLink
               count={unreadCount}
               subscribeArrivals={subscribeNotificationArrivals}
@@ -685,11 +687,10 @@ function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, on
 
 function RailItem({ item, label, href, icon, current }: Readonly<{ item: ShellNavKey; label: string; href: string; icon: ReactNode; current: ShellNavKey | null }>) {
   return (
-    <RailTip label={label}>
-      <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
-        {icon}
-      </Link>
-    </RailTip>
+    <Link aria-current={current === item ? "page" : undefined} aria-label={label} className={styles.navItem} href={href} prefetch={item === "home" && current !== "home" ? true : undefined}>
+      {icon}
+      <RailLabel>{label}</RailLabel>
+    </Link>
   );
 }
 
@@ -708,14 +709,10 @@ function NotificationsIconLink({
   const dot = <NotificationBadge count={count} ref={badgeRef} />;
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
   if (rail) {
-    const content = <><BellIcon />{pulse}{dot}</>;
-    return (
-      <RailTip label="Notifications">
-        {href === null
-          ? <IconButton aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} onClick={onAction} size="touch">{content}</IconButton>
-          : <Link aria-current={current ? "page" : undefined} aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} href={href}>{content}</Link>}
-      </RailTip>
-    );
+    const content = <><BellIcon />{pulse}{dot}<RailLabel>Notifications</RailLabel></>;
+    return href === null
+      ? <Button aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} onClick={onAction} variant="nav">{content}</Button>
+      : <Link aria-current={current ? "page" : undefined} aria-label={label} className={clsx(styles.navItem, styles.railQuiet, styles.nb)} href={href}>{content}</Link>;
   }
   if (href === null) {
     return (

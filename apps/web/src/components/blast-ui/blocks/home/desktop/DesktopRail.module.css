@@ -1,41 +1,87 @@
-/* The board's rail, from its inline styles: a 64 px glass column, sticky beside the page. */
+/*
+ * The rail, after ponsfamily.com/launchpad (Jose, 2026-12-08): a flush 64 px strip on the page's own
+ * background. `.slot` keeps the page's 64 px; the rail inside it opens to 224 px over the page on a
+ * resting mouse or keyboard focus (`useRailOpen`), with a raised shadow, so nothing under it moves.
+ */
+.slot { position: relative; z-index: 45; flex: 0 0 64px; width: 64px; }
 .rail {
   position: sticky;
-  top: 12px;
-  z-index: 30;
-  flex: 0 0 64px;
+  top: 0;
+  box-sizing: border-box;
   width: 64px;
-  height: calc(100vh - 24px);
-  min-height: 600px;
-  margin: 12px 0 12px 12px;
-  padding: 14px 8px 10px;
-  border-radius: var(--rd-l, 0.75rem);
+  height: 100vh;
+  height: 100dvh;
+  padding: 10px 8px 12px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 4px;
+  background: var(--c-bg, #0A0A0D);
+  overflow-x: clip;
+  overflow-y: auto;
+  scrollbar-width: none;
+  transition: width 280ms cubic-bezier(.23, 1, .32, 1), box-shadow 280ms cubic-bezier(.23, 1, .32, 1);
+}
+.rail::-webkit-scrollbar { display: none; }
+.rail > * { flex-shrink: 0; }
+.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) {
+  width: 224px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, calc(.2 * var(--c-sh, 1))), 0 12px 32px rgba(0, 0, 0, calc(.35 * var(--c-sh, 1))), 0 32px 64px rgba(0, 0, 0, calc(.3 * var(--c-sh, 1)));
 }
 
-.navs { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
-.foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* The helmet heads the rail; "Blast" joins it when the rail opens. */
+.brand {
+  height: 44px;
+  margin-bottom: 6px;
+  padding: 0 7px;
+  border-radius: var(--rd-m, 0.5rem);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--c-ink, #F5F5F7);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.logo { width: 34px; height: 23px; flex: none; }
+
+.navs { display: flex; flex-direction: column; gap: 2px; }
+.foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
 .host { position: relative; display: flex; }
 
 .nav {
-  width: 48px;
+  width: 100%;
   height: 48px;
-  padding: 0;
+  padding: 0 14px;
   border: 0;
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
   color: var(--c-ink, #F5F5F7);
   background: transparent;
   font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
-.nav > svg { width: 20px; height: 20px; }
-.nav > .bolt { width: 14px; height: 21px; }
+.nav > .ball { margin-inline: -4px; flex: none; }
+
+/* A name and its key fade in once the rail has started to open, and out at once. */
+.name, .key { opacity: 0; transform: translateX(-4px); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1); }
+.name { flex: 1; min-width: 0; }
+.key { flex: none; display: flex; }
+.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) :is(.name, .key) { opacity: 1; transform: none; transition-delay: 60ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rail, .name, .key { transition: none; }
+  .name, .key { transform: none; }
+}
+
+.nav > svg { width: 20px; height: 20px; flex: none; }
+.nav > .bolt { width: 14px; height: 21px; margin-inline: 3px; }
 /* Beats the kit's button reset (`color: inherit`). */
 .nav.muted { color: var(--c-muted, #98989F); }
 
