@@ -400,7 +400,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       else if (payoutType && coinKey(coinType) === payoutType) disabledReason = "Choose a different payout currency";
     }
     return {
-      held: holdingsReady && available,
+      // A sale waiting on settlement keeps its Sell: a second press rechecks it and frees the reservation.
+      held: (holdingsReady && available) || pending,
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,

@@ -44,7 +44,8 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
 
 /**
  * `SYMBOL · 👥 1.2K +3 5m · 3h · @creator`: the gray line under the name. The holder count is
- * bold ink so it stands out (Jose, 2026-12-08); zero or unknown holders drop out. `end` takes the
+ * bold ink so it stands out (Jose, 2026-12-08); a zero or unknown count drops out, while a real
+ * change (holders leaving down to zero) still shows. `end` takes the
  * desktop card's links.
  */
 export function CardSub({ symbol, holders, holderChange, age, creator, end }: Readonly<{
@@ -62,10 +63,10 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
     <span className={styles.sub}>
       <span className={styles.parts}>
         <span aria-hidden="true" className={styles.symbol}>{symbol}</span>
-        {counted === null ? null : (
-          <span className={clsx("num", styles.holders)} data-holder-count={counted}>
+        {counted === null && !holderChange ? null : (
+          <span className={clsx("num", styles.holders)} data-holder-count={counted ?? undefined}>
             <HolderIcon />
-            <b aria-hidden="true"><LiveRollText text={holdersText(counted)} /></b>
+            {counted === null ? null : <b aria-hidden="true"><LiveRollText text={holdersText(counted)} /></b>}
             <HolderChange change={holderChange} />
           </span>
         )}
@@ -81,8 +82,8 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
 
 /**
  * The headline: the live market cap in ink (a size, not a gain), and on the right the green or
- * red change with its window. A missing or flat change is left out; a missing market cap keeps its
- * explained dash only beside a change, so a fresh launch shows no headline at all.
+ * red change with its window. A missing or flat change is left out. Market cap is a required comparison
+ * figure: a missing read keeps its place with its explained dash.
  */
 export function CardHeadline({ marketCap, change, period, before, tick, missing, explain = false, className }: Readonly<{
   marketCap: string | null;
@@ -97,8 +98,6 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
   className?: string;
 }>) {
   const moved = shownChange(change);
-  // A coin with no market cap read and no move yet (a fresh launch) has no headline: no dash.
-  if (!marketCap && !moved) return null;
   return (
     <span className={clsx("num", styles.headline, className)}>
       {marketCap

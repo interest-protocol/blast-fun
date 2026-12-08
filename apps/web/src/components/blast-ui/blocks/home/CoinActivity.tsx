@@ -28,14 +28,14 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
 export function CoinActivity({ activity, holderChange, hideEmpty = false }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange; hideEmpty?: boolean }>) {
   if (!activity && !holderChange) return null;
   const volume = activity && (!hideEmpty || hasVolume(activity.volume)) ? activity.volume : null;
-  const window = activity?.volume.window;
+  const period = activity?.volume.window;
   return <span className={styles.activity}>
     <HolderChange change={holderChange} />
     {volume ? <Figure label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Figure> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-    {activity?.dexSwaps ? <Figure label={activity.dexSwaps.label}><LiveRollText key={`dex-${window}`} text={activity.dexSwaps.text} /> DEX</Figure> : null}
+    {activity?.dexSwaps ? <Figure label={activity.dexSwaps.label}><LiveRollText key={`dex-${period}`} text={activity.dexSwaps.text} /> DEX</Figure> : null}
     {activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
-      <LiveRollText key={`buys-${window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${window}`} text={activity.tradeSides.sells} /> sells
+      <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> sells
     </Figure> : null}
     {activity?.liquidity ? <Figure label={activity.liquidity.label}>Liq {activity.liquidity.text}</Figure> : null}
   </span>;

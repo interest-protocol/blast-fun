@@ -154,5 +154,6 @@ test("the phone grid loads holdings and offers Sell only on the Launches grid fo
   assert.equal(gridSell("grid", buy("curve")), true);
   assert.equal(gridSell("grid", buy("swap")), true);
   assert.equal(gridSell("list", buy("curve")), false);
+  assert.equal(gridSell("grid", buy("join")), false);
   assert.equal(gridSell("grid", null), false);
 });

@@ -64,8 +64,9 @@
 /* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
 .parts > * + *::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
 
-/* The ticker keeps its room up to 10 characters; the creator gives way first. */
-.symbol { flex: 0 0 auto; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }
+/* The holder figures and the age never clip: the creator gives way first, then the ticker
+   (down to 4 characters). */
+.symbol { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }
 
 .holders { display: inline-flex; align-items: center; gap: .1875rem; flex: none; }
 .holders::before { margin-inline-end: .1875rem; }
@@ -79,8 +80,8 @@
   display: inline-flex;
   align-items: center;
   gap: .25rem;
-  flex: 0 1 auto;
-  min-inline-size: 2.5rem;
+  flex: 0 1000 auto;
+  min-inline-size: 0;
   overflow: hidden;
 }
 .parts > :global(.num) { flex: none; }

@@ -144,11 +144,11 @@ test("a desktop card explains a missing market cap apart from its link, and draw
     await act(async () => root.unmount());
     container.remove();
   });
-  // The picture card shows nothing for nothing (Jose, 2026-12-08): no headline, dash or 0% for a coin with no figures yet.
+  // Market cap is a required figure: with no read and no change, the card still keeps its explained dash.
   await act(async () => root.render(
     <ul><DesktopCoinCard coin={{ ...bare, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));
-  assert.equal(container.querySelector(".gc-mc"), null);
+  assert.ok(container.querySelector('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]'));
   await act(async () => root.render(
     <ul><DesktopCoinCard coin={{ ...bare, change: priced.change, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));

@@ -322,7 +322,6 @@ type RowContext = Readonly<{
   onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
 }>;
 
-/** Quick Sell trades on the curve or a pool; other routes (a presale) have nothing to sell into. */
 /** One coin as a list row or a grid card, from the read and its live figures. */
 function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
