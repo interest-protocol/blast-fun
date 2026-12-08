@@ -20,7 +20,9 @@ export function createHintsServer(
   redis: OwnedRedis,
   privateReplayRedis: OwnedRedis,
 ) {
-  const homeRank = config.homeRankEnabled ? new HomeRankFeed(redis, config.namespace, undefined, config.homeRankWindow) : undefined;
+  const homeRank = config.homeRankEnabled
+    ? new HomeRankFeed(redis, config.namespace, undefined, config.homeRankWindow)
+    : undefined;
   const homeLanes = config.homeLanesEnabled ? new HomeLaneFeed(redis, config.namespace) : undefined;
   const expected = config.marketEnabled ? config.marketExpected : null;
   const options: BackendServerOptions = {

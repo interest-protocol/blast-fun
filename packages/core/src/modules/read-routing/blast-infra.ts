@@ -190,7 +190,7 @@ export function blastInfraSocketUrl(
 export function blastInfraFetch(
   options: Readonly<{
     origin?: string;
-    fetch?: typeof fetch;
+    fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     environment?: Environment;
     /** Settings parsed once by the caller; when set, the environment is not read. */
     infra?: BlastInfraSettings;

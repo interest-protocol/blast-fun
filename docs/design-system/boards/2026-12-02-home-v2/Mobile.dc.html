@@ -1123,7 +1123,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 @media (forced-colors:active){#ws-sheet .ws-cht[aria-checked="true"]{border-color:Highlight;text-decoration:underline}}
 @media (hover:hover) and (pointer:fine){#ws-sheet .ws-cht:not([aria-checked="true"]):hover,#ws-sheet .ws-pkh>.ws-bk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.08)}}
 @media (prefers-reduced-motion:no-preference){#ws-sheet .ws-cht:active{transform:scale(.97)}}
-@media (prefers-reduced-motion:reduce){#ws-sheet .ws-cht{transition:none}}
+@media (prefers-reduced-motion:reduce){#ws-sheet .ws-cht{transition:none}#ws-sheet .ws-cht:active{transform:none;opacity:.7}}
 
 /* Bridge's coin picker uses the same fixed-size coin marks and corner badge as desktop. */
 #ws-sheet .ws-ic:has(>.ws-bdg){position:relative;flex:0 0 auto;display:inline-flex}

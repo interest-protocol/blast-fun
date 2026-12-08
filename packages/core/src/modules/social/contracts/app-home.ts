@@ -64,6 +64,7 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  */
 export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
+export const DEV_HOME_BOARD_MAX_BYTES = 524_288;
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
 export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
 /**
@@ -96,6 +97,16 @@ export function appHomeReadPaths(window: HomeWindow) {
     ],
     legacy: appHomePath(window, { dexSwaps: false }),
   };
+}
+
+/** Only this public, unfiltered board is produced by the live lane publisher. */
+export function isLiveLaunchesBoard(url: URL): boolean {
+  const params = url.searchParams;
+  return url.pathname === APP_HOME_PATH && params.size === 4 &&
+    params.get("window") === APP_HOME_LAUNCHES_WINDOW &&
+    params.get(HOME_DEX_SWAPS_PARAM) === "1" &&
+    params.get(HOME_DEX_SIDES_PARAM) === "1" &&
+    params.get(HOME_LIVE_METRICS_PARAM) === "1";
 }
 
 const usdSchema = z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/);

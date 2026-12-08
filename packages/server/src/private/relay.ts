@@ -7,6 +7,8 @@ import {
 } from "@blast/core/modules/backend-api/private-routes.ts";
 import { stripPrivateHeaders } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
+import { DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
+import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { relayConfig, type RelayConfig, type RelayUpstream } from "@blast/server/private/relay-config.ts";
 
 type Dependencies = Readonly<{
@@ -54,7 +56,8 @@ export function privateBackendRelay(
       )(request);
       if (!ip) return unavailable();
       const target = upstream(config);
-      if (!target || config.quotaNamespace === null) return unavailable();
+      const namespace = config.quotaNamespace;
+      if (!target || namespace === null) return unavailable();
       if (source.origin !== config.siteOrigin) return unavailable();
       const body = await readBody(request, contract.maxBodyBytes);
       const headers = new Headers(request.headers);
@@ -62,23 +65,47 @@ export function privateBackendRelay(
       // Gzip on the Vercel-to-Render hop; the relay client decodes it and drops
       // the upstream encoding and length before the answer leaves.
       headers.set("accept-encoding", "gzip");
-      return await callBackend({
-        url: new URL(source.pathname + source.search, target.origin),
+      const call = (
+        destination: RelayUpstream,
+        outgoing: Headers,
+        timeoutMs: number,
+        signal = request.signal,
+        signingNamespace = namespace,
+      ) => callBackend({
+        url: new URL(source.pathname + source.search, destination.origin),
         method: request.method,
-        headers,
+        headers: outgoing,
         body,
         signing: {
           scheme: "private",
-          secret: target.secret,
-          context: { namespace: config.quotaNamespace, purpose, siteOrigin: config.siteOrigin, ip },
+          secret: destination.secret,
+          context: { namespace: signingNamespace, purpose, siteOrigin: config.siteOrigin, ip },
         },
-        signal: request.signal,
-        timeoutMs: (contract.workBudgetMs ?? 30_000) + 5_000,
+        signal,
+        timeoutMs,
         // Owners retain redirect policy; transport never follows with signed credentials.
         redirect: "manual",
         cache: "no-store",
         fetch: bondingOriginAudit(request, dependencies.fetch, config.bondingAuditScope !== undefined),
       });
+      if (purpose === "ssr-read" && config.devHomeBoard && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(650)]);
+        const publicHeaders = new Headers({ "accept-encoding": "gzip" });
+        const board = await call(config.devHomeBoard, publicHeaders, 650, signal, config.devHomeBoard.namespace)
+          .then(async (response) => {
+            const published = response.status === 200 && response.headers.get("x-blast-home-source") === "publisher";
+            if (!published && response.status !== 429) {
+              await response.body?.cancel().catch(() => undefined);
+              return null;
+            }
+            if (!response.body) return response;
+            const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
+            return text === null && published ? null : new Response(text, { status: response.status, headers: response.headers });
+          })
+          .catch(() => null);
+        if (board) return board;
+      }
+      return await call(target, headers, (contract.workBudgetMs ?? 30_000) + 5_000);
     } catch (error) {
       return error instanceof Response ? error : unavailable();
     }
