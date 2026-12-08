@@ -4,7 +4,7 @@ import test from "node:test";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
 import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
-import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_RETRY_MS } from "@blast/server/modules/social/home/x-followers.ts";
+import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS } from "@blast/server/modules/social/home/x-followers.ts";
 
 const wallet = `0x${"a".repeat(64)}`;
 
@@ -107,6 +107,22 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   await unsure.settled();
   assert.deepEqual(asked, ["8", "8", "8"], "id 8 retries for free; id 9 waits, the day's one lookup is spent");
   assert.equal(unsure.read(["8"]).get("8"), 2);
+  // The queue and the kept counts are bounded.
+  const bigAsk: string[][] = [];
+  const big = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 100_000, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    bigAsk.push(ids);
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+  } });
+  const many = Array.from({ length: X_FOLLOWERS_MAX_ENTRIES + 500 }, (_, index) => String(index + 1));
+  big.read(many.slice(0, X_FOLLOWERS_MAX_QUEUED + 5));
+  await big.settled();
+  assert.equal(bigAsk.flat().length, X_FOLLOWERS_MAX_QUEUED, "ids past the queue limit wait for a later read");
+  for (let start = X_FOLLOWERS_MAX_QUEUED; start < many.length; start += X_FOLLOWERS_MAX_QUEUED) {
+    big.read(many.slice(start, start + X_FOLLOWERS_MAX_QUEUED));
+    await big.settled();
+  }
+  assert.equal(big.read(["1"]).size, 0, "the oldest count is dropped past the entry limit");
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 
@@ -161,5 +177,10 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   down = false;
   await noteLeaderboard([acct(4)], 2);
   assert.deepEqual(stored!.accountIds, [acct(3)], "the unpublished fresh set is published, not replaced");
+  // The store loses its key: the held fresh set goes back out on the next serve.
+  stored = null;
+  await readProTraders(db, ["A"], 2 + PRO_SET_RECHECK_MS);
+  await noteLeaderboard([acct(5)], 3 + PRO_SET_RECHECK_MS);
+  assert.deepEqual(stored!.accountIds, [acct(3)], "a lost key is republished from the held set");
   resetProTraders();
 });

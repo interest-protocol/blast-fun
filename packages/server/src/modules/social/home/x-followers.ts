@@ -28,6 +28,10 @@ export const X_USERS_URL = "https://api.x.com/2/users";
 export const X_USERS_PER_REQUEST = 100;
 export const X_FOLLOWERS_FRESH_MS = 24 * 60 * 60 * 1000;
 export const X_FOLLOWERS_RETRY_MS = 60_000;
+/** Ours: at most this many ids wait for a lookup; more are dropped until there is room (a later Home read asks again). */
+export const X_FOLLOWERS_MAX_QUEUED = 1_000;
+/** Ours: at most this many counts are kept; the oldest read goes first. */
+export const X_FOLLOWERS_MAX_ENTRIES = 10_000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
 
 /** `followers` is null for an id X answered without (suspended, deleted, protected): it waits a day like any other. */
@@ -72,18 +76,29 @@ export function createXFollowerCache(options: Readonly<{
       if (refused) throw new Error(`x_users_${response.status}`);
       const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
       const readMs = now();
-      for (const id of ids) entries.set(id, { followers: null, readMs });
+      const counts = new Map<string, number>();
       for (const user of body.data ?? []) {
         const followers = user.public_metrics?.followers_count;
         if (typeof user.id === "string" && typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0) {
-          entries.set(user.id, { followers, readMs });
+          counts.set(user.id, followers);
         }
       }
+      for (const id of ids) keep(id, { followers: counts.get(id) ?? null, readMs });
       observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length });
       return "ok";
     } catch (error) {
       observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
       return refused ? "refused" : "unknown";
+    }
+  }
+
+  /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
+  function keep(id: string, entry: Entry): void {
+    entries.delete(id);
+    entries.set(id, entry);
+    for (const oldest of entries.keys()) {
+      if (entries.size <= X_FOLLOWERS_MAX_ENTRIES) break;
+      entries.delete(oldest);
     }
   }
 
@@ -139,7 +154,7 @@ export function createXFollowerCache(options: Readonly<{
         if (!X_ID.test(id)) continue;
         const entry = entries.get(id);
         if (entry && entry.followers !== null) found.set(id, entry.followers);
-        if (!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) queued.add(id);
+        if ((!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) && queued.size < X_FOLLOWERS_MAX_QUEUED) queued.add(id);
       }
       if (queued.size > 0 && !busy) {
         busy = true;
@@ -149,6 +164,17 @@ export function createXFollowerCache(options: Readonly<{
     },
     settled: () => running,
   };
+}
+
+/** True when follower lookups are configured (a token and a daily allowance), so callers can skip the X-id read. */
+export function xFollowersEnabled(): boolean {
+  try {
+    const { xApiBearerToken, homeXFollowerDailyLookups } = runtimeConfig();
+    return Boolean(xApiBearerToken) && homeXFollowerDailyLookups > 0;
+  } catch {
+    // Startup already refuses a bad config; a caller without one (a test) has lookups off.
+    return false;
+  }
 }
 
 /** The process's cache, from the runtime config. */
