@@ -171,14 +171,13 @@ function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
   );
 }
 
-/** One stat cell: icon, word and figure; "Dev sold" in red; "old" beside a held figure. */
+/** One stat cell: icon, word and figure; "Dev sold" in red. A held figure is muted (the block says "old" once). */
 function StatCell({ name, stat }: Readonly<{ name: StatKey; stat: CoinStat }>) {
   return (
-    <span className={styles.stat} data-sold={stat.sold || undefined}>
+    <span className={styles.stat} data-old={stat.old || undefined} data-sold={stat.sold || undefined}>
       <StatIcon kind={name} />
       <span aria-hidden="true">
         {stat.sold ? stat.text : <>{STAT_WORD[name]} <b data-tone={stat.tone}><LiveRollText text={stat.text} /></b></>}
-        {stat.old ? <span className={styles.old}> old</span> : null}
       </span>
       <span className="vh">{stat.say}</span>
     </span>
@@ -191,13 +190,16 @@ function StatCell({ name, stat }: Readonly<{ name: StatKey; stat: CoinStat }>) {
  * the read is on the way each cell holds a placeholder.
  */
 function CardStats({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  // Held figures from a stalled feed: the block says "old" once, beside the cells.
+  const old = !coin.statsPending && CARD_STAT_KEYS.some((key) => coin.stats?.[key]?.old);
   return (
-    <span className={clsx("num", styles.statGrid)}>
+    <span className={clsx("num", styles.statGrid)} data-old={old || undefined}>
       {CARD_STAT_KEYS.map((key) => {
         if (coin.statsPending) return <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>;
         const stat = coin.stats?.[key];
         return stat ? <StatCell key={key} name={key} stat={stat} /> : <span aria-hidden="true" className={styles.stat} key={key} />;
       })}
+      {old ? <span aria-hidden="true" className={styles.old}>old</span> : null}
     </span>
   );
 }

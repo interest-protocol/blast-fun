@@ -221,28 +221,34 @@
   position: absolute;
   inset: calc(.5rem + (100cqi - 1rem) * 10 / 16 + .5rem) .5rem calc(2.75rem + .875rem) .5rem;
   z-index: 3;
+  /* Two columns of short lines, so a full set fits under the picture without scrolling; a line
+     with no word (followers, launches) takes the whole row. */
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: .25rem;
+  column-gap: .5rem;
+  row-gap: 1px;
   margin: 0;
-  padding: .5rem;
+  padding: .1875rem .375rem;
   overflow-y: auto;
   border-radius: var(--rd-s, 8px);
   background: var(--c-raised, #18181E);
   box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .08);
   list-style: none;
   color: var(--c-muted, #98989F);
-  font-size: .8125rem;
-  line-height: 1.125rem;
+  font-size: .75rem;
+  line-height: .9375rem;
 }
 .statList > li {
   display: flex;
   align-items: center;
-  gap: .3125rem;
+  gap: .25rem;
   min-inline-size: 0;
   white-space: nowrap;
 }
-.statList > li > svg { flex: none; opacity: .85; }
+.statList > li[data-wide] { grid-column: 1 / -1; }
+.statList > li > svg { display: none; }
+.statList > li[data-wide] > svg { display: block; flex: none; opacity: .85; }
 .statList > li > b {
   margin-inline-start: auto;
   color: var(--c-ink-2, #D1D1D6);

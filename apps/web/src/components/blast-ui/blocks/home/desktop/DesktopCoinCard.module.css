@@ -102,5 +102,8 @@
 .stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
 .stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
 .stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
-/* "old" is small, so a held figure still fits its half of the card. */
-.old { color: var(--c-muted, #98989F); font-size: .625rem; font-weight: 400; }
+/* A stalled feed: the held figures go muted and the block says "old" once, in its own column. */
+.statGrid[data-old] { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.statGrid[data-old] > .old { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.stat[data-old] b { color: var(--c-muted, #98989F); }
+.old { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 400; }

@@ -193,6 +193,8 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         </span>
         <span className={`k-row-sub ${styles.coinSub}`}>
           <span className={styles.identity}>{row.sub}</span>
+          {/* Held figures from a stalled feed: the row says "old" once, and its stat cells go muted. */}
+          {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
           {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
             : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null}
           <span className={styles.inlineHolders}>
@@ -284,8 +286,8 @@ function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: Coin
   if (!stat) return <span className="tr-n tr-st" role="cell">{pending ? <NoFigure note={`${STAT_WORD[name]} loading`} pending /> : null}</span>;
   const text = stat.sold ? "Sold" : stat.text;
   return (
-    <span className={clsx("tr-n tr-st", styles.stat)} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell">
-      <span aria-hidden="true"><LiveRollText text={text} />{stat.old ? <span className={styles.old}> old</span> : null}</span>
+    <span className={clsx("tr-n tr-st", styles.stat)} data-old={stat.old || undefined} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell">
+      <span aria-hidden="true"><LiveRollText text={text} /></span>
       <span className="vh">{stat.say}</span>
     </span>
   );

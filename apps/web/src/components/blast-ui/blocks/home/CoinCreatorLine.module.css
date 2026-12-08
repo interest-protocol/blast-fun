@@ -55,7 +55,20 @@
 .fact > svg { flex: none; opacity: .85; }
 
 /* The board paints each creator ball with inline colours; the server renders no inline style, so the four tints are rules. */
-.ball { position: relative; overflow: hidden; }
+/* The kit's `gc-av` shape applies on desktop only, so the line draws the ball itself (the phone card too). */
+.ball {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 16px;
+  block-size: 16px;
+  overflow: hidden;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+}
 .ball[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
 .ball[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
 .ball[data-tone="gold"] { background: #5C4318; color: #F4D08F; }

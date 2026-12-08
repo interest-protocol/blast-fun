@@ -34,7 +34,7 @@ const BASE = NEW_LANE[4]!;
 const vol = (text: string | null) => ({ volume: { window: "1h", text, label: text ? `${text} volume in the last 1 hour` : "No trades in the last 1 hour" } });
 
 const CASES: readonly Case[] = [
-  { label: "New coin", base: NEW_LANE[0]!, over: { name: "Moon Frog", symbol: "FROG", key: "FROG", holders: 1, age: "14s", marketCap: "$4.1K", change: null, young: true, progress: 2, activity: { ...vol(null), firstBuy: true }, spark: undefined }, creator: creator({ x_handle: "frogdad", x_followers: 312 }) },
+  { label: "New coin", base: NEW_LANE[0]!, over: { name: "Moon Frog", symbol: "FROG", key: "FROG", holders: 0, age: "14s", marketCap: "$4.1K", change: null, young: true, progress: 2, activity: { ...vol(null), firstBuy: true }, spark: undefined }, creator: creator({ x_handle: "frogdad", x_followers: 312 }) },
   { label: "Busy", base: BASE, over: { name: "Sui Shiba", symbol: "SHIBS", key: "SHIBS", holders: 4100, age: "2h", marketCap: "$412K", change: { text: "+86%", dir: "up" }, progress: 72, hot: true, activity: { ...vol("$184K"), tradeSides: { buys: "3K", sells: "1.1K", label: "3,000 buys and 1,100 sells" }, liquidity: { text: "$50K", label: "Pool liquidity $50K" } } },
     creator: creator({ x_handle: "shibmaxi", x_followers: 48_000, launches: 4, graduated: 1 }), sides: { buys: 3_000, sells: 1_100 },
     health: { top10Bps: 2_200, devBps: 300, netUsd: 18_000, sniperBps: 400, insiderBps: 100, bundledBps: 200, feesUsd: 1_800 }, pros: 7, liq: 50_000 },

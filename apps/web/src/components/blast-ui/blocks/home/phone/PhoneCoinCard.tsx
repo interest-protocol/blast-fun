@@ -131,7 +131,7 @@ function CardCreator({ coin }: Readonly<{ coin: PhoneCoin }>) {
 
 function StatItem({ line }: Readonly<{ line: StatLine }>) {
   return (
-    <li data-sold={line.sold || undefined}>
+    <li data-sold={line.sold || undefined} data-wide={line.word ? undefined : true}>
       <StatIcon kind={line.icon} />
       {line.sold || !line.word ? <span aria-hidden="true">{line.text}{line.old ? <span className={styles.old}> old</span> : null}</span> : <>
         <span aria-hidden="true">{line.word}</span>

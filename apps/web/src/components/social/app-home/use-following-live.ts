@@ -11,13 +11,27 @@ import type { MarketStreamState } from "#web/components/launchpad/market-stream-
 const FLUSH_MS = 250;
 
 /**
+ * Whether the Following rows' feed is live, from each pool's own state: one pool the relay cannot
+ * serve is not a stopped feed (the summary state is the least ready pool, which would mark every
+ * row "old"). Returns the feed's liveness after each pool report.
+ */
+export function poolFeed(): (pool: string, state: MarketStreamState) => boolean {
+  const pools = new Map<string, MarketStreamState>();
+  return (pool, state) => {
+    pools.set(pool, state);
+    return streamHealth(pools.values()) === "live";
+  };
+}
+
+/**
  * Live `coin_stats` for the given pools (the Following rows in view, at most the board's cap), through
  * the tab's one market socket. An empty list subscribes to nothing.
  */
 export function usePoolStats(pools: readonly string[]): Readonly<{ stats: ReadonlyMap<string, LiveStat>; feedLive: boolean }> {
   const key = pools.join(",");
   const [stats, setStats] = useState<ReadonlyMap<string, LiveStat>>(() => new Map());
-  const [state, setState] = useState<MarketStreamState | null>(null);
+  // Until the pools report, the figures are the read's own, which are not held from a stopped feed.
+  const [feedLive, setFeedLive] = useState(true);
   // Outlives subscriptions, so a resubscribed pool's frame keeps the holders and progress already carried.
   const latestRef = useRef(new Map<string, LiveStat>());
   useEffect(() => {
@@ -25,11 +39,13 @@ export function usePoolStats(pools: readonly string[]): Readonly<{ stats: Readon
     if (!hub) return;
     const latest = latestRef.current;
     let timer: number | null = null;
+    const report = poolFeed();
     const subscription = hub.subscribe({
       pools: key.split(","),
       expected: null,
       listener: {
-        state: setState,
+        state: () => {},
+        pool: (pool, state) => setFeedLive(report(pool, state)),
         stats: (frame) => {
           const at = statKey(frame.coin);
           latest.set(at, mergeStat(latest.get(at), frame));
@@ -51,6 +67,5 @@ export function usePoolStats(pools: readonly string[]): Readonly<{ stats: Readon
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [key]);
-  // Until the socket reports, the figures are the read's own, which are not held from a stopped feed.
-  return { stats, feedLive: state === null || streamHealth([state]) === "live" };
+  return { stats, feedLive };
 }
