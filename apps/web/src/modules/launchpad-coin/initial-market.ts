@@ -30,6 +30,18 @@ export function wantsInitialMarket(headers: Headers, coinPath: string): boolean 
   }
 }
 
+async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Initial market read timed out")), remaining);
+    });
+    return await Promise.race([read, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** One public read's body, shared across viewers by path for 5 s. */
 async function sharedRead(path: string, ingress: Headers): Promise<string> {
   const cached = unstable_cache(async () => {
@@ -39,7 +51,8 @@ async function sharedRead(path: string, ingress: Headers): Promise<string> {
     }));
     return boundedPageText(response, MAX_MARKET_BYTES, "Initial market read unavailable");
   }, ["coin-initial-market", path], { revalidate: 5 });
-  return share(path, cached, 0);
+  // Bound the cache lookup as well as its loader, so a stuck entry can be retried on a later visit.
+  return share(path, () => withinMarketTimeout(cached(), INITIAL_MARKET_TIMEOUT_MS), 0);
 }
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */
@@ -50,16 +63,8 @@ export function initialMarketDependencies(expected: ExpectedDeployment | null, r
     const remaining = deadline - performance.now();
     if (remaining <= 0) throw new Error("Initial market read timed out");
     // The chart ranges and activity share one visit budget. Other visits may still need the shared read.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Initial market read timed out")), remaining);
-      });
-      const body = await Promise.race([sharedRead(String(input), ingress), timeout]);
-      return new Response(body, { headers: { "content-type": "application/json" } });
-    } finally {
-      clearTimeout(timer);
-    }
+    const body = await withinMarketTimeout(sharedRead(String(input), ingress), remaining);
+    return new Response(body, { headers: { "content-type": "application/json" } });
   };
   return { ...browserMarketDependencies(expected, fetcher), timeoutMs: INITIAL_MARKET_TIMEOUT_MS };
 }

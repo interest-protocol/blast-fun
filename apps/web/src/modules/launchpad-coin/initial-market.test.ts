@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
 import test from "node:test";
 
 import { hydrate, QueryClient } from "@tanstack/react-query";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
-import { initialMarketDependencies, quoteRateSeed, wantsInitialMarket } from "./initial-market.ts";
+const initialMarketPath = import.meta.resolve("./initial-market.ts");
+const cacheHarness = globalThis as typeof globalThis & { readInitialMarketCache?: () => Promise<string> };
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "next/cache" && context.parentURL === initialMarketPath) {
+      return {
+        shortCircuit: true,
+        url: "data:text/javascript,export const unstable_cache = () => () => globalThis.readInitialMarketCache()",
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+const { initialMarketDependencies, initialQuoteRate, quoteRateSeed, wantsInitialMarket } = await import("./initial-market.ts");
 
 test("initial markup and coin navigation seed the market, while refreshes and prefetches skip it", () => {
   const coin = "/coin/0x2::example::TOKEN";
@@ -41,4 +55,33 @@ test("entry market reads share one timeout", async t => {
   const market = initialMarketDependencies(null, new Headers());
   clock.mock.mockImplementation(() => 1200);
   await assert.rejects(market.fetch(new URL("/v1/status", market.origin)), /Initial market read timed out/);
+});
+
+test("a hung shared cache read releases the quote fallback and later visits can retry", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const called = Promise.withResolvers<void>();
+  let cacheReads = 0;
+  cacheHarness.readInitialMarketCache = () => {
+    cacheReads += 1;
+    called.resolve();
+    return new Promise(() => {});
+  };
+  t.after(() => { delete cacheHarness.readInitialMarketCache; });
+  const result = initialQuoteRate(SUI_COIN_TYPE, new Headers());
+  const concurrent = initialQuoteRate(SUI_COIN_TYPE, new Headers());
+  await called.promise;
+  assert.equal(cacheReads, 1);
+  t.mock.timers.tick(1_200);
+  const timedOut = await Promise.race([
+    Promise.all([result, concurrent]),
+    new Promise((resolve) => setImmediate(resolve, "pending")),
+  ]);
+  assert.deepEqual(timedOut, [null, null]);
+
+  cacheHarness.readInitialMarketCache = async () => {
+    cacheReads += 1;
+    return "{}";
+  };
+  assert.equal(await initialQuoteRate(SUI_COIN_TYPE, new Headers()), null);
+  assert.equal(cacheReads, 2);
 });
