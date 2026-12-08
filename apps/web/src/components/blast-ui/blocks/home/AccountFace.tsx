@@ -3,7 +3,8 @@
 import { cardRingPath, type CardIdentity } from "@blast/core/web/contracts/card-identity.ts";
 import type { ReactNode } from "react";
 
-import { Avatar } from "../../Avatar.tsx";
+import { Avatar, AvatarPhoto } from "../../Avatar.tsx";
+import { SkeletonBox } from "../../Skeleton.tsx";
 import { useAvatarImage } from "../../use-avatar-image.ts";
 import styles from "./AccountFace.module.css";
 
@@ -25,17 +26,14 @@ function PhotoFace({ src, children }: FaceProps) {
   const { image, onFailed } = useAvatarImage(src);
   if (!image) return children;
   return (
-    // A reader's picture is on any host their identity provider uses; the ball sizes it.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      alt=""
-      className={`acc-face ${styles.photo}`}
-      decoding="async"
-      key={image}
-      onError={onFailed}
-      ref={(element) => { if (element?.complete && element.naturalWidth === 0) onFailed(); }}
-      referrerPolicy="no-referrer"
-      src={image}
-    />
+    <span className={styles.frame}>
+      <AvatarPhoto
+        className={`acc-face ${styles.photo}`}
+        key={image}
+        onFailed={onFailed}
+        placeholder={<SkeletonBox className={styles.placeholder} round />}
+        src={image}
+      />
+    </span>
   );
 }
