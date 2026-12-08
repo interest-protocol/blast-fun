@@ -17,7 +17,7 @@ const reactUrl = import.meta.resolve("react");
 let attempts = 0;
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "./PrivySessionRuntime.tsx") {
+    if (specifier === "#web/components/presale/providers/PrivySessionRuntime.tsx") {
       // A fresh URL per import, so a retry loads the chunk again.
       return {
         shortCircuit: true,

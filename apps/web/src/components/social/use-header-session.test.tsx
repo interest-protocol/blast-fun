@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
-import { useHeaderSession, type HeaderSession } from "./use-header-session";
+import { useHeaderSession, usePendingHeaderAvatar, type HeaderSession } from "./use-header-session";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -69,3 +69,31 @@ for (const initial of [signedIn, signedOut, null]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test("the pending photo clears on a different principal and cannot reappear on a client remount", async (t) => {
+  const avatarUrl = "/verified-avatar.png";
+  const seed = { sessionIdentity: "wallet", avatarUrl };
+  function Preview({ sessionIdentity }: { sessionIdentity?: string }) {
+    const avatar = usePendingHeaderAvatar(seed, { loading: true, sessionIdentity });
+    return <span>{avatar}</span>;
+  }
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  container.innerHTML = renderToString(<Preview />);
+  assert.equal(container.textContent, avatarUrl);
+  const errors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot>;
+  await act(async () => { root = hydrateRoot(container, <Preview />, { onRecoverableError: (error) => errors.push(error) }); });
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+
+  await act(async () => root.render(<Preview sessionIdentity="wallet" />));
+  assert.equal(container.textContent, avatarUrl);
+  await act(async () => root.render(<Preview sessionIdentity="did:privy:another-account" />));
+  assert.equal(container.textContent, "");
+  await act(async () => root.render(<Preview />));
+  assert.equal(container.textContent, "");
+  await act(async () => root.render(<Preview key="client-remount" sessionIdentity="wallet" />));
+  assert.equal(container.textContent, "");
+  assert.deepEqual(errors, []);
+});

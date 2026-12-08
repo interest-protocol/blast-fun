@@ -184,3 +184,9 @@ Any other method answers UNIMPLEMENTED and is listed by `GET /__e2e/fullnode`.
   send run for real up to the wallet, which records the ask and refuses it. Nothing is ever sent, so Mayan's live
   status after a send stays todo and is checked on dev.blast.fun with real Privy.
 - A routed curve buy (paying with a coin other than SUI, `quote_id`) answers 400.
+
+The header refresh specs run against the standard stub stack. Set `E2E_HEADER_SIGN_IN=1`
+for both the stack and the test command to include sign-in, sign-out and switches between
+two accounts. This loopback stack substitutes a fixture for the external Privy SDK. The
+existing Sui Wallet Standard signer and the local session endpoints still handle the Sui
+wallet sign-in and sign-out.
