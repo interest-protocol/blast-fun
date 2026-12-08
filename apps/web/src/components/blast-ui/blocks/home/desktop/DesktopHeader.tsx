@@ -208,6 +208,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
       aria-description={details.join(". ") || undefined}
       aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`}
       className={clsx("tk press", styles.ticker)}
+      data-home-live-trade=""
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
       onBlur={onBlur}
