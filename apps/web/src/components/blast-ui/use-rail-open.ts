@@ -2,26 +2,44 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 
-/** Ours, not Pons's: a short wait before a mouse opens the rail, so a sweep to the window's edge does not flash it. */
+/** Ours: a short wait before a mouse opens the rail, so a sweep to the window's edge does not flash it. */
 export const RAIL_HOVER_INTENT_MS = 80;
 
 /**
  * The desktop rail opens over the page while a mouse rests on it (after
  * {@link RAIL_HOVER_INTENT_MS}) or keyboard focus is inside it, and closes when
  * both leave. Escape closes it until the pointer comes back or focus leaves.
- * A touch or pen never opens it: the icons alone work there. Its More menu
- * keeps it open in CSS (`:has([aria-expanded="true"])`), because the menu's
- * popup lives outside the rail. The page never reflows: the rail's column
- * keeps its 64 px and the open rail draws over the page.
+ * A touch or pen never opens it: the icons alone work there. Focus that comes
+ * back to a control the mouse pressed (a dialog closing) does not open it.
+ * Its More menu keeps it open in CSS (`:has([aria-expanded="true"])`), because
+ * the menu's popup lives outside the rail. The page never reflows: the rail's
+ * column keeps its 64 px and the open rail draws over the page.
  */
 export function useRailOpen() {
   const [open, setOpen] = useState(false);
+  const rail = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hovered = useRef(false);
   const dismissed = useRef(false);
+  const pressed = useRef<EventTarget | null>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // A rail that disappears under the mouse (Home's board taking over) never hears the pointer leave:
+  // while it is open, any pointer over something else closes it.
+  useEffect(() => {
+    if (!open) return;
+    const onOver = (event: globalThis.PointerEvent) => {
+      const node = rail.current;
+      if (event.pointerType !== "mouse" || !node || node.contains(event.target as Node)) return;
+      hovered.current = false;
+      setOpen(keyboardFocusIn(node));
+    };
+    document.addEventListener("pointerover", onOver);
+    return () => document.removeEventListener("pointerover", onOver);
+  }, [open]);
+
   return {
+    ref: rail,
     "data-open": open || undefined,
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse") return;
@@ -36,8 +54,13 @@ export function useRailOpen() {
       clearTimeout(timer.current);
       setOpen(!dismissed.current && keyboardFocusIn(event.currentTarget));
     },
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      pressed.current = event.target instanceof Element ? event.target.closest("a, button") : null;
+    },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       if (dismissed.current || !event.currentTarget.contains(event.target)) return;
+      if (event.target === pressed.current) return;
+      pressed.current = null;
       if (event.target.matches(":focus-visible")) setOpen(true);
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
@@ -46,6 +69,9 @@ export function useRailOpen() {
       setOpen(hovered.current);
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      // Keys inside a portaled menu or dialog bubble here through React; they are not the rail's.
+      if (!event.currentTarget.contains(event.target as Node)) return;
+      pressed.current = null;
       if (event.key !== "Escape") return;
       clearTimeout(timer.current);
       dismissed.current = true;

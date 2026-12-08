@@ -1,5 +1,5 @@
 /*
- * The rail, after ponsfamily.com/launchpad (Jose, 2026-12-08): a flush 64 px strip on the page's own
+ * The rail (Jose, 2026-12-08): a flush 64 px strip on the page's own
  * background. `.slot` keeps the page's 64 px; the rail inside it opens to 224 px over the page on a
  * resting mouse or keyboard focus (`useRailOpen`), with a raised shadow, so nothing under it moves.
  */
@@ -31,7 +31,8 @@
 /* The helmet heads the rail; "Blast" joins it when the rail opens. */
 .brand {
   height: 44px;
-  margin-bottom: 6px;
+  /* With the rail's 4px gap, Home's row sits where the shell rail's does (66px): no jump at the handoff. */
+  margin-bottom: 8px;
   padding: 0 7px;
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
@@ -68,12 +69,15 @@
   cursor: pointer;
 }
 .nav > .ball { margin-inline: -4px; flex: none; }
+/* Beats the kit's link and button resets (`a:where([data-kit] *)` muted, `button:where(…)` no padding). */
+.rail .nav { padding: 0 14px; color: var(--c-ink, #F5F5F7); }
+.rail .brand { color: var(--c-ink, #F5F5F7); }
 
 /* A name and its key fade in once the rail has started to open, and out at once. */
-.name, .key { opacity: 0; transform: translateX(-4px); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1); }
+.name, .key { opacity: 0; visibility: hidden; transform: translateX(-4px); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1), visibility 0s linear 160ms; }
 .name { flex: 1; min-width: 0; }
 .key { flex: none; display: flex; }
-.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) :is(.name, .key) { opacity: 1; transform: none; transition-delay: 60ms; }
+.rail:is([data-open], :has([aria-haspopup="menu"][aria-expanded="true"])) :is(.name, .key) { opacity: 1; visibility: visible; transform: none; transition-delay: 60ms; }
 
 @media (prefers-reduced-motion: reduce) {
   .rail, .name, .key { transition: none; }
@@ -82,8 +86,8 @@
 
 .nav > svg { width: 20px; height: 20px; flex: none; }
 .nav > .bolt { width: 14px; height: 21px; margin-inline: 3px; }
-/* Beats the kit's button reset (`color: inherit`). */
-.nav.muted { color: var(--c-muted, #98989F); }
+/* The foot's tools are quieter than the places. */
+.rail .nav.muted { color: var(--c-muted, #98989F); }
 
 .nav[aria-current="page"] {
   color: var(--c-ink, #F5F5F7);
