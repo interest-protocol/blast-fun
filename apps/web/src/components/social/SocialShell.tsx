@@ -89,7 +89,7 @@ function SocialShellContent({
     viewerLoading: status === "loading",
     viewerError: status === "error",
   }, viewer.signOut);
-  useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
+  const warmSettings = useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
     enabled: viewer.signedIn,
@@ -131,6 +131,7 @@ function SocialShellContent({
       asideMini={<TrendingCoinStrip />}
       banner={banner}
       bridge={bridge}
+      onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
       onSoundToggle={setSound}
