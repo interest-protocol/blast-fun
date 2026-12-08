@@ -111,9 +111,10 @@ The keeper writes one of these to the row's `error_class` and retries with backo
 
 | `error_class` | What to do |
 | --- | --- |
-| `keeper-action-unavailable` | The keeper could not prepare the call. Check by hand, in this order: the deployment's migration is paused on chain (wait for the owner); the sale's recorded venue is unavailable or unsupported (compare `sale.migrationWitness` with the deployment's venues); the Meme's or Quote's Coin Registry `Currency` is not shared yet (finalize its registration). |
+| `keeper-action-unavailable` | The keeper could not prepare the call, or a node read failed. Check the node, then check by hand, in this order: the deployment's migration is paused on chain (wait for the owner); the sale's recorded venue is unavailable or unsupported (compare `sale.migrationWitness` with the deployment's venues); the Meme's or Quote's Coin Registry `Currency` is not shared yet (finalize its registration). |
 | `simulation-failed` | The dry run aborted. Dry-run the same migrate yourself (section 2) to read the abort. A Cetus `factory` abort means the Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing: ask Cetus to admit the pair, and the keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
-| `not-submitted` | Nothing was sent, usually gas or an open release gate. Fund the keeper key's address balance above gas budget plus any pool fee ([worker contract](../../deploy/workers.md)) and check its release gate. |
+| `not-submitted` | Nothing was sent: an earlier keeper transaction is still unresolved (wait), or the key's balance covers the gas budget but not gas plus the Bluefin fee (fund it, [worker contract](../../deploy/workers.md)). |
+| No `error_class`, `attempts` not growing, sale still due | The key's address balance is below the gas budget, so the keeper does not try. Fund it. |
 | `failed`, `unknown` | Look up `latest_digest` on an explorer before doing anything. |
 | `awaiting-effects` | A transaction was sent and its effects are not read yet. Wait; do not send anything. |
 | `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The keeper reads it again on every attempt. |
