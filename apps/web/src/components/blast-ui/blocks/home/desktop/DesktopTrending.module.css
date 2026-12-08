@@ -299,5 +299,7 @@
 .old { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 400; }
 
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
+.withStats .coinSub { display: flex; align-items: center; gap: .375rem; min-inline-size: 0; white-space: nowrap; }
+.withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rowCreator { flex: 0 1 auto; }
 .rowCreator::before { content: "·"; color: var(--c-muted, #98989F); }

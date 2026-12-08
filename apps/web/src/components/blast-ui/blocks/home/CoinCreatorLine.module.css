@@ -23,7 +23,25 @@
   font-weight: 500;
 }
 
-.line > :global(.lr2-cp) { flex: none; pointer-events: auto; }
+/*
+ * The kit draws the copy control only above 760 px (its board sheet is desktop), so the line sizes
+ * it itself: the phone card shows the same 22 px control, with a 34 px hit area.
+ */
+.line > :global(.lr2-cp) {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 22px;
+  block-size: 22px;
+  margin: 0 -3px;
+  border-radius: var(--rd-xs);
+  color: var(--c-muted, #98989F);
+  pointer-events: auto;
+}
+.line > :global(.lr2-cp)::after { content: ""; position: absolute; inset: -6px; }
+.line > :global(.lr2-cp) svg { inline-size: 13px; block-size: 13px; }
 
 .fact {
   display: inline-flex;
