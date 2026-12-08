@@ -30,15 +30,15 @@ export type SparklineProps = Readonly<{
   values: readonly number[];
   form: SparkForm;
   /**
-   * The colour from the change shown beside the line, when there is one: a card that reads +0.1%
-   * must not draw a red line (Jose's Home audit, 2026-12-08). Absent, the line's own ends decide.
+   * The change shown beside the line, which sets its colour so the two never disagree: a +0.1%
+   * beside a line that ends lower is still green. Without it the line colours itself, end against start.
    */
-  trend?: SparkTrend;
+  trend?: "up" | "down" | "flat";
 }>;
 
 /**
- * A coin's small price line (`k-spark`): muted at rest, green when it ended at or above where it
- * started and red below, with a soft fill under it. The fills are gradients from `KitDefs`.
+ * A coin's small price line (`k-spark`): muted at rest, green or red as the change beside it (`trend`),
+ * else as it ended against where it started, with a soft fill under it. The fills are gradients from `KitDefs`.
  */
 export function Sparkline({ values, form, trend: shown }: SparklineProps) {
   const { line, area, trend: drawn } = sparkPaths(values);
