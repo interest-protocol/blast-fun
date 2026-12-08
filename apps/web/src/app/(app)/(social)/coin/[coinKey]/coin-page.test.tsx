@@ -246,9 +246,8 @@ test("OurBlastBot renders the inline swap with no open sheet before market data 
     const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(input)));
     assert.equal(dom.querySelector("h1 button")?.getAttribute("aria-label"), "$BLAST. OurBlastBot. Show the full name");
     assert.equal(dom.querySelector("h1 .ticker")?.textContent, "$BLAST");
-    const badge = dom.querySelector('h1 [role="img"][aria-label="Legacy · Blast V1"]');
-    assert.equal(badge?.textContent, "V1");
-    assert.equal(badge?.querySelector("svg"), null);
+    // How Blast built the coin is not something a trader decides on: no version badge.
+    assert.doesNotMatch(dom.querySelector("h1")?.textContent ?? "", /V1/);
     assert.equal(dom.querySelector('.status[data-tone="live"]')?.textContent, "Graduated");
     assert.match(dom.querySelector('aside[id="coin-trade"]')?.textContent ?? "", /Buy \$BLAST.*You pay.*You get/);
     assert.match(dom.querySelector('[aria-label="Market overview"]')?.textContent ?? "", /DEXBluefin/);
@@ -305,9 +304,9 @@ test("all four legacy coin pages show the known deployer helmet, shared chart an
     const displayName = name.toLowerCase() === symbol.toLowerCase() ? "" : name;
     // Static markup includes both responsive labels; the accessible identity is shared.
     if (displayName) assert.equal(heading.querySelector("button")?.getAttribute("aria-label"), `$${symbol}. ${name}. Show the full name`);
-    else assert.equal(heading.textContent, `$${symbol}${badge.textContent}V1`);
+    else assert.equal(heading.textContent, `$${symbol}${badge.textContent}`);
     assert.equal(heading.querySelector(".ticker")?.textContent, `$${symbol}`);
-    assert.equal(badge.nextElementSibling?.textContent, "V1");
+    assert.doesNotMatch(heading.textContent ?? "", /V1/);
     return `${name}/${marketDexName(dom)}`;
   }));
   assert.deepEqual(actual, expected);
@@ -319,7 +318,7 @@ test("JustOneSui has a Cetus chart and is marked as a verified community", async
   const heading = dom.querySelector("h1");
   assert.match(heading?.textContent ?? "", /JustOneSui\$ONE/);
   assert.ok(heading?.querySelector('[aria-label="Verified community"]'));
-  assert.equal(heading?.querySelector('[aria-label="Known deployer"], [aria-label="Legacy · Blast V1"]'), null);
+  assert.equal(heading?.querySelector('[aria-label="Known deployer"]'), null);
   assert.ok(dom.querySelector('section[aria-label="Price chart"]'));
   assert.equal(marketDexName(dom), "Cetus");
 });

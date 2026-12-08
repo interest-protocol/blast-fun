@@ -868,7 +868,8 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   const { PoolChart } = await import("../coins/PoolChart.tsx");
   const coin = BLAST_V1_COINS[0];
   const now = Date.now();
-  const launchedMs = Date.UTC(2025, 7, 13);
+  // Not the placeholder's sample date, so the rendered date proves it came from the read.
+  const launchedMs = Date.UTC(2024, 2, 4, 12);
   const provenance = { source: "blast-infra", network: null, deployment: null, checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 } as const;
   const { interval } = DEFAULT_CHART_CONTROLS;
   const home = {
@@ -917,8 +918,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
     <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
   } />)));
   // While Home's read is on its way, the launch date's place is held at its size: the Explorer link beside it stays put.
-  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
+  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Launched/.test(node.textContent ?? ""));
   assert.ok(held(), "the launch date's place is held");
+  // The description has its own read: it shows while Home's read is still on its way.
+  await waitFor(() => container.querySelector('[aria-label="Read token description"]') !== null, "the description, not held behind Home's read");
   await act(async () => { homeRead.resolve(); await settleQueries(client); });
   await waitFor(() => !held(), "the held place gives way to the date");
   await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
@@ -927,10 +930,10 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
   // What the data has: the launch date and the Explorer link. The creator is not in any read: nothing drawn for it.
-  assert.match(container.textContent ?? "", /Created/);
-  assert.doesNotMatch(container.textContent ?? "", /Created by/);
+  assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Launched .*Mar.*24/);
+  assert.doesNotMatch(container.textContent ?? "", /Created/);
   assert.match(container.querySelector('a[aria-label="Open coin on Suiscan"]')?.getAttribute("href") ?? "", /suiscan\.xyz\/mainnet\/coin\//);
   // "V1" is how Blast built the coin, not something a trader decides on.
-  assert.equal(container.querySelector(".coinLegacy"), null);
+  assert.doesNotMatch(container.querySelector("h1")?.textContent ?? "", /V1/);
   assert.doesNotMatch(container.textContent ?? "", /—/);
 });
