@@ -140,7 +140,9 @@ test("OA-32: next/font self-hosts Bricolage Grotesque with the optical-size axis
   assert.match(call, /variable: "--font-bricolage",/);
   assert.doesNotMatch(call, /wdth|adjustFontFallback|preload: false/);
   // Geist keeps its whole variable axis (100–900), so no weight any rule asks for is rounded.
-  assert.equal(fonts.match(/weight: "variable",/g)?.length, 3);
+  // Geist lives in geist-font.ts (the root layout imports it alone), re-exported from fonts.ts.
+  const faces = fonts + read("components/blast-ui/geist-font.ts");
+  assert.equal(faces.match(/weight: "variable",/g)?.length, 3);
   // The root carries the three faces' variables, as a template or (OA-28 M6) through clsx.
   assert.match(
     read("components/blast-ui/BlastUiRoot.tsx"),

@@ -540,3 +540,77 @@ test("lanes that want every pool take at most 96 of the 192 topics; coin pages k
   assert.ok(!fifthPools.some((pool) => held().has(`pool:${pool}`)));
   for (const tab of [lanes, ...pages]) tab.sub.stop();
 });
+
+test("the feed reads the lanes body only when the publisher's revision or digest moves", async () => {
+  // The probe's token is the publisher's `revision|digest`.
+  const store = { revision: "1|a", body: JSON.stringify(membership(1, [1])) };
+  let bodies = 0;
+  let probes = 0;
+  const redis = {
+    execute: async (command: string[]) => {
+      probes++;
+      // EVALSHA sha 2 key state revision max
+      if (command[5] === store.revision && store.body) return 1;
+      bodies++;
+      return [store.revision, store.body];
+    },
+  } as unknown as ConstructorParameters<typeof HomeLaneFeed>[0];
+  const feed = new HomeLaneFeed(redis, "test", 1);
+  const seen: number[] = [];
+  feed.subscribe((snapshot) => seen.push(snapshot.revision));
+  const polls = async (n: number) => {
+    const target = probes + n;
+    while (probes < target) await new Promise((resolve) => setTimeout(resolve, 1));
+  };
+  await polls(5);
+  assert.equal(bodies, 1, "an unchanged revision skips the body");
+  Object.assign(store, { revision: "2|b", body: JSON.stringify(membership(2, [2])) });
+  await polls(5);
+  assert.equal(bodies, 2);
+  // A Redis flush restarts the revision: the same number with another digest is still read.
+  Object.assign(store, { revision: "2|c", body: JSON.stringify({ ...membership(2, [3]), clock_ms: 9_000 }) });
+  await polls(5);
+  feed.stop();
+  assert.equal(bodies, 3);
+  assert.deepEqual(seen, [1, 2, 2]);
+});
+
+test("a streamed trade re-ranks Graduating by progress at the next flush", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  lanes.join("graduating", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const snapshot = membership(1, [1]);
+  // The read ranks 50 (2 %) above 51 (1 %).
+  const coins = [50, 51].map((n, i) => ({ ...laneCoin(n, i), s: { ...laneCoin(n, i).s, p: 200 - 100 * i } }));
+  lanes.apply({ ...snapshot, lanes: { ...snapshot.lanes, graduating: { coins, order: { "5m": [], "1h": [0, 1], "6h": [], "24h": [] } } } });
+  lanes.flush();
+  const before = body(sent.at(-1)!).order["1h"];
+  lanes.stats({ ...stats(51, 30, "50.00"), progress_bps: 4_000 });
+  lanes.flush();
+  const after = body(sent.at(-1)!);
+  lanes.stop();
+  assert.deepEqual(after.order["1h"], [...before].reverse(), "51 passes 50 at once, not at the next read");
+  assert.deepEqual(after.order["5m"], [], "a window the read left empty stays empty");
+});
+
+test("a read with Graduating's old order sends no order delta when the stream already ranks it", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  lanes.join("graduating", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const read = (revision: number) => {
+    const snapshot = membership(revision, [1]);
+    const coins = [50, 51].map((n, i) => ({ ...laneCoin(n, i), s: { ...laneCoin(n, i).s, p: 200 - 100 * i } }));
+    return { ...snapshot, lanes: { ...snapshot.lanes, graduating: { coins, order: { "5m": [], "1h": [0, 1], "6h": [], "24h": [] } } } };
+  };
+  lanes.apply(read(1));
+  lanes.flush();
+  lanes.stats({ ...stats(51, 30, "50.00"), progress_bps: 4_000 });
+  lanes.flush();
+  const count = sent.length;
+  lanes.apply(read(2));
+  lanes.flush();
+  lanes.stop();
+  assert.ok(sent.slice(count).every((frame) => body(frame).order === undefined), "the stale read's order is not sent");
+});

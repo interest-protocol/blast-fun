@@ -39,7 +39,10 @@ export type DesktopCoin = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
-  sparkPeriod?: "24h" | "Live";
+  /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
+  sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
@@ -94,16 +97,16 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 }
 
 /**
- * What a money cell shows where its figure is missing, as `NoFigure` props.
+ * Why a money figure is missing, as `NoFigure` props on a card, and as spoken words on a list row.
  *
- * No cell is ever left blank. A blank reads as zero — "nobody traded this" and "it did not move"
- * look identical on a row, and on a launchpad the first is the common case. The dash says the
- * figure is unknown, the tooltip says why, and a reason with a word of its own gets the word: a
- * coin launched an hour ago has no 24-hour move because the day has not happened yet, which is
- * "New", not an absence.
+ * A card keeps its dash, with the reason in its tooltip. A list row shows nothing where a figure is
+ * unknown (a dash in a number column reads as a broken board, audit 2026-12-08); its column keeps
+ * its width, and the row's spoken label carries the same reason (`missingFigureWords`). A reason
+ * with a word of its own gets the word: a coin launched an hour ago has no 24-hour move because the
+ * day has not happened yet, which is "New", not an absence.
  *
- * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
- * than being retyped in each row and card.
+ * Both Home blocks draw these from the same mapper, so the wording lives here once rather than
+ * being retyped in each row and card.
  */
 export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" | "changePeriod">) {
   const period = coin.changePeriod ?? "24 hours";
@@ -118,9 +121,32 @@ export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
   return { note: `No market cap read for ${coin.name} yet` };
 }
 
-/** As `missingChange`, for a coin with no price on the read. */
-export function missingPrice(coin: Pick<DesktopCoin, "name">) {
-  return { note: `No price read for ${coin.name} yet` };
+/**
+ * A figure worth showing on a list row's gray line: a real value above zero. "0", "$0" and blanks
+ * say nothing. The line (`CoinMeta`) and the row's spoken label use this one test, so what a
+ * screen reader hears never drifts from what the eye sees.
+ */
+export function shownCount(text: string | null | undefined): text is string {
+  return Boolean(text) && !/^\$?0$/.test(text!);
+}
+
+/** Every activity figure the row's gray line shows, in its words. */
+function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
+  const { volume, recentVolume, dexSwaps, tradeSides, liquidity } = activity;
+  const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
+  return [
+    shownCount(volume.text) ? volume.label : null,
+    recentVolume?.label,
+    shownCount(dexSwaps?.text) ? dexSwaps!.label : null,
+    sides?.label,
+    shownCount(liquidity?.text) ? liquidity!.label : null,
+  ].filter((label): label is string => Boolean(label));
+}
+
+/** What a list row says for a market cap or change it does not show: the same reasons a card's dash gives. */
+export function missingFigureWords(coin: Pick<DesktopCoin, "name" | "marketCap" | "change" | "young" | "changeMissing" | "changePeriod">): string[] {
+  return [coin.marketCap ? null : missingMarketCap(coin).note, coin.change ? null : missingChange(coin).note]
+    .filter((words): words is string => words !== null);
 }
 
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
@@ -130,11 +156,12 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
+  if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
+  parts.push(...missingFigureWords(coin));
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
-  if (coin.activity) parts.push(coin.activity.volume.label, ...(coin.activity.dexSwaps ? [coin.activity.dexSwaps.label] : []));
+  if (coin.activity) parts.push(...activityWords(coin.activity));
   return parts.join(", ");
 }

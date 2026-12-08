@@ -21,7 +21,7 @@ import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
-import { SmallTradeSwitch } from "./SmallTradeSwitch";
+import { OnlySmallTrades, SmallTradeSwitch } from "./SmallTradeSwitch";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "./TraderWallet";
@@ -102,6 +102,9 @@ export function useTradeVisibility<Row extends { position: string }>(
   }, [visibleRows]);
   return {
     rows: visibleRows,
+    /** The switch hides every loaded trade: the list has trades, all of them under $1. */
+    onlySmall: hideSmallTrades && visibleRows.length === 0 &&
+      filteredTrades(rows, availableRows, (row) => isUnder(row, tradeFloor(false))).length > 0,
     held: heldRows !== null,
     holdRows,
     hideSmallTrades,
@@ -124,8 +127,9 @@ export function CompactTradeList<Row extends { position: string }>({
   hold?: (hold: boolean) => void;
   children: (row: Row, state: TradeRowState) => ReactNode;
 }>) {
-  const { rows: visibleRows, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
+  const { rows: visibleRows, onlySmall, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
   const list = useRef<HTMLOListElement>(null);
+  const filterSwitch = useRef<HTMLButtonElement>(null);
   const keyboardFocus = useRef(false);
   const openInspectors = useRef(0);
   const updateHold = useCallback((active: boolean) => {
@@ -144,7 +148,7 @@ export function CompactTradeList<Row extends { position: string }>({
     ? [...visibleRows, leaving]
     : visibleRows;
   return <>
-    <SmallTradeSwitch checked={hideSmallTrades} onCheckedChange={changeFilter} />
+    <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
         <div className={styles.tradeViewport}>
@@ -165,7 +169,9 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <EmptyState compact title="No trades match this filter" />}
+    ) : onlySmall
+      ? <OnlySmallTrades filter={filterSwitch} onShow={() => changeFilter(false)} />
+      : <EmptyState compact title="No trades match this filter" />}
   </>;
 }
 

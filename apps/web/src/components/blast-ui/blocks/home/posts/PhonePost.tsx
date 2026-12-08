@@ -48,27 +48,34 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
           {post.text ?? post.head ?? ""}
         </Button>
         {post.coin ? <CoinLine coin={post.coin} /> : null}
-        <div className={`hp-acts ${styles.phoneActions}`}>
-          {post.replies ? (
-            <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
-              <ReplyIcon />
-              <span className="num">{post.replies.count}</span>
-            </Button>
-          ) : null}
-          <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-act hp-rk" onClick={() => handlers.onRocket(post.id)}>
-            <RocketIcon />
-            <span className="num">{post.rockets.count}</span>
-          </Button>
-          <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-act" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
-            {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
-          </Button>
-          {post.quickBuy ? (
-            <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
-          ) : null}
-        </div>
+        <PhoneActions handlers={handlers} post={post} />
         {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
       </div>
     </article>
+  );
+}
+
+/** Reply, rocket, share and the one-tap buy; a count shows only once there is one. */
+function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
+  return (
+    <div className={`hp-acts ${styles.phoneActions}`}>
+      {post.replies ? (
+        <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
+          <ReplyIcon />
+          {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
+        </Button>
+      ) : null}
+      <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-act hp-rk" onClick={() => handlers.onRocket(post.id)}>
+        <RocketIcon />
+        {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
+      </Button>
+      <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-act" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
+        {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
+      </Button>
+      {post.quickBuy ? (
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
+      ) : null}
+    </div>
   );
 }
 

@@ -24,7 +24,7 @@
 
 .change {
   flex: none;
-  font-size: .6875rem;
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
