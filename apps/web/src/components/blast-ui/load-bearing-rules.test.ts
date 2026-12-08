@@ -106,15 +106,12 @@ const CASES: readonly Case[] = [
   },
 ];
 
-/** True when a rule's `@media` applies at this width; the sheets only ever condition on width. */
+/** Evaluate each width condition independently, including complementary media queries. */
 function applies(media: string, at: number): boolean {
-  if (media === "") return true;
   if (!media.startsWith("@media")) return false;
-  for (const [, kind, px] of media.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)) {
-    const edge = Number(px);
-    if (kind === "min" ? at < edge : at > edge) return false;
-  }
-  return true;
+  const matchesWidth = [...media.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)].every(([, kind, px]) =>
+    kind === "min" ? at >= Number(px) : at <= Number(px));
+  return media.startsWith("@media not all and ") ? !matchesWidth : matchesWidth;
 }
 
 /**
@@ -175,7 +172,7 @@ function candidatesFor(probe: Case): Rule[] {
   const candidates: Rule[] = [];
   for (const sheet of homeSheets()) {
     for (const rule of sheet.rules) {
-      if (!applies(rule.media, probe.at) || declared(rule.body, probe.property) === undefined) continue;
+      if (!rule.conditions.every((condition) => applies(condition, probe.at)) || declared(rule.body, probe.property) === undefined) continue;
       for (const selector of split(rule.selector)) {
         if (about(selector, probe)) candidates.push({ ...rule, selector });
       }

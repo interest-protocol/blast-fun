@@ -9,7 +9,7 @@ import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/co
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -49,7 +49,7 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
@@ -317,14 +317,15 @@ type RowContext = Readonly<{
   pop: TradePop | null;
   arrival?: number;
   showChart?: boolean;
+  standout?: Standouts;
   /** The grid card's Sell; the card shows it only while the trader holds the coin. */
   quickSell?: QuickSellControl;
   onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy }: RowContext) {
-  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy, standout }: RowContext) {
+  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
@@ -381,6 +382,8 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
+    const figures = rows?.map(figuresOf) ?? [];
+    const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
       label: LANE_WORD[column],
@@ -391,14 +394,14 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
         order={JSON.stringify(rows.map(homeCoinKey))}
         paused={held?.column === column}
       >
-        {rows.map((row) => {
+        {rows.map((row, index) => {
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
           const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
           return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
-            column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
+            column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
             quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,

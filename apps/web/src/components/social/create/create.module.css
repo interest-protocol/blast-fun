@@ -684,7 +684,7 @@
 :global([data-blast-ui]) .cr-info { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; color: var(--muted); background: transparent; font-size: 1rem; }
 :global([data-blast-ui]) .cr-info:focus-visible { box-shadow: var(--focus); }
 .cr-info-layer { z-index: 1100; max-width: calc(100vw - 2rem); }
-.cr-info-popup { max-width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.875rem; border-radius: var(--r-sm); background: var(--ink); color: var(--card); box-shadow: var(--sh-pop); font: 400 0.8125rem/1.5 var(--font); text-wrap: pretty; }
+.cr-info-popup { max-width: min(20rem, calc(100vw - 2rem)); padding: 0.75rem 0.875rem; border-radius: var(--r-sm); font: 400 0.8125rem/1.5 var(--font); text-wrap: pretty; }
 @media (pointer: coarse) {
   :global([data-blast-ui]) .cr-info { width: 44px; height: 44px; }
   :global([data-blast-ui]) .cr-file-actions .btn { min-height: 44px; }

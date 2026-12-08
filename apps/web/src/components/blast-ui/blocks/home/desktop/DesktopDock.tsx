@@ -179,7 +179,7 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
           {/* In letters, not a coin mark: the balance beside it already draws that mark for what you hold. */}
           {amount === null ? null : <span className="bb-qbc">{pay}</span>}
         </KitPopoverTrigger>
-        <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start" solid>
+        <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start">
           <KitPopoverTitle>Quick buy</KitPopoverTitle>
           <ChipGroup aria-label="Quick buy" className="bb-slip" num value={picked}
             onValueChange={(label) => {
@@ -249,7 +249,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
           {face}
         </IconButton>
       } />
-      <KitPopoverPopup className="lane-pop sm" placement="above-end" solid>
+      <KitPopoverPopup className="lane-pop sm" placement="above-end">
         <KitPopoverTitle>Sound</KitPopoverTitle>
         <div className={clsx("bb-vol", styles.soundRow)}>
           <span id={labelId}>Sound</span>

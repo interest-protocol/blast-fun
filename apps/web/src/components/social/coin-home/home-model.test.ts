@@ -48,6 +48,7 @@ import {
   sideLine,
   volumeText,
   usdVolumeText,
+  volumeFigure,
   tapeParts,
   usdText,
   pnlText,
@@ -89,7 +90,7 @@ test("amounts name their asset: USDC as dollars, SUI in SUI, an unknown asset sa
   assert.equal(amountShort(sui("400000000000000")), "400K SUI");
   assert.equal(amountShort(amount({ atoms: "1250000000", usd: null })), "1.3K USDC");
   assert.equal(usdText(amount()), "$370");
-  assert.equal(usdText(amount({ usd: "370.00", usd_complete: false })), "$370+");
+  assert.equal(usdText(amount({ usd: "370.00", usd_complete: false })), "$370");
   assert.equal(usdText(sui("1")), null);
 });
 
@@ -299,9 +300,9 @@ test("the row's line: counts by direction (a sell never dropped), the tape's lin
   assert.deepEqual(tapeParts({ kind: "trade_buy", quote: sui("100000000000") }), { before: "bought 100 SUI of", after: "" });
   assert.deepEqual(tapeParts({ kind: "presale_commit", quote: amount({ atoms: "150000000", usd: "150.00" }) }), { before: "backed", after: "with $150" });
   assert.deepEqual(tapeParts({ kind: "presale_claim", quote: null }), { before: "claimed", after: "" });
-  // The window's volume: bought and sold in dollars, a plus where a row was unpriced, nothing without a figure.
+  // The window's volume: bought and sold in dollars, the priced sum where a row was unpriced, nothing without a figure.
   assert.equal(volumeText(activity()), "$435");
-  assert.equal(volumeText(activity({ bought: [amount({ usd: "1200.00" })], sold: [sui("1000000000")] })), "$1.2K+");
+  assert.equal(volumeText(activity({ bought: [amount({ usd: "1200.00" })], sold: [sui("1000000000")] })), "$1.2K");
   assert.equal(volumeText(activity({ bought: [sui("1000000000")], sold: [] })), null);
 });
 
@@ -335,7 +336,7 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   assert.equal(only([priced("0.05")]), "$0.05");
   assert.equal(only([priced("0.03")], [priced("0.12")]), "$0.15");
   assert.equal(only([priced("0.0000001")]), "<$0.01");
-  assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05+");
+  assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05");
   assert.equal(only([amount({ atoms: "0", usd: "0.00" })]), "$0");
   assert.equal(only([priced("1.40")]), "$1");
   assert.equal(only([priced("0.9999")]), "$0.9999");
@@ -347,7 +348,7 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });
 });
 
-// Fails if a partial total reads "<$0.01+" (under a cent and at least that), or a `0.00` with raw units reads as nothing.
+// Fails if a partial total reads as a sub-cent figure, or a `0.00` with raw units reads as nothing.
 test("an amount served as 0.00 with raw units is under a cent, and a partial one under a cent shows no figure", () => {
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00" })), "<$0.01");
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00", usd_complete: false })), null);
@@ -356,19 +357,19 @@ test("an amount served as 0.00 with raw units is under a cent, and a partial one
   assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [sui("1000000000")], committed: [] })), null);
 });
 
-// Fails if a `+` figure rounds up, and so claims more than was priced, or float noise in a sum drops it a step.
-test("a partial total rounds down under its plus", () => {
+// Fails if a partial figure rounds up, and so claims more than was priced, or float noise in a sum drops it a step.
+test("a partial total rounds down and shows no plus", () => {
   const partial = (usd: string) => usdVolumeText({ usd, usd_complete: false });
   assert.deepEqual(
     ["0.00", "0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
-    [null, null, "$0.0199+", "$1+", "$1.1K+", "$999K+", "$1B+"],
+    [null, null, "$0.0199", "$1", "$1.1K", "$999K", "$1B"],
   );
   assert.equal(usdText(amount({ usd: "0.00", atoms: "0", usd_complete: false })), null);
-  assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100+");
-  assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02+");
+  assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100");
+  assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02");
   const total = (...bought: string[]) => volumeText(activity({ bought: bought.map((usd) => amount({ usd })), sold: [sui("1000000000")], committed: [] }));
-  assert.equal(total("1999.99"), "$1.9K+");
-  assert.equal(total("0.70", "0.10"), "$0.8+");
+  assert.equal(total("1999.99"), "$1.9K");
+  assert.equal(total("0.70", "0.10"), "$0.8");
 });
 
 // Fails if a live buy reads long, loses its dollars, or a small buy lands as loud as a large one.
@@ -439,4 +440,10 @@ test("trades above $1 pop, at most 3 a row and 12 a page, biggest first", () => 
   assert.ok(page.every(pop => Number(pop.cue.text.slice(2)) >= 20), "the page keeps the biggest of the burst");
   assert.ok([...Map.groupBy(page, pop => pop.coinKey).values()].every(pops => pops.length <= HOME_POPS_PER_ROW));
   assert.equal(addPops(page, [trade("coin0", "late", "9000")]), page, "a full page adds nothing and keeps its array, so the list does not re-render");
+});
+
+// Fails if a partial volume reads as a complete total: its figure is clean, its label says it is a priced subtotal.
+test("a partial volume says in its label that unpriced swaps are left out", () => {
+  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: false }).label, "1h volume: $1.2K (priced subtotal)");
+  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: true }).label, "1h volume: $1.2K");
 });
