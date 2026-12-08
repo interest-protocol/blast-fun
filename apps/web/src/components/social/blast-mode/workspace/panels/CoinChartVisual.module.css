@@ -63,7 +63,7 @@
 /* Audit 14: Candles and Volume this market cannot draw stay quiet but explain themselves on tap. */
 .unavailable[data-unavailable] { color:var(--faint); cursor:help; }
 .whyLayer { z-index:1100; }
-.why { composes:theme from "../WorkspaceTheme.module.css"; max-width:15rem; padding:0.5rem 0.625rem; border:1px solid var(--hair); border-radius:0.5rem; background:var(--card); color:var(--ink); box-shadow:var(--sh-pop); font-size:0.75rem; line-height:1.4; }
+.why { composes:theme from "../WorkspaceTheme.module.css"; max-width:15rem; padding:0.5rem 0.625rem; border-radius:0.5rem; color:var(--ink); font-size:0.75rem; line-height:1.4; }
 
 /*
  * Blast mode audit 11 (2026-10-28): the style and Volume sit inline while the chart card has room;

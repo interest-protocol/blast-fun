@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+
+import type { Locator, Page } from "playwright-core";
+
+import { openHome } from "../lib/home.ts";
+
+const artifacts = process.env.E2E_ARTIFACTS;
+const widths = [320, 407, 768, 1054, 1414];
+
+async function glassOf(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick");
+    if (!layer) return null;
+    const style = getComputedStyle(layer);
+    return {
+      ink: style.getPropertyValue("--c-ink").trim(),
+      sharedInk: style.getPropertyValue("--ink").trim(),
+      background: style.backgroundColor,
+      backdrop: style.backdropFilter,
+    };
+  });
+}
+
+/** Search and Swap from the Main navigation: desktop Search and Swap share the glass; the phone's Search is the opaque legacy Sheet. */
+async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: string) => Promise<void>) {
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
+  let searchGlass: Awaited<ReturnType<typeof glassOf>> = null;
+  await search.waitFor();
+  await search.getByRole("option").first().waitFor();
+  if (mobile) {
+    // The phone opens Search in the legacy Sheet: an opaque card over the blurred scrim.
+    const card = await search.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
+    });
+    assert.equal(card.backdrop, "none", "the search sheet adds no blur over the blurred scrim");
+    assert.match(card.fill, /^rgb\(/, "the search sheet is an opaque card");
+  } else {
+    searchGlass = await glassOf(search);
+    assert.ok(searchGlass, "search uses the shared glass layer");
+  }
+  await shot("search");
+
+  await page.keyboard.press("Escape");
+  await search.waitFor({ state: "hidden" });
+
+  await nav.getByRole("button", { name: "Swap", exact: true }).click();
+  const swap = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Swap", exact: true }) });
+  await swap.waitFor();
+  const surface = await glassOf(swap);
+  assert.ok(surface, "swap uses the shared glass layer");
+  assert.ok(surface.ink);
+  assert.equal(surface.ink, surface.sharedInk);
+  assert.notEqual(surface.background, "rgba(0, 0, 0, 0)");
+  assert.match(surface.backdrop, /blur/);
+  if (!mobile) assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
+  await shot("swap");
+  await page.emulateMedia({ contrast: "more" });
+  try {
+    const solid = await glassOf(swap);
+    assert.equal(solid?.backdrop, "none", "higher contrast disables blur");
+    assert.match(solid?.background ?? "", /^rgb\(/, "higher contrast uses an opaque fill");
+  } finally {
+    await page.emulateMedia({ contrast: null });
+  }
+  await page.keyboard.press("Escape");
+  await swap.waitFor({ state: "hidden" });
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test("Home lists, Search and Swap use the shared " + theme + " palette", async (t) => {
+    const { page, row } = await openHome(t, { theme, signedIn: true, reducedMotion: true });
+    if (artifacts) await mkdir(artifacts, { recursive: true });
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      const mobile = width < 761;
+      const home = page.locator(mobile ? "[data-phone-home]" : "[data-desktop-home]");
+      await home.waitFor();
+      await row("MOON").waitFor();
+      await home.getByRole("button", { name: mobile ? "Your profile" : "Account", exact: true }).waitFor();
+      const resolved = await home.evaluate((element) => {
+        // Paint the shared ink and compare it with the kit text the layout actually renders.
+        const probe = document.createElement("span");
+        probe.style.color = "var(--ink)";
+        element.append(probe);
+        const sharedInk = getComputedStyle(probe).color;
+        probe.remove();
+        const kitText = element.querySelector("[data-kit]") ?? element;
+        return {
+          inkPainted: getComputedStyle(kitText).color === sharedInk,
+          scheme: getComputedStyle(element).colorScheme,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      assert.equal(resolved.scheme, theme);
+      assert.ok(resolved.inkPainted, "kit text paints the shared ink");
+      assert.ok(resolved.overflow <= 1, "the page stays inside the viewport");
+
+      if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + ".png") });
+      if (width !== 407 && width !== 1414) continue;
+
+      await checkSearchAndSwap(page, mobile, async (name) => {
+        if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + "-" + name + ".png") });
+      });
+    }
+  });
+}
+
+/**
+ * A menu row's paint against the glass it sits on. The browser composites the page background, the glass fill and the
+ * row fill in a 1×1 canvas, so `lift` is the largest channel step (0–255) the row adds to what the eye sees.
+ */
+async function rowOnSurface(item: Locator) {
+  return item.evaluate((row) => {
+    const surface = row.closest(".k-glass-thick");
+    if (!surface) return null;
+    const style = getComputedStyle(surface);
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--bg)";
+    surface.append(probe);
+    const page = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const paint = (...colors: string[]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      const context = canvas.getContext("2d");
+      if (!context) return [0, 0, 0];
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const under = paint(page, style.backgroundColor);
+    const over = paint(page, style.backgroundColor, getComputedStyle(row).backgroundColor);
+    return {
+      lift: Math.max(...over.map((channel, index) => Math.abs(channel - under[index]!))),
+      outline: getComputedStyle(row).outlineStyle,
+      surface: style.backgroundColor,
+      backdrop: style.backdropFilter,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+}
+
+for (const theme of ["dark", "light"] as const) {
+  test("desktop " + theme + ": a focused or hovered menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
+    const { page, row } = await openHome(t, { theme, frame: "desktop", signedIn: true, reducedMotion: true });
+    await row("MOON").waitFor();
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    const menu = page.getByRole("menu", { name: "Account" });
+    await menu.waitFor();
+    await page.keyboard.press("ArrowDown");
+    const item = menu.locator(":focus");
+    const focused = await rowOnSurface(item);
+    assert.ok(focused, "a row inside the glass menu has focus");
+    assert.match(focused.backdrop, /blur/);
+    assert.equal(focused.outline, "solid", "keyboard focus rings the row");
+    assert.ok(focused.overflow <= 1, "an open menu adds no horizontal scroll");
+
+    await item.hover();
+    await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
+    const hovered = await rowOnSurface(item);
+    assert.ok((hovered?.lift ?? 0) >= 8, `the hovered row lifts at least 8/255 off the glass (got ${hovered?.lift})`);
+
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+      const solid = await rowOnSurface(item);
+      assert.equal(solid?.backdrop, "none", "reduced transparency removes the blur");
+      assert.match(solid?.surface ?? "", /^rgb\(/, "reduced transparency uses an opaque fill");
+      assert.ok((solid?.lift ?? 0) >= 8, `the hovered row lifts at least 8/255 off the opaque fill (got ${solid?.lift})`);
+    } finally {
+      await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+      await cdp.detach();
+    }
+
+    await menu.getByRole("menuitem", { name: "Feedback" }).click();
+    const sheet = page.getByRole("dialog", { name: "Send feedback" });
+    await sheet.waitFor();
+    const card = await sheet.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
+    });
+    assert.equal(card.backdrop, "none", "the sheet adds no blur over the blurred scrim");
+    assert.match(card.fill, /^rgb\(/, "the sheet is an opaque card");
+  });
+}
