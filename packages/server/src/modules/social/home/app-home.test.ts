@@ -5,6 +5,8 @@ import test from "node:test";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
 import { appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
+import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
+import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -185,4 +187,14 @@ test("Launches filter keys are canonical and reject unsuitable lane parameters",
     "window=24h&graduated_min_holders=1.5", "window=24h&new_min_cap=1&new_min_cap=2", "window=24h&new_max_cap=invalid"]) {
     assert.throws(() => parseAppHomeRequest(new URLSearchParams(bad)), { code: "invalid_parameter" }, bad);
   }
+});
+
+test("Graduating's base puts curves past the cut or traded that day first, and only when asked to", () => {
+  const keep = { fromMs: 1, toMs: 2, marketCheckpoint: 3, kinds: ["trade_buy"] };
+  const kept = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40, keep } }, new Params());
+  assert.match(kept, /lp\.quote_reserve >= 0\.4 \* lp\.graduation_target OR EXISTS \(SELECT 1 FROM chain_read_v1\.activity a/);
+  assert.match(kept, /ORDER BY c\.recently_traded DESC,c\.filled DESC/);
+  assert.match(kept, /LIMIT 40/);
+  const plain = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
+  assert.doesNotMatch(plain, /quote_reserve >= 0\.4/);
 });

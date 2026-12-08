@@ -155,7 +155,12 @@ export function openDevHomePublisherSource(url: URL | undefined) {
   });
   // The tracked pools' market is a cached read on the API's own pool: warm it before a transaction opens, so a
   // cold load never holds the publisher's transaction idle past its limit. A failure leaves the read without it.
-  const warmTrackedMarket = () => readTrackedPoolMarket().catch(() => undefined);
+  const warmTrackedMarket = () =>
+    Promise.race([
+      readTrackedPoolMarket().catch(() => undefined),
+      // A hung load must not eat the pass's budget: the read inside then waits on the same cached load.
+      new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
+    ]);
   let nextTrendingSeedAt = 0;
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
