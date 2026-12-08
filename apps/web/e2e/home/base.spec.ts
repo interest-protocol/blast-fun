@@ -70,6 +70,33 @@ test("phone: Trending keeps the chart below both market explanations on a narrow
   assert.ok(chart.y >= change.y + change.height && chart.x + chart.width <= buy.x);
 });
 
+type SeenPop = Readonly<{ row: string | null; animation: string }>;
+type PopLog = { __pops: SeenPop[] };
+
+/** Records each trade pop as it is added, with its row and animation, because a pop is gone after 1 s:
+    a wait-then-read from the test can miss it on a busy machine. Rows are named with `nameRow` first. */
+async function watchPops(page: Page) {
+  await page.evaluate(() => {
+    const log = window as unknown as PopLog;
+    log.__pops = [];
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        for (const pop of [node, ...node.querySelectorAll(".hm-pop")].filter((element) => element.matches(".hm-pop"))) {
+          log.__pops.push({ row: pop.closest("[data-e2e-row]")?.getAttribute("data-e2e-row") ?? null, animation: getComputedStyle(pop).animationName });
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+const nameRow = (row: Locator, name: string) => row.evaluate((element, value) => element.setAttribute("data-e2e-row", value), name);
+const seenPops = (page: Page) => page.evaluate(() => (window as unknown as PopLog).__pops);
+const popOn = async (page: Page, row: string) => {
+  await page.waitForFunction((name) => (window as unknown as PopLog).__pops.some((pop) => pop.row === name), row);
+  return (await seenPops(page)).filter((pop) => pop.row === row);
+};
+
 /** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 async function rowText(row: Locator): Promise<string> {
   const link = row.locator("a[href^='/coin/']").first();
@@ -107,6 +134,35 @@ function waitForRowSlide(page: Page, row: ElementHandle<HTMLElement | SVGElement
       animation.effect.getKeyframes().some((keyframe) => typeof keyframe.translate === "string" && keyframe.translate !== "0px"));
   }, row);
 }
+
+test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when it cannot fit, never cut", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
+  const measure = async (id: string) => {
+    await page.goto(`/dev/ui/frame/${id}`, { waitUntil: "load" });
+    const pill = page.locator("[data-home-live-trade] .tk");
+    await pill.waitFor();
+    return pill.evaluate((element) => {
+      const symbol = element.querySelector(".tk-in:not(.tk-out) > .ticker")!;
+      const who = element.querySelector(".tk-in:not(.tk-out) > .tk-who")!;
+      const box = element.getBoundingClientRect(), mark = symbol.getBoundingClientRect();
+      return {
+        pill: Math.round(box.height),
+        lines: Math.round(mark.height / parseFloat(getComputedStyle(symbol).lineHeight)),
+        inside: mark.left >= box.left - 0.5 && mark.top >= box.top - 0.5 && mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5,
+        whoCut: who.scrollWidth > who.clientWidth,
+      };
+    });
+  };
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal((await measure("phone-ticker-kept")).pill, 36, `${width}: one line is the board's 36px pill`);
+    const long = await measure("phone-ticker-long");
+    if (width === 390) assert.deepEqual([long.lines, long.pill], [1, 36], "390: a symbol that fits once the handle shrinks stays one line");
+    assert.ok(long.inside, `${width}: the long symbol is whole inside the pill`);
+    const worst = await measure("phone-ticker-worst");
+    assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
+  }
+});
 
 for (const frame of FRAMES) {
   test(`${frame}: a first visit lands on Launches with New first`, async (t) => {
@@ -506,7 +562,8 @@ for (const frame of FRAMES) {
       });
     });
     await home.page.reload({ waitUntil: "domcontentloaded" });
-    await eventually(() => ready, "the reloaded Home socket is live");
+    // A full reload recompiles and reconnects: the same 20 s budget as `home.live()`.
+    await eventually(() => ready, "the reloaded Home socket is live", 20_000);
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.mouse.move(0, 0);
     const trending = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
@@ -566,12 +623,26 @@ for (const frame of FRAMES) {
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
-      await home.page.getByText("Live trades land here").waitFor({ timeout: 12_000 });
+      const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
+      const slot = await lastSale.boundingBox();
+      const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
+      await timer.waitFor({ state: "attached" });
+      await timer.waitFor({ state: "detached", timeout: 12_000 });
+      assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
+      assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
+      assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true, "an open trade stays readable after the ticker expires");
       await home.page.keyboard.press("Escape");
       await popover.waitFor({ state: "hidden" });
-      await trigger.waitFor({ state: "hidden" });
-      assert.equal(await home.page.locator(":focus").getByText("Live trades land here").isVisible(), true);
+      assert.equal(await trigger.isVisible(), true, "the last trade keeps its details button");
+      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true, "closing the details returns focus to their button");
+      const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
+      await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
+      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
+      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the kept trade survives a tab switch and the tabs stay put");
+      await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+      await home.row("AUG").waitFor();
+      await home.live();
     } else {
       assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
     }
@@ -585,16 +656,18 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     await home.live();
-    const pops = home.page.locator(".hm-pop");
+    await nameRow(home.row("MOON"), "MOON");
+    await nameRow(home.row("HALO"), "HALO");
+    await watchPops(home.page);
 
     await stub.tick({ symbol: "MOON", capPct: 5 });
     await home.page.waitForTimeout(800);
-    assert.equal(await pops.count(), 0, "a price frame alone pops nothing");
+    assert.deepEqual(await seenPops(home.page), [], "a price frame alone pops nothing");
 
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
-    await home.row("MOON").locator(".hm-pop").waitFor();
-    assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
-    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
+    const [moonPop] = await popOn(home.page, "MOON");
+    assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
+    assert.notEqual(moonPop?.animation, "hm-pop-rm");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
@@ -606,17 +679,17 @@ for (const frame of FRAMES) {
 
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
-    const still = home.row("HALO").locator(".hm-pop");
-    await still.waitFor();
-    assert.equal(await still.evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm", "reduced motion: the pop fades in place");
+    const [haloPop] = await popOn(home.page, "HALO");
+    assert.equal(haloPop?.animation, "hm-pop-rm", "reduced motion: the pop fades in place");
     const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
-    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    if (frame === "desktop") await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
-    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
+    if (frame === "desktop") assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
+    else assert.ok(await lastBuy.isVisible(), "the phone keeps the last buy after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {
