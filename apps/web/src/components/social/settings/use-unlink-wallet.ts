@@ -20,11 +20,15 @@ type Options = Readonly<{
   getTokenSource(): TokenSource | undefined;
   refresh(): void;
   signOut?: () => Promise<void>;
-  /** This browser holds the account's Privy (X, Google) sign-in, so unlinking its last listed wallet keeps the account. */
-  privySignedIn: boolean;
+  /**
+   * The account on screen is signed in with Privy (X, Google), so unlinking can never close it. Signed in with a
+   * wallet, the page cannot tell whether the account also has a Privy sign-in: unlinking its only wallet confirms
+   * the close, and the server closes it only when that wallet was its last way in.
+   */
+  privyViewer: boolean;
 }>;
 
-export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, privySignedIn }: Options) {
+export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, privyViewer }: Options) {
   const client = useAppQueryClient();
   const toast = useToast();
   const captureViewer = useCaptureViewerScope();
@@ -37,8 +41,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       accountId: account.account_id,
       address: wallet.address,
       callsign: account.callsign,
-      // Deletion is offered only when this wallet is the last way in: no other wallet and no Privy sign-in.
-      deleteAccount: account.wallets.length === 1 && !privySignedIn,
+      deleteAccount: account.wallets.length === 1 && !privyViewer,
       name: walletName(wallet.kind),
     });
   }

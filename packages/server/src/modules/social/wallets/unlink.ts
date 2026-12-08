@@ -6,7 +6,6 @@ import { WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { lockActiveWalletAccount } from "./store.ts";
 
-/** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
 /** Whether the account can still sign in with Privy: its own DID, or its Mission Control profile's Privy identity. */
 const PRIVY_SIGN_IN = `
   SELECT a.privy_did IS NOT NULL
@@ -14,6 +13,7 @@ const PRIVY_SIGN_IN = `
   FROM social_accounts a
   WHERE a.account_id = $1`;
 
+/** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,
   accountId: string,
