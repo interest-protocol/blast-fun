@@ -17,10 +17,12 @@ const snapshot = (revision: number, clockMs: number): HomeLanesSnapshot => ({
 });
 
 /** A feed on its own namespace of a disposable Redis, written the way the publisher writes it. */
-function harness() {
+async function harness() {
   assert.ok(url);
   assert.ok(["127.0.0.1", "localhost"].includes(new URL(url).hostname));
   const redis = createRedisConnection(url, "cache");
+  // A cache connection refuses commands until it is connected; the feed polls from its first tick.
+  await redis.warm();
   const namespace = `test:${randomUUID()}`;
   const body = homeLanesSnapshotKey(namespace);
   const state = homeLanesStateKey(namespace);
@@ -47,7 +49,7 @@ function harness() {
 }
 
 test("the real probe reads a new body when only the digest moves, as after a flush reuses a revision", { skip }, async (t) => {
-  const h = harness();
+  const h = await harness();
   t.after(h.close);
   await h.publish(1, "a", JSON.stringify(snapshot(1, 5_000)));
   await h.until(() => h.seen.length === 1, "the first body is read");
@@ -60,7 +62,7 @@ test("the real probe reads a new body when only the digest moves, as after a flu
 });
 
 test("a body that lapses and comes back under the same token is read again", { skip }, async (t) => {
-  const h = harness();
+  const h = await harness();
   t.after(h.close);
   await h.publish(3, "a", JSON.stringify(snapshot(3, 5_000)));
   await h.until(() => h.seen.length === 1, "the first body is read");
@@ -75,7 +77,7 @@ test("a body that lapses and comes back under the same token is read again", { s
 });
 
 test("the probe returns at most HOME_LANES_SNAPSHOT_MAX_BYTES of the body", { skip }, async (t) => {
-  const h = harness();
+  const h = await harness();
   t.after(h.close);
   // Valid JSON of exactly `bytes`: spaces before the closing brace, so a body cut short no longer parses.
   const padded = (clockMs: number, bytes: number) => {
@@ -86,6 +88,8 @@ test("the probe returns at most HOME_LANES_SNAPSHOT_MAX_BYTES of the body", { sk
   await h.until(() => h.seen.length === 1, "a body at the bound is read whole");
   await h.publish(2, "b", padded(9_000, HOME_LANES_SNAPSHOT_MAX_BYTES + 1));
   await h.settle();
-  await h.settle();
-  assert.deepEqual(h.seen, [5_000], "one byte over the bound is cut, so it never parses");
+  // A later body proves the feed polled past the oversized one.
+  await h.publish(3, "c", JSON.stringify(snapshot(3, 12_000)));
+  await h.until(() => h.seen.includes(12_000), "the next body is read");
+  assert.deepEqual(h.seen, [5_000, 12_000], "one byte over the bound is cut, so it never parses");
 });
