@@ -4,6 +4,7 @@ import { WORST_PHONE } from "./PhoneCoinRow.example.tsx";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample, LiveRowExample, RowsExample, type RowsExampleRow } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
+import { PICTURE_CARD_HELD, PICTURE_CARD_STATES } from "../desktop/example-coins.ts";
 
 const MOON = BOARD_NEW[0]!;
 const EMBER = BOARD_NEW[5]!;
@@ -29,7 +30,22 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...AUG, key: "gradv", verified: true }, lane: "graduated" },
 ];
 
+const PICTURES: readonly RowsExampleRow[] = PICTURE_CARD_STATES.map((coin) => ({ coin, lane: coin.kind === "graduated" ? "graduated" : "new", held: PICTURE_CARD_HELD.has(coin.key) }));
+
 const examples: KitExample[] = [
+  {
+    id: "phone-coin-card-pictures",
+    title: "Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture",
+    frame: "phone",
+    height: 1400,
+    render: () => (
+      <PhoneStage>
+        <StageSection>
+          <RowsExample rows={PICTURES} view="grid" />
+        </StageSection>
+      </PhoneStage>
+    ),
+  },
   { id: "phone-coin-card", title: "Launches as a grid, New lane, as on the board", frame: "phone", height: 844, render: () => grid(0, "New") },
   { id: "phone-coin-card-graduated", title: "Launches as a grid, Graduated lane", frame: "phone", height: 844, render: () => grid(2, "Graduated") },
   {

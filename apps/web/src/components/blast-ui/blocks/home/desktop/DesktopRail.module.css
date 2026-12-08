@@ -101,6 +101,26 @@
   :global([data-blast-ui]:not([data-theme="dark"])) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
 }
 
+/*
+ * Launch (Jose, 2026-12-08): the rail's one pink action, so it calls for attention on every desktop
+ * page. It reads the shell's primary-action tokens, so the tile is the same pink in both rails and
+ * themes; its margin keeps Home's row at the shell rail's height (124px), and its glow stays inside
+ * the rail's 8px side padding (the rail clips overflow).
+ */
+.rail .launch {
+  margin-bottom: .375rem;
+  color: var(--on-action, #FFFFFF);
+  font-weight: 600;
+  background: var(--action-fill, linear-gradient(180deg, #E3307F, #D1196B));
+  box-shadow: var(--control-action-inset, inset 0 1px 0 rgba(255, 255, 255, .22)), 0 .375rem .75rem -.375rem var(--control-action-glow, rgba(230, 40, 120, .8));
+}
+.rail .launch > svg { stroke-width: 2.4; }
+@media (hover: hover) {
+  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
+  /* Doubled class: beats the kit's `.nav:hover` tint whatever the stylesheet order. */
+  .rail .launch.launch:hover { background: var(--action-press, #BF1463); }
+}
+
 /* The profile ball: the account ball's material at 28 px. */
 .ball {
   width: 1.75rem;

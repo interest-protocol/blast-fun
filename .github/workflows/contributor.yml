@@ -19,7 +19,10 @@ defaults:
 
 concurrency:
   group: contributor-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && '-base-change' || '' }}
-  cancel-in-progress: true
+  # A started dev baseline finishes. Cancelling it on the next merge left nearly every dev commit with a
+  # cancelled (red) check, since merges land faster than the suite runs. Commits that arrive meanwhile wait
+  # as one pending run, which the next merge replaces before any job starts, so they record no check.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   contributor:
