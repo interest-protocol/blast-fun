@@ -53,6 +53,9 @@ export const showShellToast: ShowToast = (title, options = {}) => {
     duration: inline && options.tone !== "neutral" ? Infinity : life,
     position: options.mobileTargetId ? inline ? "top-center" : "bottom-right" : undefined,
     id: options.id,
+    // Explicitly the shell's toaster: a create inside the frame a dismissed kit toast with this id still holds
+    // merges into it and would keep its `toasterId`, so the toast would wait for the kit dock.
+    toasterId: undefined,
   });
 };
 

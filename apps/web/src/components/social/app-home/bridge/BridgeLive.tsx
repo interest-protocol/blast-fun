@@ -90,7 +90,7 @@ export default function BridgeLive(props: BridgeLiveProps) {
   return <ToastRoute show={showKitToast}><BridgeReady {...props} source={source} /></ToastRoute>;
 }
 
-/** The bridge card's toasts (its arrival) in Home's kit toast, like the rest of Home. */
+/** The bridge card's toasts (today only its arrival) in Home's kit toast, like the rest of Home. It maps tone, text, sub, link and action; a `pending` tone, `transaction` and `mobileTargetId` have no kit form, so map them here before a bridge part sends one. */
 const showKitToast: ShowToast = (title, options = {}) => {
   const text = options.titleContent ?? title;
   kitToast({

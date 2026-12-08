@@ -22,7 +22,7 @@ type KitToastOptions = Readonly<{
 
 const SHELL_TONE = { ok: undefined, err: "error", neutral: "neutral" } as const;
 
-/** The same message in the shell's toast, for a result that lands after the kit dock has left (the trader left Home). */
+/** The same message in the shell's toast, for a result that lands after the kit dock has left (the trader left Home). The shell toast has its own glyphs, so a custom `icon` and `num` are dropped. */
 function toShell(content: KitToastContent, id: string): ToastOptions {
   const action = content.action;
   return {
