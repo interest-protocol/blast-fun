@@ -49,7 +49,7 @@ import { SwapHost, useSwap } from "../swap";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
-import { useQuickBuy } from "../use-quick-buy";
+import type { QuickBuyTap } from "../use-quick-buy";
 import { openWallet, WalletHost } from "../wallet";
 import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, shownRows, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
@@ -74,6 +74,7 @@ export type DesktopHomeProps = Readonly<{
   nowMs: number;
   trading: boolean;
   unreadPosts: boolean;
+  tap: QuickBuyTap;
   /** False until the width is known to be a desktop's: the lane stream waits for it. */
   live: boolean;
 }>;
@@ -90,7 +91,7 @@ function keysQuiet(target: EventTarget | null): boolean {
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts }: DesktopHomeProps) {
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const router = useRouter();
   const run = useShellActions();
@@ -103,7 +104,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
-  const { tap, runner } = useQuickBuy(home);
   const balances = usePayBalances();
   const swap = useSwap();
 
@@ -251,7 +251,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
     <SwapHost {...swap.host} desktopQuickPicks markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
-    {runner}
     {portfolio.runner}
   </div>;
 }

@@ -48,6 +48,7 @@ async function readDevHomeBoard(
   const signal = AbortSignal.any([requestSignal, headersDeadline.signal, AbortSignal.timeout(DEV_HOME_BOARD_TIMEOUT_MS)]);
   let status: number | undefined;
   let outcome = "transport_error";
+  let bodyReadAborted = false;
   const board = await call(signal)
     .finally(() => clearTimeout(headersTimer))
     .then(async (response) => {
@@ -67,6 +68,7 @@ async function readDevHomeBoard(
         return response;
       }
       const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
+      bodyReadAborted = text === null && signal.aborted;
       if (published && (text === null || (validateBoard && !validPublishedHomeBoard(text)))) {
         outcome = "invalid_body";
         return null;
@@ -74,7 +76,7 @@ async function readDevHomeBoard(
       return new Response(text, { status, headers: response.headers });
     })
     .catch(() => null);
-  if (!board && signal.aborted) outcome = requestSignal.aborted ? "cancelled" : "timeout";
+  if ((!board || bodyReadAborted) && signal.aborted) outcome = requestSignal.aborted ? "cancelled" : "timeout";
   observeMetric("social.home.publisher_read", {
     outcome,
     status,
