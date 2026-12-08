@@ -53,8 +53,9 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
 }
 
 async function mount(t: TestContext, {
-  failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms,
+  failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
 }: Readonly<{
+  getAccessToken?: () => Promise<string | null>;
   failCoin?: boolean;
   tradeStatus?: "traded" | "pending";
   inline?: boolean | "graduated";
@@ -89,7 +90,7 @@ async function mount(t: TestContext, {
     globalThis.fetch = originalFetch;
   });
   const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
-  await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider>)));
+  await act(async () => root.render(withQueryClient(client, <ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><EntryPoints inline={inline} showWalletCard={showWalletCard} /></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider>)));
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
     assert.ok(button, `${label} is available`);
@@ -301,4 +302,21 @@ test("a graduated page uses the shared swap with both coin pickers, flip and ind
   await click("Header Swap");
   assert.ok(document.querySelector('[role="dialog"]'), "page form leaves the shell swap action intact");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
+});
+
+test("a graduated page's wallet read that the sign-in clear cancels reads again instead of showing a failure", async (t) => {
+  const { clearViewerQueries } = await import("#web/lib/query/invalidate.ts");
+  // The first token arrives late, as on a full page load while sign-in settles.
+  const token = Promise.withResolvers<string>();
+  let asked = 0;
+  const harness = await mount(t, { inline: "graduated", getAccessToken: () => (asked++ === 0 ? token.promise : Promise.resolve("test-access-token")) });
+  await act(async () => {
+    clearViewerQueries(harness.client);
+    token.resolve("test-access-token");
+    await settleQueries(harness.client);
+  });
+  const panel = () => document.querySelector("[data-inline-trade]")?.textContent ?? "";
+  await waitFor(() => harness.walletReads() > 0, "the wallet read after the cancel");
+  assert.doesNotMatch(panel(), /could not load/);
+  assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
 });

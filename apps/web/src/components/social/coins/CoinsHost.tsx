@@ -237,7 +237,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       }
       if (activeSignal.aborted) return null;
       if (wallet.address === null || (!identityOnly && wallet.coins === null)) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready. Reload and try again.", "blast_wallet_missing") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready yet.", "blast_wallet_missing") });
         return null;
       }
       setRead((current) => {
@@ -269,7 +269,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     let before = read.status === "ready" ? walletCoinViews(read.wallet) : null;
     const timer = setInterval(async () => {
       if (Date.now() - started > DEPOSIT_POLL_LIMIT_MS || document.visibilityState !== "visible") return;
-      const wallet = await readWallet(true);
+      const wallet = await readWallet(true, controller.signal);
       if (controller.signal.aborted || wallet === null || !wallet.coins) return;
       // The first read only seeds the comparison when the sheet had none yet.
       const currentCoins = walletCoinViews(wallet);
@@ -453,7 +453,7 @@ function coinSheetWallet(
 ): CoinSheetWallet {
   if (viewer.sessionPending) return { status: "loading" };
   if (!viewer.signedIn) return { status: "visitor" };
-  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load. Refresh and try again.", "service_unavailable") };
+  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load.", "service_unavailable") };
   if (read.status !== "ready") return read;
   return { status: "ready", address: read.wallet.address!, fee: read.wallet.fee, coins: walletCoinViews(read.wallet), total: read.wallet.listing?.total, value: read.wallet.listing?.value_usd };
 }
