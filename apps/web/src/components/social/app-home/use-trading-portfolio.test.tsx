@@ -10,7 +10,7 @@ installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { homeWalletReadiness, useHomeWalletIdentity } = await import("./use-trading-portfolio");
@@ -75,14 +75,24 @@ test("a signer the account does not list: background rechecks keep it steady; th
       <Probe />
     </SocialAccountContext>
   </SocialViewerProvider>);
-  // Wait for the reads in flight, without starting any: only the hook may ask again.
-  const settle = () => waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+  // Wait for the reads in flight, without starting any (only the hook may ask again), then let the
+  // screen hear it: TanStack tells observers on a later timer, which `act` alone can beat, and the
+  // "nothing changed" checks after a settle would otherwise pass on the previous render.
+  const settle = async () => {
+    await waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+    await act(async () => settleQueries(client));
+  };
   const settled = (screen: () => boolean, description: string) =>
     waitFor(() => client.isFetching() === 0 && client.isMutating() === 0 && screen(), description);
   const held = async (start: () => unknown) => {
     gate = Promise.withResolvers<void>();
     await act(async () => { void start(); });
     await waitFor(() => client.isFetching() > 0, "a signer read is in flight");
+    // Let the screen hear of the read in flight before the caller checks what it shows. Nothing on
+    // screen may change (that is what the caller asserts), so there is no condition to wait for:
+    // pass TanStack's own setTimeout(0) observer notice, which a busy host cannot reorder.
+    // eslint-disable-next-line no-restricted-syntax -- passes TanStack's real observer timer; no screen condition exists
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     return gate;
   };
   await act(async () => root.render(tree));
