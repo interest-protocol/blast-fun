@@ -52,6 +52,11 @@ temporary outage can say:
 > Blast is temporarily unavailable. Try again soon. Code: service_unavailable.
 > Reference: 94ecbfea-df02-4b14-ae2f-7775b3914dc3.
 
+On a trading screen (a coin page's trade panel), the trader reads only the
+sentence and its retry (trader-arcade TRUE-6: what happened and what to do, in
+at most two sentences). The code and reference stay on the alert element as
+`data-diagnostic`, where a support check or browser capture reads them.
+
 Messages for writes must describe the real outcome: whether a draft is saved,
 nothing was submitted, network fees were spent, or execution remains
 unconfirmed. An unknown transaction outcome must preserve its digest and
