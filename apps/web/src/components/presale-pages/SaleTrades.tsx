@@ -130,7 +130,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   const key = useMemo(() => queryKeys.home.presaleTrades(presaleId, minUsd), [presaleId, minUsd]);
   const pending = useRef<FreshnessHint | undefined>(undefined);
   const hiddenAt = useRef(-Infinity);
-  const { data, error, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
+  const { data, error, errorUpdateCount, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
     queryKey: key,
     async queryFn({ signal }) {
       const target = pending.current;
@@ -252,7 +252,9 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
     };
   }, [client, coinType, key, presaleId, refetch]);
 
-  return useMemo(() => ({ data, error, isPending, isPlaceholderData, refetch, key }), [data, error, isPending, isPlaceholderData, refetch, key]);
+  // `failed`: this read has failed before, so its controls are already on screen and a re-read waits under them.
+  const failed = errorUpdateCount > 0;
+  return useMemo(() => ({ data, error, failed, isPending, isPlaceholderData, refetch, key }), [data, error, failed, isPending, isPlaceholderData, refetch, key]);
 }
 
 const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
@@ -337,9 +339,10 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
-  const { error, isPending, isPlaceholderData, retry, touched } = read;
-  // The first read holds the list's place; once the trader used the controls, even a read with nothing to hold waits under them.
-  if (isPending && !touched) return <TradeListSkeleton count={LIMIT} />;
+  const { error, failed, isPending, isPlaceholderData, retry, touched } = read;
+  // The first read holds the list's place; once the controls showed (a failure) or were used, even a read with
+  // nothing to hold waits under them, so an automatic re-read never swaps them for the skeleton.
+  if (isPending && !touched && !failed) return <TradeListSkeleton count={LIMIT} />;
   const switching = isPlaceholderData || isPending;
   const failure = { retry, error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);

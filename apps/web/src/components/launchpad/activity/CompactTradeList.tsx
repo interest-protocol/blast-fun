@@ -211,7 +211,11 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending />;
-  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={failure?.retry}>Try again</Button>}>
+  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={() => {
+    // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
+    filter.current?.focus();
+    failure?.retry();
+  }}>Try again</Button>}>
     <DiagnosticCode generic={TRADES_UNAVAILABLE} message={publicErrorMessage(failure?.error, TRADES_UNAVAILABLE)} />
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
