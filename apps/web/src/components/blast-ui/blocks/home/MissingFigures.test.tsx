@@ -132,7 +132,7 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   assert.ok(full.text.includes(priced.marketCap!), "a known market cap still leads the right column");
 });
 
-test("a list row keeps every real figure in its gray line and drops zeros", async (t) => {
+test("a list row keeps the figures that carry signal in its gray line and drops zeros", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -146,7 +146,11 @@ test("a list row keeps every real figure in its gray line and drops zeros", asyn
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 31, age: "3h", activity }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const meta = container.querySelector(".k-row-main .k-row-sub")!;
   const text = (meta.textContent ?? "").replace(/\s+/g, " ");
-  for (const shown of ["3h", "31", "Vol 24h $87", "5m $12", "4 DEX", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  for (const shown of ["3h", "31", "Vol $87", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  // Jose, 2026-12-08: the lane header names the window, a 5m volume read as a price, and a swap count is noise.
+  const drawn = meta.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  for (const gone of ["24h", "5m", "DEX"]) assert.ok(!drawn.textContent!.includes(gone), `${gone} is not drawn on the row, got "${drawn.textContent}"`);
   assert.ok(!container.querySelector(".lr2-px"), "no price on the row");
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 0, activity: { volume: { window: "24h", text: null, label: "24h volume unavailable" } } }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const quiet = (container.querySelector(".k-row-main")?.textContent ?? "").replace(/\s+/g, " ");

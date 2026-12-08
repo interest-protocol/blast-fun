@@ -21,8 +21,23 @@
   white-space: nowrap;
 }
 
-[data-blast-ui] .dot {
+/* Each part after the first draws its own dot, so a part that drops off a one-line row takes it along. */
+[data-blast-ui] .part {
+  display: inline-flex;
+  align-items: center;
+}
+
+[data-blast-ui] .part + .part::before {
+  content: "·";
+  margin-right: 0.3125rem;
   color: var(--c-muted, #98989F);
+}
+
+/* One row: parts that do not fit wrap onto a second line that is clipped away, so none is cut mid-figure. */
+[data-blast-ui] .meta[data-one-line] {
+  height: 1.125rem;
+  overflow: hidden;
+  row-gap: 0;
 }
 
 [data-blast-ui] .holders {
@@ -32,8 +47,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* How many hold it is the line's one white figure, so it reads at a glance. */
+/* How many hold it and how much traded are the line's white figures, so they read at a glance. */
 [data-blast-ui] .strong {
   color: var(--c-ink, #F5F5F7);
+  font-weight: 600;
+}
+
+/* A volume well above the lane's usual (`standoutVolumes`): pink, the one colour that calls the eye. */
+[data-blast-ui] .standout {
+  color: var(--c-pink-text, #FF80B8);
   font-weight: 600;
 }
