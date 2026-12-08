@@ -1,6 +1,8 @@
 # Runbook: bridge transfers that do not reach `minted`
 
-> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (`apps/workers/src/processes.ts`), and its code is not in this repository: it was deleted from `interest-protocol/blast-v2` in PR #727, where `git log` finds `apps/workers/src/modules/presale/bridge/relayer.ts`. The steps below describe that relayer. Until one runs again, a `blast`-mode burn mints only when an operator submits its receive with the key of `PRESALE_BRIDGE_RELAYER_ADDRESS`: keep that key and escalate to the owner.
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (`apps/workers/src/processes.ts`), and its code is not in this repository.
+> It was deleted from `interest-protocol/blast-v2` in PR #727, where `git log` finds `apps/workers/src/modules/presale/bridge/relayer.ts`.
+> The steps below describe that relayer. Until one runs again, a `blast`-mode burn mints only when an operator submits its receive with the key of `PRESALE_BRIDGE_RELAYER_ADDRESS`: keep that key and escalate to the owner.
 
 This runbook is for operators on call for the presale's USDC bridge. It covers:
 
