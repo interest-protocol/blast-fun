@@ -15,7 +15,7 @@ const { useSettingsRecord } = await import("./use-settings-record.ts");
 const { useSettingsSaver } = await import("./use-settings-saver.ts");
 const { useSoundSwitch } = await import("./use-sound-switch.ts");
 const { FeelProvider, useFeelSound } = await import("#web/components/blast-feel/FeelProvider.tsx");
-const { resetSoundEnabledCache } = await import("#web/components/blast-feel/feel-sound-pref.ts");
+const { resetSoundEnabledCache, soundEnabledNow } = await import("#web/components/blast-feel/feel-sound-pref.ts");
 const { Switch } = await import("./Switch.tsx");
 
 const ANSWER = {
@@ -112,6 +112,37 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
   await act(async () => { requests[3]?.resolve(Response.json(ANSWER)); });
   await act(async () => { requests[2]?.resolve(Response.json({ ...ANSWER, blast_mode_confirm_actions: false })); });
   assert.equal(confirmation()?.getAttribute("aria-checked"), "true", "the older read cannot overwrite the saved switch");
+});
+
+// This fails if opening Settings copies a sound value from a record cached before the visit
+// (which may predate another device's choice) onto this device without a fresh read.
+test("a record cached before the Settings visit is shown but its sound is not copied onto the device", async (t) => {
+  window.localStorage.clear();
+  resetSoundEnabledCache();
+  const before = soundEnabledNow();
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ...ANSWER, sound: !before }));
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const { settingsQuery } = await import("../queries.ts");
+  await client.fetchQuery(settingsQuery(async () => "carol", "carol"));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => { root.unmount(); });
+    client.clear();
+  });
+  let shown: unknown = null;
+  function Record() {
+    const { current } = useSettingsRecord(client, "carol", async () => "carol");
+    shown = current?.status;
+    return null;
+  }
+  await act(async () => { root.render(withQueryClient(client, <Record />)); });
+  await waitFor(() => shown === "ready", "the cached record is shown at once");
+  // Let the visit's adoption step run.
+  await act(async () => {});
+  await act(async () => {});
+  assert.equal((globalThis.fetch as unknown as { mock: { callCount(): number } }).mock.callCount(), 1, "no read beyond the warm one");
+  assert.equal(soundEnabledNow(), before, "the cached sound is not copied onto the device");
 });
 
 test("a menu-warmed settings read preserves a later device sound choice during and after a failed save", async (t) => {

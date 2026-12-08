@@ -77,14 +77,20 @@ function boundedLookup(path: string, lookup: () => Promise<string>): Promise<str
     else runningLookups.delete(path);
   };
   let abandoned = false;
-  const abandon = setTimeout(() => {
-    if (!held || abandonedTotal >= MAX_ABANDONED) return;
-    abandoned = true;
-    abandonedTotal += 1;
-    console.warn("[coin-initial-market] cache lookup abandoned", { path, abandonedTotal });
-    freeSlot();
-  }, ABANDON_LOOKUP_MS);
-  abandon.unref?.();
+  let abandon: ReturnType<typeof setTimeout>;
+  const arm = () => {
+    abandon = setTimeout(() => {
+      if (!held) return;
+      // The write-off allowance is full: look again later, once older lookups may have ended.
+      if (abandonedTotal >= MAX_ABANDONED) return arm();
+      abandoned = true;
+      abandonedTotal += 1;
+      console.warn("[coin-initial-market] cache lookup abandoned", { path, abandonedTotal });
+      freeSlot();
+    }, ABANDON_LOOKUP_MS);
+    abandon.unref?.();
+  };
+  arm();
   const settle = () => {
     clearTimeout(abandon);
     if (abandoned) abandonedTotal -= 1;

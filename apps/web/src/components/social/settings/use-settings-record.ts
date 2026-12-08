@@ -29,7 +29,8 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     if (!accountId || !source) return;
     const controller = new AbortController();
     const query = settingsQuery(source, accountId);
-    // Reuse a fresh or in-flight menu read. A stale record can stay visible while it refreshes.
+    const cachedAt = client.getQueryState(query.queryKey)?.dataUpdatedAt;
+    // Reuse a fresh or in-flight menu read for display. A stale record can stay visible while it refreshes.
     void client.fetchQuery(query).then(
       () => {
         if (controller.signal.aborted) return;
@@ -38,11 +39,14 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         setLoaded({ accountId, status: "ready", settings });
         // The first read's mark guards the whole visit, so a change made during it still wins after a recheck.
         const mark = settingsSoundReadMark(settings);
-        // A read with no account sound may predate a choice made on another device, even one
-        // that finished after this screen joined it: read again before this device's choice is saved.
+        // A record cached before this visit may predate a sound choice made on another device: it is
+        // shown, but its sound is not copied here (the session's own sync did that). A read with no
+        // account sound may predate such a choice too, even one that finished after this screen
+        // joined it: read again before this device's choice is saved.
+        const fromCache = cachedAt !== undefined && client.getQueryState(query.queryKey)?.dataUpdatedAt === cachedAt;
         const recheck = settings.sound === null && soundSavePending()
           ? client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false)
-          : Promise.resolve(true);
+          : Promise.resolve(!fromCache);
         void recheck.then((fresh) => {
           if (controller.signal.aborted) return;
           // Use the current cache value if a save completed just after this read.
