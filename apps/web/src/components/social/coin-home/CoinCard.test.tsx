@@ -470,12 +470,12 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
 });
 
 test("only the first ten unfiltered public Trending rows for supported windows subscribe", () => {
-  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
+  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", presales: true, window: "1h" };
   assert.ok(isHomeRankQuery(pilot));
   assert.ok(isHomeRankQuery({ ...pilot, window: "24h" }));
   for (const change of [
     { window: "5m" }, { window: "6h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
-    { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
+    { stage: "almost" }, { sort: "relevant" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
   ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
 });
@@ -587,10 +587,10 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   const wal = INDEXED_POOL_COINS.find((poolCoin) => poolCoin.symbol === "WAL")!;
   const entrant = { ...coin, coin_type: wal.coinType, symbol: wal.symbol };
   const page: HomeCoinsPage = { coins: [first], page: 1, pages: 1, total: 1, next_cursor: null, window: "1h", clock_ms: 100, as_of: { checkpoint: 1, timestamp_ms: 10, lag_ms: 0 } };
-  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true };
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", window: "1h", presales: true };
   const noop = () => {};
   const freshness = { name: "test", subscribe: () => noop };
-  const props: ListProps = { source: "discover", sort: "relevant", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
+  const props: ListProps = { source: "discover", sort: "trending", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
     <DiscoverList freshness={freshness} initial={page} props={props} query={query} />
   </QueryProvider></AppRouterContext>));
