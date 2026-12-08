@@ -556,7 +556,7 @@ Launches' floating lane switch above the tab bar: New, Graduating, Graduated on 
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age`, the live market cap with its change, and the volume when there was any.
+A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap with its change, and the coin's activity figures (an empty volume left out).
 
 | Example | Title | Frame |
 | --- | --- | --- |
