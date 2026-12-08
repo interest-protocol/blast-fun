@@ -5,10 +5,10 @@ import { holderRows } from "./holder-rows.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 
-import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { bxPx, bxSigned, bxUsd, NO_VALUE } from "@blast/core/web/format.ts";
-import { useRelationTag, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
+import { useFollowedAccounts, useRelationTag, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import type { HomeHolderPosition, HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { fetchCoinHolders } from "./coin-market-reads";
 import { ClearFollowingOnlyContext, FollowingOnlyContext } from "./panel-context";
@@ -198,33 +198,34 @@ export function HolderPositions({ asset, coin, visible, withThesis }: Readonly<{
   const load = useCallback((signal: AbortSignal) => fetchCoinHolders(asset.coin_type, signal), [asset.coin_type]);
   const holders = useCoinRead<HomeHoldersPage>(visible && asset.network === "mainnet", `holders:${asset.network}:${asset.coin_type}`, load);
   const page = holders.value?.coin_type === asset.coin_type ? holders.value : null;
-  const store = useHolderRelationships(page);
   if (asset.network !== "mainnet") return <NoRows><PanelEmptyState title="Holders unavailable for this coin" /></NoRows>;
   if (holders.status === "pending" && !page) return <span role="status" aria-label="Loading holders"><SkeletonText>Holder positions, PnL and entries</SkeletonText></span>;
   if (holders.status === "error" && !page) return <NoRows><HoldersFailure unavailable={holders.unavailable} retry={holders.retry} /></NoRows>;
   if (!page) return <NoRows><PanelEmptyState title="Holders unavailable for this coin" /></NoRows>;
-  return <HolderTable page={page} symbol={coin?.symbol ?? null} store={store} withThesis={withThesis} />;
+  return <HolderTable page={page} symbol={coin?.symbol ?? null} withThesis={withThesis} />;
 }
 
-function useHolderRelationships(page: HomeHoldersPage | null) {
+function useFollowedHolders(page: HomeHoldersPage, followingOnly: boolean) {
   const store = useViewerStateStore();
-  useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.version ?? noVersion, noVersion);
-  const callsigns = (page?.holders ?? []).flatMap(holder => holder.actor?.type === "account" ? [holder.actor.callsign] : []).join(",");
+  const callsigns = page.holders.flatMap(holder => holder.actor.type === "account" ? [holder.actor.callsign] : []).join(",");
   useEffect(() => {
-    if (store && callsigns) store.want({ callsigns: callsigns.split(","), followsYou: callsigns.split(",") });
+    if (!store || !callsigns) return;
+    const accounts = callsigns.split(",");
+    store.want({ callsigns: accounts, followsYou: accounts });
   }, [store, callsigns]);
-  return store;
+
+  return useFollowedAccounts(store, followingOnly ? callsigns : "");
 }
 
-function HolderTable({ page, symbol, store, withThesis }: Readonly<{
+function HolderTable({ page, symbol, withThesis }: Readonly<{
   page: HomeHoldersPage;
   symbol: string | null;
-  store: ReturnType<typeof useViewerStateStore>;
   withThesis: boolean;
 }>) {
   const followingOnly = useContext(FollowingOnlyContext);
   const clearFollowingOnly = useContext(ClearFollowingOnlyContext);
-  const { rows, empty } = holderRows(page.holders, { follows: followingOnly ? callsign => store?.following({ kind: "account", callsign }) === true : null, withThesis });
+  const followed = useFollowedHolders(page, followingOnly);
+  const { rows, empty } = holderRows(page.holders, { follows: followingOnly ? callsign => followed.has(callsign) : null, withThesis });
   // Following only alone emptied a list that has holders: one press shows them all, as Trades does.
   if (empty !== null) return followingOnly && !withThesis && clearFollowingOnly && page.holders.length > 0
     ? <EmptyState compact role="status" title={empty} action={<Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all holders</Button>} />
@@ -288,9 +289,6 @@ function signedUsd(value: number | null) {
   if (Math.abs(value) >= 1_000_000) return `${value > 0 ? "+" : "−"}${terminalUsd(String(Math.abs(value)))}`;
   return value === 0 ? bxUsd(0) : bxSigned(value);
 }
-
-const noSubscribe = () => () => {};
-const noVersion = () => 0;
 
 export function useCoinPosition({ asset, coin, actions, visible }: Pick<CoinPanelProps, "asset" | "actions"> & Readonly<{ coin: CoinRecord | null; visible: boolean }>) {
   const readWallet = useCallback(() => actions.trade?.wallet() ?? Promise.resolve(null), [actions.trade]);

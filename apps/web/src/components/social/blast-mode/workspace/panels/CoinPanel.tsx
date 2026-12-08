@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
   type UIEvent,
@@ -51,7 +50,7 @@ import type {
 import { CoinChart, CoinPriceWindow } from "./CoinChart";
 import { workspaceScrollOwner } from "../scroll-owner";
 import { ClearFollowingOnlyContext, CoinDetailsSlots, FollowingOnlyContext, PanelAssetContext, PanelHeaderSlotContext, PanelHeadingContext } from "./panel-context";
-import { useViewerStateStore } from "#web/components/social/ViewerState.tsx";
+import { useFollowedAccounts, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import { useWorkspaceLiveClock } from "../live-clock";
 import { CoinTrade } from "./CoinTrade";
 import { CurveLaunchTrade } from "./CurveLaunchTrade";
@@ -372,9 +371,6 @@ function CoinMissing({ showSui, remove }: Readonly<{ showSui?: () => void; remov
   );
 }
 
-const noSubscribe = () => () => {};
-const noVersion = () => 0;
-
 type RecentTrade = Readonly<{ participant: HomeParticipant; event: HomeEvent }>;
 
 function Activity({ page, coin }: Readonly<{ page: HomeThreadPage | null; coin: CoinRecord | null }>) {
@@ -382,16 +378,16 @@ function Activity({ page, coin }: Readonly<{ page: HomeThreadPage | null; coin: 
   const followingOnly = useContext(FollowingOnlyContext);
   const clearFollowingOnly = useContext(ClearFollowingOnlyContext);
   const store = useViewerStateStore();
-  useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.version ?? noVersion, noVersion);
   const callsigns = followingOnly ? (page?.participants ?? []).flatMap(row => row.actor.type === "account" ? [row.actor.callsign] : []).join(",") : "";
   useEffect(() => { if (store && callsigns) store.want({ callsigns: callsigns.split(",") }); }, [store, callsigns]);
+  const followed = useFollowedAccounts(store, callsigns);
   if (!page)
     return <NoRows><PanelEmptyState title="Trades unavailable for this coin" /></NoRows>;
   const trades = page.participants.flatMap((participant) =>
     (participant.events ?? []).filter(event => event.kind === "trade_buy" || event.kind === "trade_sell").map((event) => ({ participant, event })),
   ).sort((a, b) => b.event.occurred_at_ms - a.event.occurred_at_ms);
   const events = followingOnly ? trades.filter(({ participant }) => participant.actor.type === "account" &&
-    store?.following({ kind: "account", callsign: participant.actor.callsign }) === true) : trades;
+    followed.has(participant.actor.callsign)) : trades;
   const freshness = activityFreshness(page.as_of);
   const empty = followingOnly && clearFollowingOnly && trades.length > 0
     ? <EmptyState compact role="status" title="No trades by people you follow in this period" action={<Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all trades</Button>} />

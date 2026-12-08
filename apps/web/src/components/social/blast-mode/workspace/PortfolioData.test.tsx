@@ -187,12 +187,13 @@ test("held-coin Sell reuses absent, visible and retained panels without inventin
   } finally { await page.dispose(); }
 });
 
-test("Portfolio presale controls and canonical Add restore without changing page preferences", async () => {
+test("signed-in Portfolio presales page through positions and open the selected sale without changing the URL", async () => {
   const sale = `0x${"4".repeat(64)}`;
   const position = { presale: { presale_id: sale, symbol: "SALE", name: "Sale position", icon_url: "", status: "open", venue: "cetus", start_ms: 1, end_ms: Date.now() + 86400000, fill_pct: 10, quote_symbol: "USDC", quote_decimals: 6, launched_ms: null, first_unlock_ms: null }, status: "open", committed_usd: "123.45", committed_atoms: "123450001", claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, basis_usd: null, basis_complete: true, pnl_usd: null, pnl_multiple: null };
+  let positions = [position];
   const page = await mounted(actor("A"), async (input) => {
     const path = String(input);
-    if (path.includes("/me/presales")) return Response.json({ positions: [position], created: [], watchlist: [], coins: [], vestings: [] });
+    if (path.includes("/me/presales")) return Response.json({ positions, created: [], watchlist: [], coins: [], vestings: [] });
     if (path.includes("/home/coins")) return Response.json({
       coins: [{ ...fixtureMarket(0), presale_id: sale, coin_type: coinType("SALE"), symbol: "SALE", lifecycle: "open" }],
       missing: [], window: "24h", clock_ms: 1, as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 },
@@ -201,6 +202,32 @@ test("Portfolio presale controls and canonical Add restore without changing page
   });
   try {
     await page.click("Portfolio presales section");
+    const pager = () => document.querySelector('nav[aria-label="Pages of presale positions"]');
+    const showsPositionCount = (count: string) => [...document.querySelectorAll("#workspace-data-panel p")].some((text) => text.textContent === count);
+    assert.equal(pager(), null);
+    assert.ok(showsPositionCount("1 position"));
+
+    positions = [position, ...Array.from({ length: 20 }, (_, index) => ({
+      ...position,
+      presale: {
+        ...position.presale,
+        presale_id: `0x${index.toString(16).padStart(64, "0")}`,
+        symbol: `SALE${index + 2}`,
+      },
+    }))];
+    await page.click("Refresh positions");
+    assert.equal(pager()?.querySelector('[aria-current="page"]')?.textContent, "1");
+    assert.ok(showsPositionCount("21 positions"));
+    assert.equal(pager()?.querySelector<HTMLButtonElement>('[aria-label="Previous page"]')?.disabled, true);
+
+    await page.click("Next page");
+    assert.equal(pager()?.querySelector('[aria-current="page"]')?.textContent, "2");
+    assert.equal(pager()?.querySelector<HTMLButtonElement>('[aria-label="Next page"]')?.disabled, true);
+    assert.equal(document.querySelector('[aria-label="Portfolio positions"]')?.children.length, 1);
+    assert.match(document.querySelector('[aria-label="Portfolio positions"]')?.textContent ?? "", /SALE21/);
+
+    await page.click("Previous page");
+    assert.equal(pager()?.querySelector('[aria-current="page"]')?.textContent, "1");
     assert.match(document.body.textContent!, /\$123 committed/);
     assert.ok(document.querySelector('[aria-label="Inspect full SALE exact commitment: 123.450001 USDC"]'));
     await page.click("Open SALE in Focus");

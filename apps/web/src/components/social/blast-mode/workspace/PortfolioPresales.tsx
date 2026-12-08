@@ -3,6 +3,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
+import { Pager } from "#web/components/blast-ui/Pager.tsx";
 
 import { useEffect, useId } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -76,12 +77,10 @@ export function PortfolioPresales({ scope, getAccessToken }: Readonly<{ scope: s
           now={assets.data?.clock_ms ?? read.dataUpdatedAt} coins={assets.data?.coins} referencesPending={assets.isPending} />)}
       </PortfolioRows>
     )}
-    {/* As the Coins tab: one page is a count, not a pager with two dead steps (audit inventory). */}
-    {pages <= 1 ? positions.length > 0 && <p className={portfolioStyles.holdingCount}>{positions.length} {positions.length === 1 ? "position" : "positions"}</p> : <div className={portfolioStyles.pager}>
-      <Button variant="secondary" size="sm"  type="button" disabled={page <= 1} onClick={() => change({ page: page - 1 })} aria-label="Previous position page">Previous</Button>
-      <span>Page {page} of {pages} · {positions.length} positions</span>
-      <Button variant="secondary" size="sm"  type="button" disabled={page >= pages} onClick={() => change({ page: page + 1 })} aria-label="Next position page">Next</Button>
-    </div>}
+    {positions.length > 0 && (
+      <p className={portfolioStyles.holdingCount}>{positions.length} {positions.length === 1 ? "position" : "positions"}</p>
+    )}
+    <Pager what="presale positions" page={page} pages={pages} onPage={(page) => change({ page })} />
   </>;
 }
 

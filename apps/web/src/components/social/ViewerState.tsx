@@ -52,6 +52,18 @@ export function useViewerStateStore(): ViewerStateStore | null {
   return useContext(ViewerStateContext);
 }
 
+/** The followed accounts in a list whose relationship reads are batched by the caller. */
+export function useFollowedAccounts(store: ViewerStateStore | null, callsigns: string): ReadonlySet<string> {
+  const followed = useSyncExternalStore(
+    store && callsigns ? store.subscribe : subscribeNothing,
+    () => store && callsigns
+      ? callsigns.split(",").filter(callsign => store.following({ kind: "account", callsign }) === true).join(",")
+      : "",
+    () => "",
+  );
+  return new Set(followed ? followed.split(",") : []);
+}
+
 /**
  * Whether the signed-in viewer follows `target` (undefined while unknown, and
  * always for a visitor). Mounting asks the store for it; every control on the
