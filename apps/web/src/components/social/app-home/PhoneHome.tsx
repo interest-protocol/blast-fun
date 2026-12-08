@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -62,6 +62,7 @@ import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
+import { useKeptTrade } from "./use-kept-trade";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
@@ -106,7 +107,8 @@ export type PhoneHomeProps = Readonly<{
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const tradeHistory = useHomeTradeHistory();
+  // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
+  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
@@ -116,7 +118,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const { refresh: traded } = useShellPortfolioContext();
   const launchRead = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
-    enabled: swap.host.request !== null && home.tab !== "launches" && home.tab !== "posts" && board?.board == null,
+    enabled: swap.host.request !== null && home.tab !== "launches" && board?.board == null,
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
   }, client);
@@ -128,13 +130,21 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory } as const;
+  // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
+  // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
+  const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
+  const postsHistory = { ...tradeHistory, seen: postsSeen };
+  // One ticker for every tab, so the tabs row keeps its place across tabs.
+  const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
+  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PostsTab {...shared} initial={initial} initialAt={initialAt} onBuy={tap} />}
+          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
+            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
+          </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
@@ -204,15 +214,14 @@ type TabProps = Readonly<{
   quickSell: (coinType: string) => QuickSellControl;
   unreadPosts: boolean;
   onSwap: () => void;
+  /** The phone ticker every tab draws above its tabs row. */
+  ticker: ReactNode;
 }>;
 
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
-  /**
-   * Above the tabs: the latest trade. Every tab draws it (Posts and Following too), so the tabs row and
-   * the list never move up or down when the tab changes.
-   */
+  /** Above the tabs: the latest trade. */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
   pill?: ReactNode;
@@ -349,26 +358,8 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
   return { empty, loading };
 }
 
-/**
- * Posts: the posts list under the same live board desktop Posts keeps, so the ticker carries every
- * board trade (not only trades on coins a post names) and each post finds its coin's row.
- */
-function PostsTab({ home, nowMs, trading, onBuy, balances, portfolio, unreadPosts, onSwap, initial, initialAt, tradeHistory }: TabProps & Readonly<{
-  initial: AppHomeRead | null;
-  initialAt: number;
-  onBuy: ComponentProps<typeof HomePosts>["onBuy"];
-}>) {
-  const { trades } = useHomeBoard({ initial, initialAt, nowMs, followed: NO_LANES, tradeHistory });
-  return <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio} unreadPosts={unreadPosts}
-    ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}>
-    <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={onBuy} trading={trading} />
-  </PhoneScreen>;
-}
-
-const NO_LANES: readonly AppHomeColumn[] = [];
-
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
-function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -450,7 +441,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
       tabs={APP_HOME_TABS}
       verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
-    ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}
+    ticker={ticker}
   >
     <span className="vh" ref={announcement} role="status" />
     <LaunchesStaleNotice visible={staleLaneBoard} />
@@ -469,7 +460,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
-function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
+function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
@@ -480,7 +471,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -489,7 +480,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    ticker={<PhoneTicker buy={tickerTrade(latestTrade)} />}
+    ticker={ticker}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
@@ -578,7 +569,7 @@ function usePhoneFollowing(viewer: ReturnType<typeof useSocialViewer>) {
 }
 
 /** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, tradeHistory }: TabProps) {
+function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, tradeHistory }: TabProps) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -590,7 +581,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
   const [sheet, setSheet] = useState(false);
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
-  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
+  const { figuresOf, pops } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
@@ -600,7 +591,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    ticker={<PhoneTicker buy={tickerTrade(latestTrade)} />}
+    ticker={ticker}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
       verified={{ on: verified, onChange: setVerified }}
