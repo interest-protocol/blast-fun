@@ -40,16 +40,26 @@ const examples: KitExample[] = [
       </PhoneStage>
     ),
   },
-  { id: "phone-ticker-none", title: "Ticker, no buy yet (holds its slot)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
   {
-    id: "phone-ticker-worst",
-    title: "Worst case: longest buyer handle, longest ticker, a nine-figure buy",
+    id: "phone-ticker-kept",
+    title: "Ticker, the last trade after its timer (dimmed, age in its label)",
     frame: "phone",
     height: 60,
+    render: () => <PhoneTicker buy={{
+      ...RHO, id: "kept", atMs: 0, who: { name: "0x77…7771", avatar: null }, amount: 1234.56, details: "Cetus · 12:04 UTC", fee: "Trade fee 0.04 SUI",
+      coin: { ...RHO.coin, symbol: "AUG", name: "August" },
+    }} fresh={false} nowMs={3 * 60_000} />,
+  },
+  { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  {
+    id: "phone-ticker-worst",
+    title: "Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy",
+    frame: "phone",
+    height: 96,
     render: () => (
       <PhoneTicker buy={{
         ...RHO, id: "worst", who: { name: "averyveryverylongtraderhandle2026", avatar: null }, amount: 9999999999.5, pay: "USDC", big: true,
-        coin: { ...RHO.coin, symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition" },
+        coin: { ...RHO.coin, symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", name: "Gigachad Super Cycle Twenty Twenty Six Edition" },
       }} />
     ),
   },

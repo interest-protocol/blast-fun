@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type RefObject } from "react";
+import { useState } from "react";
+
+import { ago } from "@blast/core/web/format.ts";
 
 import { tickerAmount } from "#web/lib/market-format.ts";
 
-import { BoltIcon, InfoIcon } from "../../../Icons.tsx";
+import { InfoIcon } from "../../../Icons.tsx";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
@@ -18,6 +20,8 @@ export type PhoneTickerBuy = Readonly<{
   /** The trade's id: the pill rolls only when it changes. */
   id: string;
   expiresAt?: number;
+  /** When the trade happened: a kept trade's label reads its age. */
+  atMs?: number;
   who: Readonly<{ name: string; avatar: string | null; tone?: TileTone }>;
   verb: "bought" | "sold" | "backed";
   /** The trade's quote, in `pay` units. */
@@ -32,8 +36,12 @@ export type PhoneTickerBuy = Readonly<{
 }>;
 
 export type PhoneTickerProps = Readonly<{
-  /** The latest trade. The reserved slot keeps the tabs in place. */
+  /** The newest trade, kept after its timer runs out; null before the first one. */
   buy: PhoneTickerBuy | null;
+  /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
+  fresh?: boolean;
+  /** The clock for that age. */
+  nowMs?: number;
 }>;
 
 type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
@@ -59,49 +67,61 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
 
 /**
  * The phone Home ticker links to the traded coin. Each new trade slides in,
- * and buys flash green or gold. kit.css respects reduced motion.
+ * and buys flash green or gold. kit.css respects reduced motion. Before the
+ * first trade the slot stays empty, at the pill's height, so the tabs never move.
  */
-export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: PhoneTickerProps) {
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
-  const { current, previous, count } = useRoll(buy);
-  const ticker = useRef<HTMLDivElement>(null);
-  const live = count > 0;
-  const ab = count % 2 ? "a" : "b";
+  // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
+  const fresh = latestFresh && buy?.id === latest?.id;
+  const roll = useRoll(buy);
+  const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
-  const incomingClass = live ? `tk-in tk-${ab}` : "tk-in";
-  const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
-  const pill = live && buy && buy.verb !== "sold" ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   return (
-    <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="" ref={ticker} tabIndex={-1}>
-      {buy && current ? (
+    <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
+      {buy && roll.current ? (
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
-          aria-label={`${action}. Open ${buy.coin.symbol}`}
-          className={`tk-hit press ${styles.trade}`}
+          aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
+          className="tk-hit press"
           href={buy.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}
         >
-          <span className={pill}>
-            <BuyLifetime expiresAt={buy.expiresAt} />
-            <Line buy={current} className={incomingClass} />
-            {leaving}
-          </span>
+          <Pill buy={buy} fresh={fresh} roll={roll} />
         </Link>
-      ) : (
-        <div className="tk-hit">
-          <span className={`tk ${styles.rest}`}>
-            <span className="tk-in">
-              <BoltIcon className={styles.bolt} />
-              <span>Live trades land here</span>
-            </span>
-          </span>
-        </div>
-      )}
-      <TradeDetails trade={trade} ticker={ticker} />
+      ) : <div aria-hidden="true" className="tk-hit" />}
+      <TradeDetails trade={trade} />
     </div>
   );
+}
+
+/** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */
+function Pill({ buy, fresh, roll: { current, previous, count } }: Readonly<{ buy: PhoneTickerBuy; fresh: boolean; roll: Seen }>) {
+  const live = count > 0;
+  const ab = count % 2 ? "a" : "b";
+  return (
+    <span className={pillClass(live ? buy : null, ab, fresh)}>
+      <BuyLifetime expiresAt={fresh ? buy.expiresAt : undefined} />
+      {current ? <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} /> : null}
+      {/* The roll out is long over once the trade is kept, so its line goes rather than sit under the dim. */}
+      {fresh && live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
+    </span>
+  );
+}
+
+/** A rolled-in buy flashes green, or gold when big; a sell and the first frame stay plain. */
+function pillClass(rolled: PhoneTickerBuy | null, ab: "a" | "b", fresh: boolean): string {
+  const flash = rolled && rolled.verb !== "sold" ? `tk ${rolled.big ? "au" : "g"}-${ab}` : "tk";
+  return fresh ? flash : `${flash} ${styles.kept}`;
+}
+
+/** A kept trade's age ("3m"), or null while it is fresh or under a minute old. */
+function keptAge(buy: PhoneTickerBuy | null, fresh: boolean, nowMs: number | undefined): string | null {
+  if (fresh || buy?.atMs === undefined || nowMs === undefined) return null;
+  const age = ago(buy.atMs, nowMs);
+  return age === "now" ? null : age;
 }
 
 function tradeAction(buy: PhoneTickerBuy) {
@@ -112,7 +132,7 @@ function tradeAction(buy: PhoneTickerBuy) {
 
 type TickerDetails = Readonly<{ action: string; details: string; fee?: string }>;
 
-function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null; ticker: RefObject<HTMLDivElement | null> }>) {
+function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
   const [selected, setSelected] = useState<TickerDetails | null>(null);
   if (!trade && !selected) return null;
   return <KitPopover
@@ -120,7 +140,7 @@ function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null;
     onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
   >
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details" finalFocus={trade ? undefined : (closeType) => closeType === "keyboard" ? ticker.current : false}>
+    <KitPopoverPopup className={styles.detail} aria-label="Trade details">
       <strong>{selected?.action}</strong>
       <span>{selected?.details}</span>
       {selected?.fee ? <span>{selected.fee}</span> : null}
@@ -132,12 +152,13 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
   const sell = buy.verb === "sold";
   const token = <>
     <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
-    <b>{buy.coin.symbol}</b>
+    <b className={`ticker ${styles.symbol}`} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
     <span aria-hidden="true" className={className}>
-      <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} />
-      <span className="tk-who">{buy.who.name}</span>
+      {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
+      {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
+      <span className="tk-who" dir="auto">{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
       <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay)}</b>
