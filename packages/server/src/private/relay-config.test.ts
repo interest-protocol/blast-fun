@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { appHomeReadPaths } from "@blast/core/modules/social/contracts/app-home.ts";
 import { verifyPrivateEnvelope } from "@blast/core/modules/backend-api/private-gateway.ts";
@@ -97,6 +98,7 @@ test("Dev routes only the published Launches board to its reader and signs its s
   const calls: string[] = [];
   let publishedStatus = 200;
   let unfinishedBody = false;
+  let delayed: "headers" | "body" | null = null;
   let bodyText = JSON.stringify(answer);
   const createRelay = (environment: Environment) => {
     const config = parseRelayConfig(environment);
@@ -115,9 +117,20 @@ test("Dev routes only the published Launches board to its reader and signs its s
           assert.equal(headers.has("authorization"), false);
           assert.equal(headers.has("x-csrf-token"), false);
           assert.equal(headers.has("x-blast-api-key"), false);
-          const body = unfinishedBody
-            ? new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("{")) })
-            : bodyText;
+          const signal = init?.signal ?? undefined;
+          if (delayed === "headers") await delay(725, undefined, { signal });
+          if (unfinishedBody) {
+            const stream = new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("{")) });
+            return new Response(stream, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
+          }
+          const body = delayed === "body" ? new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              await delay(725);
+              if (signal?.aborted) return;
+              controller.enqueue(new TextEncoder().encode(bodyText));
+              controller.close();
+            },
+          }) : bodyText;
           return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
         }
         assert.ok(config.quotaNamespace);
@@ -171,7 +184,19 @@ test("Dev routes only the published Launches board to its reader and signs its s
 
   unfinishedBody = true;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
-  assert.deepEqual(calls, [publisherPreferred, sharedFallback]);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedFallback]);
+  unfinishedBody = false;
+  bodyText = JSON.stringify(answer);
+
+  delayed = "headers";
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedFallback]);
+
+  delayed = "body";
+  const slowBoard = await relay(request(preferred), "ssr-read");
+  assert.equal(slowBoard.status, 200);
+  assert.deepEqual(await slowBoard.json(), answer);
+  assert.deepEqual(calls, [publisherPreferred]);
 });
 
 // This fails if a set value that does not parse is ignored in a preview, or if

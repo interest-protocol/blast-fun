@@ -1,3 +1,4 @@
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { bondingOriginAudit } from "@blast/core/modules/backend-api/bonding-origin-audit.ts";
 import { privateBodyDeadlineMs } from "@blast/core/modules/backend-api/private-body.ts";
 import { frontendClientAddress, SHARED_RENDER_ADDRESS } from "@blast/core/modules/backend-api/frontend-ingress.ts";
@@ -16,6 +17,10 @@ type Dependencies = Readonly<{
   clientAddress?: (request: Request) => string | null;
 }>;
 
+const DEV_HOME_BOARD_HEADERS_MS = 650;
+// A response that has started can use more of Home's 1 s first-render budget.
+const DEV_HOME_BOARD_TIMEOUT_MS = 900;
+
 function unavailable(): Response {
   return Response.json(
     { error: { code: "service_unavailable" } },
@@ -29,6 +34,53 @@ function unavailable(): Response {
 function upstream(config: RelayConfig): RelayUpstream | null {
   if (config.apiOrigin === null || config.gatewaySecret === null) return null;
   return { origin: config.apiOrigin, secret: config.gatewaySecret };
+}
+
+async function readDevHomeBoard(
+  request: Request,
+  validateBoard: boolean,
+  call: (signal: AbortSignal) => Promise<Response>,
+): Promise<Response | null> {
+  const requestSignal = request.signal;
+  const startedAt = performance.now();
+  const headersDeadline = new AbortController();
+  const headersTimer = setTimeout(() => headersDeadline.abort(), DEV_HOME_BOARD_HEADERS_MS);
+  const signal = AbortSignal.any([requestSignal, headersDeadline.signal, AbortSignal.timeout(DEV_HOME_BOARD_TIMEOUT_MS)]);
+  let status: number | undefined;
+  let outcome = "transport_error";
+  const board = await call(signal)
+    .finally(() => clearTimeout(headersTimer))
+    .then(async (response) => {
+      status = response.status;
+      const published = status === 200 && response.headers.get("x-blast-home-source") === "publisher";
+      if (!published && status !== 429) {
+        outcome = "unpublished";
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      outcome = published ? "published" : "limited";
+      if (!response.body) {
+        if (published && validateBoard && request.method === "GET") {
+          outcome = "invalid_body";
+          return null;
+        }
+        return response;
+      }
+      const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
+      if (published && (text === null || (validateBoard && !validPublishedHomeBoard(text)))) {
+        outcome = "invalid_body";
+        return null;
+      }
+      return new Response(text, { status, headers: response.headers });
+    })
+    .catch(() => null);
+  if (!board && signal.aborted) outcome = requestSignal.aborted ? "cancelled" : "timeout";
+  observeMetric("social.home.publisher_read", {
+    outcome,
+    status,
+    durationMs: Math.round(performance.now() - startedAt),
+  }, { sampleRate: board?.ok ? 0.1 : 1 });
+  return board;
 }
 
 /** A bounded same-origin adapter: it owns transport only, never session or business decisions. */
@@ -90,21 +142,9 @@ export function privateBackendRelay(
       const sharedTimeoutMs = (contract.workBudgetMs ?? 30_000) + 5_000;
       const publisher = config.devHomeBoard;
       if (purpose === "ssr-read" && publisher && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(650)]);
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
-        const board = await call(publisher, publicHeaders, 650, { signal, namespace: publisher.namespace })
-          .then(async (response) => {
-            const published = response.status === 200 && response.headers.get("x-blast-home-source") === "publisher";
-            if (!published && response.status !== 429) {
-              await response.body?.cancel().catch(() => undefined);
-              return null;
-            }
-            if (!response.body) return published && publisher.legacyFallback && request.method === "GET" ? null : response;
-            const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
-            if (published && (text === null || (publisher.legacyFallback && !validPublishedHomeBoard(text)))) return null;
-            return new Response(text, { status: response.status, headers: response.headers });
-          })
-          .catch(() => null);
+        const board = await readDevHomeBoard(request, publisher.legacyFallback, (signal) =>
+          call(publisher, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, { signal, namespace: publisher.namespace }));
         if (board) return board;
         if (publisher.legacyFallback) {
           request.signal.throwIfAborted();
@@ -119,8 +159,12 @@ export function privateBackendRelay(
 }
 
 function validPublishedHomeBoard(text: string): boolean {
-  const board = appHomeSchema.safeParse(JSON.parse(text));
-  return board.success && board.data.window === APP_HOME_LAUNCHES_WINDOW;
+  try {
+    const board = appHomeSchema.safeParse(JSON.parse(text));
+    return board.success && board.data.window === APP_HOME_LAUNCHES_WINDOW;
+  } catch {
+    return false;
+  }
 }
 
 /** A config that does not parse answers 503, as a missing upstream does. */
