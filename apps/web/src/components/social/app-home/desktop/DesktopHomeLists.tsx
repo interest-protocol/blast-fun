@@ -158,6 +158,22 @@ function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
   panel.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
 }
 
+/**
+ * Keeps a keyboard-focused card clear of the pinned toolbar and lane switch. The cards' `scroll-margin`
+ * covers a control the browser scrolls in from off screen; Firefox and Safari do not scroll one that is
+ * already inside the viewport but under the pinned bars, so this corrects the scroll after theirs.
+ * Pointer focus is left alone: what was pressed is already in sight.
+ */
+function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
+  const card = target instanceof Element && target.matches(":focus-visible") ? target.closest(".gc") : null;
+  const bar = panel.firstElementChild;
+  if (!card || !bar) return;
+  requestAnimationFrame(() => {
+    const hidden = bar.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy({ top: -(hidden + 16), behavior: "instant" });
+  });
+}
+
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
 export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
   read: Board["read"];
@@ -210,7 +226,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     const cards = rowsOf(lane, "grid", rows);
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current, status.failed);
-    return <div aria-label="Launches" className={styles.lanePanel} ref={lanePanel} role="tabpanel">
+    return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowLaneSwitch(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={`gc-tabs ${styles.laneSwitch}`}>
         <Seg aria-label="Lane" fit onValueChange={(next) => pickPinnedLane(lanePanel.current, () => home.pickLane(next))} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />

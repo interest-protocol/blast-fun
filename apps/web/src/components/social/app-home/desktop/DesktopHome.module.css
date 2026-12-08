@@ -26,7 +26,7 @@
  * which drop below it, stay on top.
  */
 .lanePanel { --pin-top: calc(64px + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
-/* A card control reached by keyboard lands below the pinned toolbar and switch, not under them. */
+/* A card control scrolled into view by keyboard lands below the pinned toolbar and switch, not under them. */
 .lanePanel :global(.gc) :is(a, button) { scroll-margin-top: calc(var(--pin-top) + 4rem); }
 .laneSwitch {
   position: sticky;
@@ -44,8 +44,12 @@
   pointer-events: none;
   background: linear-gradient(var(--bg), transparent);
 }
-/* The toolbar's blurred backdrop ends at its own edge here, so it does not wash over the switch. */
-.page:has(.laneSwitch) :global(.hm-lhd)::before {
+/*
+ * While the switch is on the page (DesktopHome sets the attribute), the toolbar's blurred backdrop
+ * ends at its own edge, so it does not wash over the switch. An attribute, not `:has()`, so Firefox
+ * 111-120 gets it too.
+ */
+.lists[data-lane-switch] :global(.hm-lhd)::before {
   bottom: 0;
   -webkit-mask-image: none;
   mask-image: none;
@@ -54,5 +58,5 @@
 /* Trending and Following: one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
 .note { margin: 0; padding: 16px 10px; }
-.retry { display: flex; justify-content: center; padding: 16px 0; }
+.retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }

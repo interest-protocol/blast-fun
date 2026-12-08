@@ -573,22 +573,17 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     assert.equal(hintOnTop, true, "the View key hint paints over the pinned lane switch");
     await page.mouse.move(0, 400);
 
-    // A card reached by keyboard lands below the pinned toolbar and switch, not under them. The window is
-    // tall enough to hold one card below the pinned bars (at 560px and a 20px root, no card fits).
+    // Tabbing out of the pinned switch into the cards lands below the pinned toolbar and switch, not under them.
+    // The window is tall enough to hold a card below the pinned bars (at 560px and a 20px root, none fits).
     await page.setViewportSize({ width, height: 900 });
-    const landed = await panel.evaluate(async (node) => {
-      const bar = node.querySelector<HTMLElement>(".gc-tabs")!;
-      const hidden = [...node.querySelectorAll<HTMLElement>(".gc")].filter((card) => card.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom);
-      const card = hidden.at(-1) ?? node.querySelector<HTMLElement>(".gc");
-      if (!card) return null;
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      await new Promise((done) => requestAnimationFrame(done));
-      card.querySelector<HTMLElement>(".gc-a")!.focus();
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      return card.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
-    });
-    assert.ok(landed !== null, "a card sits under the pinned switch to focus");
-    assert.ok(landed >= 0, `the focused card shows below the pinned switch (${landed}px)`);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await lanes.getByRole("radio", { name: "New" }).focus();
+    await page.keyboard.press("Tab");
+    await assertEventually(async () => await page.evaluate(() => {
+      const card = document.activeElement?.closest(".gc");
+      const bar = document.querySelector(".gc-tabs");
+      return !!card && !!bar && card.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom - 1;
+    }), "the card Tab reaches shows below the pinned switch");
 
     // Picking a lane while pinned starts the new lane at its first card.
     await page.setViewportSize({ width, height: 560 });
