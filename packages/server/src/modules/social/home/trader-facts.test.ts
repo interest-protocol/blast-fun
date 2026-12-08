@@ -87,15 +87,26 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   release();
   await once.settled();
   assert.deepEqual(sent, ["7"]);
-  // A call that breaks after it may have reached X (a timeout) keeps its ids counted against the day.
-  let broken = 0;
-  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 1, now: () => nowMs, fetch: async () => { broken += 1; throw new Error("timeout"); } });
+  // A call that breaks after it may have reached X (a timeout) keeps its ids counted, but a retry of them is free.
+  const asked: string[] = [];
+  let timeouts = true;
+  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 1, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    asked.push(ids.join(","));
+    if (timeouts) throw new Error("timeout");
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 2 } })) });
+  } });
   unsure.read(["8"]);
   await unsure.settled();
   nowMs += X_FOLLOWERS_RETRY_MS;
   unsure.read(["8"]);
   await unsure.settled();
-  assert.equal(broken, 1, "the day's one lookup stays spent after an unsure failure");
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  timeouts = false;
+  unsure.read(["8", "9"]);
+  await unsure.settled();
+  assert.deepEqual(asked, ["8", "8", "8"], "id 8 retries for free; id 9 waits, the day's one lookup is spent");
+  assert.equal(unsure.read(["8"]).get("8"), 2);
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 

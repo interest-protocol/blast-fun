@@ -18,8 +18,11 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
  * sends them. `homeXFollowerDailyLookups` caps the ids sent per process per
  * day (the spend ceiling: default 1,000 ids × $0.01 × 4 processes = $40 a day
  * at worst; X's once-per-UTC-day billing keeps the usual cost near a cent per
- * distinct creator). An id X does not return waits a day too. A failed call
- * is not counted and its ids stay queued; the next request waits a minute.
+ * distinct creator). Each id counts against the day once, as X bills it once
+ * a day: a retry of an id already counted is free. An id X does not return
+ * waits a day too. A failed call keeps its ids queued and the next request
+ * waits a minute; a call X refused (an error answer, nothing billed) gives its
+ * ids' count back, while one that broke after it may have reached X keeps it.
  */
 export const X_USERS_URL = "https://api.x.com/2/users";
 export const X_USERS_PER_REQUEST = 100;
@@ -52,7 +55,8 @@ export function createXFollowerCache(options: Readonly<{
   let busy = false;
   let retryAfterMs = 0;
   let day = "";
-  let spent = 0;
+  /** The ids counted against today's cap; its size is the day's spend. */
+  let charged = new Set<string>();
 
   /**
    * One request for `ids`: "ok"; "refused" when X answered with an error
@@ -60,12 +64,12 @@ export function createXFollowerCache(options: Readonly<{
    * X (a timeout, a broken body), which keeps its ids counted against the day.
    */
   async function send(ids: readonly string[]): Promise<"ok" | "refused" | "unknown"> {
-    let answered = false;
+    let refused = false;
     try {
       const url = `${X_USERS_URL}?ids=${ids.join(",")}&user.fields=public_metrics`;
       const response = await fetcher(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(5_000) });
-      answered = !response.ok;
-      if (!response.ok) throw new Error(`x_users_${response.status}`);
+      refused = !response.ok;
+      if (refused) throw new Error(`x_users_${response.status}`);
       const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
       const readMs = now();
       for (const id of ids) entries.set(id, { followers: null, readMs });
@@ -79,7 +83,7 @@ export function createXFollowerCache(options: Readonly<{
       return "ok";
     } catch (error) {
       observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
-      return answered ? "refused" : "unknown";
+      return refused ? "refused" : "unknown";
     }
   }
 
@@ -91,26 +95,39 @@ export function createXFollowerCache(options: Readonly<{
     }
   }
 
-  /** Queue a failed batch again behind the pause. X bills nothing for a call it refused, so those ids do not count against the day. */
-  function failed(ids: readonly string[], outcome: "refused" | "unknown"): void {
-    if (outcome === "refused") spent -= ids.length;
+  /** Queue a failed batch again behind the pause. X bills nothing for a call it refused, so its newly counted ids are given back. */
+  function failed(ids: readonly string[], counted: readonly string[], outcome: "refused" | "unknown"): void {
+    if (outcome === "refused") for (const id of counted) charged.delete(id);
     for (const id of ids) queued.add(id);
     retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
+  }
+
+  /** Up to a request's worth of queued ids within the day's cap; an id already counted today is free. */
+  function nextBatch(): { ids: string[]; counted: string[] } {
+    const ids: string[] = [];
+    const counted: string[] = [];
+    for (const id of queued) {
+      if (ids.length === X_USERS_PER_REQUEST) break;
+      if (!charged.has(id)) {
+        if (charged.size >= options.dailyLookups) continue;
+        charged.add(id);
+        counted.push(id);
+      }
+      ids.push(id);
+      queued.delete(id);
+    }
+    return { ids, counted };
   }
 
   async function refresh(): Promise<void> {
     while (queued.size > 0 && now() >= retryAfterMs) {
       const today = new Date(now()).toISOString().slice(0, 10);
-      if (today !== day) { day = today; spent = 0; }
-      const room = Math.min(X_USERS_PER_REQUEST, options.dailyLookups - spent);
-      if (room <= 0) return;
+      if (today !== day) { day = today; charged = new Set(); }
       dropFresh();
-      const ids = [...queued].slice(0, room);
+      const { ids, counted } = nextBatch();
       if (ids.length === 0) return;
-      for (const id of ids) queued.delete(id);
-      spent += ids.length;
       const outcome = await send(ids);
-      if (outcome !== "ok") return failed(ids, outcome);
+      if (outcome !== "ok") return failed(ids, counted, outcome);
     }
   }
 

@@ -94,7 +94,10 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
   if (held.store && (fresh || nowMs - held.checkedMs >= PRO_SET_RECHECK_MS)) {
     held.checkedMs = nowMs;
     // A store outage keeps this process on its own set rather than losing it.
-    const shared = await held.store.get().catch(() => null);
+    const shared = await held.store.get().catch((error: unknown) => {
+      observeMetric("social.home.pro_traders", { outcome: "store_unavailable", error: errorLabel(error) });
+      return null;
+    });
     if (shared) { held.held = shared; held.published = true; }
   }
   return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
