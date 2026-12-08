@@ -53,11 +53,48 @@
 /* One content edge on every route: the view fills the page column from its left gutter. */
 .view { min-width: 0; margin: 0; }
 
+/* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
+.homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
+.homeHeaderDesktop, .homeHeaderPhone { display: none; }
+.shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
+.shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
+
+@media (min-width: 761px) {
+  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
+}
+
+@media (max-width: 760px) {
+  .shell.shell[data-home-header] { padding-inline: 0; }
+  .homeHeaderPhone { display: block; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
+  .homeFallbackTabs {
+    position: fixed;
+    inset: 0 0 env(safe-area-inset-bottom, 0px);
+    z-index: 40;
+    pointer-events: none;
+  }
+  .homeFallbackTabs > nav { pointer-events: auto; }
+}
+
 /* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
 @media (min-width: 761px) {
-  .shell:has(:global([data-desktop-home])) { display: block; }
-  .shell:has(:global([data-desktop-home])) :is(.rail, .topbar, .aside) { display: none; }
-  .shell:has(:global([data-desktop-home])) .main { padding: 0; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
+}
+
+@supports not selector(:has(*)) {
+  .shell[data-home-header]:not([data-home-board]) :is([data-desktop-home], [data-phone-home]) { visibility: hidden; }
+  .shell[data-home-board] > .homeHeaderFallback { display: none; }
+  @media (min-width: 761px) {
+    .shell[data-home-board] { display: block; }
+    .shell[data-home-board] :is(.rail, .topbar, .aside) { display: none; }
+    .shell[data-home-board] .main { padding: 0; }
+  }
+  @media (max-width: 760px) {
+    .shell[data-home-board] .main { padding-bottom: 0; }
+  }
 }
 
 /* Presale navigation owns a row above both cards; other routes keep their alignment. */
@@ -658,9 +695,9 @@
   .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
   /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
-  .shell.shell.shell:has([data-phone-home]) { padding-inline: 0; }
-  .shell:has([data-phone-home]) :is(.topbar, .tabbar) { display: none; }
-  .shell:has([data-phone-home]) .main { padding-bottom: 0; }
+  .shell.shell.shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-inline: 0; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.topbar, .tabbar) { display: none; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding-bottom: 0; }
 
   .shell { --shell-header-height: 3.75rem; }
   .topbar {
@@ -818,4 +855,87 @@
 }
 @media (max-width: 760px) {
   .shell:has(:global([data-coin-page])) .main { padding-inline: .5rem; }
+}
+
+.headerActions {
+  --header-action-height: 2.25rem;
+  --header-gap: 0.5rem;
+  --header-balance-width: 14rem;
+  display: flex;
+  align-items: center;
+  gap: var(--header-gap);
+  flex: none;
+  block-size: var(--header-action-height);
+}
+
+.headerAccount {
+  display: grid;
+  grid-template-columns: minmax(0, var(--header-balance-width)) var(--header-action-height);
+  grid-template-rows: var(--header-action-height);
+  align-items: center;
+  gap: var(--header-gap);
+}
+
+.headerAccount > span { display: grid; }
+
+.headerWalletFeedback {
+  block-size: var(--header-action-height);
+  min-inline-size: 0;
+  align-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; }
+.topbar .headerAccount .headerRetry {
+  font: inherit;
+  font-size: 0.625rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.topbar .headerAccount .accountBalance {
+  --control-height: var(--header-action-height);
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--header-action-height);
+  margin: 0;
+}
+
+.topbar .headerAccount .accountBalance :global([data-ui-label]) { overflow: hidden; }
+.topbar .headerAccount .accountBalance b { overflow: hidden; }
+.topbar .headerAccount .accountBalance b > span:first-child,
+.topbar .headerAccount .accountBalance b > .balanceCompact { min-inline-size: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+
+.topbar .headerAccount .topbarAvatar {
+  --control-height: var(--header-action-height);
+  inline-size: var(--header-action-height);
+  block-size: var(--header-action-height);
+}
+
+.topbar .headerAccount .topbarSignin { grid-column: 1 / -1; justify-self: end; margin: 0; }
+
+.topbar .headerActions :is(.launchAction, .topbarAvatar, .accountBalance, .topbarSignin) {
+  animation: none;
+  transform: none;
+}
+
+.balanceSwitching { position: absolute; inset-inline-end: 0.75rem; background: var(--chip); }
+
+@media (max-width: 1200px) {
+  .headerActions { --header-balance-width: 10.5rem; }
+}
+
+@media (max-width: 760px) {
+  .headerActions { --header-action-height: 2.75rem; --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
+  .topbar .headerAccount .topbarSignin:global(.btn) { grid-column: 1 / -1; }
+  .tabAvatar { --header-action-height: 1.875rem; }
+  .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
+}
+
+@media (min-width: 761px) and (pointer: coarse) {
+  .headerActions { --header-action-height: 2.75rem; }
+  .topbar .headerActions .launchAction { --control-height: var(--header-action-height); }
 }

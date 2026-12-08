@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
@@ -89,10 +89,22 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
   }, [privyId, accountSettled, hasNoXLink, hasSyncedXHandle, linkedXSubject, linkedXHandle, getAccessToken, client]);
   const { end, keepAccount } = wallet;
   const { logout: privyLogout } = privy;
-  const logout = useCallback(async () => {
-    await end();
-    await privyLogout();
-    keepAccount(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutInFlight = useRef<Promise<void> | null>(null);
+  const logout = useCallback(() => {
+    if (signOutInFlight.current) return signOutInFlight.current;
+    setSigningOut(true);
+    const attempt = (async () => {
+      const walletEnded = await end().then(() => true, () => false);
+      await privyLogout();
+      keepAccount(null);
+      if (!walletEnded) throw new Error("The wallet session did not end.");
+    })().finally(() => {
+      signOutInFlight.current = null;
+      setSigningOut(false);
+    });
+    signOutInFlight.current = attempt;
+    return attempt;
   }, [end, keepAccount, privyLogout]);
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
@@ -101,9 +113,11 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
   return (
     <SocialAccountContext value={account}>
       <SocialViewerProvider
+        signingOut={signingOut}
         sessionIdentity={account.sessionIdentity}
         accountId={account.account?.account_id ?? null}
-        {...socialViewerProps({ ...privy, logout }, account, privy.walletActive)}
+        {...socialViewerProps(privy, account, privy.walletActive)}
+        signOut={logout}
       >
         {activityEnabled && <AccountActivity session={activitySession} />}
         {children}

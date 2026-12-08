@@ -88,7 +88,7 @@ export function WalletSessionProvider({ children, initialSelection = null }: Rea
   }, []);
   const end = useCallback(async () => {
     if (!hasWalletSessionHint(document.cookie)) return;
-    await endWalletSession();
+    if (!await endWalletSession()) throw new Error("The wallet session did not end.");
     // Sign-in keeps the wallet connected for trades; sign-out drops it. Loaded on demand: dApp Kit stays out of this bundle.
     await loadWalletSigner().then(({ forgetWalletConnection }) => forgetWalletConnection()).catch(() => undefined);
     changed();
