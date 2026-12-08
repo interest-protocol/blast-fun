@@ -1992,6 +1992,7 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   assert.deepEqual((sent as unknown as { home_lanes: string[] }).home_lanes, ["new", "graduated"]);
   assert.ok("home_lane_metrics" in sent && sent.home_lane_metrics === true);
   assert.ok(!("home_lane_holder_baseline" in sent), "an earlier metrics gateway does not receive unknown set fields");
+  assert.ok(!("home_lane_trader_stats" in sent), "a gateway that does not offer trader stats is not asked for them");
   source.emit("set", { seq: sent.seq, ok: true, held: { pools: [], price_coins: [], presale: null, home_lanes: ["new", "graduated"] } });
   const coin = (i: number) => ({
     i, coin: `0x${(i + 1).toString(16).padStart(64, "0")}::c::C`, sym: `C${i}`, name: `C${i}`, dec: 9, x: "live", venue: "blast_curve", tr: true, born: 1,
@@ -2022,9 +2023,10 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   assert.equal(s.sources.length, 1);
   s.advance(RECONNECT_MIN_MS * 2);
   assert.equal(s.sources.length, 2, "a gap reopens, and the new socket sends each lane whole");
-  s.source().emit("hint", { type: "hello", provenance: wireProvenance(9), set: true, home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true });
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(9), set: true, home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_trader_stats: true });
   const next = s.source().sets().at(-1)!;
   assert.ok("home_lane_holder_baseline" in next && next.home_lane_holder_baseline === true);
+  assert.ok("home_lane_trader_stats" in next && next.home_lane_trader_stats === true);
   sub.stop();
 });
 

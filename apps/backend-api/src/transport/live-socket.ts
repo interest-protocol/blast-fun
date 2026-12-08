@@ -182,6 +182,7 @@ export type LiveSocketData = {
   homeLaneHolderBaseline?: boolean;
   homeLaneRecentVolume?: boolean;
   homeLaneRowStats?: boolean;
+  homeLaneTraderStats?: boolean;
   tradeCues?: boolean;
   swapCoin?: string;
   /** The relay handle, once admitted: a `set` before it closes the socket. */
@@ -307,6 +308,7 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
     typeof frame.home_lane_holder_baseline === "boolean") &&
   (!("home_lane_recent_volume" in frame) || typeof frame.home_lane_recent_volume === "boolean") &&
   (!("home_lane_row_stats" in frame) || typeof frame.home_lane_row_stats === "boolean") &&
+  (!("home_lane_trader_stats" in frame) || typeof frame.home_lane_trader_stats === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
 function laneFeatures(
@@ -316,6 +318,7 @@ function laneFeatures(
     homeLaneHolderBaseline?: unknown;
     homeLaneRecentVolume?: unknown;
     homeLaneRowStats?: unknown;
+    homeLaneTraderStats?: unknown;
   }>,
 ): Pick<
   MarketSet,
@@ -324,6 +327,7 @@ function laneFeatures(
   | "homeLaneHolderBaseline"
   | "homeLaneRecentVolume"
   | "homeLaneRowStats"
+  | "homeLaneTraderStats"
 > {
   if (!lanes?.length) {
     return {};
@@ -334,6 +338,7 @@ function laneFeatures(
     ...(features.homeLaneHolderBaseline === true && { homeLaneHolderBaseline: true }),
     ...(features.homeLaneRecentVolume === true && { homeLaneRecentVolume: true }),
     ...(features.homeLaneRowStats === true && { homeLaneRowStats: true }),
+    ...(features.homeLaneTraderStats === true && { homeLaneTraderStats: true }),
   };
 }
 
@@ -350,6 +355,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     home_lane_holder_baseline: homeLaneHolderBaseline,
     home_lane_recent_volume: homeLaneRecentVolume,
     home_lane_row_stats: homeLaneRowStats,
+    home_lane_trader_stats: homeLaneTraderStats,
     trade_cues: tradeCues,
     swap_coin: swapCoin,
     ...required
@@ -396,6 +402,7 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
       homeLaneHolderBaseline,
       homeLaneRecentVolume,
       homeLaneRowStats,
+      homeLaneTraderStats,
     }),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
@@ -725,6 +732,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeLaneHolderBaseline = next.homeLaneHolderBaseline;
     data.homeLaneRecentVolume = next.homeLaneRecentVolume;
     data.homeLaneRowStats = next.homeLaneRowStats;
+    data.homeLaneTraderStats = next.homeLaneTraderStats;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
   };
