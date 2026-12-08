@@ -153,23 +153,41 @@ export function privateBackendRelay(
       const { devHomeBoard } = config;
       const boardType = purpose === "ssr-read" && devHomeBoard && publishedHomeBoard(source);
       if (boardType) {
-        const publicHeaders = new Headers({ "accept-encoding": "gzip" });
-        const publisherUrl = new URL(source);
-        if (boardType === "trending") publisherUrl.searchParams.set(HOME_TRENDING_SEED_VOLUME_PARAM, "1");
-        const legacyFallback = boardType === "launches" && devHomeBoard.legacyFallback && request.method === "GET";
-        const board = await readDevHomeBoard(boardType, request.signal, (signal) =>
-          call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, publisherUrl), legacyFallback);
+        const board = await readDevHomeFirst(
+          boardType,
+          devHomeBoard,
+          request,
+          (signal, url) => call(devHomeBoard, new Headers({ "accept-encoding": "gzip" }), DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, url),
+          () => call(target, headers, sharedTimeoutMs, request.signal, namespace, new URL(appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).legacy, source)),
+        );
         if (board) return board;
-        if (legacyFallback) {
-          request.signal.throwIfAborted();
-          return await call(target, headers, sharedTimeoutMs, request.signal, namespace, new URL(appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).legacy, source));
-        }
       }
       return await call(target, headers, sharedTimeoutMs);
     } catch (error) {
       return error instanceof Response ? error : unavailable();
     }
   };
+}
+
+/**
+ * The Dev publisher's board first. On the dev branch a Launches miss reads the
+ * shared API's legacy board once, because the shared API answers 400 to the
+ * richer Home URLs; anything else falls through to the caller's shared read.
+ */
+async function readDevHomeFirst(
+  boardType: "launches" | "trending",
+  devHomeBoard: NonNullable<RelayConfig["devHomeBoard"]>,
+  request: Request,
+  callPublisher: (signal: AbortSignal, url: URL) => Promise<Response>,
+  callLegacy: () => Promise<Response>,
+): Promise<Response | null> {
+  const publisherUrl = new URL(request.url);
+  if (boardType === "trending") publisherUrl.searchParams.set(HOME_TRENDING_SEED_VOLUME_PARAM, "1");
+  const legacyFallback = boardType === "launches" && devHomeBoard.legacyFallback && request.method === "GET";
+  const board = await readDevHomeBoard(boardType, request.signal, (signal) => callPublisher(signal, publisherUrl), legacyFallback);
+  if (board || !legacyFallback) return board;
+  request.signal.throwIfAborted();
+  return await callLegacy();
 }
 
 function validPublishedHomeBoard(text: string): boolean {

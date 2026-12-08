@@ -303,6 +303,7 @@ export function unreadQuery(getAccessToken: Token) {
 }
 
 const settingsSoundReadMarks = new WeakMap<SocialSettingsResponse, number>();
+const settingsFetchMarks = new WeakMap<AbortSignal, number>();
 
 export function settingsSoundReadMark(settings: SocialSettingsResponse): number | undefined {
   return settingsSoundReadMarks.get(settings);
@@ -313,7 +314,9 @@ export function settingsQuery(getAccessToken: Token, accountId?: string, princip
   return queryOptions({
     queryKey: queryKeys.me.settings(accountId, principal),
     queryFn: async ({ signal }) => {
-      const soundMark = soundChangeMark();
+      // Retries of one fetch share its signal, so they keep the first attempt's mark.
+      const soundMark = settingsFetchMarks.get(signal) ?? soundChangeMark();
+      settingsFetchMarks.set(signal, soundMark);
       const settings = unwrapApiResult(await fetchSettings({ getAccessToken, signal }));
       settingsSoundReadMarks.set(settings, soundMark);
       return settings;

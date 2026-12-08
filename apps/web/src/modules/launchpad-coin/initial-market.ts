@@ -42,6 +42,28 @@ async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Prom
   }
 }
 
+const MAX_OUTSTANDING_LOOKUPS = 2;
+const outstandingLookups = new Map<string, Promise<string>[]>();
+
+/**
+ * A later visit may retry a hung cache lookup, but a path keeps at most two
+ * unsettled lookups; past that, visits join the newest so a stall cannot grow.
+ */
+function boundedLookup(path: string, lookup: () => Promise<string>): Promise<string> {
+  const open = outstandingLookups.get(path) ?? [];
+  const newest = open.at(-1);
+  if (newest && open.length >= MAX_OUTSTANDING_LOOKUPS) return newest;
+  const started = lookup();
+  const settle = () => {
+    const left = (outstandingLookups.get(path) ?? []).filter((entry) => entry !== started);
+    if (left.length > 0) outstandingLookups.set(path, left);
+    else outstandingLookups.delete(path);
+  };
+  started.then(settle, settle);
+  outstandingLookups.set(path, [...open, started]);
+  return started;
+}
+
 /** One public read's body, shared across viewers by path for 5 s. */
 async function sharedRead(path: string, ingress: Headers): Promise<string> {
   const cached = unstable_cache(async () => {
@@ -52,7 +74,7 @@ async function sharedRead(path: string, ingress: Headers): Promise<string> {
     return boundedPageText(response, MAX_MARKET_BYTES, "Initial market read unavailable");
   }, ["coin-initial-market", path], { revalidate: 5 });
   // Bound the cache lookup as well as its loader, so a stuck entry can be retried on a later visit.
-  return share(path, () => withinMarketTimeout(cached(), INITIAL_MARKET_TIMEOUT_MS), 0);
+  return share(path, () => withinMarketTimeout(boundedLookup(path, cached), INITIAL_MARKET_TIMEOUT_MS), 0);
 }
 
 /** The same public reads the tab uses, shared across viewers by market path and query. */

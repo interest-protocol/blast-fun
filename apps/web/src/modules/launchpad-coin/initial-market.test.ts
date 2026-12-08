@@ -85,3 +85,22 @@ test("a hung shared cache read releases the quote fallback and later visits can 
   assert.equal(await initialQuoteRate(SUI_COIN_TYPE, new Headers()), null);
   assert.equal(cacheReads, 2);
 });
+
+// This fails if a sustained cache stall lets every visit start another hung lookup for the same path.
+test("a sustained cache stall keeps at most two lookups per path", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let cacheReads = 0;
+  cacheHarness.readInitialMarketCache = () => {
+    cacheReads += 1;
+    return new Promise(() => {});
+  };
+  t.after(() => { delete cacheHarness.readInitialMarketCache; });
+  const coinType = `0x${"b".repeat(64)}::stall::STALL`;
+  for (let visit = 0; visit < 4; visit += 1) {
+    const read = initialQuoteRate(coinType, new Headers());
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(1_200);
+    assert.equal(await read, null);
+  }
+  assert.equal(cacheReads, 2);
+});
