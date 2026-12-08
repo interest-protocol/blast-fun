@@ -16,7 +16,10 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
  * Ours: a reader never waits on X. It takes what the cache holds and queues
  * the ids it lacks or holds from more than a day ago; one request at a time
  * sends them. `homeXFollowerDailyLookups` caps the ids sent per process per
- * day (the spend ceiling), and after a failure the next request waits a minute.
+ * day (the spend ceiling: default 1,000 ids × $0.01 × 4 processes = $40 a day
+ * at worst; X's once-per-UTC-day billing keeps the usual cost near a cent per
+ * distinct creator). An id X does not return waits a day too. A failed call
+ * is not counted and its ids stay queued; the next request waits a minute.
  */
 export const X_USERS_URL = "https://api.x.com/2/users";
 export const X_USERS_PER_REQUEST = 100;
@@ -24,7 +27,8 @@ export const X_FOLLOWERS_FRESH_MS = 24 * 60 * 60 * 1000;
 export const X_FOLLOWERS_RETRY_MS = 60_000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
 
-type Entry = Readonly<{ followers: number; readMs: number }>;
+/** `followers` is null for an id X answered without (suspended, deleted, protected): it waits a day like any other. */
+type Entry = Readonly<{ followers: number | null; readMs: number }>;
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
 export type XFollowerCache = Readonly<{
@@ -58,6 +62,7 @@ export function createXFollowerCache(options: Readonly<{
       if (!response.ok) throw new Error(`x_users_${response.status}`);
       const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
       const readMs = now();
+      for (const id of ids) entries.set(id, { followers: null, readMs });
       for (const user of body.data ?? []) {
         const followers = user.public_metrics?.followers_count;
         if (typeof user.id === "string" && typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0) {
@@ -82,6 +87,9 @@ export function createXFollowerCache(options: Readonly<{
       for (const id of ids) queued.delete(id);
       spent += ids.length;
       if (!(await send(ids))) {
+        // X bills nothing for a failed call, so it does not count against the day; the pause is the brake.
+        spent -= ids.length;
+        for (const id of ids) queued.add(id);
         retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
         return;
       }
@@ -95,7 +103,7 @@ export function createXFollowerCache(options: Readonly<{
       for (const id of new Set(ids)) {
         if (!X_ID.test(id)) continue;
         const entry = entries.get(id);
-        if (entry) found.set(id, entry.followers);
+        if (entry && entry.followers !== null) found.set(id, entry.followers);
         if (!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) queued.add(id);
       }
       if (queued.size > 0 && !busy) {

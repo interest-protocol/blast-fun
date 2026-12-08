@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
-import { noteLeaderboard, PRO_SET_FRESH_MS, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
-import { createXFollowerCache, X_FOLLOWERS_FRESH_MS } from "@blast/server/modules/social/home/x-followers.ts";
+import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
+import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_RETRY_MS } from "@blast/server/modules/social/home/x-followers.ts";
 
 const wallet = `0x${"a".repeat(64)}`;
 
@@ -26,11 +26,12 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   const calls: string[] = [];
   let fail = false;
   const cache = createXFollowerCache({
-    token: "t".repeat(40), dailyLookups: 3, now: () => nowMs,
+    token: "t".repeat(40), dailyLookups: 4, now: () => nowMs,
     fetch: async (url) => {
       calls.push(url);
       if (fail) return new Response("{}", { status: 429 });
-      const ids = new URL(url).searchParams.get("ids")!.split(",");
+      // X leaves out an account it cannot show (here id 5).
+      const ids = new URL(url).searchParams.get("ids")!.split(",").filter((id) => id !== "5");
       return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: Number(id) * 10 } })) });
     },
   });
@@ -39,30 +40,76 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   assert.deepEqual([...cache.read(["1", "2"])], [["1", 10], ["2", 20]]);
   assert.equal(calls.length, 1);
   assert.match(calls[0]!, /ids=1,2&user\.fields=public_metrics$/);
-  cache.read(["3", "4"]);
+
+  // An id X does not return waits a day like any other, so it never burns the cap twice.
+  cache.read(["5"]);
   await cache.settled();
-  assert.equal(calls.length, 2);
-  assert.deepEqual([...cache.read(["3", "4"])], [["3", 30]], "the daily cap (3) stops the fourth id");
+  cache.read(["5"]);
   await cache.settled();
-  assert.equal(calls.length, 2);
-  nowMs += X_FOLLOWERS_FRESH_MS;
+  assert.equal(calls.length, 2, "an id X left out is not asked again the same day");
+
+  // A failed call costs nothing against the cap and its ids wait for the pause, then go again.
   fail = true;
-  assert.equal(cache.read(["1"]).get("1"), 10, "a stale count still shows while it refreshes");
+  cache.read(["3"]);
   await cache.settled();
-  cache.read(["1"]);
+  assert.equal(calls.length, 3);
+  cache.read(["3"]);
   await cache.settled();
   assert.equal(calls.length, 3, "after a failure the next request waits");
+  fail = false;
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  cache.read(["4"]);
+  await cache.settled();
+  assert.equal(calls.length, 4);
+  assert.match(calls[3]!, /ids=3&/, "the refunded id goes first and fills the day's cap (4)");
+  assert.deepEqual([...cache.read(["3", "4"])], [["3", 30]], "the cap stops the fifth id");
+  await cache.settled();
+  assert.equal(calls.length, 4);
+
+  // A new UTC day resets the cap; stale counts still show while they refresh.
+  nowMs += X_FOLLOWERS_FRESH_MS;
+  assert.equal(cache.read(["1", "4"]).get("1"), 10);
+  await cache.settled();
+  assert.equal(calls.length, 5);
+  assert.deepEqual([...cache.read(["1", "4"])], [["1", 10], ["4", 40]]);
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 
-test("pro traders count accounts holding each coin from the leaderboard's daily set", async () => {
-  resetProTraders();
-  const db = { read: async (sql: string) => (sql.includes("coin_balances")
-    ? { rows: [{ coin_type: "A", owner: "w1" }, { coin_type: "A", owner: "w2" }, { coin_type: "A", owner: "w3" }, { coin_type: "B", owner: "w3" }] }
-    : { rows: [{ account_id: "p1", address: "w1" }, { account_id: "p1", address: "w2" }, { account_id: "p2", address: "w3" }] }) } as never;
-  assert.equal(await readProTraders(db, ["A"]), null, "no set before the leaderboard is served");
-  noteLeaderboard(["p1", "p2"], 0);
-  noteLeaderboard(["p9"], PRO_SET_FRESH_MS - 1);
-  assert.deepEqual([...(await readProTraders(db, ["A", "B", "C"]))!], [["A", 2], ["B", 1]]);
+const acct = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+test("pro traders count accounts holding each coin from the fleet's daily set", async () => {
+  let shared: ProSet | null = null;
+  const store = { get: async () => shared, put: async (set: ProSet) => { shared = set; } };
+  let walletReads = 0;
+  let walletsFail = false;
+  const db = { read: async (sql: string) => {
+    if (sql.includes("coin_balances")) return { rows: [{ coin_type: "A", owner: "w1" }, { coin_type: "A", owner: "w2" }, { coin_type: "A", owner: "w3" }, { coin_type: "B", owner: "w3" }] };
+    walletReads += 1;
+    if (walletsFail) throw new Error("replica down");
+    return { rows: [{ account_id: acct(1), address: "w1" }, { account_id: acct(1), address: "w2" }, { account_id: acct(2), address: "w3" }] };
+  } } as never;
+
+  resetProTraders(store);
+  assert.equal(await readProTraders(db, ["A"], 0), null, "no set before the leaderboard is served");
+  await noteLeaderboard([], 0);
+  assert.equal(shared, null, "an answer with nobody in profit is not kept");
+
+  // One process takes the set; another (a fresh process on the same store) counts against it.
+  await noteLeaderboard([acct(1), acct(2)], 0);
+  resetProTraders(store);
+  await noteLeaderboard([acct(9)], PRO_SET_FRESH_MS - 1);
+  assert.deepEqual(shared!.accountIds, [acct(1), acct(2)], "a fresh set is not replaced");
+  walletsFail = true;
+  await assert.rejects(readProTraders(db, ["A"], 1));
+  walletsFail = false;
+  assert.deepEqual([...(await readProTraders(db, ["A", "B", "C"], 2))!], [["A", 2], ["B", 1]], "a failed wallet read is tried again");
+  await readProTraders(db, ["A"], 3);
+  assert.equal(walletReads, 2, "wallets resolve once per set");
+
+  // A day on, the next leaderboard serve replaces it; a set two days old is dropped.
+  await noteLeaderboard([acct(2)], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS);
+  assert.deepEqual(shared!.accountIds, [acct(2)]);
+  resetProTraders(store);
+  assert.equal(await readProTraders(db, ["A"], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS + PRO_SET_MAX_AGE_MS), null);
   resetProTraders();
 });

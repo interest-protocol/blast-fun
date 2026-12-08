@@ -235,8 +235,8 @@ export async function readHomeTraders(db: ReadableDatabase, window: HomeV1Window
       portfolio: { public: portfolio.public, value_usd: portfolio.value_usd, pnl_usd: portfolio.pnl_usd }, coins: [], coins_total: 0 }];
   });
   const ranked = rankTraders(candidates);
-  // Home's pro traders are this ranking's top accounts, taken from it rather than ranked again (`pro-traders.ts`).
-  noteLeaderboard(ranked.map((trader) => accountByKey.get(trader.key)!), context.nowMs);
+  // Home's pro traders are this ranking's accounts in profit, taken from it rather than ranked again (`pro-traders.ts`).
+  void noteLeaderboard(ranked.filter((trader) => centsOf(trader.portfolio.pnl_usd!) > 0n).map((trader) => accountByKey.get(trader.key)!), context.nowMs);
   let matches = ranked;
   if (query.search) {
     const term = query.search.toLowerCase();

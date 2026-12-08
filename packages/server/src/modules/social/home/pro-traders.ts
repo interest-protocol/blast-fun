@@ -1,42 +1,116 @@
+import { z } from "zod";
+
+import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
+import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
-import { processSingleton } from "@blast/core/lib/process-singleton.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 
 /**
- * Pro traders: the top `PRO_TRADERS` accounts of the public traders
- * leaderboard (`traders.ts`, ranked by profit), kept for a day. The set is
- * taken from the leaderboard's own ranked answer when it is served, so its
- * PnL work (the costliest read we run) is never repeated for Home. Each
- * process keeps its own set; until its leaderboard has been served once, Home
- * rows carry no `pro_traders`.
+ * Pro traders: the public traders leaderboard's (`traders.ts`) accounts in
+ * profit, best first, at most `PRO_TRADERS`, as a set kept for a day.
+ *
+ * - The set is taken from the leaderboard's own ranked answer when that is
+ *   served, so its PnL work (the costliest read we run) is never repeated
+ *   for Home. An answer with nobody in profit is not kept.
+ * - One set for the fleet: it lives in the cache Redis under one key, so
+ *   every process (and so every shared Home answer) counts against the same
+ *   set. Without Redis (local runs, tests) each process keeps its own.
+ * - It is replaced when a leaderboard serve finds it a day old, and a reader
+ *   stops using it two days after it was taken.
  *
  * The leaderboard ranks profit since launch: it has no 30-day profit, and
  * computing one would run that PnL work again.
  */
 export const PRO_TRADERS = 1_000;
 export const PRO_SET_FRESH_MS = 24 * 60 * 60 * 1000;
+export const PRO_SET_MAX_AGE_MS = 2 * PRO_SET_FRESH_MS;
+/** How long a process reuses the set it last read from Redis before reading it again (ours). */
+export const PRO_SET_RECHECK_MS = 60_000;
 
-type ProSet = {
-  accountIds: readonly string[];
-  takenMs: number;
-  /** The set's wallets, resolved once per set. */
-  wallets?: Promise<ReadonlyMap<string, string>>;
+export type ProSet = Readonly<{ takenMs: number; accountIds: readonly string[] }>;
+const proSetSchema = z.object({
+  takenMs: z.number().int().nonnegative(),
+  accountIds: z.array(z.guid()).min(1).max(PRO_TRADERS),
+});
+
+/** Where the set is shared; `null` keeps it in this process only. */
+export type ProSetStore = Readonly<{ get(): Promise<ProSet | null>; put(set: ProSet): Promise<void> }> | null;
+
+type ProState = {
+  store: ProSetStore;
+  /** The last set read or written, and when this process last asked the store. */
+  held: ProSet | null;
+  checkedMs: number;
+  /** The held set's wallets (address → account), resolved once per set. */
+  wallets?: Readonly<{ takenMs: number; value: Promise<ReadonlyMap<string, string>> }>;
 };
-type ProState = { set: ProSet | null };
 
-const state = () => processSingleton<ProState>("social.home.pro-traders", () => ({ set: null }));
-
-/** Keep the leaderboard's top accounts when the held set is missing or a day old. */
-export function noteLeaderboard(rankedAccountIds: readonly string[], nowMs: number): void {
-  const held = state();
-  if (held.set && nowMs - held.set.takenMs < PRO_SET_FRESH_MS) return;
-  held.set = { accountIds: rankedAccountIds.slice(0, PRO_TRADERS), takenMs: nowMs };
+function redisStore(): ProSetStore {
+  const redis = configuredRedis("cache");
+  const namespace = runtimeConfig().publicReadNamespaces?.social;
+  if (!redis || !namespace) return null;
+  const key = `${namespace}:home:pro-traders:v1`;
+  return {
+    async get() {
+      const raw = await redis.execute(["GET", key]);
+      if (typeof raw !== "string") return null;
+      const parsed = proSetSchema.safeParse(JSON.parse(raw));
+      return parsed.success ? parsed.data : null;
+    },
+    async put(set) {
+      await redis.execute(["SET", key, JSON.stringify(set), "PX", String(PRO_SET_MAX_AGE_MS)]);
+    },
+  };
 }
 
-/** For tests: forget the held set. */
-export function resetProTraders(): void {
-  state().set = null;
+const state = () => processSingleton<ProState>("social.home.pro-traders", () => {
+  let store: ProSetStore = null;
+  try { store = redisStore(); } catch { store = null; }
+  return { store, held: null, checkedMs: 0 };
+});
+
+/** For tests: start over with `store` (null: this process only). */
+export function resetProTraders(store: ProSetStore = null): void {
+  const held = state();
+  held.store = store;
+  held.held = null;
+  held.checkedMs = 0;
+  held.wallets = undefined;
+}
+
+/** The set as this process knows it, read from the store at most every `PRO_SET_RECHECK_MS`. */
+async function currentSet(nowMs: number): Promise<ProSet | null> {
+  const held = state();
+  if (held.store && nowMs - held.checkedMs >= PRO_SET_RECHECK_MS) {
+    held.checkedMs = nowMs;
+    const shared = await held.store.get();
+    if (shared && shared.takenMs >= (held.held?.takenMs ?? 0)) held.held = shared;
+  }
+  return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
+}
+
+/**
+ * The leaderboard's accounts in profit, best first, from one of its serves:
+ * kept when the held set is missing or a day old. Never throws and never
+ * holds the leaderboard's answer.
+ */
+export async function noteLeaderboard(profitableAccountIds: readonly string[], nowMs: number): Promise<void> {
+  try {
+    const current = await currentSet(nowMs);
+    if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) return;
+    const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
+    if (accountIds.length === 0) return;
+    const set: ProSet = { takenMs: nowMs, accountIds };
+    const held = state();
+    held.held = set;
+    await held.store?.put(set);
+    observeMetric("social.home.pro_traders", { outcome: "taken", accounts: accountIds.length });
+  } catch (error) {
+    observeMetric("social.home.pro_traders", { outcome: "unavailable", error: errorLabel(error) });
+  }
 }
 
 const PRO_WALLETS_SQL = addressesOfAccountsSql("$1::uuid[]");
@@ -46,16 +120,22 @@ assertChainReadThroughViews(PRO_HOLDINGS_SQL);
 
 /**
  * How many pro traders (accounts, not wallets) hold each coin: one round for
- * the page. Null while no set is held. A coin no pro holds is absent.
+ * the page, keyed on `(coin_type, owner)`. Null while no set is held, so rows
+ * then carry no count. A coin no pro holds is absent (the caller sends 0).
  */
-export async function readProTraders(db: ReadableDatabase, coinTypes: readonly string[]): Promise<ReadonlyMap<string, number> | null> {
-  const set = state().set;
+export async function readProTraders(db: ReadableDatabase, coinTypes: readonly string[], nowMs = Date.now()): Promise<ReadonlyMap<string, number> | null> {
+  const set = await currentSet(nowMs);
   if (!set) return null;
-  if (coinTypes.length === 0 || set.accountIds.length === 0) return new Map();
-  set.wallets ??= db.read<{ account_id: string; address: string }>(PRO_WALLETS_SQL, [set.accountIds])
-    .then(({ rows }) => new Map(rows.map((row) => [row.address, row.account_id])));
-  // A failed wallet read is not kept: the next page tries again.
-  const wallets = await set.wallets.catch((error: unknown) => { set.wallets = undefined; throw error; });
+  if (coinTypes.length === 0) return new Map();
+  const held = state();
+  if (held.wallets?.takenMs !== set.takenMs) {
+    const value = db.read<{ account_id: string; address: string }>(PRO_WALLETS_SQL, [set.accountIds])
+      .then(({ rows }) => new Map(rows.map((row) => [row.address, String(row.account_id)])));
+    held.wallets = { takenMs: set.takenMs, value };
+    // A failed wallet read is not kept: the next page tries again.
+    value.catch(() => { if (held.wallets?.value === value) held.wallets = undefined; });
+  }
+  const wallets = await held.wallets.value;
   if (wallets.size === 0) return new Map();
   const { rows } = await db.read<{ coin_type: string; owner: string }>(PRO_HOLDINGS_SQL, [[...new Set(coinTypes)], [...wallets.keys()]]);
   const holders = new Map<string, Set<string>>();

@@ -1,7 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import {
-  type AppHomeCreator,
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
   APP_HOME_PROGRESS_CUT_BPS,
@@ -111,7 +110,6 @@ const keyOf = (candidate: Candidate) => candidate.facts.presale_id ?? candidate.
 const NO_LINKS: AppHomeLinks = Object.freeze({ x: null, telegram: null, website: null });
 /** No coin's heat: what the page falls back to when the heat read is unavailable. */
 const NO_HEAT_READ: ReadonlyMap<string, HeatCounts> = new Map();
-const NO_CREATORS: ReadonlyMap<string, AppHomeCreator> = new Map();
 
 type LinkFields = {
   site: string | null;
@@ -343,7 +341,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
           picked.map(({ facts }) => facts), oldest.bounds, visible), { window })
       : undefined,
     // Creator and pro-trader facts are additions to the row: a failed read leaves them out, never the board.
-    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), NO_CREATORS), { window }),
+    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
@@ -357,7 +355,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       return [{ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
-        creator: creators.get(coin.coin_type) ?? null,
+        ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
       }];
     })];
