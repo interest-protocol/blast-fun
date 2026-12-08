@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
+import { DesktopTrending, trendingShape, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import styles from "./example-home.module.css";
 
@@ -15,7 +15,7 @@ const SORTABLE = new Set<TrendingColumn>(["c1", "vol", "mc"]);
  * The table with its header sort working on the sample figures (highest first; pressing the sorted
  * header again goes back to the read's order, as Home's Trending sort does), and each bolt busy for a moment.
  */
-export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true }: Readonly<{ rows?: readonly DesktopTrendingRow[]; liquidity?: boolean }>) {
+export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiting = false }: Readonly<{ rows?: readonly DesktopTrendingRow[]; liquidity?: boolean; waiting?: boolean }>) {
   const [sort, setSort] = useState<TrendingColumn | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const figure = (entry: DesktopTrendingRow): number => {
@@ -29,7 +29,8 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true }: Rea
     <div className={clsx("tr", styles.table)}>
       <KitDefs />
       <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
-        rows={shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))} sort={sort ? { key: sort, asc: false } : null} sortable={SORTABLE}
+        rows={waiting ? [] : shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))}
+        wait={waiting ? trendingShape(rows, liquidity) : undefined} sort={sort ? { key: sort, asc: false } : null} sortable={SORTABLE}
         onQuickBuy={(coin) => {
           setBusy(coin.key);
           setTimeout(() => setBusy(null), 1200);

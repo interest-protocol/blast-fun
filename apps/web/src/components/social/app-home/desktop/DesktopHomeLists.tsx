@@ -18,7 +18,7 @@ import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
-import { DesktopTrending, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { DesktopTrending, trendingShape, type TrendingColumn, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
@@ -38,7 +38,7 @@ import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-m
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
-import { OTHER_WINDOW, rankedTrendingRow, trendingRow } from "./trending-rows";
+import { OTHER_WINDOW, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFilteredLaunches } from "../use-filtered-launches";
@@ -265,7 +265,7 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false, tableWait = 0 }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly TrendingCoin[];
   view: DesktopView;
@@ -276,8 +276,6 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   empty: string | null;
   showEmptyDance?: boolean;
   rankGroup?: string;
-  /** The table's row count just before this read (a new sort or timeframe): the wait keeps its size. */
-  tableWait?: number;
 }>) {
   const held = useRankHold(rows, homeCoinKey);
   const rankedGrid = view === "grid" && rankGroup !== undefined;
@@ -298,9 +296,6 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
-    // A re-read of a table the reader was just looking at (a new sort or timeframe) waits at the
-    // table's own size, header included, so the rows and the end of the list hold still.
-    if (loading && tableWait > 0) return <div className={styles.tableWait}><SkeletonRows count={tableWait} label={`Loading ${label}`} /></div>;
     return loading
       ? <SkeletonRows label={`Loading ${label}`} />
       : <p className={`k-row-sub ${styles.note}`} role="status">{empty}</p>;
@@ -341,11 +336,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const kept = entries.filter((row) => "activity" in row
     ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true)
     : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false));
-  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
-  // How many table rows the reader last saw, so a new sort or timeframe waits at the table's size.
-  const [lastTableRows, setLastTableRows] = useState(0);
-  const shownTableRows = view === "list" ? ordered.length : 0;
-  if (shownTableRows > 0 && shownTableRows !== lastTableRows) setLastTableRows(shownTableRows);
+  // Gainers ranks by the move the change column shows: a coin with no move in this window (its
+  // figure is the 24 h fallback, or it did not trade) sorts last, never above the "—" it reads.
+  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window) : null);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);
@@ -354,37 +347,39 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     const links = boardLinks.get(statKey(row.coin_type));
     return links ? { ...row, links } : row;
   }) : ordered;
-  const table = () => {
-    const buys = new Map<string, RowBuy>();
-    const tableRows = ordered.map((row, index) => {
-      if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
-      const figures = figuresOf(row);
-      const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
-      const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
-      if (buy) buys.set(coin.key, buy);
-      return {
-        ...trendingRow({
-          row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
-          quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
-        }),
-        quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
-      };
-    });
-    return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
-      sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window}
-      onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-      onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
-  };
+  const buys = new Map<string, RowBuy>();
+  const tableRows = view !== "list" ? [] : ordered.map((row, index) => {
+    if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
+    const figures = figuresOf(row);
+    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+    const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
+    if (buy) buys.set(coin.key, buy);
+    return {
+      ...trendingRow({
+        row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
+        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
+      }),
+      quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
+    };
+  });
+  // The table's shape as the reader last saw it: a new sort or timeframe waits in that shape.
+  const [lastShape, setLastShape] = useState<TrendingWait | null>(null);
+  const shape = tableRows.length > 0 ? trendingShape(tableRows, true) : null;
+  if (shape && JSON.stringify(shape) !== JSON.stringify(lastShape)) setLastShape(shape);
+  const wait = view === "list" && tableRows.length === 0 && page.loading && lastShape ? lastShape : undefined;
+  const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
+    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait}
+    onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
+    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
         items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
-    {view === "list" && ordered.length > 0 ? table() : (
+    {tableRows.length > 0 || wait ? table() : (
       <CoinList ctx={ctx} empty={entries.length > 0 ? "No match" : page.failed && !page.shownRank ? "Trending did not load" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending}
-        tableWait={view === "list" ? lastTableRows : 0} view={view} />
+        loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />

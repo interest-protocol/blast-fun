@@ -8,7 +8,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
-import { trendingChange, trendingRow } from "./desktop/trending-rows.ts";
+import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
@@ -139,6 +139,10 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
+  assert.equal(windowMove(claimed, figures, "24h"), null, "Gainers ranks by the same absence, so the row sorts last");
+  // A coin with no 1 h comparison carries its 24 h move: under 1 h it has no move to rank by.
+  const fallback = { ...liveFigures(ordinary), changeBps: 40_000, changeWindow: "24h" as const };
+  assert.equal(windowMove(ordinary, fallback, "1h"), null, "a 24 h move never ranks a 1 h Gainers list");
 });
 
 test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {

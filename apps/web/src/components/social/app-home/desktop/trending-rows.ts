@@ -16,8 +16,11 @@ import type { RankedTrendingCoin } from "../use-trending-page.ts";
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
 
-/** A price comparison may be missing even when this coin traded during the displayed window. */
-function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow): number | null {
+/**
+ * The move the change column shows for `window`, or null: the figure is another window's (the 24 h
+ * fallback) or the coin did not trade in it. A price comparison may be missing even when it traded.
+ */
+export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow): number | null {
   return figures.changeWindow === window && windowHasTrades(row, figures, window) === true ? figures.changeBps : null;
 }
 

@@ -13,6 +13,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
 import { RecentVolume } from "../CoinActivity.tsx";
@@ -70,17 +71,34 @@ export type DesktopTrendingProps = Readonly<{
   sort: Readonly<{ key: TrendingColumn; asc: boolean }> | null;
   /** The headers that sort; the rest are plain labels. Every figure header sorts when left out. */
   sortable?: ReadonlySet<TrendingColumn>;
+  /**
+   * A new order is on its way (a new sort or timeframe): the header stays as it was, with the new
+   * sort on it, over skeleton rows as many as the table just showed, so nothing on the page moves.
+   */
+  wait?: TrendingWait;
   onSort: (key: TrendingColumn) => void;
   onQuickBuy: QuickBuyPress;
 }>;
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, onSort, onQuickBuy }: DesktopTrendingProps) {
+/** What the table's shape depends on: its row count and its optional columns. */
+export type TrendingWait = Readonly<{ rows: number; liquidity: boolean; holders: boolean; buy: boolean }>;
+
+/** The table's shape for these rows: which optional columns it shows. */
+export function trendingShape(rows: readonly DesktopTrendingRow[], liquidity: boolean): TrendingWait {
+  return {
+    rows: rows.length,
+    liquidity: liquidity && rows.some((row) => row.liquidity != null),
+    holders: rows.some((row) => row.holders !== null),
+    buy: rows.some((row) => row.quickBuy !== null),
+  };
+}
+
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
-  const showLiquidity = liquidity && shown.some((row) => row.liquidity != null);
-  const hasBuy = shown.some((row) => row.quickBuy !== null);
-  const showHolders = shown.some((row) => row.holders !== null);
+  const shape = wait ?? trendingShape(shown, liquidity);
+  const { liquidity: showLiquidity, holders: showHolders, buy: hasBuy } = shape;
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
@@ -92,7 +110,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
     { key: "tx", label: "Trades", cls: " tr-tx" },
   ];
-  return (
+  const table = (
     // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
     <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} role="table">
       <div className="tr-hd" role="row">
@@ -102,7 +120,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>
-      <RankMotion group={`${timeframe}:${motionVersion}`} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
+      {wait ? null : <RankMotion group={`${timeframe}:${motionVersion}`} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
@@ -110,9 +128,10 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
               rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
           </div>;
         })}
-      </RankMotion>
+      </RankMotion>}
     </div>
   );
+  return wait ? <>{table}<SkeletonRows count={wait.rows} label={`Loading ${label}`} /></> : table;
 }
 
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
