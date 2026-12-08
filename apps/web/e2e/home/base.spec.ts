@@ -554,7 +554,8 @@ for (const frame of FRAMES) {
       });
     });
     await home.page.reload({ waitUntil: "domcontentloaded" });
-    await eventually(() => ready, "the reloaded Home socket is live");
+    // A full reload recompiles and reconnects: the same 20 s budget as `home.live()`.
+    await eventually(() => ready, "the reloaded Home socket is live", 20_000);
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.mouse.move(0, 0);
     const trending = home.page.getByRole("tabpanel", { name: "Trending", exact: true });
