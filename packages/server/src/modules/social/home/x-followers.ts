@@ -69,6 +69,7 @@ export function createXFollowerCache(options: Readonly<{
    */
   async function send(ids: readonly string[]): Promise<"ok" | "refused" | "unknown"> {
     let refused = false;
+    let status: number | undefined;
     try {
       const response = await fetcher(X_USERS_URL, {
         method: "POST",
@@ -77,9 +78,11 @@ export function createXFollowerCache(options: Readonly<{
         redirect: "error",
         signal: AbortSignal.timeout(5_000),
       });
-      refused = !response.ok;
+      status = response.status;
+      // Ours: SocialData's docs show a 404 "User not found" without saying when a batch gets it; read it as no users, so those ids wait an hour instead of retrying every minute.
+      refused = !response.ok && response.status !== 404;
       if (refused) throw new Error(`socialdata_users_${response.status}`);
-      const body = await response.json() as { users?: readonly { id_str?: unknown; followers_count?: unknown }[] };
+      const body: { users?: readonly { id_str?: unknown; followers_count?: unknown }[] } = response.status === 404 ? {} : await response.json();
       const readMs = now();
       const counts = new Map<string, number>();
       for (const user of body.users ?? []) {
@@ -89,10 +92,10 @@ export function createXFollowerCache(options: Readonly<{
         }
       }
       for (const id of ids) keep(id, { followers: counts.get(id) ?? null, readMs });
-      observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length });
+      observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length, status });
       return "ok";
     } catch (error) {
-      observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
+      observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error), status });
       return refused ? "refused" : "unknown";
     }
   }

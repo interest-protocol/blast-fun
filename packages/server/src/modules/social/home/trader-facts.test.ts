@@ -4,7 +4,7 @@ import test from "node:test";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
 import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
-import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS, X_USERS_PER_REQUEST, X_USERS_URL } from "@blast/server/modules/social/home/x-followers.ts";
+import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS, X_USERS_PER_REQUEST } from "@blast/server/modules/social/home/x-followers.ts";
 
 const wallet = `0x${"a".repeat(64)}`;
 
@@ -33,8 +33,9 @@ test("X followers: readers never wait, one batched request, hourly refresh, a sp
   const cache = createXFollowerCache({
     token: "t".repeat(40), dailyLookups: 4, now: () => nowMs,
     fetch: async (url, init) => {
-      assert.equal(url, X_USERS_URL);
+      assert.equal(url, "https://api.socialdata.tools/twitter/users-by-ids");
       assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${"t".repeat(40)}`);
       const ids = askedIds(init);
       calls.push(ids);
       if (fail) return new Response("{}", { status: 429 });
@@ -82,6 +83,18 @@ test("X followers: readers never wait, one batched request, hourly refresh, a sp
   await cache.settled();
   assert.deepEqual(calls[4], ["4", "1"], "the id left waiting yesterday goes first");
   assert.deepEqual([...cache.read(["1", "4"])], [["1", 10], ["4", 40]]);
+  // A 404 (no user found) is an answer: its ids wait an hour, not a minute.
+  let notFound = 0;
+  const gone = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async () => {
+    notFound += 1;
+    return Response.json({ message: "User not found" }, { status: 404 });
+  } });
+  gone.read(["6"]);
+  await gone.settled();
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  assert.equal(gone.read(["6"]).size, 0);
+  await gone.settled();
+  assert.equal(notFound, 1, "a 404 is not retried after the pause");
   // An id asked for again while its request is in flight is sent once.
   const sent: string[] = [];
   let release!: () => void;
