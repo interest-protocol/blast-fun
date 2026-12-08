@@ -173,14 +173,14 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
-function transferHomeHeaderFocus(fallback: HTMLElement, board: HTMLElement) {
+function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return;
+  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
   const name = focused.getAttribute("aria-label");
   const selector = focused.hasAttribute("data-header-launch")
     ? "[data-header-launch]"
     : name ? '[aria-label="' + CSS.escape(name) + '"]' : null;
-  if (selector) board.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  return selector ? board.querySelector<HTMLElement>(selector) : null;
 }
 
 /** The Home controls occupy their final slots while the board streams in. */
@@ -204,8 +204,9 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
         delete shell.dataset.homeBoard;
         return;
       }
-      if (!shell.dataset.homeBoard) transferHomeHeaderFocus(header, shown);
+      const focus = shell.dataset.homeBoard ? null : homeHeaderFocusTarget(header, shown);
       shell.dataset.homeBoard = "ready";
+      focus?.focus({ preventScroll: true });
       if (!needsHomeMarker) handoff.disconnect();
     };
     const handoff = new MutationObserver(sync);
