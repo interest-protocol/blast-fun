@@ -27,13 +27,13 @@ export function useRailOpen() {
   const pressed = useRef<EventTarget | null>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // The More trigger says whether its menu is open (`aria-expanded`).
+  // The More trigger says whether its menu is open (`aria-expanded`); a trigger that unmounts lets go.
   useEffect(() => {
     const node = rail.current;
     if (!node) return;
     const sync = () => setMenuOpen(node.querySelector(EXPANDED_MENU) !== null);
     const observer = new MutationObserver(sync);
-    observer.observe(node, { subtree: true, attributeFilter: ["aria-expanded"] });
+    observer.observe(node, { subtree: true, childList: true, attributeFilter: ["aria-expanded"] });
     sync();
     return () => observer.disconnect();
   }, []);
