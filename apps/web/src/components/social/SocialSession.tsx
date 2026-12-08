@@ -95,9 +95,10 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
     if (signOutInFlight.current) return signOutInFlight.current;
     setSigningOut(true);
     const attempt = (async () => {
-      await end();
+      const walletEnded = await end().then(() => true, () => false);
       await privyLogout();
       keepAccount(null);
+      if (!walletEnded) throw new Error("The wallet session did not end.");
     })().finally(() => {
       signOutInFlight.current = null;
       setSigningOut(false);
