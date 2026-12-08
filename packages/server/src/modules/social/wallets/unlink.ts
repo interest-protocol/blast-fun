@@ -7,6 +7,13 @@ import type { SocialCaller } from "../route-kit/route.ts";
 import { lockActiveWalletAccount } from "./store.ts";
 
 /** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
+/** Whether the account can still sign in with Privy: its own DID, or its Mission Control profile's Privy identity. */
+const PRIVY_SIGN_IN = `
+  SELECT a.privy_did IS NOT NULL
+    OR EXISTS (SELECT 1 FROM mission_control_account_identities i WHERE i.profile_id = a.profile_id AND i.provider = 'privy') AS privy
+  FROM social_accounts a
+  WHERE a.account_id = $1`;
+
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,
   accountId: string,
@@ -22,8 +29,12 @@ export async function unlinkLinkedWallet(
   }
 
   const backup = wallets.find((wallet) => wallet.address !== address);
-  const accountDeleted = !backup;
-  if (accountDeleted !== confirmAccountDeletion) {
+  // The account closes only when this wallet is its last way in: no other wallet and no Privy (X, Google) sign-in.
+  const { rows: [signIn] } = await social.read<{ privy: boolean }>(PRIVY_SIGN_IN, [accountId]);
+  const accountDeleted = !backup && !signIn?.privy;
+  // Closing needs the trader's confirmation. A confirmation it does not need (that browser could not see the
+  // account's Privy sign-in) closes nothing.
+  if (accountDeleted && !confirmAccountDeletion) {
     throw new SocialRouteError("wallet_unlink_changed");
   }
 
@@ -62,7 +73,7 @@ export async function unlinkLinkedWallet(
     await social.write(
       "social_accounts",
       "UPDATE social_accounts SET sui_address = $2 WHERE account_id = $1",
-      [accountId, backup.address],
+      [accountId, backup?.address ?? null],
     );
   }
   await social.write(

@@ -7,6 +7,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { usePrivySession } from "#web/components/auth/privy-session.ts";
 import { setDevicePref, useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -69,7 +70,8 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, signOut: viewer.signOut });
+  const privy = usePrivySession();
+  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, signOut: viewer.signOut, privySignedIn: privy.authenticated });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,
