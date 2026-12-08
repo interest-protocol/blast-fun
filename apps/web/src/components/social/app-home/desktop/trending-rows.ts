@@ -81,8 +81,8 @@ function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChang
   const change = period === timeframe ? (c1.note ? null : c1) : period === "24h" ? dayChange : null;
   const spoken = SPOKEN_WINDOW[period];
   return {
-    // Spoken as "up 5%", not "−5%": some screen readers skip the minus sign.
-    chartSay: change ? `Price ${change.dir === "flat" ? change.text : `${change.dir} ${change.text.replace(/^[+\u2212-]/, "")}`} over ${spoken}` : `Price over ${spoken}`,
+    // The moves are spoken once, by the change cells (the hidden 24h one through the first cell), never by the chart.
+    chartSay: `Price over ${spoken}`,
     chartTrend: period !== timeframe ? "flat" : change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
   };
 }
