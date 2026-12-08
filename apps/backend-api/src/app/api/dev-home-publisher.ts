@@ -115,6 +115,33 @@ export function devHomePublisherUrl(environment: Environment): URL | undefined {
   return url;
 }
 
+/** A pass that finds the one publisher connection busy. */
+export class PublisherBusyError extends Error {
+  override readonly name = "PublisherBusy";
+}
+
+/**
+ * Runs one pass at a time on the single publisher connection. A pass that finds it busy is skipped and
+ * counted, instead of queueing on the pool, timing out, and making the pass behind it late as well.
+ */
+export function onePassAtATime() {
+  let running: string | null = null;
+  return async <Value>(pass: string, run: () => Promise<Value>): Promise<Value> => {
+    if (running !== null) {
+      observeMetric("social.home.publisher_skip", { pass, busy: running });
+      throw new PublisherBusyError(
+        `${pass} skipped: ${running} still holds the publisher connection`,
+      );
+    }
+    running = pass;
+    try {
+      return await run();
+    } finally {
+      running = null;
+    }
+  };
+}
+
 /** Only the two Dev publishers share this connection. The API's route pools are separate. */
 export function openDevHomePublisherSource(url: URL | undefined) {
   if (!url) {
@@ -162,80 +189,89 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
     ]);
   let nextTrendingSeedAt = 0;
+  const onePass = onePassAtATime();
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
-      const read = { ...context(signal), includePresales: true };
-      const started = performance.now();
-      const seedTrending =
-        window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
-      const { source, base } = await withTransaction(
-        pool,
-        async (tx) => {
-          const replica = tx.forModule("social");
-          const base = await readHomeDiscoverBase(
-            replica,
-            window,
-            HOME_TRENDING_SEED_QUERY.stage,
-            read,
-          );
-          const source = await readDiscoverRankSource(replica, read, 1, window, {
-            sharedBase: base,
-            seedTrending,
-          });
-          return { source, base };
-        },
-        {
-          isolationLevel: "REPEATABLE READ",
-          label: "social.home.dev_rank",
-          signal,
-        },
-      );
-      if (!seedTrending || performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
-        return source;
-      }
-
-      // Reuse the ranked cut and the single reader pool. A detail query that
-      // times out can roll back independently of the already-read live rank.
-      nextTrendingSeedAt = performance.now() + TRENDING_SEED_INTERVAL_MS;
-      const seedSignal = AbortSignal.any([signal, AbortSignal.timeout(TRENDING_SEED_BUDGET_MS)]);
-      const trendingSeed = await withTransaction(
-        pool,
-        (tx) =>
-          readHomeDiscover(
-            tx.forModule("social"),
-            HOME_TRENDING_SEED_QUERY,
-            { ...read, signal: seedSignal },
-            async () => base,
-          ),
-        {
-          isolationLevel: "REPEATABLE READ",
-          label: "social.home.dev_trending_seed",
-          signal: seedSignal,
-          timeouts: { statementTimeoutMs: TRENDING_SEED_BUDGET_MS },
-        },
-      ).catch((error: unknown) => {
-        observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
-        return null;
-      });
-      return trendingSeed ? { ...source, trendingSeed } : source;
+      return onePass("rank", () => readRankPass(signal, window));
     },
     readLanes: async (window: HomeWindow) => {
       const signal = AbortSignal.timeout(6_000);
       await warmTrackedMarket();
-      return withTransaction(
-        pool,
-        async (tx) => {
-          const replica = tx.forModule("social");
-          const read = context(signal);
-          const fresh = await readHomeDiscoverBase(replica, window, "new", read);
-          const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
-          const all = await readHomeDiscoverBase(replica, window, "all", read);
-          return readAppHome({ replica }, window, read, { new: fresh, graduating, all });
-        },
-        { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
-      );
+      return onePass("lanes", () => readLanesPass(signal, window));
     },
     close: () => pool.end(),
   };
+
+  async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
+    const read = { ...context(signal), includePresales: true };
+    const started = performance.now();
+    const seedTrending =
+      window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
+    const { source, base } = await withTransaction(
+      pool,
+      async (tx) => {
+        const replica = tx.forModule("social");
+        const base = await readHomeDiscoverBase(
+          replica,
+          window,
+          HOME_TRENDING_SEED_QUERY.stage,
+          read,
+        );
+        const source = await readDiscoverRankSource(replica, read, 1, window, {
+          sharedBase: base,
+          seedTrending,
+        });
+        return { source, base };
+      },
+      {
+        isolationLevel: "REPEATABLE READ",
+        label: "social.home.dev_rank",
+        signal,
+      },
+    );
+    if (!seedTrending || performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
+      return source;
+    }
+
+    // Reuse the ranked cut and the single reader pool. A detail query that
+    // times out can roll back independently of the already-read live rank.
+    nextTrendingSeedAt = performance.now() + TRENDING_SEED_INTERVAL_MS;
+    const seedSignal = AbortSignal.any([signal, AbortSignal.timeout(TRENDING_SEED_BUDGET_MS)]);
+    const trendingSeed = await withTransaction(
+      pool,
+      (tx) =>
+        readHomeDiscover(
+          tx.forModule("social"),
+          HOME_TRENDING_SEED_QUERY,
+          { ...read, signal: seedSignal },
+          async () => base,
+        ),
+      {
+        isolationLevel: "REPEATABLE READ",
+        label: "social.home.dev_trending_seed",
+        signal: seedSignal,
+        timeouts: { statementTimeoutMs: TRENDING_SEED_BUDGET_MS },
+      },
+    ).catch((error: unknown) => {
+      observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
+      return null;
+    });
+    return trendingSeed ? { ...source, trendingSeed } : source;
+  }
+
+  function readLanesPass(signal: AbortSignal, window: HomeWindow) {
+    return withTransaction(
+      pool,
+      async (tx) => {
+        const replica = tx.forModule("social");
+        const read = context(signal);
+        const fresh = await readHomeDiscoverBase(replica, window, "new", read);
+        const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
+        const all = await readHomeDiscoverBase(replica, window, "all", read);
+        return readAppHome({ replica }, window, read, { new: fresh, graduating, all });
+      },
+      { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
+    );
+  }
 }
