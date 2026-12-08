@@ -39,6 +39,54 @@ async function glassOf(dialog: Locator) {
   });
 }
 
+/** Search and Swap from the Main navigation: desktop Search and Swap share the glass; the phone's Search is the opaque legacy Sheet. */
+async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: string) => Promise<void>) {
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
+  let searchGlass: Awaited<ReturnType<typeof glassOf>> = null;
+  await search.waitFor();
+  await search.getByRole("option").first().waitFor();
+  if (mobile) {
+    // The phone opens Search in the legacy Sheet: an opaque card over the blurred scrim.
+    const card = await search.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { fill: style.backgroundColor, backdrop: style.backdropFilter };
+    });
+    assert.equal(card.backdrop, "none", "the search sheet adds no blur over the blurred scrim");
+    assert.match(card.fill, /^rgb\(/, "the search sheet is an opaque card");
+  } else {
+    searchGlass = await glassOf(search);
+    assert.ok(searchGlass, "search uses the shared glass layer");
+  }
+  await shot("search");
+
+  await page.keyboard.press("Escape");
+  await search.waitFor({ state: "hidden" });
+
+  await nav.getByRole("button", { name: "Swap", exact: true }).click();
+  const swap = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Swap", exact: true }) });
+  await swap.waitFor();
+  const surface = await glassOf(swap);
+  assert.ok(surface, "swap uses the shared glass layer");
+  assert.ok(surface.ink);
+  assert.equal(surface.ink, surface.sharedInk);
+  assert.notEqual(surface.background, "rgba(0, 0, 0, 0)");
+  assert.match(surface.backdrop, /blur/);
+  if (!mobile) assert.deepEqual(searchGlass, surface, "Search and Swap use the same material");
+  await shot("swap");
+  await page.emulateMedia({ contrast: "more" });
+  try {
+    const solid = await glassOf(swap);
+    assert.equal(solid?.backdrop, "none", "higher contrast disables blur");
+    assert.match(solid?.background ?? "", /^rgb\(/, "higher contrast uses an opaque fill");
+  } finally {
+    await page.emulateMedia({ contrast: null });
+  }
+  await page.keyboard.press("Escape");
+  await swap.waitFor({ state: "hidden" });
+}
+
 for (const theme of ["light", "dark"] as const) {
   test("Home lists, Search and Swap use the shared " + theme + " palette", async (t) => {
     const { page, row } = await openHome(t, { theme, signedIn: true, reducedMotion: true });
@@ -78,50 +126,23 @@ for (const theme of ["light", "dark"] as const) {
       if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + ".png") });
       if (width !== 407 && width !== 1414) continue;
 
-      const nav = page.getByRole("navigation", { name: "Main" });
-      await nav.getByRole("button", { name: "Search", exact: true }).click();
-      const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
-      await search.waitFor();
-      await search.getByRole("option").first().waitFor();
-      const surface = await glassOf(search);
-      assert.ok(surface, "search uses the shared glass layer");
-      assert.ok(surface.ink);
-      assert.equal(surface.ink, surface.sharedInk);
-      assert.notEqual(surface.background, "rgba(0, 0, 0, 0)");
-      assert.match(surface.backdrop, /blur/);
-      if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + "-search.png") });
-
-      await page.keyboard.press("Escape");
-      await search.waitFor({ state: "hidden" });
-
-      await nav.getByRole("button", { name: "Swap", exact: true }).click();
-      const swap = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Swap", exact: true }) });
-      await swap.waitFor();
-      assert.deepEqual(await glassOf(swap), surface, "Swap and Search use the same material");
-      if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + "-swap.png") });
-      await page.emulateMedia({ contrast: "more" });
-      try {
-        const solid = await glassOf(swap);
-        assert.equal(solid?.backdrop, "none", "higher contrast disables blur");
-        assert.match(solid?.background ?? "", /^rgb\(/, "higher contrast uses an opaque fill");
-      } finally {
-        await page.emulateMedia({ contrast: null });
-      }
-      await page.keyboard.press("Escape");
-      await swap.waitFor({ state: "hidden" });
+      await checkSearchAndSwap(page, mobile, async (name) => {
+        if (artifacts) await page.screenshot({ path: join(artifacts, width + "-" + theme + "-" + name + ".png") });
+      });
     }
   });
 }
 
-/** The focused row's fill against the glass it sits on, read from the computed style. */
-async function rowOnSurface(page: Page) {
-  return page.evaluate(() => {
-    const row = document.activeElement as HTMLElement | null;
-    const surface = row?.closest(".k-glass-thick");
-    if (!row || !surface) return null;
+/** A menu row's paint against the glass it sits on, read from the computed style. */
+async function rowOnSurface(item: Locator) {
+  return item.evaluate((row) => {
+    const surface = row.closest(".k-glass-thick");
+    if (!surface) return null;
+    const rowStyle = getComputedStyle(row);
     const style = getComputedStyle(surface);
     return {
-      row: getComputedStyle(row).backgroundColor,
+      row: rowStyle.backgroundColor,
+      outline: rowStyle.outlineStyle,
       surface: style.backgroundColor,
       backdrop: style.backdropFilter,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -130,27 +151,32 @@ async function rowOnSurface(page: Page) {
 }
 
 for (const theme of ["dark", "light"] as const) {
-  test("desktop " + theme + ": a keyboard-focused menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
+  test("desktop " + theme + ": a focused or hovered menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
     const { page, row } = await openHome(t, { theme, frame: "desktop", signedIn: true, reducedMotion: true });
     await row("MOON").waitFor();
     await page.getByRole("button", { name: "Account", exact: true }).click();
     const menu = page.getByRole("menu", { name: "Account" });
     await menu.waitFor();
     await page.keyboard.press("ArrowDown");
-    const focused = await rowOnSurface(page);
+    const item = menu.locator(":focus");
+    const focused = await rowOnSurface(item);
     assert.ok(focused, "a row inside the glass menu has focus");
     assert.match(focused.backdrop, /blur/);
-    assert.notEqual(focused.row, "rgba(0, 0, 0, 0)", "the focused row has a fill");
-    assert.notEqual(focused.row, focused.surface, "the focused row differs from the surface");
+    assert.equal(focused.outline, "solid", "keyboard focus rings the row");
     assert.ok(focused.overflow <= 1, "an open menu adds no horizontal scroll");
+
+    await item.hover();
+    await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
+    const hovered = await rowOnSurface(item);
+    assert.notEqual(hovered?.row, hovered?.surface, "the hovered row differs from the glass");
 
     const cdp = await page.context().newCDPSession(page);
     try {
       await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
-      const solid = await rowOnSurface(page);
+      const solid = await rowOnSurface(item);
       assert.equal(solid?.backdrop, "none", "reduced transparency removes the blur");
       assert.match(solid?.surface ?? "", /^rgb\(/, "reduced transparency uses an opaque fill");
-      assert.notEqual(solid?.row, solid?.surface, "the focused row still shows on the opaque fill");
+      assert.notEqual(solid?.row, solid?.surface, "the hovered row still shows on the opaque fill");
     } finally {
       await cdp.send("Emulation.setEmulatedMedia", { features: [] });
       await cdp.detach();
