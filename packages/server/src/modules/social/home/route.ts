@@ -14,6 +14,7 @@ import {
   SOCIAL_HOME_ACTIVITY_STREAM_ROUTE,
   HOME_CURVE_PARAM,
   HOME_PRESALES_PARAM,
+  isTrendingSort,
   HOME_DEX_VOLUME_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
@@ -152,7 +153,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const recentBuys = params.get(HOME_RECENT_BUYS_PARAM);
       const includeRecentBuyUsd = recentBuys === HOME_RECENT_BUYS_WITH_USD;
       // Presales not trading yet, and live curves traded in the window, are Trending candidates only: the other orders rank traded markets.
-      const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && query.sort === "relevant";
+      const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const ctxRead = { ...context(ctx), ...marketOptions(params), trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {

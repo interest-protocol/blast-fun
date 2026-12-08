@@ -73,7 +73,7 @@ export const HOME_COIN_SOURCES = homeCoinSources("");
  */
 export const HOME_DISCOVER_COIN_SOURCES = homeCoinSources(TRACKED_POOL_SOURCE);
 /**
- * Home's Trending list (`sort=relevant` with `presales=1`): Discover's whole
+ * Home's Trending list (a Trending order, `isTrendingSort`, with `presales=1`): Discover's whole
  * list plus the live curves someone traded in the window. `tradedIn` is that
  * test on the curve's coin (`lp.coin_type`), one probe of the activity
  * coin index per live curve, so the per-coin reads see only the few traded
