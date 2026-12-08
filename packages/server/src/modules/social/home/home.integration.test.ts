@@ -2066,7 +2066,10 @@ test("Trending with presales: upcoming, live and ended sales in their bounds, sa
 
     // Without the flag, or on any other order, no presale that is not trading yet.
     const notTrading = ["SOON", "PEND", "ENDED", "HALO"];
-    for (const query of ["?sort=relevant&limit=50", "?sort=held&presales=1&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) takes the same candidates as the legacy relevance order.
+    const byVolume = symbols((await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&limit=50"), "home-coins-page")).coins);
+    assert.deepEqual(byVolume.filter((symbol) => notTrading.includes(symbol)).sort(), [...notTrading].sort());
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=held&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
       const page = await ok<HomeCoinsPage>(await discover(query), "home-coins-page");
       assert.deepEqual(symbols(page.coins).filter((symbol) => notTrading.includes(symbol)), [], query);
     }
@@ -2129,7 +2132,9 @@ test("Trending with presales: live curves traded in the window rank beside every
     assert.deepEqual(paged, symbols(day.coins));
 
     // Only Home's Trending: not without the flag, not on another order or the Graduated tab, not while trades are hidden.
-    for (const query of ["?sort=relevant&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) shows the same traded curves.
+    assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&curve=1&limit=50"), "home-coins-page")).sort(), ["HOT", "SOLD", "WARM"]);
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
       assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover(query), "home-coins-page")), [], query);
     }
     assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50", { trades: false }), "home-coins-page")), [], "trades hidden");

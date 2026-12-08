@@ -194,6 +194,9 @@ export function isHomeWindow(value: unknown): value is HomeWindow {
  */
 export const HOME_SORTS = ["relevant", "trending", "newest", "held", "progress", "market_cap", "last_trade"] as const;
 export type HomeSort = (typeof HOME_SORTS)[number];
+
+/** Home's Trending orders: `trending` (the window's volume) and the legacy `relevant` score. Only these take presales. */
+export const isTrendingSort = (sort: HomeSort) => sort === "trending" || sort === "relevant";
 export const HOME_DEFAULT_SORT: HomeSort = "relevant";
 
 export const homeSortSchema = z.enum(HOME_SORTS);
