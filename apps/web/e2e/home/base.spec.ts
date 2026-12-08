@@ -649,10 +649,27 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: a curve buy shows the signed transaction on the selected explorer`, async (t) => {
-    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision" });
+    const walletIdentity = Promise.withResolvers<void>();
+    t.after(() => walletIdentity.resolve());
+    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision", holdWalletIdentity: walletIdentity.promise });
     await showRow(home.page, frame, "MOON");
     await home.row("MOON").waitFor();
     await home.live();
+    const buy = home.buyButton("MOON");
+    await eventually(async () => (await buy.getAttribute("aria-disabled")) === "true", "Quick Buy waits for the signing wallet");
+    const description = await buy.evaluate((element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent);
+    assert.equal(description, "Loading your Blast wallet");
+    await buy.dispatchEvent("click");
+    if (frame === "phone") {
+      await home.page.getByRole("button", { name: "Show as grid" }).click();
+      await home.row("MOON").and(home.page.locator(".lg-cw")).waitFor();
+      assert.equal(await buy.getAttribute("aria-disabled"), "true");
+      await buy.dispatchEvent("click");
+    }
+    assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
+    assert.deepEqual(home.wallet.requests(), []);
+    assert.deepEqual(await stub.trades(), []);
+    walletIdentity.resolve();
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();

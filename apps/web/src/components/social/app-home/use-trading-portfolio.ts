@@ -30,9 +30,11 @@ function useHomeWalletIdentity(enabled: boolean) {
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
+  const unavailable = active && !address && identityUnavailable(status, walletCount, identity.isPending);
   return {
     address,
-    unavailable: active && !address && identityUnavailable(status, walletCount, identity.isPending),
+    unavailable,
+    walletPending: Boolean(enabled && (viewer.sessionPending || (active && !address && !unavailable))),
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
@@ -64,7 +66,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
+  const { address, unavailable, walletPending, walletCount, accountId } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address),
     enabled: Boolean(address),
@@ -81,6 +83,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   return {
     accountId,
     address,
+    walletPending,
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,

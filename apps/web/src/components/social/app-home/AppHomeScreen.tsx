@@ -1,8 +1,10 @@
 "use client";
 
 import type { DehydratedState } from "@tanstack/react-query";
+import { useId } from "react";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 
 import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";
@@ -12,6 +14,7 @@ import { useOnPhone } from "./use-home-board";
 import { useHomeController } from "./use-home-controller";
 import { useHomePrefs } from "./use-home-prefs";
 import { useHomeSeeds } from "./use-home-seeds";
+import { useQuickBuy } from "./use-quick-buy";
 import styles from "./AppHomeScreen.module.css";
 
 export type AppHomeScreenProps = Readonly<{
@@ -37,13 +40,17 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
   const home = useHomeController(prefs, update);
   const unreadPosts = useUnreadPosts(home.tab === "posts");
-  return <>
+  const { tap, runner, walletPending } = useQuickBuy(home);
+  const walletPendingDescription = useId();
+  return <QuickBuyWalletPending value={walletPending ? walletPendingDescription : null}>
+    {walletPending ? <span id={walletPendingDescription} hidden>{QUICK_BUY_WALLET_PENDING_TEXT}</span> : null}
     <div className={styles.phoneTree}>
-      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
+      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
     </div>
     <div className={styles.wideTree}>
-      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
+      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
     </div>
+    {runner}
     <KitToaster />
-  </>;
+  </QuickBuyWalletPending>;
 }

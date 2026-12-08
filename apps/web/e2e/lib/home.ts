@@ -31,6 +31,7 @@ export type HomeOptions = {
   theme?: "dark" | "light";
   signedIn?: boolean;
   explorer?: SocialExplorer;
+  holdWalletIdentity?: Promise<void>;
   reducedMotion?: boolean;
   /** localStorage seeded before the first load (a returning visitor's choices). */
   storage?: Record<string, string>;
@@ -305,6 +306,14 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     const cookies = answer.headers.getSetCookie();
     if (cookies.length) reply["set-cookie"] = cookies.join("\n");
     return route.fulfill({ status: answer.status, headers: reply, body: Buffer.from(await answer.arrayBuffer()) });
+  }
+
+  const holdWalletIdentity = options.holdWalletIdentity;
+  if (holdWalletIdentity) {
+    await context.route((url) => url.origin === APP_ORIGIN && url.pathname === "/api/social/me/wallet" && url.searchParams.get("identity") === "1", async (route) => {
+      await holdWalletIdentity;
+      return route.fallback().catch(ignoreClosed);
+    });
   }
 
   if (options.explorer) {
