@@ -220,13 +220,14 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   await render([sparse]);
   assert.equal(container.querySelector(".tr-hold, .tr-liq"), null);
 
-  // No sparkline: the chart cell stays silent unless its text carries a known move (the other-window column can be hidden).
-  const noSpark = { ...sparse, coin: { ...priced, spark: [] } };
-  const chartText = () => container.querySelector('[role="cell"].tr-sp')?.textContent;
-  await render([{ ...noSpark, chartSay: "Price over 24 hours" }]);
-  assert.equal(chartText(), "");
-  await render([{ ...noSpark, chartSay: "Price +5% over 24 hours", chartMove: true }]);
-  assert.equal(chartText(), "Price +5% over 24 hours");
+  // The other window's move is also spoken in the first change cell (CSS shows it only once its own column hides);
+  // a missing or explained move is not repeated there.
+  const day = { text: "+5%", dir: "up" as const, say: "up 5% over 24 hours" };
+  await render([{ ...sparse, c2: day }]);
+  const echoes = [...container.querySelectorAll("[data-tr] .vh")].filter((el) => el.textContent === "up 5% over 24 hours" && !el.closest(".tr-c2"));
+  assert.equal(echoes.length, 1);
+  await render([{ ...sparse, c2: { ...day, note: "Launched less than 24 hours ago" } }]);
+  assert.doesNotMatch(container.querySelector('[data-tr]')?.textContent ?? "", /up 5% over 24 hours/);
 
   await render([sparse, confirmedZero]);
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));

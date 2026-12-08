@@ -44,8 +44,6 @@ export type DesktopTrendingRow = Readonly<{
   c2: TrendingChange | null;
   /** What the chart column says, e.g. "+12% over 24 hours". */
   chartSay: string;
-  /** The chart text carries a known move, so it is spoken even when there is no sparkline to draw. */
-  chartMove?: boolean;
   /** The line's colour: the change over the period the line covers, else its own shape. */
   chartTrend?: SparkTrend | "flat";
   volume: string | null;
@@ -133,11 +131,11 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe, oth
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} say={row.price?.say} text={row.price?.text} />
-      <ChangeCell change={row.c1} className="tr-n" window={timeframe} />
+      <ChangeCell change={row.c1} className="tr-n" window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window={other} />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
-        {hasSpark(coin.spark) || row.chartMove ? <span className="vh">{row.chartSay}</span> : null}
+        {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" say={row.volumeLabel} text={row.volume}>
         {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
@@ -229,9 +227,11 @@ function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] 
  * The move over one window, or the dash (or "New") with its reason when there is none to show. Change is a required
  * comparison figure (design system, "Missing optional metrics"), so it keeps its place and explains a missing reading.
  */
-function ChangeCell({ change, className, window }: Readonly<{ change: TrendingChange | null; className: string; window: string }>) {
+/** `other`: the other window's move, spoken here only while its own column is hidden (narrow tables). */
+function ChangeCell({ change, className, window, other }: Readonly<{ change: TrendingChange | null; className: string; window: string; other?: string }>) {
   return (
     <span className={className} role="cell">
+      {other ? <span className={clsx("vh", styles.otherMove)}>{other}</span> : null}
       {change === null ? <NoFigure note={`No ${window} move read yet`} />
         : change.note ? <NoFigure note={change.note} text={change.text} />
           : <Delta dir={change.dir} label={change.say} text={change.text} />}
