@@ -1,12 +1,13 @@
 import type { TransactionContext } from "@blast/core/modules/database/transaction.ts";
-import type { SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
+import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import { WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { lockActiveWalletAccount } from "./store.ts";
 
-export async function unlinkSlushWallet(
+/** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
+export async function unlinkLinkedWallet(
   transaction: TransactionContext,
   accountId: string,
   caller: SocialCaller,
@@ -16,7 +17,7 @@ export async function unlinkSlushWallet(
   const social = transaction.forModule("social");
   const account = await lockActiveWalletAccount(social, accountId, caller);
   const { rows: wallets } = await social.read<{ address: string; kind: string }>(WALLETS_BY_ACCOUNT, [accountId]);
-  if (!wallets.some((wallet) => wallet.address === address && wallet.kind === "slush")) {
+  if (!wallets.some((wallet) => wallet.address === address && (SOCIAL_LINKED_WALLET_KINDS as readonly string[]).includes(wallet.kind))) {
     throw new SocialRouteError("wallet_unlink_changed");
   }
 

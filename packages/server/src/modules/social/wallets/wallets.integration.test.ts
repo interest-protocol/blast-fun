@@ -208,7 +208,7 @@ test("unlinking Slush with a backup keeps the account and permits a signed link 
     const unlink = (body: SocialWalletUnlinkRequest) => routes.unlink.DELETE(unlinkRequest(body, headers), testClient());
     await refusal(await unlink({ ...original, account_id: NOVA.id }), 409, "wallet_unlink_changed");
     await refusal(await unlink({ ...original, confirm_account_deletion: true }), 409, "wallet_unlink_changed");
-    await refusal(await unlink({ ...original, address: backup }), 409, "wallet_unlink_changed");
+    await refusal(await unlink({ ...original, address: wallet("ab") }), 409, "wallet_unlink_changed");
     assert.equal((await meWallets(me, KAI.did)).length, 2);
 
     assert.deepEqual(await json(await unlink(original), 200, "wallet-unlink-response"), { account_deleted: false, signed_out: false });
@@ -523,6 +523,30 @@ test("a Privy caller opens a linked wallet with no signature; the session resolv
     await json(unlinked, 200, "wallet-unlink-response");
     assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
     await refusal(await routes.session.POST(...switchRequest(slush, bearer)), 409, "wallet_unlink_changed");
+  }));
+
+test("an outside wallet unlinks like Slush and ends its sessions; the Blast wallet does not unlink", { skip }, () =>
+  withDatabase(async ({ admin, web, routes, me }) => {
+    const outside = wallet("5c1");
+    const backup = wallet("5c2");
+    const embedded = wallet("5c3");
+    await admin.query(
+      `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+       VALUES ($1, $3, 'external', now()), ($2, $3, 'slush', now())`,
+      [outside, backup, KAI.id],
+    );
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", [KAI.did, embedded]);
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    const walletToken = sessionToken(await routes.session.POST(...switchRequest(outside, bearer)));
+    const unlink = (address: string) => routes.unlink.DELETE(
+      unlinkRequest({ account_id: KAI.id, address, confirm_account_deletion: false }, bearer),
+      testClient(),
+    );
+    await refusal(await unlink(embedded), 409, "wallet_unlink_changed");
+
+    assert.deepEqual(await json(await unlink(outside), 200, "wallet-unlink-response"), { account_deleted: false, signed_out: false });
+    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address).sort(), [backup, embedded].sort());
   }));
 
 test("opening a wallet refuses unlisted, embedded and other accounts' wallets, wallet-session callers and other sites", { skip }, () =>

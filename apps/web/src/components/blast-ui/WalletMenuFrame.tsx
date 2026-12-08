@@ -57,7 +57,8 @@ export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>)
           <BlastMenuRadioGroup value={active}>
             {rows.map((row: FixtureRow) => (
               <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home pending={pendingValue !== null}
-                pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined} />
+                pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
+                disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} />
             ))}
           </BlastMenuRadioGroup>
           <BlastMenuItem className={`mm-i ${walletStyles.action}`} closeOnClick={false} onClick={nothing}>

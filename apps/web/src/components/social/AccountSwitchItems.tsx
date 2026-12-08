@@ -104,7 +104,8 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   // The menu mounts its rows on open: the live wallet session's address is read now, so they open settled.
-  useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active, refetchOnWindowFocus: false }, client);
+  // Waits for the viewer to settle, so the read runs once under its final key.
+  useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
   usePreloadWalletSigner(privy.authenticated && (account?.wallets.some(({ kind }) => kind !== "embedded") ?? false));
 
   if (!wallet.available) return null;
@@ -180,8 +181,13 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   // Only a Privy session can open a linked wallet, so without one the menu lists the live wallet session alone.
   const outside = outsideWalletRows(privy.authenticated ? account?.wallets ?? [] : [], privyAddress, walletAddress);
   // Until the live session's address is known, a linked row may be that session: no row opens, and no stand-in row shows beside them.
-  const sessionLoading = liveValue === LIVE_WALLET;
+  // A failed read (a session ended elsewhere) settles: the rows open, and the stand-in row offers Disconnect.
+  const sessionUnknown = liveValue === LIVE_WALLET;
+  const sessionLoading = sessionUnknown && walletRead.isPending;
+  // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
   const privyLoading = privyAvailable && !privy.ready;
+  // Ending an inactive row's session switches nothing, so it holds the rows without the header's "Switching wallets".
+  const [ending, setEnding] = useState(false);
   usePreloadWalletSigner(outside.length > 0);
 
   function reportWithdrawalBlock(): boolean {
@@ -269,12 +275,12 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
           settle();
           return;
         }
-        // Our own words say what to do; a wallet's own error text is not ours to show.
-        throw cause instanceof signer.WalletAccountError ? cause : new Error(SWITCH_FAILED);
+        throw cause;
       }
     } catch (cause) {
       settle();
-      notifyError(cause instanceof Error && cause.message ? cause.message : SWITCH_FAILED, "wallet_connect_failed");
+      // Our own words say what to do; a wallet's or the browser's own error text is not ours to show.
+      notifyError(cause instanceof Error && cause.name === "WalletAccountError" ? cause.message : SWITCH_FAILED, "wallet_connect_failed");
       return;
     }
     let refusal: string | null = null;
@@ -303,7 +309,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
 
   /** Ends this browser's wallet session; a link on the account stays, so a linked row stays too. */
   async function disconnect() {
-    if (privyLoading || accountSwitchPending() || reportWithdrawalBlock()) {
+    if (privyLoading || ending || accountSwitchPending() || reportWithdrawalBlock()) {
       return;
     }
     if (active === "wallet" && !privy.authenticated) {
@@ -311,7 +317,18 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       void viewer.signOut?.().catch(() => notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed"));
       return;
     }
-    setPendingValue(active === "wallet" ? "privy" : null);
+    if (active !== "wallet") {
+      setEnding(true);
+      try {
+        await wallet.end();
+      } catch {
+        notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
+      } finally {
+        setEnding(false);
+      }
+      return;
+    }
+    setPendingValue("privy");
     setAccountSwitchVerifying(true);
     try {
       await wallet.end();
@@ -320,14 +337,13 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
       return;
     }
-    if (active === "wallet") {
-      switchTo("privy");
-    } else {
-      settle();
-    }
+    switchTo("privy");
   }
 
-  const rowProps = { home, pending, pendingValue, onChoose: choose } as const;
+  const placeholderRow = sessionUnknown && (outside.length === 0 || !sessionLoading);
+  // Every row keeps a Disconnect column when one row has it, so copy icons and checks line up down the menu.
+  const disconnectSlot = placeholderRow || outside.some(({ address }) => walletValue(address) === liveValue);
+  const rowProps = { home, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
   const choices = (
     <>
       <BlastMenuRadioGroup value={activeValue}>
@@ -338,11 +354,11 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
           const value = walletValue(address);
           return (
             <AccountRow key={address} value={value} name={walletSessionName(address, kind)} address={address}
-              onDisconnect={value === liveValue ? disconnect : undefined} {...rowProps} disconnectDisabled={privyLoading} pending={pending || sessionLoading} />
+              onDisconnect={value === liveValue ? disconnect : undefined} {...rowProps} pending={rowProps.pending || sessionLoading} />
           );
         })}
-        {sessionLoading && outside.length === 0 && (
-          <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} disconnectDisabled={privyLoading} />
+        {placeholderRow && (
+          <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
@@ -413,7 +429,7 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
   }
 }
 
-export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onDisconnect, disconnectDisabled = false }: Readonly<{
+export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onDisconnect, disconnectHidden = false, disconnectSlot = false }: Readonly<{
   value: RowValue;
   name: string;
   address?: string | null;
@@ -424,8 +440,10 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   onChoose: (value: RowValue, address: string | undefined) => void;
   /** Ends this browser's wallet session (the live wallet session's row only). */
   onDisconnect?: () => void;
-  /** Disconnect waits while Privy loads: until then a wallet-only sign-out and a switch to X look alike. */
-  disconnectDisabled?: boolean;
+  /** Disconnect hides (its column stays) while it cannot work yet. */
+  disconnectHidden?: boolean;
+  /** Some row in this menu has Disconnect: keep its column on every row. */
+  disconnectSlot?: boolean;
 }>) {
   const suiName = useWalletSuiName(address);
   const label = suiName ?? name;
@@ -460,12 +478,12 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   );
   if (!home) return row;
   return (
-    <div className={walletStyles.row}>
+    <div className={clsx(walletStyles.row, disconnectSlot && walletStyles.slotted)}>
       {row}
       {address ? <CopyWalletAddress address={address} name={label} /> : null}
-      {onDisconnect ? (
+      {onDisconnect && !disconnectHidden ? (
         <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx("mm-i", walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
-          disabled={pending || disconnectDisabled} onClick={onDisconnect} title="Disconnect">
+          disabled={pending} onClick={onDisconnect} title={`Disconnect ${label}`}>
           <DisconnectIcon />
         </BlastMenuItem>
       ) : null}
@@ -481,7 +499,7 @@ function CopyWalletAddress({ address, name }: Readonly<{ address: string; name: 
   }, COPY_FAILED, (text) => kitToast({ tone: "err", text }), COPIED_HOLD_MS);
   return (
     <>
-      <BlastMenuItem aria-label={copied ? "Copied" : `Copy ${name} address`} className={clsx("mm-i", walletStyles.tool)}
+      <BlastMenuItem aria-label={copied ? "Copied" : `Copy ${name} address`} className={clsx("mm-i", walletStyles.tool, walletStyles.copy)}
         closeOnClick={false} data-copied={copied || undefined} onClick={() => { void copy(); }} title={copied ? "Copied" : "Copy address"}>
         <CopyGlyph copied={copied} />
       </BlastMenuItem>

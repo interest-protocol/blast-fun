@@ -86,7 +86,9 @@
 }
 .row > .choice { min-inline-size: 0; }
 /* When one row can disconnect, every row keeps that column, so the checks and copy controls line up. */
-.picker:has(.disconnect) .row { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
+.slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
+.row > .copy { grid-column: 2; }
+.row > .disconnect { grid-column: 3; }
 /* 44px wide, the row's height tall: quiet until hovered or focused. */
 :global([data-blast-ui]) .picker .tool.tool {
   block-size: auto;

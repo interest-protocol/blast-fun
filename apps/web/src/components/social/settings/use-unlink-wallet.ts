@@ -11,9 +11,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
 import { unlinkWallet } from "./settings-client";
-import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED } from "./settings-model";
+import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, walletName } from "./settings-model";
 
-type UnlinkTarget = Readonly<{ accountId: string; address: string; callsign: string; deleteAccount: boolean }>;
+type UnlinkTarget = Readonly<{ accountId: string; address: string; callsign: string; deleteAccount: boolean; name: string }>;
 
 type Options = Readonly<{
   account: SocialMeAccount | null;
@@ -36,6 +36,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut }: O
       address: wallet.address,
       callsign: account.callsign,
       deleteAccount: account.wallets.length === 1,
+      name: walletName(wallet.kind),
     });
   }
 
@@ -73,15 +74,15 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut }: O
         await signOut?.();
       } catch (error) {
         refresh();
-        toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking Slush to another account."), { tone: "error" });
+        toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking this wallet to another account."), { tone: "error" });
       }
     } else {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
     }
     toast(result.body.account_deleted
-      ? "Blast account deleted. Sign in to your other account to link Slush."
-      : "Slush unlinked. You can now link it to another Blast account.");
+      ? "Blast account deleted. Sign in to your other account to link this wallet."
+      : `${target.name} unlinked. You can now link it to another Blast account.`);
     return null;
   }
 
