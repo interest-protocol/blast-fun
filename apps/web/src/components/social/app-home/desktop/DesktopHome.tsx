@@ -27,6 +27,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
+import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
@@ -42,7 +43,7 @@ import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
@@ -54,7 +55,7 @@ import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import { useQuickBuy } from "../use-quick-buy";
 import { openWallet, WalletHost } from "../wallet";
-import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, shownRows, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
@@ -183,6 +184,21 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
   });
   const listing = (list: FilterTab): TabListing => ({ filter: filters[list], ...growing(list) });
+  /**
+   * The tabs row's Filters slot. Trending and Following: their Filters. Launches as a list: empty
+   * (each lane's title has its own). Launches as a grid (one lane's cards, no titles): the chosen
+   * lane's own filters, the same ones its title opens. Posts: empty. An empty slot keeps its room.
+   */
+  const tabsRowFilters = () => {
+    if (tab === "trending" || tab === "following") {
+      return <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />;
+    }
+    if (tab !== "launches" || home.view !== "grid") return undefined;
+    const lane = home.lane;
+    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} lane={lane}
+      onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
+      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title={LANE_WORD[lane]} />;
+  };
   const pickTimeframe = (next: TrendingWindow) => {
     home.setTrendingWindow(next);
     setPresses((now) => ({ ...now, trending: 0 }));
@@ -211,10 +227,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
-              // Launches filters inside each lane and Posts has none: the tabs row keeps the button's room.
-              filters={tab === "trending" || tab === "following"
-                ? <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />
-                : undefined}
+              filters={tabsRowFilters()}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
@@ -370,7 +383,7 @@ type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
 /**
  * The tabs row's Filters. Trending: its sort, then market cap and volume ranges (Liquidity stays out:
  * no read carries it). Following: Verified only, as on the phone; its list is short enough that a
- * range would only hide coins. Launches has none here: each lane has its own.
+ * range would only hide coins. Launches' lanes have their own (`tabsRowFilters`).
  */
 function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
   tab: FilterTab;

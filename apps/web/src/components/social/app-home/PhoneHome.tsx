@@ -130,7 +130,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} unreadPosts={unreadPosts}>
+          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} unreadPosts={unreadPosts}
+            ticker={<PhoneTicker buy={tickerTrade(tradeHistory.latestTrade)} />}>
             <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
           </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
@@ -206,7 +207,10 @@ type TabProps = Readonly<{
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
-  /** Above the tabs: Launches' ticker. */
+  /**
+   * Above the tabs: the latest trade. Every tab draws it (Posts and Following too), so the tabs row and
+   * the list never move up or down when the tab changes.
+   */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
   pill?: ReactNode;
@@ -559,7 +563,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
   const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
   const [sheet, setSheet] = useState(false);
   const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
-  const { figuresOf, pops } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
+  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
   const signedOut = !viewer.signedIn && !viewer.sessionPending;
   const pending = viewer.sessionPending || waiting;
   const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
@@ -569,6 +573,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    ticker={<PhoneTicker buy={tickerTrade(latestTrade)} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
       verified={{ on: verified, onChange: setVerified }}

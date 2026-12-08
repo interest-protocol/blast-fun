@@ -39,7 +39,7 @@ export type PhoneFilterSheetProps = Readonly<{
   }>;
   /** The verified-teams-only switch (a Launches lane's, or Following's); null hides it. */
   verified?: PhoneFilterToggle | null;
-  /** Some filter is set: Reset shows beside Apply. It clears this list's filters, then the sheet closes. */
+  /** Clears this list's filters, then the sheet closes; null while none is set (Reset shows, disabled). */
   onReset?: (() => void) | null;
 }>;
 
@@ -116,7 +116,8 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
           ) : null}
         </div>
         <div className="k-actions">
-          {onReset ? <KitSheetClose className="k-btn xl" onClick={onReset}>Reset</KitSheetClose> : null}
+          {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
+          <KitSheetClose className="k-btn xl" disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
           <KitSheetClose className="k-btn pri xl">Apply</KitSheetClose>
         </div>
       </KitSheetPopup>

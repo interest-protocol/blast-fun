@@ -7,6 +7,7 @@ import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
 import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
 import { TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
+import { LaneFiltersPopover, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import {
   DESKTOP_TAB_KEYS,
   DESKTOP_TAB_ORDER,
@@ -38,6 +39,7 @@ export function TabsRowExample(start: TabsRowStart) {
   const [verifiedOnly, setVerifiedOnly] = useState(start.verifiedOnly ?? false);
   const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
   const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
+  const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
   const [orderOpen, setOrderOpen] = useState(start.orderOpen ?? false);
   // The key stays with its position, so order and keys change as one state.
   const [{ order, keys }, setArrangement] = useState(() => {
@@ -53,7 +55,10 @@ export function TabsRowExample(start: TabsRowStart) {
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
-        filters={tab !== "trending" && tab !== "following" ? null : (
+        // Launches as a grid reaches the chosen lane's own filters from the same slot; as a list, each lane has its own.
+        filters={tab === "launches" && view === "grid" ? (
+          <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />
+        ) : tab !== "trending" && tab !== "following" ? null : (
           <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : []} values={ranges}
             sort={trending ? { options: TRENDING_SORTS, value: sort, onChange: setSort } : undefined}
             verifiedOnly={trending ? undefined : verifiedOnly} onVerifiedOnlyChange={setVerifiedOnly}

@@ -123,18 +123,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
             row already speaks "market cap" and "24 hours" in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
         <span aria-hidden="true" className="lane-tf">MCap · 24h</span>
-        <div className={styles.anchor}>
-          <KitPopover onOpenChange={onFiltersOpenChange} open={filtersOpen}>
-            <KitPopoverTrigger render={
-              <IconButton aria-label={`Filters for ${title}${on ? ", on" : ""}`} className="lane-flt" dot={on} size="xs" title="Filters" tone="muted">
-                <FiltersIcon />
-              </IconButton>
-            } />
-            <KitPopoverPopup className="lane-pop">
-              <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
-            </KitPopoverPopup>
-          </KitPopover>
-        </div>
+        <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}
       {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on && !failed} line={emptyLine} /> : null}
@@ -142,6 +131,34 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
           next page, and two rows are enough to say more is coming. */}
       {loading ? <SkeletonRows count={empty ? 4 : 2} label={`Loading ${title}`} /> : null}
+    </div>
+  );
+}
+
+export type LaneFiltersPopoverProps = Pick<DesktopLaneProps, "lane" | "title" | "filter" | "onFilterChange" | "hidden"> & Readonly<{
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Where the button sits: in the lane's title row, or in the tabs row's Filters slot, where the grid
+   * view (one lane's cards, no lane titles) reaches the chosen lane's filters.
+   */
+  place: "lane" | "tabs";
+}>;
+
+/** A lane's Filters button and popover: the same filters from the lane's title or the tabs row. */
+export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden = [], open, onOpenChange, place }: LaneFiltersPopoverProps) {
+  const on = isFilterOn(filter);
+  const label = `Filters for ${title}${on ? ", on" : ""}`;
+  return (
+    <div className={styles.anchor}>
+      <KitPopover onOpenChange={onOpenChange} open={open}>
+        <KitPopoverTrigger render={place === "lane"
+          ? <IconButton aria-label={label} className="lane-flt" dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
+          : <IconButton aria-label={label} className="hm-flt" dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
+        <KitPopoverPopup className="lane-pop">
+          <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
+        </KitPopoverPopup>
+      </KitPopover>
     </div>
   );
 }
