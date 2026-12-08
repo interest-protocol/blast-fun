@@ -226,7 +226,10 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.m-qb svg{width:12px;height:12px}
 .m-qb::after{content:"";position:absolute;inset:-8px -6px}
 .k-qbuy.m-qb{min-width:48px}
-.m-qbw>.k-row{padding-right:72px}
+/* The row keeps the Quick buy pill's room, measured in the browser: its amount is at most four characters
+   ("999K", "9.99", and "<0.01" the widest at 68.6px on a 430px phone), plus the 10px inset, is 78.6px;
+   84px leaves a clear gap before the market cap at every width. */
+.m-qbw>.k-row{padding-right:84px}
 /* Quick buy setting (Jose, 2026-11-27): a small pill above the tab bar shows what one tap buys; it opens the Quick buy sheet. */
 /* Icons with words (Jose, 2026-11-27): every label in the Quick buy sheet has its icon. */
 .qb-ttl{display:flex;align-items:center;gap:8px}
@@ -748,6 +751,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbuy:disabled:active,.k-qbuy[aria-busy="true"]:active{transform:none;background-color:transparent}
 .k-qbuy:disabled:active{background:var(--c-fill,#1D1D23)}
 .k-qbuy[aria-busy="true"]:active{background:linear-gradient(180deg,#E3307F,#D1196B)}
+.k-qbuy.ct-bolt[aria-busy="true"]:active{background:linear-gradient(180deg,var(--c-track,#2C2C33),var(--c-fill-hi,#232329))}
 @media (hover:hover) and (pointer:fine){
 .k-toast-act:hover,.k-qbuy:hover{filter:brightness(1.1)}
 .k-qbuy:disabled:hover{filter:none}
@@ -762,6 +766,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbuy{transition:opacity .12s linear}
 .k-qbuy{transform:none}
 .k-toast-act:active,.k-qbuy:active{transform:none;opacity:.7}
+.k-qbuy:disabled:active,.k-qbuy[aria-busy="true"]:active{opacity:1}
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){
@@ -918,12 +923,11 @@ i.hm-pop{font-style:normal}
    ladder after it frees the room the floor needs.
    Keep the floor on this exact selector. As a bare `.lr-tk` it is (0,1,0), loses to the
    `.lr-l1>.lr-tk` rule above at (0,2,0) wherever it sits, and a dead rule reads like a live one.
-   First the gap tightens and the buy stops reserving more than it uses: the button is 60px wide at
-   right:10px, so 78px covers it even with a three-digit amount, where 86px was simply generous.
+   First the gap tightens; the buy keeps its 84px, the room its widest amount needs.
    Then the HOT pill goes, because it is the largest thing here (49px for three letters) and the
    only one with a free substitute — the row's own label still reads out "hot". 384px and not 400,
-   because once the gap and the reserve are trimmed the full line costs 107px and a 390px phone has
-   115: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
+   because once the gap is trimmed the full line costs 107px and a 390px phone has
+   109: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
    The verified tick holds out longest, and below 360px it stops taking room without going quiet:
    `display:none` would drop it from the accessibility tree and silence "Team verified by Blast",
    so it is hidden the way `vh` hides text — still announced, no longer measured.

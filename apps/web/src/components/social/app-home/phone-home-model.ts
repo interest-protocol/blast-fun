@@ -124,8 +124,9 @@ const sixPlaces = (text: string) => text.replace(/(\.\d{6})\d+$/, "$1").replace(
 /**
  * The Quick buy presets (the phone sheet and the desktop popover): 25, 50, 75 and 100% of the pay coin held (Jose, 2026-11-28: trade
  * presets are shares of the balance), each with the amount it writes into the field. Blast pays the
- * fee, so 100% is the whole balance. An amount is cut to the six places a bolt keeps; with no balance
- * read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
+ * fee, so 100% is the whole balance. The shares read as the wallet's own presets do (`presetText`: 3 places
+ * for SUI, 2 for USDC, cut down, so a share never spends more than its percent), and 100% is the balance
+ * cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
  * the same amount as the one before it (a wallet of a cent), so one tap never lights two chips.
  */
 export function quickPercentPresets(pay: QuickPay, held: string | undefined): readonly QuickPreset[] {
@@ -169,6 +170,11 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
   };
 }
 
+/** A press on this route signs a trade (a presale join only opens its sheet), so it waits for the signing wallet. */
+export function buySigns(route: HomeBuyRoute): boolean {
+  return route !== "join";
+}
+
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
@@ -198,7 +204,7 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay) },
+    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
 }
 

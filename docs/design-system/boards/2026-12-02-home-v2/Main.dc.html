@@ -930,6 +930,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbuy:disabled:active,.k-qbuy[aria-busy="true"]:active{transform:none;background-color:transparent}
 .k-qbuy:disabled:active{background:var(--c-fill,#1D1D23)}
 .k-qbuy[aria-busy="true"]:active{background:linear-gradient(180deg,#E3307F,#D1196B)}
+.k-qbuy.ct-bolt[aria-busy="true"]:active{background:linear-gradient(180deg,var(--c-track,#2C2C33),var(--c-fill-hi,#232329))}
 @media (hover:hover) and (pointer:fine){
 .k-x:hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.08);color:var(--c-ink,#F5F5F7)}
 .k-toast-act:hover,.k-qbuy:hover{filter:brightness(1.1)}
@@ -951,6 +952,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbo,.k-qbuy{transition:opacity .12s linear}
 .k-qbuy{transform:none}
 .k-x:active,.k-toast-act:active,.k-qbuy:active{transform:none;opacity:.7}
+.k-qbuy:disabled:active,.k-qbuy[aria-busy="true"]:active{opacity:1}
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){

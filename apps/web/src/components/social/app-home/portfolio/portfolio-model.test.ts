@@ -126,9 +126,9 @@ test("a holding's ⚡ spends like a board row's: the selected amount and currenc
   const quick = { amount: "2", pay: "sui" as const, slippageBps: 100, amounts: { sui: "2", usdc: "10" } };
   const swap = heldBuy(COIN, { route: "swap" }, quick, { sui: "1000000000", usdc: "0" });
   assert.equal(swap?.route, "swap");
-  assert.deepEqual(swap?.pill, { amount: "2", coin: "SUI", enough: false });
+  assert.deepEqual(swap?.pill, { amount: "2", coin: "SUI", enough: false, signs: true });
   const curve = heldBuy(COIN, { route: "curve", launchId: "0x1" }, quick, null);
-  assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true });
+  assert.deepEqual(curve?.pill, { amount: "2", coin: "SUI", enough: true, signs: true });
   assert.equal(curve?.action.coin.launch_id, "0x1");
   assert.equal(heldBuy(COIN, { route: "sheet" }, quick, null), null);
 });

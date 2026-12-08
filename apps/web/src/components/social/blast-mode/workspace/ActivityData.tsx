@@ -1,5 +1,4 @@
 "use client";
-import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pick } from "../../coin-home/HomeControls";
 import { DelayedNote, LoadFailed, NothingHere, RefreshFailed } from "./DataStates";
@@ -22,7 +21,7 @@ import type {
 import { bxAgo } from "@blast/core/web/format.ts";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { coinFigure } from "../../coin-home/home-model";
+import { coinFigure, usdVolumeText } from "../../coin-home/home-model";
 import { QuoteMark } from "../../coin-home/glyphs";
 import { ActorAvatar } from "./ActorCell";
 import { actorIdentity } from "./actor-identity";

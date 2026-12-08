@@ -24,7 +24,7 @@
   padding-inline: .5rem;
 }
 
-:global([data-blast-ui]) .buyDock:not(.paired) > :global(.k-qbuy):not(:active) {
+:global([data-blast-ui]) .buyDock > :global(.k-qbuy):not(:active) {
   transform: none;
 }
 

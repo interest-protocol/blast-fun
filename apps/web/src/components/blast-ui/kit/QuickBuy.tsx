@@ -1,11 +1,11 @@
 "use client";
 
-import { useContext, type MouseEventHandler, type ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { rowAmount } from "./quick-buy-row-amount.ts";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "./quick-buy-wallet.ts";
+import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
 export type QuickBuyProps = Readonly<{
@@ -26,6 +26,8 @@ export type QuickBuyProps = Readonly<{
   busy?: boolean;
   /** Muted styling for an unavailable trade. When present, the handler explains why. */
   disabled?: boolean;
+  /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
+  signs?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -33,16 +35,15 @@ export type QuickBuyProps = Readonly<{
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, onClick }: QuickBuyProps) {
-  const walletPendingDescription = useContext(QuickBuyWalletPending);
-  const walletPending = walletPendingDescription !== null;
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, onClick }: QuickBuyProps) {
+  const wait = useQuickBuyWait(signs);
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
   return (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={(disabled && !onClick) || undefined}
-      aria-describedby={walletPendingDescription ?? undefined}
-      data-unavailable={walletPending || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label} type="button">
+      aria-describedby={wait?.id}
+      data-unavailable={wait !== null || disabled || undefined}
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={wait?.text ?? label} type="button">
       <span className={styles.in} data-form={surface} data-row={form === "phone" || undefined}>
         {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} row={form === "phone"} />}
       </span>

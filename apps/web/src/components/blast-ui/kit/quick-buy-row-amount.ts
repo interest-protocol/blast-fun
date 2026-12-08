@@ -9,7 +9,7 @@ export function rowAmount(amount: string): string {
   const whole = BigInt(match[1]!);
   const frac = match[2] ?? "";
   const trim = (text: string) => text.replace(/\.?0+$/, "") || "0";
-  for (const [suffix, scale] of [["M", 1_000_000n], ["K", 1_000n]] as const) {
+  for (const [suffix, scale] of [["B", 1_000_000_000n], ["M", 1_000_000n], ["K", 1_000n]] as const) {
     if (whole < scale) continue;
     const lead = whole / scale;
     return lead < 10n ? `${trim(`${lead}.${(whole % scale) * 10n / scale}`)}${suffix}` : `${lead}${suffix}`;
