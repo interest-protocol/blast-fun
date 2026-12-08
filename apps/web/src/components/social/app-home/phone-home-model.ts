@@ -242,6 +242,11 @@ export function chipSort(sort: string): string {
   return TRENDING_SORT.options.some((option) => option.value === shown) ? shown : "trending";
 }
 
+/** The sort a Trending view ranks by: the List takes its header sorts; Grid has no headers, so it keeps its chip's sort. */
+export function viewSort(view: "list" | "grid", sort: string): string {
+  return view === "list" ? trendingSort(sort) : chipSort(sort);
+}
+
 /** The filter button's name: "New filters, set"; Trending says its sort; Following its switch. */
 export function filterLabel(tab: "launches" | "trending" | "following", on: boolean, lane: AppHomeColumn, sort: string): string {
   if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;

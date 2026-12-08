@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { chipSort, filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -134,6 +134,10 @@ test("trending: a List header's sort ranks Trending's read by its figure, rows w
 test("phone: a List header's sort has no chip, so the phone reads it as Trending", () => {
   for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
   assert.equal(chipSort("gainers"), "gainers");
+  // Grid has no headers: a List header's sort leaves it in its chip's order; the List keeps it.
+  assert.equal(viewSort("grid", "dev"), "trending");
+  assert.equal(viewSort("list", "dev"), "dev");
+  assert.equal(viewSort("grid", "gainers"), "gainers");
   assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
 });
 

@@ -35,7 +35,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
-import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
@@ -372,7 +372,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   onWindow: (window: TrendingWindow) => void;
   tradeHistory: HomeTradeHistory;
 }>) {
-  const sort = trendingSort(ctx.home.sort);
+  const sort = viewSort(view, ctx.home.sort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
