@@ -773,10 +773,7 @@ export class MarketStreamHub {
       op: "set", seq, pools: next.pools, price_coins: next.priceCoins, presale: next.presale,
       ...(connection.homeRankSupported ? { home_rank: !!next.homeRank } : {}),
       ...(connection.homeLanesSupported ? { home_lanes: next.homeLanes ?? [] } : {}),
-      ...(connection.homeLaneMetricsSupported && next.homeLanes?.length ? { home_lane_metrics: true } : {}),
-      ...(connection.homeLaneHolderBaselineSupported && next.homeLanes?.length ? { home_lane_holder_baseline: true } : {}),
-      ...(connection.homeLaneRecentVolumeSupported && next.homeLanes?.length ? { home_lane_recent_volume: true } : {}),
-      ...(connection.homeLaneRowStatsSupported && next.homeLanes?.length ? { home_lane_row_stats: true } : {}),
+      ...laneFlags(connection, next),
       ...(connection.discoverySupported ? { discovery: !!next.discovery } : {}),
       ...(connection.tradeCuesSupported ? { trade_cues: !!next.tradeCues } : {}),
       ...(connection.coinTapeSupported ? { swap_coin: next.swapCoin ?? null } : {}),
@@ -1794,4 +1791,15 @@ export function tabMarketStream(): MarketStreamHub | null {
 export function resetTabMarketStream(): void {
   tab?.["close"](); // `close` stays private: nothing else may end the stream at once
   tab = null;
+}
+
+/** The lane format flags a `set` carries: each one the socket's hello offered, and only while it follows a lane. */
+function laneFlags(connection: Connection, next: Topics): Record<string, true> {
+  if (!next.homeLanes?.length) return {};
+  return {
+    ...(connection.homeLaneMetricsSupported ? { home_lane_metrics: true } : {}),
+    ...(connection.homeLaneHolderBaselineSupported ? { home_lane_holder_baseline: true } : {}),
+    ...(connection.homeLaneRecentVolumeSupported ? { home_lane_recent_volume: true } : {}),
+    ...(connection.homeLaneRowStatsSupported ? { home_lane_row_stats: true } : {}),
+  };
 }

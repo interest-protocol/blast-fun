@@ -628,9 +628,7 @@ export class MarketStreamRelay {
     this.#setDiscovery(client, next.discovery === true);
     client.wantsHomeRank = next.homeRank === true;
     this.#syncHomeRank(client);
-    const laneFormat = next.homeLaneRowStats ? "rowStats" : next.homeLaneRecentVolume ? "recentVolume"
-      : next.homeLaneHolderBaseline ? "holderBaseline" : next.homeLaneMetrics ? "current" : "legacy";
-    this.#setLanes(client, next.homeLanes ?? [], laneFormat);
+    this.#setLanes(client, next.homeLanes ?? [], laneFormatOf(next));
     if (!this.#clients.has(client)) return;
     if (next.presale !== client.presale) {
       this.#leavePresale(client);
@@ -1850,4 +1848,12 @@ export class MarketStreamRelay {
       socket.close();
     }
   }
+}
+
+/** The richest lane format a `set` asks for. */
+function laneFormatOf(next: MarketSet): HomeLaneFormat {
+  if (next.homeLaneRowStats) return "rowStats";
+  if (next.homeLaneRecentVolume) return "recentVolume";
+  if (next.homeLaneHolderBaseline) return "holderBaseline";
+  return next.homeLaneMetrics ? "current" : "legacy";
 }
