@@ -49,21 +49,48 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
   --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
 ```
 
-### PR and merge queue checks
+### Branches and checks
 
-PRs targeting `main` run lint, workspace types, changed-line React diagnostics,
-backend formatting, dependency regressions and fast transport contracts. The
-required merge queue then runs the full unit, synthetic partner and database
-integration suites, production builds and import checks on the combined revision
-before it can merge. Expensive suites run once in the queue, not again on every
-PR update. A passing PR gate means the change is ready for full queue validation;
-it does not mean every integration test has already passed.
+Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
+through one long-lived release PR; `main` requires the merge queue.
 
-Keep running affected tests locally before requesting review. A full-suite
-failure removes the PR from the queue for correction. Manual backend runs remain
-complete, and PRs targeting other branches retain full checks because those
-branches may not require this merge queue. Both required job names and queue
-triggers must remain intact; this split depends on `main` requiring the queue.
+| Where | What CI runs |
+| --- | --- |
+| Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
+| PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
+| PR to `main` ("Contributor gate", "Backend architecture gate") | lint, workspace types, changed-line React diagnostics and the React complexity ledger, backend formatting, dependency regressions and fast transport contracts |
+| `main` merge queue | lint, workspace types, unit and synthetic partner tests, backend formatting, dependency regressions, Bun and transport contracts, the backend integration suites listed for a PR to `dev`, production builds and import checks, on the combined revision |
+
+No CI job runs the rest of the database integration suites (most of
+`apps/web`, `packages/core` and `apps/workers`): only `npm run gate` and
+`npm run test:integration` do, locally. Run the affected workspace's
+`npm run test:integration` before requesting review when a change touches them.
+Three suites sit outside those commands too:
+
+- the real Rust reader suite has its own gate, see
+  [backend real-reader verification](apps/backend-api/real-reader-verification.md);
+- the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
+  runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
+  pinned Bun 1.4.2, and needs a published populated reader fixture: its ready file in
+  `BLAST_POPULATED_FIXTURE_READY` and the `BLAST_POPULATED_FIXTURE_*` bindings that
+  `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
+  `BLAST_BACKEND_READER_TEST_API_KEY` (32 to 512 printable non-space ASCII characters),
+  `MISSION_CONTROL_TEST_DATABASE_URL`, `BLAST_POPULATED_FIXTURE_DATABASE_URL` and
+  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. The two PostgreSQL URLs
+  must name separate servers on different ports (the suite asserts it, and
+  `populatedDependency` does not), with the fixture URL on the published fixture's
+  server. `populatedDependency` in
+  that script defines the exact URL rules; check the URLs against it first, because a
+  failed run can mark the fixture used;
+- the analytics dashboard is a standalone package, so its warehouse suite runs inside
+  `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
+  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
+  (see [private dashboard](docs/analytics/private-dashboard.md)).
+
+A failure in the queue removes the release PR for correction. Both
+required job names and queue triggers must remain intact; the PR-to-`main` split
+depends on `main` requiring the queue. A manual run of the backend workflow
+(`workflow_dispatch`) also runs the backend types and unit tests.
 
 ## Rehearse database migrations
 

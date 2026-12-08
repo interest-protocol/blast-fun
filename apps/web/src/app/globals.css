@@ -61,7 +61,10 @@ small {
   font-size: inherit;
 }
 
-button {
+/* Zero specificity, so the Blast UI reset (`:where([data-blast-ui]) button`) and every component
+   rule win whatever order the bundler emits the root stylesheets in. When it emitted blast-ui.css
+   first, this 2.8rem minimum stretched kit controls and pulled segment thumbs off their labels. */
+:where(button) {
   min-width: 2.8rem;
   min-height: 2.8rem;
   padding: 0;

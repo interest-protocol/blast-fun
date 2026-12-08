@@ -1,7 +1,7 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
-import { EDGE_COINS, GRADUATED_LANE, NEW_GRID } from "./example-coins.ts";
+import { EDGE_COINS, GRADUATED_LANE, NEW_GRID, PICTURE_CARD_HELD, PICTURE_CARD_STATES } from "./example-coins.ts";
 import { GridExample } from "./example-home.tsx";
 
 /** The worst coins as grid cards: creator handles at their limits, a picture that 404s, no day line. */
@@ -33,6 +33,14 @@ const HOT_CARDS: readonly DesktopCoin[] = [
 ];
 
 const examples: KitExample[] = [
+  {
+    // One card per state: hot, 90%+ gold, graduated, falling, no trades, held (Sell), long name, broken picture, unpriced.
+    id: "desktop-coin-card-states",
+    title: "Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture",
+    frame: "desktop",
+    height: 560,
+    render: () => <GridExample coins={PICTURE_CARD_STATES} held={PICTURE_CARD_HELD} label="Card states" />,
+  },
   {
     // The board's grid view, New lane: Paper Moon to Tide, six across.
     id: "desktop-coin-card-grid",

@@ -95,8 +95,8 @@ sc-for,sc-if{display:contents}
 .press:active,.tab.press:active{transform:none;opacity:.7}
 .swap{animation:none}
 }
-@media (prefers-reduced-transparency:reduce){
-.bar::before{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+.bar::before{bottom:0;background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
 @media (prefers-contrast:more){
 }
@@ -852,10 +852,11 @@ i.hm-pop{font-style:normal}
 @keyframes ln-glw-b{0%{text-shadow:0 0 0 transparent}25%{text-shadow:0 0 14px var(--ln),0 0 4px var(--ln)}100%{text-shadow:0 0 0 transparent} }
 @media (prefers-reduced-motion:reduce){.ln-glw-a,.ln-glw-b{animation:none} }
 
-/* List menu (2026-12-01, Jose picked A): word tabs on a solid sticky row under the header; a 2 px pink underline slides to the chosen list.
+/* List menu (2026-12-01, Jose picked A): word tabs on a sticky glass row under the header; a 2 px pink underline slides to the chosen list.
    A hairline shows once the row sticks. On Launches the lanes are chips over a thumb that follows the lane pager's scroll (--p, 0 to 2). */
-.mn-st{position:sticky;top:60px;z-index:19;margin:0 -16px;padding:0 16px;background:var(--c-bg,#0A0A0D);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
+.mn-st{position:sticky;top:60px;z-index:19;margin:0 -16px;padding:0 16px;background:rgba(var(--c-bg-rgb,10,10,13),.8);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .mn-st[data-stuck="true"]{box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.mn-st{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none}}
 /* 8px between the view toggle and the filter button, not 4: each one's tap pad reaches 4px past
    its 36px box, so at a 4px gap the two pads met and the browser gave the shared column to the
    later button, leaving the toggle 40px wide. */

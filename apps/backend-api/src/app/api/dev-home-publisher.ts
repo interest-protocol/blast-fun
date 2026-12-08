@@ -17,6 +17,11 @@ import {
   isLiveTrendingSeed,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
+import {
+  readTrackedPoolLaunches,
+  readTrackedPoolMarket,
+} from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import {
   APP_GRADUATING_BASE,
   readHomeDiscover,
@@ -127,10 +132,13 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     },
     "blast-dev-home-publisher",
   );
+  // The same sources as the public route: without the tracked pools' market, DEX-pool coins have no market cap.
   const context = (signal: AbortSignal): HomeReadContext => ({
     nowMs: Date.now(),
     hiddenKinds: [],
-    terms: null,
+    terms: readHomeTerms,
+    trackedPoolMarket: readTrackedPoolMarket,
+    trackedPoolLaunches: readTrackedPoolLaunches,
     signal,
     includeMobileMarket: true,
     includeLiveInputs: true,
@@ -145,9 +153,18 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     includeLiveMetrics: true,
     includeRecentVolume: true,
   });
+  // The tracked pools' market is a cached read on the API's own pool: warm it before a transaction opens, so a
+  // cold load never holds the publisher's transaction idle past its limit. A failure leaves the read without it.
+  const warmTrackedMarket = () =>
+    Promise.race([
+      readTrackedPoolMarket().catch(() => undefined),
+      // A hung load must not eat the pass's budget: the read inside then waits on the same cached load.
+      new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
+    ]);
   let nextTrendingSeedAt = 0;
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
+      await warmTrackedMarket();
       const read = { ...context(signal), includePresales: true };
       const started = performance.now();
       const seedTrending =
@@ -203,8 +220,9 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       });
       return trendingSeed ? { ...source, trendingSeed } : source;
     },
-    readLanes: (window: HomeWindow) => {
+    readLanes: async (window: HomeWindow) => {
       const signal = AbortSignal.timeout(6_000);
+      await warmTrackedMarket();
       return withTransaction(
         pool,
         async (tx) => {
