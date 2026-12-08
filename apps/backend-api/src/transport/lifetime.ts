@@ -9,17 +9,12 @@ export function requestLifetime(
   deadlineMs: number = TRANSPORT_LIMITS.deadlineMs,
 ) {
   const controller = new AbortController();
-  let settled = false;
-  let finished = false;
   let released = false;
   let completeBody: (() => void) | undefined;
-  let timeoutResponse!: (response: Response) => void;
-  const aborted = new Promise<Response>((resolve) => {
-    timeoutResponse = resolve;
-  });
+  const aborted = Promise.withResolvers<Response>();
 
-  function cleanup() {
-    if (!settled || !finished || released) {
+  function finish() {
+    if (released) {
       return;
     }
     released = true;
@@ -28,22 +23,13 @@ export function requestLifetime(
     release();
   }
 
-  function finish() {
-    finished = true;
-    cleanup();
-  }
-
   function abort(reason: unknown) {
     if (controller.signal.aborted) {
       return;
     }
     controller.abort(reason);
-    timeoutResponse(refusal(503, code, 5));
-    if (completeBody) {
-      completeBody();
-    } else {
-      finish();
-    }
+    aborted.resolve(refusal(503, code, 5));
+    completeBody?.();
   }
 
   const disconnected = () => abort(request.signal.reason);
@@ -57,21 +43,16 @@ export function requestLifetime(
   }
 
   function responseBody(response: Response): Response {
-    settled = true;
-    if (controller.signal.aborted) {
+    if (controller.signal.aborted || !response.body || request.method === "HEAD") {
       void Promise.resolve(response.body?.cancel())
         .catch(() => {})
         .then(finish);
-      return refusal(503, code, 5);
-    }
-    if (!response.body || request.method === "HEAD") {
-      void Promise.resolve(response.body?.cancel())
-        .catch(() => {})
-        .then(finish);
-      return new Response(null, {
-        status: response.status,
-        headers: response.headers,
-      });
+      return controller.signal.aborted
+        ? refusal(503, code, 5)
+        : new Response(null, {
+            status: response.status,
+            headers: response.headers,
+          });
     }
     const reader = response.body.getReader();
     let streamController: ReadableStreamDefaultController<Uint8Array>;
@@ -134,12 +115,12 @@ export function requestLifetime(
 
   return {
     signal: controller.signal,
-    aborted,
-    responseBody,
-    failed(error: unknown) {
-      settled = true;
-      finish();
-      return error instanceof Response ? error : refusal(503, code, 5);
+    run(operation: Promise<Response>) {
+      const response = operation
+        .catch((error: unknown) => (error instanceof Response ? error : refusal(503, code, 5)))
+        .then(responseBody)
+        .catch(() => responseBody(refusal(503, code, 5)));
+      return Promise.race([response, aborted.promise]);
     },
   };
 }

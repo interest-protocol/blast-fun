@@ -33,3 +33,15 @@ test("WAL reads both SUI-paired tapes but uses its canonical pool for price and 
   assert.deepEqual(page?.poolKeys, [canonical, second]);
   assert.ok(isStandalonePool(second));
 });
+
+test("Hashi BTC opens its tracked Bluefin coin page with a USDC quote", () => {
+  const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC");
+  assert.ok(hashi);
+  const page = indexedPoolCoin(hashi.coinType);
+  assert.deepEqual(page?.quote, { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 });
+  assert.equal(page?.decimals, 8);
+  assert.equal(page?.major, false);
+  assert.deepEqual(page?.poolKeys, [hashi.poolKey]);
+  assert.ok(hashi.poolKey.startsWith("bluefin:"));
+  assert.ok(isStandalonePool(hashi.poolKey));
+});

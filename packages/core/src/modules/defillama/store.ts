@@ -133,6 +133,28 @@ export async function publishedFeeHours(pool: Pool, profile: Profile, starts: re
   return new Map(rows.map((row) => [row.summary.start_timestamp, row]));
 }
 
+/** The first daily publication anchors this feed's verified backfill. Only inspect the reporting database. */
+export async function oldestUnpublishedDay(pool: Pool, profile: Profile, through: string): Promise<string | undefined> {
+  const { rows } = await pool.query<{ date: string }>(
+    `WITH baseline AS (
+       SELECT coalesce(min(date), $2::date) AS first_day FROM defillama.snapshots WHERE feed_key = $1
+     ), days AS (
+       SELECT first_day + offset_days AS day
+       FROM baseline CROSS JOIN LATERAL generate_series(0, $2::date - first_day) AS offset_days
+     )
+     SELECT to_char(day, 'YYYY-MM-DD') AS date FROM days
+     LEFT JOIN LATERAL (
+       SELECT summary FROM defillama.snapshots WHERE feed_key = $1 AND date = day
+       ORDER BY revision DESC LIMIT 1
+     ) AS latest ON true
+     WHERE jsonb_typeof(latest.summary->'daily_fees') IS DISTINCT FROM 'object'
+        OR jsonb_typeof(latest.summary->'daily_launch_stats') IS DISTINCT FROM 'object'
+     ORDER BY day LIMIT 1`,
+    [feedKey(profile), through],
+  );
+  return rows[0]?.date;
+}
+
 export type ReplayBase = {
   source: Snapshot["source"];
   state: NonNullable<Snapshot["native_replay"]>;

@@ -19,11 +19,8 @@ export function walletSessionSigner(address: string): Extract<TransactionSigner,
     fee: "wallet",
     address: normalizeSuiAddress(address),
     async signTransaction(bytes: Uint8Array) {
-      const { socialDAppKit, suiSigningAccount } = await loadWalletKit();
-      const kit = socialDAppKit();
-      const account = await suiSigningAccount(address);
-      const signed = await kit.signTransaction({ transaction: toBase64(bytes), account });
-      return { bytes: signed.bytes, signature: signed.signature };
+      const { signSessionTransaction } = await loadWalletKit();
+      return signSessionTransaction(address, toBase64(bytes));
     },
   };
 }

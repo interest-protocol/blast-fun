@@ -590,3 +590,37 @@ async function withHandleSync(
     Reflect.deleteProperty(globalThis, "t013Privy");
   }
 }
+
+test("two direct sign-ins started without a wallet session each notify other wallet tabs on success", async (t) => {
+  const { WalletSessionProvider, useWalletSession } = await import("./WalletSession");
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(document.getElementById("mount")!);
+  const a = Promise.withResolvers<string>();
+  const b = Promise.withResolvers<string>();
+  const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
+  let session!: ReturnType<typeof useWalletSession>;
+  function Probe() { session = useWalletSession(); return null; }
+  t.mock.method(globalThis, "fetch", async (path: RequestInfo | URL) => {
+    if (String(path).endsWith("challenge")) return Response.json({
+      challenge_id: "00000000-0000-4000-8000-000000000001", message: "Verify Blast wallet", expires_at_ms: 100,
+    });
+    document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+    return new Response(null, { status: 201 });
+  });
+  try {
+    await act(async () => root.render(<WalletSessionProvider><Probe /></WalletSessionProvider>));
+    assert.equal(session.active, false);
+    const attempts = [a, b].map((proof, i) => session.signIn({
+      connect: async () => addresses[i], signPersonalMessage: () => proof.promise, disconnect: async () => undefined,
+    }));
+    await act(async () => { a.resolve("proof-A"); assert.equal(await attempts[0], "signed-in"); });
+    const first = window.localStorage.getItem("blast:direct-wallet-replaced");
+    assert.ok(first);
+    await act(async () => { b.resolve("proof-B"); assert.equal(await attempts[1], "signed-in"); });
+    assert.notEqual(window.localStorage.getItem("blast:direct-wallet-replaced"), first);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});

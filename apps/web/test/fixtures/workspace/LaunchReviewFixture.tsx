@@ -8,9 +8,10 @@ import { BlastUiRoot } from "../../../src/components/blast-ui/BlastUiRoot.tsx";
 import { PORTFOLIO_UNAVAILABLE } from "../../../src/components/blast-ui/portfolio.ts";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { LaunchPageFrame, StepBody } from "../../../src/components/social/launch/LaunchScreen.tsx";
-import { LaunchAside, LaunchRail } from "../../../src/components/social/launch/LaunchReview.tsx";
+import { LaunchAside, LaunchRail, LaunchSheet } from "../../../src/components/social/launch/LaunchReview.tsx";
 import { lcx } from "../../../src/components/social/launch/lcx.ts";
-import { initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
+import { defaultLaunchDraft, fillLaunchAmounts, initialLaunchState, launchStore, useLaunchState, type LaunchState } from "../../../src/components/social/launch/launch-store.ts";
+import { resetToFreshLaunchDraft } from "../../../src/components/social/launch/use-launch-draft.ts";
 
 const RULES: LaunchRules = {
   meme_decimals: [6, 9],
@@ -47,9 +48,17 @@ function reviewState(): LaunchState {
   };
 }
 
+/** The page as it opens, before the creator types and before the price lands. */
+function freshState(): LaunchState {
+  return { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready", accountId: "fixture" };
+}
+
 launchStore.reset(reviewState());
-// The runner walks the steps the way a creator does.
-Object.assign(globalThis, { launchFixture: { store: launchStore } });
+// The runner walks the steps the way a creator does. `defaults` is the page's
+// own starting draft, `fresh` the whole page before anyone types, and `fill`
+// the price arriving: a check needs that one to prove the raise amounts the
+// page writes itself do not count as the creator's work.
+Object.assign(globalThis, { launchFixture: { store: launchStore, defaults: defaultLaunchDraft, fresh: freshState, fill: fillLaunchAmounts } });
 
 /** The last step of making a coin, in the real shell: the step bar, the folds, and the launching card in the right column. */
 export function LaunchReviewFixture() {
@@ -74,7 +83,7 @@ export function LaunchReviewFixture() {
 function FixturePage() {
   const state = useLaunchState();
   return (
-    <LaunchPageFrame state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={noop} onReset={resetToFreshLaunchDraft} state={state} />} state={state}>
       <fieldset className={lcx("lc-fields")}><StepBody onCover={noop} onCoverRemove={noop} onLogo={noop} state={state} /></fieldset>
       <LaunchAside placement="page" state={state} />
     </LaunchPageFrame>

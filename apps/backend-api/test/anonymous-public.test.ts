@@ -148,11 +148,18 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
       { headers: { "cache-control": "public, max-age=10" } },
     );
   };
-  const prepaid = { consume: async () => assert.fail("The fixture owner does not charge quota") };
   const reads = createReadHandlers((port) => {
-    assert.equal(port, prepaid);
     return {
-      prices,
+      prices: async (request, client) => {
+        const paid = await port.consume("social_read_prices", { ip: client.rateKey });
+        assert.deepEqual(paid, {
+          allowed: true,
+          bucket: "social_read_prices",
+          policyVersion: 7,
+          retryAfterSeconds: 0,
+        });
+        return prices(request);
+      },
       coin_metadata: unused,
       daily_stats: unused,
       defillama: unused,
@@ -180,7 +187,7 @@ test("admitted reads preserve the owner request and the public, partner and HEAD
     request,
     client: testClient("198.51.100.7"),
     endpoint: "social_read_prices",
-    prepaid,
+    policyVersion: 7,
     headers: new Headers({ "access-control-allow-origin": "https://partner.test" }),
   };
   try {
@@ -256,7 +263,7 @@ test("market paths with dedicated partner handlers reach their own reads", async
         request: new Request(`https://backend.test${path}`),
         client: testClient("198.51.100.7"),
         endpoint,
-        prepaid: { consume: async () => assert.fail("The fixture does not charge quota") },
+        policyVersion: 1,
         headers: new Headers(),
       });
       assert.equal(response.status, 200, path);

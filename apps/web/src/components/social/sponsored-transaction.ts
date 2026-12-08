@@ -177,6 +177,7 @@ export async function sendSponsored(api: SocialApiOptions, reservationId: string
   for (const delayMs of BUSY_RESEND_DELAYS_MS) {
     if (!isBusy(answer) || api.signal?.aborted) break;
     await sleepFor(delayMs + Math.floor(Math.random() * 500));
+    if (api.signal?.aborted) break;
     answer = await executeSponsored(api, reservationId, signature);
   }
   if (answer.status === "ok") {

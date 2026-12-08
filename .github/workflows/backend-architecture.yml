@@ -2,10 +2,10 @@ name: Backend architecture
 
 on:
   pull_request:
-    # Retargeting main to another branch must restore full PR validation.
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   merge_group:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ defaults:
     shell: bash
 
 concurrency:
-  group: backend-architecture-${{ github.event.pull_request.number || github.ref }}
+  group: backend-architecture-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && '-base-change' || '' }}
   cancel-in-progress: true
 
 jobs:

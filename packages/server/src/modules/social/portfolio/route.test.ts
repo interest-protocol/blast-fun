@@ -12,6 +12,7 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
   const ownedAddress = `0x${"1a".repeat(32)}`;
   const outsideAddress = `0x${"2b".repeat(32)}`;
   const unused = () => { throw new Error("The route should refuse before reading holdings."); };
+  const reads: string[] = [];
   const routes = createSocialPortfolioRoute({
     kit: createSocialRouteKit({
       expectedOrigin: origin,
@@ -33,10 +34,12 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
     }),
     wallets: {
       async wallets(id) {
+        reads.push("ownership");
         assert.equal(id, accountId);
         return [{ address: ownedAddress, kind: "embedded", linked_at_ms: 0 }];
       },
     },
+    activeWallet: async () => { reads.push("active"); return outsideAddress; },
     database: unused,
   });
   for (const [route, suffix] of [[routes.GET, ""], [routes.COINS, "/coins"]] as const) {
@@ -44,5 +47,9 @@ test("portfolio and holdings reject a wallet the signed-in account does not own"
       headers: { Authorization: "Bearer test" },
     });
     assert.equal((await route(request, testClient())).status, 404);
+    assert.deepEqual(reads.splice(0), ["ownership"]);
+    const active = new Request(request.url.replace(outsideAddress, "active"), request);
+    assert.equal((await route(active, testClient())).status, 404);
+    assert.deepEqual(reads.splice(0), ["active", "ownership"], "cold resolution can register an embedded wallet before checking ownership");
   }
 });

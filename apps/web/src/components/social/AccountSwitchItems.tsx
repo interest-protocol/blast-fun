@@ -149,8 +149,10 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
       {privy.ready && !privy.authenticated && active === "wallet" && (
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
       )}
-      {!wallet.active && active === "privy" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>Sign in with Slush</BlastMenuItem>
+      {(wallet.active || active === "privy") && (
+        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>
+          {wallet.active ? "Change Slush address" : "Sign in with Slush"}
+        </BlastMenuItem>
       )}
     </BlastSubmenu>
   );

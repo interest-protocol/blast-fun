@@ -4,7 +4,6 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { exactAtoms, exactText, groupedExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -17,7 +16,7 @@ import { fetchWalletBalance } from "#web/components/social/coins/coins-client.ts
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "#web/components/social/coins/use-wallet-coin-balance.ts";
 import { useSwapWalletFunding, WalletFundingSwitch } from "#web/components/social/coins/WalletFundingSwitch.tsx";
 import { tradableCoinView } from "#web/components/social/coins/swap-model.ts";
-import { walletIdentityQuery, walletIdentityScope } from "#web/components/social/queries.ts";
+import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useTradeQuoteQuery } from "#web/components/social/trade/trade-quote-query.ts";
 import { browserRoutable, estimateReads, type EstimateCoin } from "#web/components/social/trade/trade-estimate.ts";
@@ -221,8 +220,6 @@ function withPaymentBalance(facts: TradeFacts, side: "buy" | "sell", atoms: bigi
   };
 }
 
-const noToken = async () => null;
-
 function useTradeWallet({
   asset,
   coin_setup: setup,
@@ -237,8 +234,8 @@ function useTradeWallet({
   const authenticated = actions.authenticated && kit?.signedIn === true;
   const supportedNetwork = asset.network === "mainnet";
   const active = visible && supportedNetwork && authenticated && !unavailable;
-  const identity = useQuery({ ...walletIdentityQuery(walletIdentityScope(viewer), getAccessToken ?? noToken), enabled: active && !!getAccessToken }, queries);
-  const address = !identity.isError ? identity.data?.address : null;
+  const identity = useActiveWallet(active && !!getAccessToken);
+  const address = identity.wallet?.address ?? null;
   // The listing only provides pricing and picker metadata, independently of the payment read.
   const readHoldings = useCallback(() => kit?.wallet() ?? Promise.resolve(null), [kit]);
   const holdings = useCoinWalletRead(active, actions.actor_key, readHoldings).value;
@@ -248,7 +245,7 @@ function useTradeWallet({
   const balance = useWalletCoinBalance(address, paymentCoin, active, identity.isPending && !!getAccessToken);
   return {
     wallet: holdings,
-    identity: identity.data,
+    identity: identity.wallet ?? undefined,
     rereadIdentity: () => void identity.refetch(),
     address,
     paymentCoin,

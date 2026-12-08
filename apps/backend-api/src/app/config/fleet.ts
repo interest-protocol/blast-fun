@@ -10,21 +10,23 @@ import { SOCIAL_TRADE_QUOTE_WORKERS } from "@blast/core/modules/social/contracts
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-type Environment = Readonly<Record<string, string | undefined>>;
+import type { Environment } from "./transport.ts";
+
+const resourceCount = z.int().min(0).max(1_000_000);
 const resources = z.strictObject({
-  primaryClients: z.number().int().min(0).max(1_000_000),
-  replicaClients: z.number().int().min(0).max(1_000_000),
-  reportingClients: z.number().int().min(0).max(1_000_000),
-  quotaRedisClients: z.number().int().min(0).max(1_000_000),
-  cacheRedisClients: z.number().int().min(0).max(1_000_000),
-  infraHintSockets: z.number().int().min(0).max(1_000_000),
-  quoteWorkers: z.number().int().min(0).max(1_000_000),
+  primaryClients: resourceCount,
+  replicaClients: resourceCount,
+  reportingClients: resourceCount,
+  quotaRedisClients: resourceCount,
+  cacheRedisClients: resourceCount,
+  infraHintSockets: resourceCount,
+  quoteWorkers: resourceCount,
 });
 const schema = z.strictObject({
   evidence: z.string().min(1).max(128),
   visibleSubscribedTabs: positive(1_000_000),
-  marketSubscribedTabs: z.number().int().min(0).max(1_000_000).optional(),
-  legacyMarketStreams: z.number().int().min(0).max(1_000_000).optional(),
+  marketSubscribedTabs: resourceCount.optional(),
+  legacyMarketStreams: resourceCount.optional(),
   utilizationPercent: positive(100),
   api: z.strictObject({
     replicas: positive(32),
@@ -46,12 +48,9 @@ const schema = z.strictObject({
 
 export type BackendFleetEnvelope = z.infer<typeof schema>;
 
-type LocalSettings = Readonly<{
-  role: "api" | "hints";
-  maxHintStreams: number;
-  maxInflight: number;
-  maxApiReplicas?: number;
-}>;
+type LocalSettings =
+  | { readonly role: "api"; readonly maxInflight: number; readonly maxApiReplicas: number }
+  | { readonly role: "hints"; readonly maxHintStreams: number };
 
 function positive(max: number) {
   return z.number().int().min(1).max(max);

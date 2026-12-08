@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Interface quality
 
+Follow the [customer-facing interaction guidance](../../AGENTS.md#customer-facing-interaction-quality) when shipping a change of state.
+
 For UI or CSS changes and reviews, use the
 [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,
 states, the lint guard, browser captures and independent review. Read the
@@ -40,6 +42,14 @@ Coin detail charts default to USD market cap across launch versions and venues.
 Provide circulating supply to the [shared chart valuation](src/components/launchpad/chart/chart-market-cap.ts).
 Verify that each route with a USD quote rate and circulating supply selects
 market cap for a fresh visitor. Preserve explicit chart-unit choices.
+
+## Active wallet
+
+Transaction screens use `useActiveWallet()` for the address selected in the account menu.
+Hosts that read the signer at submit time use `useActiveWalletQuery()` with the shared
+query client. Linked wallets are account inventory for settings and portfolio views.
+Keep embedded-key access in signer adapters and verify the reviewed address again
+before sending a transaction.
 
 ## Navigation and state
 

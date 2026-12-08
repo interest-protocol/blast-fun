@@ -5,6 +5,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { handClock } from "../../../../test/fixtures/workspace/live-clock.ts";
 
 const dom = installTestDom();
 // jsdom has no AnimationEvent constructor; React otherwise uses a vendor event.
@@ -13,7 +14,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { LaunchAside, LaunchSheet } = await import("./LaunchReview");
-const { initialLaunchState, launchPublishAction } = await import("./launch-store");
+const { initialLaunchState, launchPublishAction, launchStore } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 const RULES: LaunchRules = {
@@ -33,7 +34,7 @@ const RULES: LaunchRules = {
 
 function review(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, phase: "ready", step: "review", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
+  return { ...base, selfAddress: "0x" + "a".repeat(64), phase: "ready", step: "review", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
 /** Review's Launch on the page, with a count of launches the page ran. */
@@ -87,16 +88,93 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.match(failed, />Resume launching</);
 });
 
-test("a live confirmed launch plays the scene and flight before the success sheet; a restored launch does not replay", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+test("Launch and Resume explain a missing publishing wallet until it is verified", async (t) => {
+  const page = await mountLaunch(t);
+  await page.render(review({ selfAddress: null }));
+  const launch = page.container.querySelector<HTMLButtonElement>("[data-launch]")!;
+  assert.ok(launch.disabled);
+  assert.equal(page.container.querySelector(".cr-note")?.textContent, "Verify your selected wallet to launch.");
+  const paused = review({ selfAddress: null, sheetOpen: true, publishError: "Request expired.", publishStep: "publish_coin" });
+  const sheet = (state: LaunchState) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
+  assert.match(sheet(paused), /Verify your selected wallet to resume launching/);
+  assert.match(sheet(paused), /Request expired/);
+  assert.doesNotMatch(sheet({ ...paused, selfAddress: review().selfAddress }), /Verify your selected wallet/);
+});
+
+test("the gas sheet copies the full launching address and resumes the same draft", async (t) => {
+  const address = `0x${"b7".repeat(32)}`;
+  const state = review({ selfAddress: address, sheetOpen: true, publishStep: "publish_coin",
+    deposit: { address, title: "Deposit 1.98 SUI", quoted: true }, publishError: "You have 0.02 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." });
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
   const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let copied = "";
+  let retries = 0;
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (value: string) => { copied = value; } } });
+  t.after(() => Reflect.deleteProperty(navigator, "clipboard"));
+  await act(async () => root.render(<LaunchSheet state={state} onLaunch={() => retries++} />));
+  assert.equal(container.querySelector("h2")?.textContent, "Deposit 1.98 SUI");
+  assert.match(container.textContent ?? "", /Scan to deposit SUI on the Sui network/);
+  assert.doesNotMatch(container.textContent ?? "", /Code:|insufficient_gas/);
+  assert.ok(container.querySelector('svg[aria-label="Deposit address QR code"]'));
+  const copy = container.querySelector<HTMLButtonElement>('[title="Copy deposit address"]');
+  assert.ok(copy);
+  await act(async () => copy.click());
+  assert.equal(copied, address);
+  const resume = [...container.querySelectorAll("button")].find((button) => button.textContent === "Resume launching");
+  assert.ok(resume);
+  resume.focus();
+  await act(async () => resume.click());
+  assert.equal(retries, 1);
+  await act(async () => root.render(<LaunchSheet state={{ ...state, deposit: null, publishError: null }} onLaunch={() => retries++} />));
+  assert.equal(dom.document.activeElement, container.querySelector('[role="dialog"]'));
+});
+
+test("an unconfirmed pre-launch save does not claim progress was saved", () => {
+  const state = review({ dirty: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Your draft couldn’t save." });
+  const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
+  assert.match(paused, />Resume launching</);
+  assert.doesNotMatch(paused, /Your progress is saved/);
+});
+
+test("a conflict returns the creator from the signing sheet to their unsaved draft", async (t) => {
+  const state = review({ saveConflict: true, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]!, publishError: "Copy your edits before reloading." });
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let launches = 0;
+  await act(async () => {
+    launchStore.reset(state);
+    root.render(<LaunchSheet onLaunch={() => launches++} state={state} />);
+  });
+  assert.doesNotMatch(container.textContent ?? "", /Resume launching|Your progress is saved/);
+  const back = [...container.querySelectorAll("button")].find((button) => button.textContent === "Back to draft");
+  assert.ok(back);
+  await act(async () => {
+    back.click();
+    root.render(<LaunchSheet onLaunch={() => launches++} state={launchStore.get()} />);
+  });
+  assert.equal(launches, 0);
+  assert.equal(launchStore.get().sheetOpen, false);
+  assert.equal(launchStore.get().draft.name, "Pip");
+});
+
+test("a live confirmed launch plays the scene and flight before the success sheet; a restored launch does not replay", async (t) => {
+  const { clock, advance } = handClock();
+  t.mock.method(dom.window, "setTimeout", clock.after);
+  t.mock.method(dom.window, "clearTimeout", clock.clear);
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  let root = createRoot(container);
   const running = review({ sheetOpen: true, publishStep: "create_launch" });
   const done = { ...running, publishedLaunchId: `0x${"1".repeat(64)}` };
   const render = (state: LaunchState) => act(async () => root.render(<LaunchSheet onLaunch={() => undefined} state={state} />));
-  const tick = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
+  const tick = (ms: number) => act(async () => { advance(ms); });
   try {
     await render(running);
     await render(done);
@@ -121,15 +199,12 @@ test("a live confirmed launch plays the scene and flight before the success shee
     await tick(9000);
     assert.ok(container.querySelector('a[href^="/coin/"]'), "a flight that never lands still releases the sheet");
     await act(async () => root.unmount());
-    const restored = createRoot(container);
-    try {
-      await act(async () => restored.render(<LaunchSheet onLaunch={() => undefined} state={done} />));
-      assert.ok(container.querySelector('a[href^="/coin/"]'));
-      assert.equal(container.querySelector(".cr-launch-flight"), null, "a restored launch does not replay the flight");
-    } finally {
-      await act(async () => restored.unmount());
-    }
+    root = createRoot(container);
+    await act(async () => root.render(<LaunchSheet onLaunch={() => undefined} state={done} />));
+    assert.ok(container.querySelector('a[href^="/coin/"]'));
+    assert.equal(container.querySelector(".cr-launch-flight"), null, "a restored launch does not replay the flight");
   } finally {
+    await act(async () => root.unmount());
     container.remove();
   }
 });

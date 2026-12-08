@@ -36,7 +36,7 @@ const RULES: LaunchRules = {
 
 function ready(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
+  return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -186,6 +186,16 @@ test("Details carries the presale's links", () => {
   for (const label of ["Cover", "Short description", "Links"]) assert.match(html, new RegExp(label), label);
 });
 
+test("A save conflict disables picture changes but leaves text available to copy", () => {
+  const state = { ...ready(), saveConflict: true, coverPreview: "https://blob.example/cover.webp" };
+  const details = renderToStaticMarkup(<DetailsStep form={form(state)} onCover={() => undefined} onCoverRemove={() => undefined} />);
+  assert.match(details, /<button[^>]*disabled[^>]*>Remove<\/button>/);
+  assert.match(details, /<button[^>]*aria-label="Replace cover image"[^>]*disabled/);
+  assert.doesNotMatch(details, /<textarea[^>]*disabled/);
+  const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
+  assert.match(coin, /<button[^>]*aria-label="Replace logo"[^>]*disabled/);
+});
+
 test("Review lists every group and Launch waits for a finished draft", () => {
   const done = ready();
   assert.deepEqual(issuesOf(done), []);
@@ -231,9 +241,9 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "wallet" }} />);
-  assert.match(text(paid), /Network fees come from your wallet\./);
+  assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
   const blast = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "blast" }} />);
-  assert.doesNotMatch(text(blast), /Network fees come from your wallet/);
+  assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // The rail card holds the money sentence and Launch only: the first buy is Review's row, and no estimate repeats the sentence.
   assert.doesNotMatch(aside, /First buy|≈|<input/);
@@ -270,7 +280,7 @@ test("Launch shows one primary action and one reason line per width: the rail ca
   // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit, never cut or hidden in a title.
   assert.doesNotMatch(review, /Name and ticker/);
   assert.match(review, new RegExp(`<b>Pip</b><span><span class="ticker">\\$${symbol}</span> · Bonding</span>`));
-  assert.doesNotMatch(review, /cr-one-line|title=/);
+  assert.doesNotMatch(review, /cr-one-line|title="(?!Copy publishing wallet address")/);
 });
 
 test("Review identifies every token and pool-fee recipient by wallet", () => {

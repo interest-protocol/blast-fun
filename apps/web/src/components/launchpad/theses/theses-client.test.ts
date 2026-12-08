@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
 import type { PostInput } from "@blast/core/modules/launchpad-social/post-contract.ts";
+import { accountSwitchSignal } from "../../social/account-selection.ts";
 import { publishThesis, readTheses, thesesUrl, type PostCredential } from "./theses-client.ts";
 
 const PROVENANCE = {
@@ -84,11 +85,29 @@ test("a Privy author posts the exact input with the session token and the CSRF c
   assert.deepEqual(outcome, { status: "published", post: COMMUNITY });
   assert.equal(calls[0].url, "/api/launchpad/csrf");
   assert.equal(calls[1].url, "/api/launchpad/theses");
+  assert.equal(calls[0].init?.signal, accountSwitchSignal);
+  assert.equal(calls[1].init?.signal, undefined);
   assert.equal(calls[1].init?.method, "POST");
   assert.equal(calls[1].init?.credentials, "same-origin");
   assert.equal(headers(calls[1]).get("authorization"), "Bearer privy-token");
   assert.equal(headers(calls[1]).get("x-blast-csrf"), "csrf-token");
   assert.deepEqual(body(calls[1]), { input: INPUT });
+});
+
+test("switching accounts while obtaining CSRF cancels before the thesis is submitted", async (t) => {
+  let switched = false;
+  t.mock.getter(accountSwitchSignal, "aborted", () => switched);
+  const calls: string[] = [];
+  const outcome = await publishThesis({
+    input: INPUT, credential: privy, csrf: () => switched ? "csrf" : null,
+    fetcher: async (url) => {
+      calls.push(String(url));
+      switched = true;
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.equal(outcome.status, "cancelled");
+  assert.deepEqual(calls, ["/api/launchpad/csrf"]);
 });
 
 test("a wallet author signs exactly the Wallet Proof challenge for social_post and sends it with the input", async () => {
@@ -146,7 +165,7 @@ test("each refusal says what happened, that nothing was posted, and how to recov
     [refusal(409, "LAUNCHPAD_CONFLICT"), "refused", /Reload.*Nothing was posted/s],
     [refusal(429, "LAUNCHPAD_RATE_LIMITED", { "Retry-After": "120" }), "unavailable", /Too many posts.*120 s.*Nothing was posted/s],
     [refusal(503, "LAUNCHPAD_UNAVAILABLE"), "unavailable", /unavailable.*Nothing was posted/s],
-    [new Error("offline"), "unavailable", /did not complete.*Nothing was posted/s],
+    [new Error("offline"), "unavailable", /could not be confirmed/],
     [Response.json({ requestId: "r", post: { ...COMMUNITY, body: "x\u202Ey" } }, { status: 201 }), "unavailable", /could not be confirmed/],
   ];
   for (const [response, status, message] of cases) {

@@ -8,6 +8,7 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
 import { isWalletRejection, rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
+import { signForActiveAccount } from "../social/account-selection.ts";
 import type { SuiSignInMethod } from "./sign-in-flow";
 
 /** The Slush web wallet's metadata, served by this app (`/api/social/sign-in/slush-metadata`). */
@@ -146,31 +147,53 @@ export async function suiSigningAccount(address: string) {
   return account;
 }
 
+/** Every direct transaction signs with the selected, authorized account. */
+export async function signSessionTransaction(address: string, transaction: string) {
+  const account = await suiSigningAccount(address);
+  return signForActiveAccount(() => socialDAppKit().signTransaction({ account, transaction }));
+}
+
+/** Sign a Blast proof with the exact account chosen in the menu. */
+export async function signSessionMessage(address: string, message: Uint8Array): Promise<string> {
+  const account = await suiSigningAccount(address);
+  return (await signForActiveAccount(() => socialDAppKit().signPersonalMessage({ account, message }))).signature;
+}
+
 /**
  * The selected mainnet wallet connects and signs the challenge as a personal message. The wallet
  * session, not the connection, keeps the user signed in; the connection
  * stays so trades sign without reconnecting, and sign-out drops it
  * (`forgetWalletConnection`).
  */
-export function suiWalletSigner(wallet: UiWallet): WalletSigner {
+export async function connectSuiSignInAccounts(wallet: UiWallet) {
   const kit = socialDAppKit();
-  let account: Awaited<ReturnType<typeof kit.connectWallet>>["accounts"][number] | null = null;
-  return {
-    async connect() {
-      const { accounts } = await kit.connectWallet({ wallet });
-      account = accounts[0] ?? null;
-      if (!account) throw new Error(`${wallet.name} did not share an account.`);
-      rememberWallet(account.address, wallet);
-      return account.address;
-    },
-    async signPersonalMessage(message) {
-      if (!account) throw new Error(`${wallet.name} is not connected.`);
-      const signed = await kit.signPersonalMessage({ account, message: new TextEncoder().encode(message) });
-      return signed.signature;
-    },
-    async disconnect() {
-      account = null;
-      await kit.disconnectWallet();
-    },
-  };
+  const { accounts } = await kit.connectWallet({ wallet });
+  if (!accounts.length) throw new Error(`${wallet.name} did not share an account.`);
+
+  return accounts.map(({ address }) => {
+    function authorizedAccount() {
+      const current = kit.stores.$connection.get();
+      const account = current.wallet && getWalletUniqueIdentifier(current.wallet) === getWalletUniqueIdentifier(wallet)
+        ? current.wallet.accounts.find((candidate) => candidate.address === address)
+        : undefined;
+      if (!current.isConnected || !account) throw new Error(`${wallet.name} no longer shares this account.`);
+      return account;
+    }
+    const signer: WalletSigner = {
+      async connect() {
+        authorizedAccount();
+        return address;
+      },
+      async signPersonalMessage(message) {
+        const signed = await kit.signPersonalMessage({ account: authorizedAccount(), message: new TextEncoder().encode(message) });
+        authorizedAccount();
+        return signed.signature;
+      },
+      remember() { rememberWallet(address, wallet); },
+      async disconnect() {
+        await kit.disconnectWallet();
+      },
+    };
+    return { address, signer };
+  });
 }

@@ -2,17 +2,18 @@ import { readCurrencyRegistration } from "@interest-protocol/blast-sdk";
 import { readLaunchCreation, readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { MIST_PER_SUI, fromBase64, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 import { z } from "zod";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchSigningPublishPlanSchema, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
 import { recordLaunchPublished, requestLaunchStep, type LaunchApiOptions } from "./launch-client.ts";
+import { LaunchFundingError } from "./launch-funding.ts";
 import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -43,6 +44,7 @@ export type LaunchPublishInput = Readonly<{
   version: number;
   creator: string;
   fee: PublishSigner["fee"];
+  launchSuiMist?: bigint;
   sign: PublishSigner["sign"];
   /** The step now running, for the progress sheet. */
   progress(step: LaunchPublishStepKind): void;
@@ -112,8 +114,15 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
   input.api.signal?.throwIfAborted();
   input.progress(step);
   const saved = checkpoint.transactions[step];
-  const existing = saved ? await findTransaction(input.client, saved.digest) : null;
-  const result = existing ?? (await signAndSubmit(input, checkpoint, step, coin));
+  let existing = saved ? await findTransaction(input.client, saved.digest) : null;
+  const result = existing ?? await signAndSubmit(input, checkpoint, step, coin).catch(async (error: unknown) => {
+    // The submitted step can land while its replacement is being priced.
+    if (saved && error instanceof LaunchFundingError) {
+      existing = await findTransaction(input.client, saved.digest);
+      if (existing) return existing;
+    }
+    throw error;
+  });
   return match(result)
     .with({ $kind: "Transaction" }, ({ Transaction: transaction }) => {
       input.onConfirmed?.(step, transaction.digest);
@@ -135,16 +144,16 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, st
 async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
   const prepared = await prepare(input, step, coin);
   input.api.signal?.throwIfAborted();
-  checkpoint.transactions[step] = prepared;
-  saveProgress(input, checkpoint);
   const confirmed = await findTransaction(input.client, prepared.digest);
-  if (confirmed) return confirmed;
   // Only now: a step that already landed has been paid for, so its budget says
   // nothing about the wallet that has to cover the next one.
-  if (prepared.reservationId === undefined) {
-    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)));
+  if (!confirmed && prepared.reservationId === undefined) {
+    await assertGasCovered(input.client, input.creator, Transaction.from(fromBase64(prepared.bytes)), step, input.launchSuiMist);
   }
 
+  checkpoint.transactions[step] = prepared;
+  saveProgress(input, checkpoint);
+  if (confirmed) return confirmed;
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
     unconfirmed: "Blast could not confirm this step.",
@@ -167,7 +176,6 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
   if (code === "draft_conflict") return "This draft changed in another tab. Reload to see the latest version.";
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
-  if (code === "insufficient_gas") return "Add SUI to your wallet, then launch again.";
   if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
   if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
@@ -175,22 +183,14 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
       : "Launching is limited right now. Try again shortly.";
   }
-  if (code === "service_unavailable") return "Launching is temporarily unavailable. Retry in a few minutes.";
+  if (code === "service_unavailable") return "Blast couldn’t prepare this launch step. Try again.";
   return "Launching was refused.";
 }
 
-/**
- * A SUI amount a trader reads at a glance: `1.08`, `12.4`, `150`, `0.0001`.
- * Always rounded up, so the amount shown covers the shortfall, and never to
- * nothing.
- */
-export function shortfallInSui(mist: bigint): string {
-  const digits = mist >= 100n * MIST_PER_SUI ? 0 : mist >= 10n * MIST_PER_SUI ? 1 : mist >= MIST_PER_SUI ? 2 : 4;
-  const scale = 10n ** BigInt(digits);
-  const unit = MIST_PER_SUI / scale;
-  const units = mist / unit + (mist % unit === 0n ? 0n : 1n);
-  const fraction = String(units % scale).padStart(digits, "0").replace(/0+$/, "");
-  return fraction ? `${units / scale}.${fraction}` : String(units / scale);
+function walletSui(client: ClientWithCoreApi, creator: string) {
+  return client.core.getBalance({ owner: creator, coinType: SUI_COIN_TYPE })
+    .then((read) => BigInt(read.balance.balance))
+    .catch(() => null);
 }
 
 /**
@@ -199,18 +199,27 @@ export function shortfallInSui(mist: bigint): string {
  * balance that cannot be read does not stop the launch: the server already
  * built this transaction against the wallet's own coins.
  */
-export async function assertGasCovered(client: ClientWithCoreApi, creator: string, transaction: Transaction): Promise<void> {
+export async function assertGasCovered(client: ClientWithCoreApi, creator: string, transaction: Transaction, step: LaunchPublishStepKind, launch = 0n): Promise<void> {
   const budget = transaction.getData().gasData.budget;
   if (budget === null) return;
-  const owned = await client.core.getBalance({ owner: creator, coinType: SUI_COIN_TYPE })
-    .then((read) => BigInt(read.balance.balance))
-    .catch(() => null);
-  if (owned === null || owned >= BigInt(budget)) return;
-  throw new PublicError(`Add ${shortfallInSui(BigInt(budget) - owned)} SUI to your wallet, then launch again.`, { code: "insufficient_gas" });
+  const owned = await walletSui(client, creator);
+  const gas = launchGasReserve(step, BigInt(budget));
+  if (owned === null || owned >= gas + launch) return;
+  throw new LaunchFundingError(creator, { kind: "gas", balance_mist: String(owned), launch_mist: String(launch), gas_mist: String(gas) });
 }
 
 async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Saved> {
   const response = await requestLaunchStep(input.api, input.draftId, input.version, input.creator, step, coin, input.fee);
+  if (response.status === "refused" && response.code === "insufficient_gas") {
+    const parsed = launchFundingSchema.safeParse(response.error.funding);
+    const funding = parsed.success ? parsed.data : { kind: "gas" as const, gas_mist: null, launch_mist: "0", balance_mist: null };
+    if (step === "publish_coin" && input.fee === "wallet" && funding.kind === "gas" && !parsed.success) {
+      funding.gas_mist = String(launchGasReserve(step, 0n));
+      funding.launch_mist = String(input.launchSuiMist ?? 0n);
+    }
+    if (funding.balance_mist === null) funding.balance_mist = (await walletSui(input.client, input.creator))?.toString() ?? null;
+    throw new LaunchFundingError(input.creator, funding, response.requestId);
+  }
   const plan = match(response)
     .with({ status: "ok" }, ({ body }) => {
       const parsed = launchSigningPublishPlanSchema.safeParse(body);

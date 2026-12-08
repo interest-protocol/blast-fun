@@ -3,9 +3,9 @@ import test from "node:test";
 
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
+import { toBase64 } from "@mysten/sui/utils";
 
-import { assertGasCovered, refusalMessage, shortfallInSui } from "./launch-publish-flow.ts";
+import { assertGasCovered, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
 
@@ -30,40 +30,27 @@ function wallet(balance: bigint | Error): ClientWithCoreApi {
   } as unknown as ClientWithCoreApi;
 }
 
-test("a SUI shortfall reads at a glance, is rounded up, and never shows as nothing", () => {
-  assert.equal(shortfallInSui(1_080_000_000n), "1.08");
-  assert.equal(shortfallInSui(12_400_000_000n), "12.4");
-  assert.equal(shortfallInSui(150_000_000_000n), "150");
-  assert.equal(shortfallInSui(MIST_PER_SUI), "1");
-  // Rounded up, so adding the amount shown always covers the shortfall.
-  assert.equal(shortfallInSui(1_085_000_000n), "1.09");
-  assert.equal(shortfallInSui(12_410_000_000n), "12.5");
-  // A single MIST is still an amount, never "0".
-  assert.equal(shortfallInSui(1n), "0.0001");
-});
-
 test("a wallet short of the launch's network fee is told the amount before anything is signed", async () => {
   const budget = 1_080_000_000n;
 
   await assert.rejects(
-    assertGasCovered(wallet(0n), CREATOR, planned(budget)),
-    { message: "Add 1.08 SUI to your wallet, then launch again. Code: insufficient_gas." },
+    assertGasCovered(wallet(0n), CREATOR, planned(budget), "publish_coin"),
+    { deposit: { address: CREATOR, title: "Deposit 2 SUI", quoted: true }, message: "You have 0 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
   );
   await assert.rejects(
-    assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget)),
-    { message: "Add 0.08 SUI to your wallet, then launch again. Code: insufficient_gas." },
+    assertGasCovered(wallet(1_000_000_000n), CREATOR, planned(budget), "publish_coin"),
+    { deposit: { address: CREATOR, title: "Deposit 1 SUI", quoted: true }, message: "You have 1 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas." },
   );
 
   // Enough, exactly enough, no budget to check, and a balance that cannot be
   // read all let the launch go on: the server built this against the same coins.
-  await assertGasCovered(wallet(2_000_000_000n), CREATOR, planned(budget));
-  await assertGasCovered(wallet(budget), CREATOR, planned(budget));
-  await assertGasCovered(wallet(0n), CREATOR, planned(null));
-  await assertGasCovered(wallet(new Error("fullnode unavailable")), CREATOR, planned(budget));
+  await assertGasCovered(wallet(2_000_000_000n), CREATOR, planned(budget), "publish_coin");
+  await assertGasCovered(wallet(budget), CREATOR, planned(budget), "create_launch");
+  await assertGasCovered(wallet(0n), CREATOR, planned(null), "publish_coin");
+  await assertGasCovered(wallet(new Error("fullnode unavailable")), CREATOR, planned(budget), "publish_coin");
 });
 
 test("a refused launch step says what happened and what to do, and never credits Blast with the fee", () => {
-  assert.equal(refusalMessage("insufficient_gas", {}), "Add SUI to your wallet, then launch again.");
   assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
   assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
   assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");

@@ -91,10 +91,14 @@ export function CreateReview({ state, onPublish }: Readonly<{ state: CreateState
   };
   const publishing = state.publishProgress !== null || state.publishError !== null || state.publishLocked || state.publishedPresaleId !== null;
   return (
-    <Sheet className={cx("cr-sheet")} hasCta labelledBy="cr-review-title" onRequestClose={close} open={state.reviewOpen && publishing}>
-      <SheetClose onClick={close} />
-      {publishing ? <CreatePublishProgress onRetry={onPublish} state={state} /> : null}
-    </Sheet>
+    <>
+      {state.publishLocked && !state.reviewOpen && onPublish &&
+        <Button onClick={() => createStore.set({ reviewOpen: true })}>View publishing progress</Button>}
+      <Sheet className={cx("cr-sheet")} hasCta labelledBy="cr-review-title" onRequestClose={close} open={state.reviewOpen && publishing}>
+        <SheetClose onClick={close} />
+        {publishing ? <CreatePublishProgress onRetry={onPublish} state={state} /> : null}
+      </Sheet>
+    </>
   );
 }
 

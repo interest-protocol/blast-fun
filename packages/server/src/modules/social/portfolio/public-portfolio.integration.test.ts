@@ -161,7 +161,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
     const replicaDb = autocommitReader(replica, "social", { prepare: true });
     const publicRoute = createSocialPublicPortfolioRoute({ kit, database: () => replicaDb, now: () => NOW });
     const webDb = autocommitReader(web, "social", { prepare: true });
-    const ownRoute = createSocialPortfolioRoute({ kit, wallets: accounts, database: () => webDb, now: () => NOW });
+    const ownRoute = createSocialPortfolioRoute({ kit, wallets: accounts, activeWallet: async () => KAI_EMBEDDED, database: () => webDb, now: () => NOW });
     const settingsRoute = createSocialSettingsRoute({ kit });
     await run({
       admin,

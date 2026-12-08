@@ -56,7 +56,6 @@ export function useAccountWallets() {
   const otherSession: AccountSession = activeSession === "wallet" ? "privy" : "wallet";
   return {
     activeSession,
-    activeScope: walletIdentityScope(viewer),
     activeToken: viewer.getAccessToken ?? walletCookie,
     otherSession,
     otherScope: walletIdentityScope({ sessionIdentity: otherSession === "privy" ? privy.user?.id : "wallet", callsign: null }),

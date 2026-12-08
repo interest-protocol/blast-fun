@@ -26,7 +26,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { CoinsHost } from "#web/components/social/coins/CoinsHost.tsx";
 import { coinIdentity, sectionData } from "../coin/coin-view";
-import { CoinTradeSignerProvider } from "./CoinTradeSignerProvider";
+import { LaunchpadWalletSignerProvider } from "../transaction/LaunchpadWalletSignerProvider";
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { ActionController } from "../transaction/controller";
 import { useCurvePayment } from "./CurvePayment";
@@ -107,7 +107,7 @@ function ConnectedExecution({
   if (!active && target) setActive(target);
   const execution = { target, enabled, fallback: children, setActive };
   return (
-    <CoinTradeSignerProvider
+    <LaunchpadWalletSignerProvider
       privyAppId={connection.privyAppId}
       nonce={connection.nonce}
       network={config.network}
@@ -133,7 +133,7 @@ function ConnectedExecution({
       ) : (
         children
       )}
-    </CoinTradeSignerProvider>
+    </LaunchpadWalletSignerProvider>
   );
 }
 
@@ -342,7 +342,7 @@ export function StandaloneCurveTrade({
 }>) {
   const chain = useLaunchpadChain(config);
   return (
-    <CoinTradeSignerProvider
+    <LaunchpadWalletSignerProvider
       privyAppId={connection.privyAppId}
       nonce={connection.nonce}
       network={config.network}
@@ -350,7 +350,7 @@ export function StandaloneCurveTrade({
       <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate}>
         <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} />
       </CurveTradeProvider>
-    </CoinTradeSignerProvider>
+    </LaunchpadWalletSignerProvider>
   );
 }
 

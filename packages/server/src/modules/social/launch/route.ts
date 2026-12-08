@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import {
@@ -21,10 +21,16 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { CREATE_DRAFT_ID_PATTERN } from "@blast/core/modules/social/contracts/create.ts";
 import {
+  INITIAL_LAUNCH_GAS_RESERVE_MIST,
   LAUNCH_RECIPIENT_CAPABILITY,
+  LAUNCH_DRAFT_GENERATION_CAPABILITY,
+  LAUNCH_DRAFT_RECOVERY_CAPABILITY,
+  launchCreationStampSchema,
+  launchGasReserve,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
   LAUNCH_PUBLISH_STEPS,
+  launchShowImagesSchema,
   SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE,
   SOCIAL_LAUNCH_DRAFT_COVER_ROUTE,
   SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE,
@@ -34,25 +40,27 @@ import {
   SOCIAL_LAUNCH_DRAFT_READ_ROUTE,
   SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE,
   SOCIAL_LAUNCH_DRAFTS_ROUTE,
+  type LaunchFunding,
   type LaunchDraftList,
   type LaunchDraftResponse,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
   type LaunchPublishStep,
 } from "@blast/core/modules/social/contracts/launch.ts";
-import { launchArguments, launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
+import { launchArguments, launchOwnSui, launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
-import { CREATE_LOGO_FOLDER, CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
-import type { CreateLogoStore } from "@blast/server/modules/social/create/route.ts";
+import { CREATE_LOGO_IMAGE } from "@blast/server/modules/social/create/logo.ts";
+import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { ACCOUNT_COMMITMENT_BYTES } from "@blast/server/modules/social/creator-claims/commitment.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchStepTransaction } from "@blast/server/modules/social/launch/chain.ts";
 import type { MemeBytecodeInput, MemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import {
+  abandonLaunchDraft,
   changeLaunchFirstBuy,
   deleteLaunchDraft,
   listLaunchDrafts,
@@ -67,12 +75,13 @@ import {
   type LaunchStepPlan,
   setLaunchCover,
   setLaunchLogo,
+  type LaunchCoverChange,
   type LaunchDraftRow,
 } from "@blast/server/modules/social/launch/store.ts";
-import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
-import { SALE_COVER_IMAGE, draftCoverFolder, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
+import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
+import { draftLogoFolder, launchDraftCoverFolder, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
@@ -83,7 +92,8 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** The released mainnet deployment launches are built against, or null before one exists. */
   deployment: () => BlastDeployment | null;
   canPublish: (deployment: BlastDeployment, venue: LaunchVenue) => Promise<boolean>;
-  logoStore: () => CreateLogoStore | null;
+  logoStore: () => (LaunchAssetStore & LaunchAssetRemover) | null;
+  reserveMediaCleanup?: ReserveMediaCleanup;
   coverStore: () => SaleCoverStore | null;
   template: MemeTemplate | null;
   /** The account's wallet addresses (the publishing wallet must be one of them). */
@@ -150,6 +160,25 @@ function exactKeys(body: Record<string, unknown>, required: readonly string[], o
 }
 
 const versionOf = (value: unknown): number => socialInput(z.number().int().min(0).max(2_147_483_647), value);
+
+/**
+ * A 128-bit content fingerprint followed by a fresh 128-bit suffix fits the
+ * existing hex key format. Compare the fingerprint only with the object the
+ * draft already references. Reusing an unattached key would race deletion.
+ */
+function draftImageKeyPrefix(folder: string, bytes: Buffer): string {
+  return `${folder}/${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}`;
+}
+
+function newDraftImageKey(prefix: string): string {
+  return `${prefix}${randomBytes(16).toString("hex")}.webp`;
+}
+
+function mediaVersionOf(request: Request): number | null {
+  const value = new URL(request.url).searchParams.get("version");
+  if (value === null) return null;
+  return versionOf(Number(socialInput(z.string().regex(/^[1-9]\d{0,9}$/), value)));
+}
 
 function draftOf(value: unknown): LaunchDraft {
   try {
@@ -225,18 +254,16 @@ function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readon
   return [gas, { coinType: quote, amount: quote === sui ? fee + firstBuy : firstBuy, code: "insufficient_first_buy" }];
 }
 
-/** The steps from this one on, whose network fee the same wallet pays. */
-const stepsLeft = (step: (typeof LAUNCH_PUBLISH_STEPS)[number]): bigint =>
-  BigInt(LAUNCH_PUBLISH_STEPS.length - LAUNCH_PUBLISH_STEPS.indexOf(step));
+function fundingRefusal(balance: bigint | null, gas: bigint | null, launch: bigint, kind: LaunchFunding["kind"] = "gas"): SocialRouteError {
+  const funding: LaunchFunding = { kind, balance_mist: balance?.toString() ?? null, gas_mist: gas?.toString() ?? null, launch_mist: launch.toString() };
+  return new SocialRouteError("insufficient_gas", { extra: { funding } });
+}
 
-/**
- * What the launch itself spends in SUI. The needs above are cumulative in one
- * coin — the first buy's entry already carries the fee — so this is the last
- * SUI entry, not the sum of them.
- */
-function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
-  const sui = normalizeStructTag(SUI_COIN_TYPE);
-  return launchOwnNeeds(draft, rules).findLast((need) => need.coinType === sui)?.amount ?? 0n;
+/** When the creation fee itself blocks a build, keep the full reserve until the node can price the step. */
+function creationFundingRefusal(balance: bigint | null, fee: "wallet" | "sponsored", draft: LaunchDraft, rules: LaunchRules): SocialRouteError {
+  const launch = launchOwnSui(draft, rules);
+  return fee === "wallet" ? fundingRefusal(balance, INITIAL_LAUNCH_GAS_RESERVE_MIST, launch)
+    : fundingRefusal(balance, null, launch, "creation_fee");
 }
 
 /**
@@ -246,24 +273,20 @@ function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
  * `create_launch` — a published coin that cannot launch, which is the whole
  * failure this route is meant to prevent.
  *
- * The only gas figure we have is the one the node priced for the step in hand,
- * so the steps after it are reserved at that same figure. We expect that to
- * overestimate them — publishing the coin package is the dearest of the three
- * — but the three budgets are unmeasured, so treat it as an assumption, not a
- * fact. Erring high is the safe direction either way: the answer is "add SUI",
- * which a creator can act on, while erring low costs them a coin they cannot
- * launch. A budget the step did not carry, and a balance the node would not
- * give us, never block a launch.
+ * New coins keep the 2 SUI launch reserve or the node's higher budget.
+ * A resumed launch reserves only the remaining steps at the current quote.
  */
 function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: string, held: ReadonlyMap<string, bigint | null>, draft: LaunchDraft, rules: LaunchRules): void {
   const balance = held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null;
   const budget = Transaction.from(pinned).getData().gasData.budget;
   if (balance === null || !budget) return;
-  if (balance >= launchOwnSui(draft, rules) + BigInt(budget) * stepsLeft(step)) return;
+  const gas = launchGasReserve(step, BigInt(budget));
+  const launch = launchOwnSui(draft, rules);
+  if (balance >= launch + gas) return;
   // Its own outcome, because this one is the deliberate overestimate: an
   // operator can see how often it fires without reading it as the fee check.
   recordMetric("social.launch", { operation: "publish", outcome: "insufficient_gas_reserve" });
-  throw new SocialRouteError("insufficient_gas");
+  throw fundingRefusal(balance, gas, launch);
 }
 
 /**
@@ -298,16 +321,20 @@ function rpcStatusCode(error: SimulationError): string | null {
  * the creator, so it is rethrown and still answers 503 with a `Retry-After` —
  * an outage must stay loud (docs/errors.md). No cause reaches the body.
  */
-function walletBuildRefusal(error: unknown): never {
+function walletBuildRefusal(error: unknown, gasRefusal: (budget: bigint | null) => SocialRouteError, creator: string): never {
   if (error instanceof SimulationError) {
     const detail = `${error.message} ${error.executionError?.message ?? ""}`;
     const shortOfSui = SHORT_OF_SUI.test(detail);
     // `executionError` means the node ran it and the chain refused it.
-    if (error.executionError) throw new SocialRouteError(shortOfSui ? "insufficient_gas" : "dry_run_failed");
+    if (error.executionError) throw shortOfSui ? gasRefusal(null) : new SocialRouteError("dry_run_failed");
     // It never ran: only the node refusing this request over the creator's own
     // balance is theirs to fix. A malformed transaction is our bug, and a
     // transport or server fault is the node's; both stay 503.
-    if (shortOfSui && rpcStatusCode(error) === GRPC_CALLER_FAULT) throw new SocialRouteError("insufficient_gas");
+    if (shortOfSui && rpcStatusCode(error) === GRPC_CALLER_FAULT) {
+      // Only accept the node's gas-selection budget for this signer; never echo RPC text.
+      const quote = /for account (0x[0-9a-f]{1,64}) to satisfy required budget ([1-9]\d{0,19})\.?$/i.exec(error.message);
+      throw gasRefusal(quote && normalizeSuiAddress(quote[1]!) === creator ? BigInt(quote[2]!) : null);
+    }
   }
   throw error;
 }
@@ -326,9 +353,9 @@ function walletBuildRefusal(error: unknown): never {
  * ([errors](../../../../../../docs/errors.md#backend-convention)). No cause
  * reaches the body.
  */
-function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, error: unknown): never {
+function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored", error: unknown, gasRefusal: (budget: bigint | null) => SocialRouteError): never {
   const short = shortOfOwnCoin(error);
-  if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) walletBuildRefusal(error);
+  if (!short?.coinType || (short.owner !== null && normalizeSuiAddress(short.owner) !== creator)) walletBuildRefusal(error, gasRefusal, creator);
   const coinType = normalizeStructTag(short.coinType);
   const inCoin = launchOwnNeeds(draft, rules).filter((candidate) => candidate.coinType === coinType && candidate.amount > 0n);
   // The smallest amount the wallet cannot cover, when the SDK said what it
@@ -343,9 +370,19 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   // covers every amount the launch models: the transaction asked for more than
   // we know of, so there is nothing to tell the creator to lower.
   const code = need?.code ?? (coinType === normalizeStructTag(SUI_COIN_TYPE) ? "insufficient_gas" : null);
-  if (!code) walletBuildRefusal(error);
+  if (!code) walletBuildRefusal(error, gasRefusal, creator);
   recordMetric("social.launch", { operation: "publish", outcome: code });
+  if (need?.code === "insufficient_gas") throw creationFundingRefusal(available, fee, draft, rules);
+  if (code === "insufficient_gas") throw gasRefusal(null);
   throw new SocialRouteError(code);
+}
+
+function firstStepForReopening(row: LaunchDraftRow) {
+  const publication = row.publication;
+  const saved = publication?.steps.publish_coin;
+  if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null
+    || publication.steps.register_currency || publication.steps.create_launch) return null;
+  return { saved, creator: publication.creator };
 }
 
 /**
@@ -376,13 +413,16 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  async function respond(row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
+  async function respond(context: Context, row: LaunchDraftRow, known?: LaunchRules): Promise<LaunchDraftResponse> {
     const current = known ?? await rules();
     const draft = storedDraftOf(row.body, current);
+    const { searchParams } = new URL(context.request.url);
     return {
       draft_id: row.draftId,
       version: row.version,
       created_at_ms: row.createdAtMs,
+      ...(searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1" ? { creation_stamp: row.creationStamp } : {}),
+      ...(searchParams.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1" && firstStepForReopening(row) ? { can_request_edit: true } : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -394,27 +434,32 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     };
   }
 
-  async function ownedDraft(context: Context): Promise<LaunchDraftRow> {
-    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request)));
+  async function ownedDraft(context: Context, includeAbandoned = false): Promise<LaunchDraftRow> {
+    const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request), includeAbandoned));
     if (!row) throw new SocialRouteError("not_found");
     return row;
   }
 
-  async function removeReplaced(replaced: StoredCover | null, current: StoredCover | null): Promise<void> {
-    if (!replaced || replaced.key === current?.key) return;
-    try {
-      const store = dependencies.coverStore();
-      if (!store) throw new Error("no store");
-      await store.remove(replaced.url);
-    } catch {
-      recordMetric("social.launch", { operation: "cover_remove", outcome: "failed" });
-    }
+  async function requireMediaVersion(context: Context, row: LaunchDraftRow, version: number): Promise<void> {
+    if (row.coinType !== null || row.publication !== null) throw new SocialRouteError("draft_published");
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
   }
 
-  async function coverChange(context: Context, accountId: string, draftId: string, cover: StoredCover | null) {
-    const changed = await context.transaction((social) => setLaunchCover(social, accountId, draftId, cover, supportsCreatorRecipient(context.request)), { label: "social.launch_cover" });
-    if (!changed) throw new SocialRouteError("not_found");
-    return changed;
+  function cleanMedia(context: Context) {
+    return scheduleRetiredLaunchMedia(context, dependencies.logoStore(), dependencies.coverStore(), dependencies.reserveMediaCleanup);
+  }
+
+  async function coverChange(context: Context, accountId: string, draftId: string, change: LaunchCoverChange, version: number) {
+    const changed = await context.transaction(async (social) => {
+      const outcome = await setLaunchCover(social, accountId, draftId, change, supportsCreatorRecipient(context.request), version);
+      if (outcome.kind !== "changed" && change.kind === "upload") await retireRefusedLaunchMedia(social, draftId, "cover", change.cover.url);
+      return outcome;
+    }, { label: "social.launch_cover" });
+    if (changed.kind === "changed") return changed;
+    if (change.kind === "upload") await cleanMedia(context);
+    if (changed.kind === "not_found") throw new SocialRouteError("not_found");
+    if (changed.kind === "published") throw new SocialRouteError("draft_published");
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, changed.stored) } });
   }
 
   /** Name, ticker, line and tagline are public on-chain or on the page: none may hold a blocked term. */
@@ -424,24 +469,23 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     }
   }
 
-  async function editAfterFailure(context: Context, version: number): Promise<LaunchDraftResponse> {
+  async function editAfterFailure(context: Context, version: number, creationStamp?: string): Promise<LaunchDraftResponse> {
     const row = await ownedDraft(context);
-    if (!row.publication && row.publishedLaunchId === null) return respond(row);
-    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
-    const publication = row.publication;
-    const saved = publication?.steps.publish_coin;
-    if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null || publication.steps.register_currency || publication.steps.create_launch) {
-      throw new SocialRouteError("draft_published");
-    }
+    if (creationStamp !== undefined && creationStamp !== row.creationStamp) throw new SocialRouteError("draft_conflict");
+    if (!row.publication && row.publishedLaunchId === null) return respond(context, row);
+    if (row.version !== version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
+    const first = firstStepForReopening(row);
+    if (!first) throw new SocialRouteError("draft_published");
+    const { saved, creator } = first;
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    const status = await dependencies.publicationStatus(saved, publication.creator, accountKey, true);
+    const status = await dependencies.publicationStatus(saved, creator, accountKey, true);
     if (status !== "failed") throw new SocialRouteError("draft_published");
     const reopened = await context.transaction(
-      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved),
+      (social) => reopenLaunchDraft(social, context.account!.account_id, row.draftId, version, saved, row.creationStamp, LAUNCH_DRAFT_LIMIT),
       { label: "social.launch_reopen" },
     );
-    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
-    return respond(reopened);
+    if (!reopened) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
+    return respond(context, reopened);
   }
 
   /**
@@ -465,12 +509,27 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const creation = stored.publication.steps.create_launch ?? null;
     if (creation && !(await creationSpent(context, stored, creation))) return null;
     const changed = await context.transaction(
-      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation),
+      (social) => changeLaunchFirstBuy(social, context.account!.account_id, stored.draftId, version, draft.first_buy, creation, stored.creationStamp),
       { label: "social.launch_first_buy" },
     );
-    if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(await ownedDraft(context)) } });
+    if (!changed) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, await ownedDraft(context)) } });
     recordMetric("social.launch", { operation: "save", outcome: "first_buy_changed" });
-    return respond(changed, rulesNow);
+    return respond(context, changed, rulesNow);
+  }
+
+  async function respondToSaveConflict(context: Context, stored: LaunchDraftRow, version: number, draft: LaunchDraft, ordinarySave: boolean, creationStamp?: string): Promise<LaunchDraftResponse> {
+    if (creationStamp !== undefined && creationStamp !== stored.creationStamp) {
+      throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
+    }
+    // Equal text alone cannot confirm a reset receipt or an image change.
+    if (ordinarySave && sameLaunchDraft(storedDraftOf(stored.body, await rules()), draft)) return respond(context, stored);
+    if (stored.coinType !== null || stored.publication !== null) {
+      const rescued = ordinarySave ? await changedFirstBuy(context, stored, version, draft) : null;
+      if (rescued) return rescued;
+      if (stored.version === version || stored.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
+    }
+    recordMetric("social.launch", { operation: "save", outcome: "conflict" });
+    throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
   }
 
   /**
@@ -527,7 +586,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * read, so `assertGasReserved` weighs the step's own gas against the same
    * balance without reading it again.
    */
-  async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored"): Promise<ReadonlyMap<string, bigint | null>> {
+  async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored", step: LaunchPublishStep["kind"]): Promise<ReadonlyMap<string, bigint | null>> {
     const read = dependencies.ownedBalance;
     if (!read) return new Map();
     const needs = launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
@@ -538,12 +597,20 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const coins = [...new Set([...needs.map(({ coinType }) => coinType), ...(fee === "wallet" ? [normalizeStructTag(SUI_COIN_TYPE)] : [])])];
     const held = new Map(await Promise.all(coins.map(async (coinType) =>
       [coinType, await read(creator, coinType, context.request.signal).catch(() => null)] as const)));
+    const balance = held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null;
+    const startingGas = fee === "wallet" && step === "publish_coin" ? launchGasReserve(step, 0n) : 0n;
+    const launch = launchOwnSui(draft, rules);
+    if (startingGas > 0n && balance !== null && balance < startingGas + BigInt(rules.creation_fee)) {
+      throw fundingRefusal(balance, startingGas, launch);
+    }
     for (const { coinType, amount, code } of needs) {
       const balance = held.get(coinType) ?? null;
       if (balance === null || balance >= amount) continue;
       recordMetric("social.launch", { operation: "publish", outcome: code });
+      if (code === "insufficient_gas") throw creationFundingRefusal(balance, fee, draft, rules);
       throw new SocialRouteError(code);
     }
+    if (startingGas > 0n && balance !== null && balance < launch + startingGas) throw fundingRefusal(balance, startingGas, launch);
     return held;
   }
 
@@ -591,7 +658,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * reservation was dropped cost the creator the launch.
    */
   async function stepPersisted(context: Context, proposed: LaunchStepPlan, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<boolean> {
-    return ownedDraft(context).then(
+    return ownedDraft(context, true).then(
       (row) => row.publication?.steps[step]?.digest === proposed.digest,
       (error: unknown) => !(error instanceof SocialRouteError && error.code === "not_found"));
   }
@@ -679,7 +746,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   }
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
-    const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, error);
+    const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, fee, error, (budget) =>
+      fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), launchOwnSui(draft, rules)));
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction).catch(refusal);
       assertGasReserved(step, pinned.transaction, held, draft, rules);
@@ -712,56 +780,56 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
     draft: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_READ_ROUTE, bucket: "social_read" }, async (context) => {
-        const body = await timed("social.launch", async () => respond(await ownedDraft(context)), { operation: "read" }, { sampleRate: 0.1 });
+        const body = await timed("social.launch", async () => respond(context, await ownedDraft(context)), { operation: "read" }, { sampleRate: 0.1 });
         return context.json(body);
       }),
 
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_SAVE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
-        if (body.edit_after_failure === true) {
-          exactKeys(body, ["version", "edit_after_failure"]);
-          return context.json(await editAfterFailure(context, versionOf(body.version)));
+        if (body.abandon === true) {
+          exactKeys(body, ["abandon"], ["creation_stamp"]);
+          const stamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
+          await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+          return context.json({ abandoned: true as const });
         }
-        exactKeys(body, ["version", "draft"]);
+        if (body.edit_after_failure === true) {
+          exactKeys(body, ["version", "edit_after_failure"], ["creation_stamp"]);
+          return context.json(await editAfterFailure(context, versionOf(body.version), socialInput(launchCreationStampSchema.optional(), body.creation_stamp)));
+        }
+        exactKeys(body, ["version", "draft"], ["show_images", "reset_receipt", "after_reset", "creation_stamp"]);
         const version = versionOf(body.version);
         const draft = draftOf(body.draft);
+        const showImages = body.show_images === undefined ? undefined : socialInput(launchShowImagesSchema, body.show_images);
+        const resetReceipt = socialInput(z.uuid().optional(), body.reset_receipt);
+        const afterReset = socialInput(z.uuid().optional(), body.after_reset);
+        const creationStamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
+        if (version === 0 ? (showImages || creationStamp) : ((showImages || resetReceipt || afterReset) && !creationStamp)) {
+          throw new SocialRouteError("invalid_request");
+        }
         const supportsRecipient = supportsCreatorRecipient(context.request);
         if (draft.creator_fee_recipient !== undefined && !supportsRecipient) throw new SocialRouteError("invalid_request");
         const accountId = context.account!.account_id;
         const answer = await timed("social.launch", async () => {
           const outcome = await context.transaction(
-            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient }),
+            (social) => saveLaunchDraft(social, { accountId, draftId, version, draft, limit: LAUNCH_DRAFT_LIMIT, supportsRecipient, showImages, resetReceipt, afterReset, creationStamp }),
             { label: "social.launch_save" },
           );
           if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
-          if (outcome.kind === "conflict") {
-            // The stored draft is already what was asked for, whether it is
-            // publishing or not: answering it keeps a retry or a second tab
-            // from asking again for a write that would change nothing.
-            if (sameLaunchDraft(storedDraftOf(outcome.stored.body, await rules()), draft)) return { status: 200, body: await respond(outcome.stored) };
-            if (outcome.stored.coinType !== null || outcome.stored.publication !== null) {
-              const rescued = await changedFirstBuy(context, outcome.stored, version, draft);
-              if (rescued) return { status: 200, body: rescued };
-              // A draft that moved on is a conflict, so the tab adopts it
-              // rather than asking for the same stale version again.
-              if (outcome.stored.version !== version && outcome.stored.publishedLaunchId === null) {
-                recordMetric("social.launch", { operation: "save", outcome: "conflict" });
-                throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
-              }
-              throw new SocialRouteError("draft_published");
-            }
-            recordMetric("social.launch", { operation: "save", outcome: "conflict" });
-            throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(outcome.stored) } });
-          }
-          return { status: version === 0 ? 201 : 200, body: await respond(outcome.row) };
+          if (outcome.kind === "conflict") return {
+            status: 200,
+            body: await respondToSaveConflict(context, outcome.stored, version, draft, !(showImages || resetReceipt || afterReset), creationStamp),
+          };
+          if (showImages) await cleanMedia(context);
+          return { status: version === 0 && !afterReset ? 201 : 200, body: await respond(context, outcome.row) };
         }, { operation: version === 0 ? "create" : "save" });
         return context.json(answer.body, answer.status);
       }),
 
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_DELETE_ROUTE, bucket: "social_create" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId, supportsCreatorRecipient(context.request)), { label: "social.launch_delete" }), { operation: "delete" });
+        const deleted = await timed("social.launch", () => context.transaction((social) => deleteLaunchDraft(social, context.account!.account_id, draftId, supportsCreatorRecipient(context.request)), { label: "social.launch_delete" }), { operation: "delete" });
+        if (deleted) await cleanMedia(context);
         return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store", "X-Request-ID": context.requestId } });
       }),
     }),
@@ -769,58 +837,89 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     logo: Object.freeze({
       PUT: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
+        const existing = await ownedDraft(context);
+        const version = mediaVersionOf(context.request) ?? existing.version;
+        await requireMediaVersion(context, existing, version);
         const store = dependencies.logoStore();
         if (!store) throw new SocialRouteError("logo_upload_unavailable");
         const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
         const bytes = await readSocialBody(context.request, CREATE_LOGO_IMAGE.maxBytes);
         const accountId = context.account!.account_id;
-        const existing = await ownedDraft(context);
-        if (existing.coinType !== null || existing.publication !== null) throw new SocialRouteError("draft_published");
         const row = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
-          const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
+          const folder = draftLogoFolder(draftId);
+          const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
+          const current = existing.logoUrl ?? existing.detachedLogoUrl;
+          const reused = current?.split("/").at(-1)?.startsWith(prefix.slice(folder.length + 1)) === true;
+          const url = reused ? current : await storeSquareImage(store, folder, sanitized, newDraftImageKey(prefix));
           if (!url) throw new SocialRouteError("logo_upload_unavailable");
-          return context.transaction((social) => setLaunchLogo(social, accountId, draftId, url, supportsCreatorRecipient(context.request)), { label: "social.launch_logo" });
+          return context.transaction(async (social) => {
+            const changed = await setLaunchLogo(social, {
+              accountId, draftId, url, version, supportsRecipient: supportsCreatorRecipient(context.request),
+              source: reused ? "reuse" : "upload", creationStamp: existing.creationStamp,
+            });
+            if (!changed && !reused) await retireRefusedLaunchMedia(social, draftId, "logo", url);
+            return changed;
+          }, { label: "social.launch_logo" });
         }, { operation: "logo" });
-        if (!row) throw new SocialRouteError("draft_published");
-        return context.json(await respond(row));
+        await cleanMedia(context);
+        if (!row) {
+          const stored = await ownedDraft(context);
+          await requireMediaVersion(context, stored, version);
+          throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, stored) } });
+        }
+        return context.json(await respond(context, row));
       }),
     }),
 
     cover: Object.freeze({
       POST: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
+        const existing = await ownedDraft(context);
+        const version = mediaVersionOf(context.request) ?? existing.version;
+        await requireMediaVersion(context, existing, version);
         const store = dependencies.coverStore();
         if (!store) throw new SocialRouteError("cover_upload_unavailable");
         const upload = await readCoverUpload(context.request);
         const accountId = context.account!.account_id;
-        await ownedDraft(context);
         const changed = await timed("social.launch", async () => {
           const sanitized = await sanitizeSquareImage(upload.bytes, upload.declared, SALE_COVER_IMAGE);
           if (!sanitized.ok) throw new SocialRouteError("invalid_cover", { extra: { reason: sanitized.reason } });
-          const cover = await storeCover(store, draftCoverFolder(draftId), sanitized);
+          const folder = launchDraftCoverFolder(draftId);
+          const prefix = draftImageKeyPrefix(folder, sanitized.bytes);
+          const current = existing.cover;
+          if (current?.key.startsWith(prefix)) {
+            return coverChange(context, accountId, draftId, {
+              kind: "reuse", cover: { ...current, source: sanitized.source }, creationStamp: existing.creationStamp,
+            }, version);
+          }
+          const cover = await storeCover(store, folder, sanitized, newDraftImageKey(prefix));
           if (!cover) throw new SocialRouteError("cover_upload_unavailable");
-          return coverChange(context, accountId, draftId, cover);
+          return coverChange(context, accountId, draftId, { kind: "upload", cover, creationStamp: existing.creationStamp }, version);
         }, { operation: "cover" });
-        await removeReplaced(changed.replaced, changed.row.cover);
-        return context.json(await respond(changed.row));
+        await cleanMedia(context);
+        return context.json(await respond(context, changed.row));
       }),
       DELETE: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, null), { operation: "cover_delete" });
-        await removeReplaced(changed.replaced, null);
-        return context.json(await respond(changed.row));
+        const version = mediaVersionOf(context.request) ?? (await ownedDraft(context)).version;
+        const changed = await timed("social.launch", () => coverChange(context, context.account!.account_id, draftId, { kind: "remove" }, version), { operation: "cover_delete" });
+        await cleanMedia(context);
+        return context.json(await respond(context, changed.row));
       }),
     }),
 
     published: Object.freeze({
       POST: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFT_PUBLISHED_ROUTE, bucket: "social_create" }, async (context) => {
-        const row = await ownedDraft(context);
+        const row = await ownedDraft(context, true);
         const body = await readJson(context.request, 1_024);
         exactKeys(body, ["launch_id"]);
         const launchId = socialInput(z.string().regex(SUI_OBJECT_ID_PATTERN), body.launch_id);
-        if (row.publishedLaunchId === launchId) return context.json(await respond(row));
+        if (row.publishedLaunchId === launchId) {
+          await cleanMedia(context);
+          return context.json(await respond(context, row));
+        }
         if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         if (row.coinType === null || row.publication === null) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1 } });
         if (row.creatorX) {
@@ -836,7 +935,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
-        return context.json(await respond(outcome.row));
+        await cleanMedia(context);
+        return context.json(await respond(context, outcome.row));
       }),
     }),
 
@@ -850,7 +950,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         // A draft part-published before the creator-pays ruling keeps the fee it
         // started with, so its remaining steps are not locked out as `draft_published`.
         const requestedFee = socialInput(z.enum(["wallet", "sponsored"]).optional(), body.fee) ?? "wallet";
-        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(row) } });
+        if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const deployment = dependencies.deployment();
         if (!deployment || !dependencies.template) throw new SocialRouteError("publish_unavailable", { extra: { reasons: [deployment ? "template_unavailable" : "launchpad_not_deployed"] } });
         const accountId = context.account!.account_id;
@@ -866,7 +966,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (reusable) return context.json(reusable);
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
-        const held = await assertLaunchAffordable(context, draft, current, creator, fee);
+        const held = await assertLaunchAffordable(context, draft, current, creator, fee, step);
         const coin = await verifiedCoin(context, row, step, body.coin);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,

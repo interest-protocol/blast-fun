@@ -27,10 +27,7 @@ import {
   type PartnerGrant,
   type PartnerKeyPolicy,
 } from "@blast/server/modules/partner-api-keys/contracts.ts";
-import type {
-  RecognitionIdentity,
-  RecognitionLimit,
-} from "@blast/server/modules/partner-api-keys/recognition-store.ts";
+import type { RecognitionLimit } from "@blast/server/modules/partner-api-keys/recognition-store.ts";
 import type { PartnerRecognition } from "@blast/server/modules/partner-api-keys/recognition.ts";
 import {
   PARTNER_ENDPOINT_POLICIES,
@@ -48,16 +45,8 @@ import {
 } from "@blast/server/modules/partner-api/v1/paths.ts";
 import { applyPartnerApiHeaders } from "@blast/server/modules/partner-api/v1/response.ts";
 
-import type {
-  Admission,
-  AdmissionDependencies,
-  Admitted,
-  Answered,
-  Caller,
-  FirstPartyCaller,
-  Granted,
-  PartnerCaller,
-} from "./contract.ts";
+import { finalizePartnerRefusal } from "../read-response.ts";
+import type { AdmissionDependencies, Admitted, Answered, Granted } from "./contract.ts";
 
 const OPERATOR_LOGIN_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "admin_login_ip",
@@ -75,7 +64,7 @@ const PARTNER_CODES = {
  * recognition EVAL spends the proof first). An operator login attempt spends one EVAL of its two
  * login budgets.
  */
-export function createAdmission(dependencies: AdmissionDependencies): Admission {
+export function createAdmission(dependencies: AdmissionDependencies) {
   const recognition = dependencies.recognition;
   const capacity = recognition?.store.capacity;
   const scheduler = capacity ? new PartnerScheduler(capacity) : null;
@@ -107,11 +96,11 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
   const proofStore = (gateway: GatewayContext | undefined) =>
     (gateway && extraSites.get(gateway.namespace)) || shared;
   const enforcersByPolicy = new Map<string, RedisRateLimitEnforcer>();
-  const prepaidByEndpoint = new Map<RateBucket, RateLimitPort>();
 
   return {
-    admit,
-    claimUnspentProof: (response, gateway) =>
+    admitFirstParty,
+    grantPartner,
+    claimUnspentProof: (response: Response, gateway?: GatewayContext) =>
       gatewayProof(proofStore(gateway), gateway).claimUnspent(response),
     recognizesPartners: !!scheduler,
     operatorLoginQuota: quotaPort(async (buckets, subject) => {
@@ -121,14 +110,6 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       return shared.consumeAll(buckets, subject);
     }),
   };
-
-  function admit(request: Request, caller: FirstPartyCaller): Promise<Admitted | Answered>;
-  function admit(request: Request, caller: PartnerCaller): Promise<Granted | Answered>;
-  function admit(request: Request, caller: Caller): Promise<Admitted | Granted | Answered> {
-    return caller.kind === "first-party"
-      ? admitFirstParty(request, caller.client, caller.gatewayAuthenticated, caller.gateway)
-      : grantPartner(request, caller.client, caller.gateway);
-  }
 
   async function admitFirstParty(
     request: Request,
@@ -187,13 +168,10 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
     if (!recognition || !scheduler) {
       return answered(partnerClassificationRequired());
     }
-    if (
-      !partnerV1Route(new URL(request.url).pathname) ||
-      !["GET", "HEAD", "OPTIONS"].includes(request.method)
-    ) {
+    const endpoint = partnerEndpointBucket(new URL(request.url).pathname);
+    if (!endpoint || !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
       return answered(await refusePartnerRoute(request));
     }
-    let classifyRelease: (() => void) | undefined;
     let unavailableRoute = "partner.gateway_nonce";
     try {
       const key = request.headers.get(PARTNER_KEY_HEADER) ?? "";
@@ -205,61 +183,50 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
         return answered(partnerFailure("partner_key_invalid"));
       }
       unavailableRoute = "partner.classifier_capacity";
-      classifyRelease = scheduler.classifier();
+      const releaseClassifier = scheduler.classifier();
       unavailableRoute = "partner.recognition";
-      // Recognition's own EVAL spends the gateway proof.
-      const decision = await classifyPartnerRequest(
-        recognition,
-        request,
-        client,
-        key,
-        gateway?.nonce,
-        dependencies.namespace,
-      );
-      classifyRelease();
-      classifyRelease = undefined;
+      let decision: Awaited<ReturnType<PartnerRecognition["classify"]>>;
+      try {
+        decision = await recognition.classify({
+          digest: recognition.store.digest(hashPartnerApiKey(key)),
+          ...(request.method === "OPTIONS" ? { origin: request.headers.get("origin") ?? "" } : {}),
+          ip: client.address,
+          nonce: gateway?.nonce,
+          nonceNamespace: dependencies.namespace,
+        });
+      } finally {
+        releaseClassifier();
+      }
       if (decision.kind === "limited") {
         return answered(partnerLimitFailure(decision.limit, decision.retryAfter));
-      }
-      if (decision.kind === "unknown" && request.method !== "OPTIONS") {
-        return answered(partnerFailure("partner_key_invalid"));
       }
       if (request.method === "OPTIONS") {
         unavailableRoute = "partner.preflight";
         return answered(await partnerPreflight(request, decision.kind === "origin"));
       }
-      const identity = decision.identity;
-      if (!identity) {
+      if (decision.kind === "unknown") {
+        return answered(partnerFailure("partner_key_invalid"));
+      }
+      if (decision.kind !== "known") {
         return answered(partnerFailure("partner_api_unavailable", 1, "partner.missing_identity"));
       }
-      return grantRecognizedPartner(request, client, key, identity, recognition, scheduler);
-    } catch (error) {
-      if (error instanceof GatewayReplayError) {
-        return answered(partnerFailure("gateway_forbidden"));
-      }
-      return answered(partnerFailure("partner_api_unavailable", 5, unavailableRoute));
-    } finally {
-      classifyRelease?.();
-    }
-  }
-
-  async function grantRecognizedPartner(
-    request: Request,
-    client: ClientAddress,
-    key: string,
-    identity: RecognitionIdentity,
-    recognition: PartnerRecognition,
-    scheduler: PartnerScheduler,
-  ): Promise<Granted | Answered> {
-    let unavailableRoute = "partner.primary_queue";
-    try {
+      const { identity } = decision;
+      unavailableRoute = "partner.primary_queue";
       // One fresh primary grant belongs only to this request; Redis never supplies policy.
       const grant = await scheduler.run(identity.tenant, identity.keyId, request.signal, () => {
         unavailableRoute = "partner.key_verification";
         return dependencies.keys.verify(key);
       });
       if (!grant) {
-        return answered(await refuseRevokedKey(request));
+        const headers = partnerResponseHeaders(null);
+        const { status, message } = PARTNER_FAILURES.partner_key_invalid;
+        return answered(
+          await finalizePartnerRefusal(
+            request,
+            publicErrorResponse("partner_key_invalid", message, status, { headers }),
+            headers,
+          ),
+        );
       }
       if (grant.id !== identity.tenant || grant.keyId !== identity.keyId) {
         recognition.invalidate();
@@ -272,62 +239,42 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
         request.signal,
         grant.policy.tier === "internal",
       );
-      return granted(request, client, recognition, grant, release);
+      let decided = false;
+      return {
+        kind: "granted",
+        release,
+        async consumeQuota() {
+          if (decided) {
+            throw new Error("Admission already decided this request's quota.");
+          }
+          decided = true;
+          return decidePartnerQuota(request, client, endpoint, recognition, grant);
+        },
+      };
     } catch (error) {
-      if (error instanceof GatewayReplayError) {
-        return answered(partnerFailure("gateway_forbidden"));
-      }
-      const route =
-        error instanceof PartnerResponseUnavailable ? `partner.${error.reason}` : unavailableRoute;
-      return answered(partnerFailure("partner_api_unavailable", 5, route));
+      return answered(partnerGrantFailure(error, unavailableRoute));
     }
   }
 
-  /** A grant holds its tenant's lane until release and spends the request's one quota decision. */
-  function granted(
-    request: Request,
-    client: ClientAddress,
-    recognition: PartnerRecognition,
-    grant: PartnerGrant,
-    release: () => void,
-  ): Granted {
-    let decided = false;
-    return {
-      kind: "granted",
-      release,
-      async consumeQuota() {
-        if (decided) {
-          throw new Error("Admission already decided this request's quota.");
-        }
-        decided = true;
-        const access = await decidePartnerQuota(request, client, recognition, grant);
-        return access.response
-          ? answered(await finalizePartnerRefusal(request, access.response, access.headers))
-          : admitted(
-              request,
-              client,
-              partnerEndpointBucket(new URL(request.url).pathname)!,
-              access.headers,
-            );
-      },
-    };
-  }
-
   /**
-   * The grant's origin, then its one commercial, endpoint and operational quota EVAL. Returns the
-   * refusal to send, or null, with the access headers every answer carries.
+   * Check the origin before spending commercial, endpoint and operational quota in one EVAL.
    */
   async function decidePartnerQuota(
     request: Request,
     client: ClientAddress,
+    endpoint: RateBucket,
     recognition: PartnerRecognition,
     grant: PartnerGrant,
-  ): Promise<Readonly<{ response: Response | null; headers: Headers }>> {
+  ): Promise<Answered | Admitted> {
     const headers = partnerResponseHeaders(null);
-    const refuse = (status: number, code: string, message: string, route?: string) => ({
-      response: publicErrorResponse(code, message, status, { headers, route }),
-      headers,
-    });
+    const refuse = async (status: number, code: string, message: string, route?: string) =>
+      answered(
+        await finalizePartnerRefusal(
+          request,
+          publicErrorResponse(code, message, status, { headers, route }),
+          headers,
+        ),
+      );
     try {
       const internal = grant.policy.tier === "internal";
       const origin = request.headers.get("origin");
@@ -338,7 +285,6 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
           "This origin is not enabled for this partner.",
         );
       }
-      const endpoint = partnerEndpointBucket(new URL(request.url).pathname)!;
       const buckets: RateBucket[] = internal
         ? [endpoint]
         : ["partner_read", "partner_read_global", endpoint];
@@ -357,7 +303,10 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
         unavailableRoute: "partner.quota_decision",
         ...PARTNER_CODES,
       });
-      return { response, headers: partnerResponseHeaders(origin) };
+      const accessHeaders = partnerResponseHeaders(origin);
+      return response
+        ? finalizePartnerRefusal(request, response, accessHeaders).then(answered)
+        : admitted(request, client, endpoint, accessHeaders);
     } catch {
       return refuse(
         503,
@@ -379,32 +328,9 @@ export function createAdmission(dependencies: AdmissionDependencies): Admission 
       request,
       client,
       endpoint,
-      prepaid: prepaidPort(endpoint),
+      policyVersion: policies[endpoint].version,
       headers,
     };
-  }
-
-  /** One stable port per endpoint, so handlers built on it can be reused across reads. */
-  function prepaidPort(endpoint: RateBucket): RateLimitPort {
-    const existing = prepaidByEndpoint.get(endpoint);
-    if (existing) {
-      return existing;
-    }
-    const created: RateLimitPort = {
-      async consume(requested) {
-        if (requested !== endpoint) {
-          throw new Error("Public handler requested an unadmitted endpoint budget.");
-        }
-        return {
-          allowed: true,
-          bucket: endpoint,
-          policyVersion: policies[endpoint].version,
-          retryAfterSeconds: 0,
-        };
-      },
-    };
-    prepaidByEndpoint.set(endpoint, created);
-    return created;
   }
 
   function enforcer(
@@ -511,6 +437,14 @@ function answered(response: Response): Answered {
   return { kind: "answered", response };
 }
 
+function partnerGrantFailure(error: unknown, stage: string) {
+  if (error instanceof GatewayReplayError) {
+    return partnerFailure("gateway_forbidden");
+  }
+  const route = error instanceof PartnerResponseUnavailable ? `partner.${error.reason}` : stage;
+  return partnerFailure("partner_api_unavailable", 5, route);
+}
+
 /** Without recognition and its capacity the backend serves no partner read. */
 export function partnerClassificationRequired(): Response {
   return publicErrorResponse(
@@ -543,39 +477,6 @@ export async function refusePartnerRoute(request: Request): Promise<Response> {
     request,
     publicErrorResponse("partner_read_only", "Partner access is read-only.", 405, { headers }),
     headers,
-  );
-}
-
-/** The primary has no active grant for a key recognition knew: revoked since publication. */
-function refuseRevokedKey(request: Request): Promise<Response> {
-  const headers = partnerResponseHeaders(null);
-  return finalizePartnerRefusal(
-    request,
-    publicErrorResponse(
-      "partner_key_invalid",
-      PARTNER_FAILURES.partner_key_invalid.message,
-      PARTNER_FAILURES.partner_key_invalid.status,
-      { headers },
-    ),
-    headers,
-  );
-}
-
-/** Partner refusals carry the access headers; a HEAD refusal has no body. */
-async function finalizePartnerRefusal(
-  request: Request,
-  response: Response,
-  accessHeaders: Headers,
-): Promise<Response> {
-  if (request.method === "HEAD") {
-    await response.body?.cancel();
-  }
-  return applyPartnerApiHeaders(
-    new Response(request.method === "HEAD" ? null : response.body, {
-      status: response.status,
-      headers: response.headers,
-    }),
-    accessHeaders,
   );
 }
 
@@ -639,24 +540,6 @@ async function partnerPreflight(request: Request, originEnabled: boolean): Promi
   headers.set("Access-Control-Max-Age", "300");
   headers.set("Vary", "Origin, Access-Control-Request-Method, Access-Control-Request-Headers");
   return finalizePartnerRefusal(request, new Response(null, { status: 204, headers }), headers);
-}
-
-/** Preflights classify their origin; reads classify the presented key's digest. */
-function classifyPartnerRequest(
-  recognition: PartnerRecognition,
-  request: Request,
-  client: ClientAddress,
-  key: string,
-  nonce: string | undefined,
-  nonceNamespace: string,
-) {
-  return recognition.classify({
-    digest: recognition.store.digest(hashPartnerApiKey(key)),
-    ...(request.method === "OPTIONS" ? { origin: request.headers.get("origin") ?? "" } : {}),
-    ip: client.address,
-    nonce,
-    nonceNamespace,
-  });
 }
 
 /**

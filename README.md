@@ -65,6 +65,11 @@ complete, and PRs targeting other branches retain full checks because those
 branches may not require this merge queue. Both required job names and queue
 triggers must remain intact; this split depends on `main` requiring the queue.
 
+## Production web releases
+
+See the [OVH production release runbook](scripts/production-web-release/README.md)
+for the automatic Render-backed partner API checks and GitHub results.
+
 ## Rehearse database migrations
 
 With dependencies installed and Docker running, run this from the repository

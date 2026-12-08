@@ -22,10 +22,8 @@ export function socialPortfolioRoute(): ReturnType<typeof createSocialPortfolioR
     createSocialPortfolioRoute({
       kit: sharedSocialRouteKit(),
       wallets: socialAccounts(),
+      activeWallet: blastWalletOf,
       database: socialPortfolioDatabase,
-      walletVestings: async (caller) => {
-        const wallet = await blastWalletOf(caller);
-        return wallet ? walletVestings(wallet) : [];
-      },
+      walletVestings,
     }));
 }

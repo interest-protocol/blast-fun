@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
@@ -19,19 +19,22 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { selfAddressOf } from "../create/create-screen-model";
+import { PublishingWalletStatus } from "../PublishingWalletStatus";
+import { useActiveWallet } from "../use-active-wallet";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -122,16 +125,95 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
   if (!state.publishing) return null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
   return state.step === "review"
-    ? "Launching has started. Everything here is fixed except your first buy: lower it if you can\u2019t fund it, then launch again."
-    : "Launching has started. These settings are saved; resume from Review.";
+    ? "Launching has started. You can lower your first buy and resume."
+    : "These settings are saved. Resume from Review.";
 }
 
+/** The undo belongs to the page that made it, so it is replaced, not stacked. */
+const START_AGAIN_TOAST = "launch-start-again";
+/** A brief recovery window, held open for a keyboard user while Undo has focus. */
+const START_AGAIN_UNDO_MS = 7000;
+const UNDO_ERROR_TOAST = "launch-undo-error";
+const UNDO_SAVE_TOAST = "launch-undo-save";
+// Like the toast and draft store, the latest save spans route remounts.
+let latestUndoSave: symbol | null = null;
+
 /**
- * The page every step shares: the back link, the step bar beside (or under)
- * the title, and the step's body. A layout fixture mounts this same frame, so
- * what it measures is the page the creator sees.
+ * Clears the editable draft, including its images. The toast restores its
+ * fields, images and open step without a confirmation step.
  */
-export function LaunchPageFrame({ state, off, children, before, after }: Readonly<{ state: LaunchState; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode }>) {
+function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveLaunch }>) {
+  const toast = useToast();
+  const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    const before = startLaunchAgain();
+    if (!before) return;
+    if (latestUndoSave) {
+      latestUndoSave = null;
+      dismissToast(UNDO_SAVE_TOAST);
+    }
+    // The offer is good only for the coin it was made on. Switching account or
+    // draft takes that coin out of reach, and starting the launch fixes it, so
+    // the undo can refuse; without this the press would just close the toast
+    // and leave the creator thinking their coin came back.
+    const undo = () => {
+      if (!restoreLaunchDraft(before)) {
+        toast("Nothing came back", {
+          id: UNDO_ERROR_TOAST,
+          tone: "error",
+          sub: diagnosticMessage("That coin isn’t open for Undo any more.", { code: "draft_undo_unavailable" }),
+        });
+        return;
+      }
+      if (!save) return;
+      const { accountId, draftId, draftEpoch, editRevision } = launchStore.get();
+      const attempt = Symbol();
+      latestUndoSave = attempt;
+      const stillCurrent = () => {
+        const current = launchStore.get();
+        return latestUndoSave === attempt && current.accountId === accountId && current.draftId === draftId && current.draftEpoch === draftEpoch
+          && current.phase === "ready" && !current.staleDraft && !current.saveConflict && !current.publishing && current.publishedLaunchId === null;
+      };
+      // Route navigation no longer cancels the debounce before Undo can write.
+      // Reloading or closing the tab can still interrupt the request itself.
+      toast("Saving restored draft", { id: UNDO_SAVE_TOAST, tone: "pending" });
+      void saveWithReloadWarning(() => save(() => stillCurrent() && launchStore.get().editRevision === editRevision)).then(() => {
+        if (!stillCurrent()) throw new PublicError("The original draft is no longer open.", { code: "draft_undo_unavailable" });
+        dismissToast(UNDO_ERROR_TOAST);
+        toast("Restored draft saved", { id: UNDO_SAVE_TOAST });
+      }).catch((error: unknown) => {
+        if (latestUndoSave === attempt) {
+          dismissToast(UNDO_SAVE_TOAST);
+          toast("Restored draft couldn’t be confirmed", {
+            id: UNDO_ERROR_TOAST,
+            tone: "error",
+            sub: publicErrorMessage(error, "Check the saved draft before you leave.", "request_failed"),
+          });
+        }
+      });
+    };
+    toast("Draft reset", {
+      id: START_AGAIN_TOAST,
+      life: START_AGAIN_UNDO_MS,
+      action: { label: "Undo", onClick: undo, focus: event.detail === 0 },
+    });
+  }, [save, toast]);
+  const started = launchDraftStarted(state);
+  // The offer stands only over the fresh coin it made. Typing into that coin
+  // ends it, because the undo would throw the new work away, and so does
+  // leaving the page, whose draft is the only one the undo could reach.
+  useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
+  useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
+  if (!canRestartLaunchDraft(state) || !started) return null;
+  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
+}
+
+/** The shared page header and body for all four draft steps. */
+export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, off, children, before, after }: Readonly<{
+  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
+}>) {
+  const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
+    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
+    : <ResetDraft save={save} state={state} />;
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
@@ -139,8 +221,20 @@ export function LaunchPageFrame({ state, off, children, before, after }: Readonl
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
       </div>
       {off ? null : <StepBar state={state} />}
-      <PageHeader title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
-      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>{children}</div>
+      <PageHeader actions={<>
+        {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
+          <Button disabled={state.checkingDraftEdit} onClick={edit} size="chip" variant="secondary">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</Button>
+        ) : null}
+        {reset}
+      </>} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
+      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
+        {state.saveConflict ? (
+          <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
+            Your edits are still on this page. Copy anything you want to keep before reloading or resetting. Images can’t change until you reload.
+          </EmptyState>
+        ) : null}
+        {children}
+      </div>
       {after}
     </div>
   );
@@ -154,13 +248,58 @@ export function LaunchPageFrame({ state, off, children, before, after }: Readonl
  */
 export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext }>) {
   const viewer = useSocialViewer();
-  const { status, account } = useSocialAccount();
+  const accountState = useSocialAccount();
+  const owner = viewer.signedIn
+    ? accountState.status === "ready" ? accountState.account?.account_id ?? null : undefined
+    : viewer.sessionPending ? undefined : null;
+  if (!context.publish.available) return <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />;
+  return <LaunchSaveReopen key={owner ?? (owner === null ? "visitor" : "session-pending")} owner={owner} fallback={<LaunchAccountFallback accountState={accountState} context={context} />}>
+    <LaunchDraftScreen accountState={accountState} context={context} viewer={viewer} />
+  </LaunchSaveReopen>;
+}
+
+export function LaunchAccountFallback({ accountState, context }: Readonly<{
+  accountState: Pick<ReturnType<typeof useSocialAccount>, "status" | "message" | "refresh">;
+  context: LaunchPageContext;
+}>) {
+  const unavailable = accountState.status === "error" || accountState.status === "signed_out";
+  return <LaunchPageFrame state={initialLaunchState(context)}>
+    {unavailable ? (
+      <EmptyState action={<Button onClick={accountState.refresh} size="sm">Try again</Button>} framed role="alert" title="Your account couldn’t load">
+        <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
+      </EmptyState>
+    ) : <LaunchLoadingFields />}
+  </LaunchPageFrame>;
+}
+
+/** Opening while a write is out must not load a revision the previous editor is replacing. */
+export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ children: ReactNode; fallback: ReactNode; owner: string | null | undefined }>) {
+  const [pending, setPending] = useState(() => pendingLaunchWrites(owner ?? null));
+  useEffect(() => {
+    if (!pending) return;
+    let mounted = true;
+    const resume = () => { if (mounted) setPending(pendingLaunchWrites(owner ?? null)); };
+    void pending.then(resume, resume);
+    return () => { mounted = false; };
+  }, [owner, pending]);
+  const waiting = pending !== null || owner === undefined;
   useLayoutEffect(() => {
-    launchStore.reset(initialLaunchState(context));
-  }, [context]);
+    if (!waiting) return;
+    launchStore.set({ reopening: true });
+    return () => launchStore.set({ reopening: false });
+  }, [waiting]);
+  return <>{waiting ? fallback : children}</>;
+}
+
+function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
+  accountState: ReturnType<typeof useSocialAccount>;
+  context: LaunchPageContext;
+  viewer: ReturnType<typeof useSocialViewer>;
+}>) {
+  const { status, account } = accountState;
   const state = useLaunchState();
   useRaiseMinimum(state);
-  const waiting = defaultsWait(state);
+  const waiting = state.saveConflict ? null : defaultsWait(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -172,6 +311,8 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);
+  const edit = useLaunchDraftEdit(api);
+  const resetFresh = useFreshLaunchReset(api);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -179,22 +320,21 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
     };
   }, [launch]);
 
-  // The account's wallet. The creator pays launching's network fees, whatever
-  // the wallet is (owner ruling 2026-12-05), so Review never credits Blast with
-  // them; Create's presale publishing keeps `networkFeesOf`.
-  useEffect(() => {
-    const selfAddress = selfAddressOf(account ?? null);
+  const identity = useActiveWallet(status === "ready" && context.publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
+  useLayoutEffect(() => {
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
-  }, [account, context]);
+  }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
 
   const note = publishingNote(state);
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} state={state} />} before={bridges} off={off !== null} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} off={off !== null} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
+          {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}
           <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
           {note ? <p role="status">{note}</p> : null}
           <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />

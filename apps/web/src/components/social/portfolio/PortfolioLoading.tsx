@@ -47,7 +47,7 @@ export function PortfolioLoading() {
   const { signedIn, sessionPending } = useSocialViewer();
   const { hasOther } = useAccountWallets();
   const { state } = useShellPortfolioContext();
-  // The shell can show one wallet while the landed page opens on both.
+  // Wait for the scoped identity before displaying a cached total with two live sessions.
   const cachedTotal = signedIn && !sessionPending && !hasOther && state.status === "ready"
     ? state.summary.total_usd
     : null;

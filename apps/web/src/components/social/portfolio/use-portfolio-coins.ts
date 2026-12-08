@@ -27,7 +27,7 @@ export function usePortfolioCoins(getAccessToken: AccessTokenSource, enabled: bo
     placeholderData: (previous, previousQuery) => previousQuery && isPortfolioCoinsFilter(previousQuery.queryKey, term, hideSmallBalances)
       && previousQuery.queryKey[8] === wallet ? previous : undefined,
   }, client);
-  const waiting = search.trim() !== term || read.isPending || read.isPlaceholderData;
+  const waiting = !enabled || search.trim() !== term || read.isPending || read.isPlaceholderData;
   return {
     coins: waiting ? [] : pageCoins(read.data),
     controls: {
@@ -35,11 +35,11 @@ export function usePortfolioCoins(getAccessToken: AccessTokenSource, enabled: bo
       hideSmall: hideSmallBalances,
       onHideSmall: (value: boolean) => { setPage(1); setShellPref("hideSmallBalances", value); },
       page: waiting ? page : read.data?.page ?? page,
-      total: read.data?.total ?? 0,
-      walletHasCoins: read.data?.wallet_has_coins,
+      total: enabled ? read.data?.total ?? 0 : 0,
+      walletHasCoins: enabled ? read.data?.wallet_has_coins : undefined,
       pageSize: PORTFOLIO_COINS_PAGE_SIZE,
       loading: waiting,
-      failed: read.isError,
+      failed: enabled && read.isError,
       onSearch: (search: string) => setControls({ search, page: 1 }),
       onPage: setPage,
       retry: () => { void read.refetch(); },

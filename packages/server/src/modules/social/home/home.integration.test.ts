@@ -158,13 +158,14 @@ type Fixture = Readonly<{
 
 async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Readonly<{
   elapsedMs?: () => number;
+  nowMs?: number;
   cached?: boolean;
   trackedPoolMarket?: (now: number) => ReturnType<NonNullable<SocialHomeRouteDependencies["trackedPoolMarket"]>>;
   trackedPoolLaunches?: SocialHomeRouteDependencies["trackedPoolLaunches"];
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
-  const now = Date.now();
+  const now = options.nowMs ?? Date.now();
   checkpoint = 50_000;
   const mayaBuy1 = buy(W.mayaA, ORBIT, 40, now - 50 * MINUTE);
   const leoSell = sell(W.leo, ORBIT, 40, now - 9 * MINUTE);
@@ -964,6 +965,28 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     } });
     assert.deepEqual([covered.coins[1]?.dex_volume?.usd, covered.coins[1]?.dex_volume?.usd_complete], ["0", true]);
 
+    const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
+    const hashiVolume = async (window = "24h") => {
+      const byId = await ok<HomeCoinsByIds>(await coins(`${trackedIds}&presale=${encodeURIComponent(hashi.coinType)}&window=${window}`), "home-coins-page");
+      return byId.coins.find((coin) => coin.coin_type === hashi.coinType)?.dex_volume;
+    };
+    assert.equal(await hashiVolume(), undefined, "older shared coverage does not count for Hashi");
+    await admin.query(`CREATE TABLE blast_infra_fixture.dex_swap_volume_coin_coverage
+      (coin_type text PRIMARY KEY, checkpoint bigint NOT NULL, started_at_ms bigint NOT NULL);
+    CREATE VIEW chain_read_v1.dex_swap_volume_coin_coverage AS SELECT * FROM blast_infra_fixture.dex_swap_volume_coin_coverage;
+    GRANT SELECT ON chain_read_v1.dex_swap_volume_coin_coverage TO blast_replica, blast_web`);
+    assert.equal(await hashiVolume(), undefined, "the current writer has yet to reach the coin");
+    await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume_coin_coverage VALUES ($1, $2, $3)", [hashi.coinType, marketCheckpoint, now - 2 * HOUR]);
+    await admin.query(`INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1,'bluefin',$2,$3,'31')`, [hashi.coinType, now, marketCheckpoint]);
+    assert.deepEqual(await hashiVolume(), { usd: "31", usd_complete: false, venues: {
+      cetus: { usd: null, usd_complete: false }, bluefin: { usd: "31", usd_complete: false },
+    } });
+    assert.deepEqual(await hashiVolume("1h"), { usd: "31", usd_complete: true, venues: {
+      cetus: { usd: "0", usd_complete: true }, bluefin: { usd: "31", usd_complete: true },
+    } });
+    await admin.query("DELETE FROM blast_infra_fixture.dex_swap_volume WHERE coin_type=$1", [hashi.coinType]);
+    await admin.query("DROP VIEW chain_read_v1.dex_swap_volume_coin_coverage");
+
     // The rank counts the last 24 hours, so its tracked swaps are covered once coverage starts a day back.
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_tracked_coverage SET started_at_ms=$1", [now - DAY]);
     const coveredRank = await shadow();
@@ -1714,6 +1737,39 @@ test("Discover and saved coins fill missing price and supply from tracked pools 
   });
 });
 
+test("Hashi BTC uses its USDC pool identity and starts its Home history at registration", { skip }, () => {
+  const hashi = INDEXED_POOL_COINS.find((coin) => coin.symbol === "hashiBTC")!;
+  const start = hashi.trackingStartedAtMs;
+  const firstPrice = start + 5 * MINUTE;
+  const clock = start + 15 * MINUTE;
+  const step = 5 * MINUTE;
+  return withFixture(async ({ admin, coins }) => {
+    const history = (points: readonly (readonly [number, string])[]) => points.map(([at, price]) => ({
+      coin_type: hashi.coinType, resolution: "5m" as const, bucket_ms: Math.floor(at / step) * step,
+      usd_price: price, as_of_ms: at, source: "pyth" as const,
+    }));
+    const byId = `?presale=${encodeURIComponent(hashi.coinType)}&mobile_market=1`;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: hashi.coinType, usd_price: "35000", as_of_ms: start - MINUTE, source: "pyth" }],
+      price_history: history([[clock - DAY - MINUTE, "30000"], [start - MINUTE, "35000"]]),
+    });
+    for (const suffix of ["", "&rolling_change=1"]) {
+      const before = await ok<HomeCoinsByIds>(await coins(byId + suffix), "home-coins-page");
+      assert.deepEqual([before.coins[0]?.price_usd, before.coins[0]?.price_as_of_ms, before.coins[0]?.spark], [null, null, []]);
+    }
+
+    await admin.query("UPDATE blast_infra_fixture.prices SET usd_price='44000', as_of_ms=$2 WHERE coin_type=$1", [hashi.coinType, clock]);
+    await seedChainRead(admin, { price_history: history([[firstPrice, "40000"], [clock, "44000"]]) });
+    const page = await ok<HomeCoinsByIds>(await coins(byId + "&rolling_change=1"), "home-coins-page");
+    const coin = page.coins[0];
+    assert.ok(coin);
+    assert.deepEqual([coin.coin_type, coin.venue, coin.decimals, coin.quote.symbol, coin.quote.decimals],
+      [hashi.coinType, "bluefin", 8, "USDC", 6]);
+    assert.deepEqual([coin.change_24h_bps, coin.change_24h_from_ms, coin.mobile_market?.change_1h_bps], [1000, firstPrice, null]);
+    assert.deepEqual(coin.spark, [[firstPrice, "40000"], [clock, "44000"]]);
+  }, { nowMs: clock });
+});
+
 test("Tracked pool coins date Age from their package publish and share Top 10 of the node supply", { skip }, () => {
   const bySymbol = new Map(INDEXED_POOL_COINS.map((coin) => [coin.symbol, coin]));
   const one = bySymbol.get("ONE")!;
@@ -1998,19 +2054,25 @@ test("Trending with presales: upcoming, live and ended sales in their bounds, sa
     // Maya's two wallets are one backer.
     assert.equal(trending.coins.find((coin) => coin.symbol === "HALO")?.activity.backers, 2);
 
-    // Keyset pages over the mixed list: the same items, none twice.
-    const paged: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
-      paged.push(...symbols(page.coins));
-      cursor = page.next_cursor;
-    } while (cursor);
-    assert.deepEqual(paged, shown);
+    // Keyset pages over the mixed list, under both Trending orders: the same items as one page, none twice.
+    for (const sort of ["relevant", "trending"]) {
+      const whole = symbols((await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&limit=50`), "home-coins-page")).coins);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
+        paged.push(...symbols(page.coins));
+        cursor = page.next_cursor;
+      } while (cursor);
+      assert.deepEqual(paged, whole, sort);
+    }
 
     // Without the flag, or on any other order, no presale that is not trading yet.
     const notTrading = ["SOON", "PEND", "ENDED", "HALO"];
-    for (const query of ["?sort=relevant&limit=50", "?sort=held&presales=1&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) takes the same candidates as the legacy relevance order.
+    const byVolume = symbols((await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&limit=50"), "home-coins-page")).coins);
+    assert.deepEqual([...byVolume].sort(), [...shown].sort());
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=held&presales=1&limit=50", "?sort=newest&presales=1&limit=50"]) {
       const page = await ok<HomeCoinsPage>(await discover(query), "home-coins-page");
       assert.deepEqual(symbols(page.coins).filter((symbol) => notTrading.includes(symbol)), [], query);
     }
@@ -2062,18 +2124,23 @@ test("Trending with presales: live curves traded in the window rank beside every
     const hour = await ok<HomeCoinsPage>(await discover("?window=1h&sort=relevant&presales=1&limit=50"), "home-coins-page");
     assert.deepEqual(shownCurves(hour), ["HOT"], "only the curve traded in the last hour");
 
-    // Keyset pages over the mixed list: the same items, none twice.
-    const paged: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=relevant&presales=1&curve=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
-      paged.push(...symbols(page.coins));
-      cursor = page.next_cursor;
-    } while (cursor);
-    assert.deepEqual(paged, symbols(day.coins));
+    // Keyset pages over the mixed list, under both Trending orders: the same items as one page, none twice.
+    for (const sort of ["relevant", "trending"]) {
+      const whole = symbols((await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&curve=1&limit=50`), "home-coins-page")).coins);
+      const paged: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: HomeCoinsPage = await ok<HomeCoinsPage>(await discover(`?sort=${sort}&presales=1&curve=1&limit=3${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "home-coins-page");
+        paged.push(...symbols(page.coins));
+        cursor = page.next_cursor;
+      } while (cursor);
+      assert.deepEqual(paged, whole, sort);
+    }
 
     // Only Home's Trending: not without the flag, not on another order or the Graduated tab, not while trades are hidden.
-    for (const query of ["?sort=relevant&limit=50", "?sort=trending&presales=1&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
+    // Home's Trending (`sort=trending`) shows the same traded curves.
+    assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=trending&presales=1&curve=1&limit=50"), "home-coins-page")).sort(), ["HOT", "SOLD", "WARM"]);
+    for (const query of ["?sort=relevant&limit=50", "?sort=trending&limit=50", "?sort=newest&presales=1&limit=50", "?sort=held&presales=1&limit=50", "?stage=graduated&sort=relevant&presales=1&limit=50"]) {
       assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover(query), "home-coins-page")), [], query);
     }
     assert.deepEqual(shownCurves(await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&limit=50", { trades: false }), "home-coins-page")), [], "trades hidden");

@@ -1,7 +1,7 @@
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
 import { getLaunch, LAUNCHPAD_PAUSE_BITS } from "@interest-protocol/blast-sdk/launchpad";
-import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, TransactionError } from "@mysten/sui/client";
 
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 
@@ -12,6 +12,7 @@ import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
 import type { LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { reserveLaunchMediaCleanup } from "./media.ts";
 import { configuredLaunchReadChain } from "@blast/server/modules/launchpad-coin/chain.ts";
 import { createCreatorCapsChain } from "@blast/server/modules/social/creator-claims/chain.ts";
 import { creatorXLookup } from "@blast/server/modules/social/launch/creator-x.ts";
@@ -22,7 +23,7 @@ import { expireUnsubmittedCreation } from "@blast/server/modules/sponsor/reserva
 import { sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 import { createBluefinOptions, createCetusTiers, createNode } from "@blast/server/modules/social/create/runtime.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "@blast/server/modules/social/creator-claims/commitment.ts";
-import { readPublishedLaunch, replacedWalletGas, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
+import { readPublishedLaunch, walletPlanFailed, type ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
@@ -81,13 +82,13 @@ export const confirmedLaunchPublication: ReadPublishedLaunch = (saved, signal) =
   return withNamedSuiErrors(readPublishedLaunch(client, saved, signal));
 };
 
-async function missingPublicationStatus(client: ClientWithCoreApi, saved: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted: boolean): Promise<"failed" | "pending"> {
+async function missingPublicationStatus(client: NonNullable<ReturnType<typeof createNode>>, saved: LaunchStepPlan, creator: string, accountKey: string | null, revokeUnsubmitted: boolean): Promise<"failed" | "pending"> {
   const sponsorship = saved.plan.steps[0].sponsorship;
   if (sponsorship && accountKey) {
     const expired = await withTransaction(primaryPool(), (transaction) => expireUnsubmittedCreation(transaction.forModule("presale-sponsor"), { reservationId: sponsorship.reservation_id, privyDid: accountKey, sender: creator }, revokeUnsubmitted ? null : new Date()), { label: "social.launch_expire" });
     if (expired) return "failed";
   }
-  if (!sponsorship && await replacedWalletGas(client, saved)) return "failed";
+  if (!sponsorship && await withNamedSuiErrors(walletPlanFailed(client, saved))) return "failed";
   return "pending";
 }
 
@@ -115,6 +116,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       },
       logoStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
       coverStore: () => launchAssetStore(runtimeConfig().launchAssetBlobToken),
+      reserveMediaCleanup: reserveLaunchMediaCleanup,
       template: launchMemeTemplate,
       wallets: async (accountId) => (await accounts.wallets(accountId)).map((wallet) => wallet.address),
       async commitment(context, accountId) {

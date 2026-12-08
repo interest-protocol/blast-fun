@@ -56,7 +56,7 @@ export function CoinMigration({
   const onCompleted = useCallback(() => (sharedCopyBuiltAt() === null ? router.refresh() : strictReload()), [router]);
   if (!config || !chain) return <MigrationUnavailable venue={venue} reason={NOT_CONNECTED} />;
   return (
-    <LaunchpadWalletSignerProvider privyAppId={privyAppId} network={config.network} nonce={nonce}>
+    <LaunchpadWalletSignerProvider withSignIn privyAppId={privyAppId} network={config.network} nonce={nonce}>
       <CompleteMigration
         launchId={launchId}
         venue={venue}

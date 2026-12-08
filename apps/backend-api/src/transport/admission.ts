@@ -1,4 +1,4 @@
-import type { PRIVATE_ROUTES } from "@blast/core/modules/backend-api/private-routes.ts";
+import { integerInRange } from "@blast/core/lib/config/bounded-integer.ts";
 import { observeAdmission, observeTransportBusy } from "./metrics.ts";
 import { createPrivateAdmission } from "./private-admission.ts";
 
@@ -9,21 +9,15 @@ import { refusal } from "./responses.ts";
 export function createTransportAdmission(options: BackendHttpOptions) {
   if (
     options.maxPrivateWorkMs !== undefined &&
-    (!Number.isInteger(options.maxPrivateWorkMs) ||
-      options.maxPrivateWorkMs < 1 ||
-      options.maxPrivateWorkMs > 280_000)
+    !integerInRange(options.maxPrivateWorkMs, 1, 280_000)
   ) {
     throw new Error("Invalid transport private work cap.");
   }
   const maxInflight = options.maxInflight ?? 64;
   const maxAdminInflight = options.maxAdminInflight ?? Math.min(4, maxInflight);
   if (
-    !Number.isInteger(maxInflight) ||
-    maxInflight < 1 ||
-    maxInflight > 256 ||
-    !Number.isInteger(maxAdminInflight) ||
-    maxAdminInflight < 1 ||
-    maxAdminInflight > Math.min(16, maxInflight)
+    !integerInRange(maxInflight, 1, 256) ||
+    !integerInRange(maxAdminInflight, 1, Math.min(16, maxInflight))
   ) {
     throw new Error("Invalid transport admission limits.");
   }
@@ -37,25 +31,29 @@ export function createTransportAdmission(options: BackendHttpOptions) {
   }
   let inflight = 0;
   let otherInflight = 0;
-  let adminInflight = 0;
-  let cronInflight = 0;
+  const inflightByKind = { read: 0, private: 0, analytics: 0, operator: 0, cron: 0 };
+  const limits = {
+    read: Infinity,
+    private: Infinity,
+    analytics: Infinity,
+    operator: maxAdminInflight,
+    cron: 2,
+  } satisfies Record<RequestTarget["kind"], number>;
   let healthInflight = 0;
   const reservePrivateLane = createPrivateAdmission(maxInflight - partnerReserved);
-  let draining = false;
-  let drained: Promise<void> | undefined;
-  let finishDrain: (() => void) | undefined;
+  let drain: PromiseWithResolvers<void> | undefined;
 
   return {
     reservePartner() {
-      if (draining) {
+      if (drain) {
         throw refusal(503, "busy");
       }
       inflight++;
       return releaseInflight;
     },
     reserveReadiness() {
-      if (draining || healthInflight >= 8) {
-        observeTransportBusy("readiness", draining);
+      if (drain || healthInflight >= 8) {
+        observeTransportBusy("readiness", !!drain);
         throw refusal(503, "busy");
       }
       healthInflight++;
@@ -68,59 +66,41 @@ export function createTransportAdmission(options: BackendHttpOptions) {
     },
     reserveOrdinary(target: RequestTarget, pendingRequests: number) {
       if (
-        draining ||
+        drain ||
         otherInflight >= maxInflight - partnerReserved ||
         (!options.preparePartner && pendingRequests > maxInflight) ||
-        (target.operator && adminInflight >= maxAdminInflight) ||
-        (target.cronContract && cronInflight >= 2)
+        inflightByKind[target.kind] >= limits[target.kind]
       ) {
-        observeTransportBusy("ordinary", draining);
+        observeTransportBusy("ordinary", !!drain);
         throw refusal(503, "busy");
       }
       inflight++;
       otherInflight++;
-      if (target.operator) {
-        adminInflight++;
-      }
-      if (target.cronContract) {
-        cronInflight++;
-      }
+      inflightByKind[target.kind]++;
       observeAdmission("ordinary", "admitted");
-      return {
-        release() {
-          otherInflight--;
-          if (target.operator) {
-            adminInflight--;
-          }
-          if (target.cronContract) {
-            cronInflight--;
-          }
-          releaseInflight();
-        },
+      return () => {
+        otherInflight--;
+        inflightByKind[target.kind]--;
+        releaseInflight();
       };
     },
-    reservePrivate(route: (typeof PRIVATE_ROUTES)[number]) {
-      return reservePrivateLane(route);
-    },
+    reservePrivate: reservePrivateLane,
     isDraining() {
-      return draining;
+      return !!drain;
     },
     drain(): Promise<void> {
-      draining = true;
-      drained ??=
-        inflight === 0
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              finishDrain = resolve;
-            });
-      return drained;
+      drain ??= Promise.withResolvers<void>();
+      if (inflight === 0) {
+        drain.resolve();
+      }
+      return drain.promise;
     },
   };
 
   function releaseInflight() {
     inflight--;
-    if (draining && inflight === 0) {
-      finishDrain?.();
+    if (inflight === 0) {
+      drain?.resolve();
     }
   }
 }
