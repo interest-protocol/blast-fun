@@ -18,6 +18,7 @@ import {
   isTrendingSort,
   HOME_DEX_SWAPS_PARAM,
   HOME_DEX_SIDES_PARAM,
+  HOME_DEX_HOUR_PARAM,
   HOME_LIVE_METRICS_PARAM,
   HOME_DEX_VOLUME_PARAM,
   HOME_MOBILE_MARKET_PARAM,
@@ -170,10 +171,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
       const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
       const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
+      const includeDexHour = includeDexSwaps && params.get(HOME_DEX_HOUR_PARAM) === "1";
       const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides,
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeLiveMetrics,
       };
       const { shared, caches } = dependencies;
@@ -181,7 +183,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : [])]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []), ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
@@ -313,8 +315,8 @@ function withoutDexSwaps(value: AppHome): AppHome {
   const columns = { ...value.columns };
   for (const column of APP_HOME_COLUMNS) {
     columns[column] = columns[column].map((coin) => {
-      const { dex_swaps, ...legacy } = coin;
-      return dex_swaps === undefined ? coin : legacy;
+      const { dex_swaps, dex_swaps_1h, ...legacy } = coin;
+      return dex_swaps === undefined && dex_swaps_1h === undefined ? coin : legacy;
     });
   }
   return { ...value, columns };

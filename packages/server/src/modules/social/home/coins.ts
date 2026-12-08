@@ -900,6 +900,8 @@ export type HomeReadContext = Readonly<{
   includeDexVolume?: boolean;
   includeDexSwaps?: boolean;
   includeDexSides?: boolean;
+  /** With `includeDexSwaps`, a 24h read also returns `dex_swaps_1h`. */
+  includeDexHour?: boolean;
   includeLiveMetrics?: boolean;
   includeRecentVolume?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
@@ -1038,7 +1040,7 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes, holderCoverage] = await Promise.all([
+  const [grouped, holders, dexVolumes, holderCoverage, hourSwaps] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
@@ -1048,6 +1050,10 @@ export async function assembleCoins(
     context.includeLiveMetrics && candidates.length > 0
       ? optionalSource("home_holder_baseline", () => step("holder_baseline", () =>
           readHolderCoverage(db, candidates.map(({ facts }) => facts.coin_type), context.nowMs)), null)
+      : null,
+    // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
+    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
+      ? step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds))
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1095,7 +1101,6 @@ export async function assembleCoins(
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
-    const dexSwaps = dex && dexSwapsForReader(dex.swaps, context.includeDexSides);
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     if (!dex && !context.includeLiveMetrics) return coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
@@ -1109,12 +1114,19 @@ export async function assembleCoins(
         holders_as_of_ms: coverage.holder_observation.holders === null ? null : coverage.holder_observation.as_of_ms,
       }),
       ...(context.includeLiveMetrics && { pool_key: poolKey }),
-      ...(dex && {
-        dex_volume: dex.volume,
-        ...(context.includeDexSwaps && !candidate.sale && dexSwaps ? { dex_swaps: dexSwaps } : {}),
-      }),
+      ...(dex && dexFieldsOf(dex, hourSwaps?.get(candidate.coinType), context, Boolean(candidate.sale))),
     };
   });
+}
+
+/** A coin's DEX volume, and the swap counts its reader asked for (none for a sale). */
+function dexFieldsOf(dex: HomeDexRead, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
+  const counts = context.includeDexSwaps && !sale;
+  return {
+    dex_volume: dex.volume,
+    ...(counts && { dex_swaps: dexSwapsForReader(dex.swaps, context.includeDexSides) }),
+    ...(counts && context.includeDexHour && hour && { dex_swaps_1h: dexSwapsForReader(hour.swaps, false) }),
+  };
 }
 
 function dexSwapsForReader(swaps: HomeDexRead["swaps"], includeSides?: boolean): HomeDexRead["swaps"] {

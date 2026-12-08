@@ -98,6 +98,9 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && dexCountInside(selectedDex, figures.volume.window, start)) return true;
+  // A day read's count over the last hour (Trending's hour column beside the day).
+  const hour = row.dex_swaps_1h;
+  if (window === "1h" && hour && (hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;

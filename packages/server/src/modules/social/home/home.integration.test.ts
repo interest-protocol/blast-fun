@@ -1054,6 +1054,12 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const expectedCount = (count: number | null, toMs = now) => ({ scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs });
     assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
       "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
+    assert.ok(dayWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "a tab that did not ask keeps its strict shape");
+    const dayWithHour = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2"), "home-coins-page");
+    assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
+      "a day read counts the last hour too: BCAT's only swap was two hours ago");
+    const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
+    assert.ok(hourWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "an hour read has its own count");
     await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
       CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume`);
     await admin.query(`UPDATE blast_infra_fixture.dex_swap_volume

@@ -153,6 +153,14 @@ export const homeRecentVolumeSchema = homeDexVolumeAmountSchema.extend({
 }).refine((value) => !value.usd_complete || value.usd !== null);
 export type HomeRecentVolume = Readonly<z.infer<typeof homeRecentVolumeSchema>>;
 
+const homeDexSwapsSchema = z.strictObject({
+  scope: z.literal("cetus_bluefin"),
+  count: homeIntegerSchema.min(0).nullable(),
+  market_checkpoint: homeIntegerSchema.min(0),
+  to_ms: feedItemDefinitions.millis,
+  sides: homeDexSidesSchema.optional(),
+}).refine(({ count, sides }) => !sides || sides.buys + sides.sells === count);
+
 export const homeCoinSchema = z.strictObject({
   presale_id: z
     .string()
@@ -254,13 +262,8 @@ export const homeCoinSchema = z.strictObject({
   dex_volume: homeDexVolumeSchema
     .describe("Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown.")
     .optional(),
-  dex_swaps: z.strictObject({
-    scope: z.literal("cetus_bluefin"),
-    count: homeIntegerSchema.min(0).nullable(),
-    market_checkpoint: homeIntegerSchema.min(0),
-    to_ms: feedItemDefinitions.millis,
-    sides: homeDexSidesSchema.optional(),
-  }).refine(({ count, sides }) => !sides || sides.buys + sides.sells === count).optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
+  dex_swaps: homeDexSwapsSchema.optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
+  dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, on a 24h read only, so a list that shows the hour beside the day (Trending) can tell a traded hour from a quiet one."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -290,14 +293,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, holder_baseline_5m: true, pool_key: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, holder_baseline_5m: true, pool_key: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

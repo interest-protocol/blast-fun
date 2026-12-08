@@ -1412,6 +1412,61 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "dex_swaps_1h": {
+          "description": "The same count over the last hour, on a 24h read only, so a list that shows the hour beside the day (Trending) can tell a traded hour from a quiet one.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "cetus_bluefin"
+            },
+            "count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "sides": {
+              "type": "object",
+              "properties": {
+                "buys": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sells": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "buys",
+                "sells"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "scope",
+            "count",
+            "market_checkpoint",
+            "to_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

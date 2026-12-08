@@ -210,6 +210,15 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   assert.equal(windowHasTrades(crossed, liveFigures(crossed, { window: "1h", nowMs: unaligned }), "1h", unaligned), true, "a minute inside the lag");
   // The read's own count proves the hour when the figures carry no DEX clock of their own.
   assert.equal(windowHasTrades(crossed, { ...liveFigures(crossed, { window: "1h", nowMs: unaligned }), dexAsOfMs: null }, "1h", unaligned), true, "the read's count");
+  // A day read proves the hour by its own count over the last hour, cut at the same clock.
+  const day = { ...lagging, activity: { ...lagging.activity, window: "24h" as const, from_ms: NOW - 86_400_000 }, dex_swaps: { ...lagging.dex_swaps!, count: 37_000 } };
+  const dayFigures = liveFigures(day, { window: "1h", nowMs: NOW });
+  assert.equal(windowHasTrades(day, dayFigures, "1h", NOW), null, "the day's count says nothing about the hour");
+  const hourCount = (count: number, toMs: number) => ({ ...day, dex_swaps_1h: { scope: "cetus_bluefin" as const, count, market_checkpoint: 50, to_ms: toMs } });
+  assert.equal(windowHasTrades(hourCount(3, NOW - 266), dayFigures, "1h", NOW), true);
+  assert.equal(windowMove(hourCount(3, NOW - 266), dayFigures, "1h", NOW), 204);
+  assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW), null);
+  assert.equal(windowHasTrades(hourCount(3, NOW - 61_000), dayFigures, "1h", NOW), null, "an hour that began before the read's");
   // A count whose whole minutes begin before the read's hour still proves nothing about it.
   const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
   assert.equal(windowHasTrades(early, liveFigures(early, { window: "1h", nowMs: NOW }), "1h", NOW), null);
