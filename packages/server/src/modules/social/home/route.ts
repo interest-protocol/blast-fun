@@ -77,6 +77,8 @@ export type SocialHomeRouteDependencies = Readonly<{
   terms: PresaleTermsReader | null;
   trackedPoolMarket?: HomeReadContext["trackedPoolMarket"];
   trackedPoolLaunches?: HomeReadContext["trackedPoolLaunches"];
+  /** The replica in a short transaction with a statement timeout, for Discover's optional hour count; without it the count is skipped. */
+  boundedRead?: HomeReadContext["boundedRead"];
   now?: () => number;
   /** The fleet-wide tier for Discover pages (`publicReadCache("social")`); without it each process reads its own. */
   shared?: SharedPublicRead;
@@ -176,7 +178,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour,
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour ? dependencies.boundedRead : undefined,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeLiveMetrics,
       };
       const { shared, caches } = dependencies;

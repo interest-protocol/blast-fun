@@ -40,13 +40,16 @@ import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { homeLanesSnapshotKey, homeLanesSnapshotSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readCoinFacts, readHomeDiscover, readHomeDiscoverBase, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, readHomeDiscover, readHomeDiscoverBase, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { createHomeRankPublisher, devTrendingSeedKey } from "./rank-publisher.ts";
 import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
+
+/** The statement timeout each bounded read ran under (the optional hour count's). */
+const boundedTimeouts: string[] = [];
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
@@ -327,7 +330,11 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     } : undefined;
     const { trackedPoolMarket, trackedPoolLaunches } = options;
     const shared = options.cached ? createPublicPresaleReader(readNow) : undefined;
-    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
+    const boundedRead: HomeReadContext["boundedRead"] = (statementTimeoutMs, read) => withTransaction(replicaPool, async (tx) => {
+      boundedTimeouts.push((await tx.read<{ statement_timeout: string }>("SHOW statement_timeout")).rows[0]!.statement_timeout);
+      return read(tx);
+    }, { timeouts: { statementTimeoutMs } });
+    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
@@ -1061,7 +1068,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
       "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
     assert.ok(dayWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "a tab that did not ask keeps its strict shape");
+    boundedTimeouts.length = 0;
     const dayWithHour = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2"), "home-coins-page");
+    assert.deepEqual([...new Set(boundedTimeouts)], [`${HOUR_COUNT_STATEMENT_TIMEOUT_MS}ms`], "the database cancels a slow hour count");
     assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
