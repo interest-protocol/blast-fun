@@ -71,7 +71,12 @@ Three suites sit outside those commands too:
   [backend real-reader verification](apps/backend-api/real-reader-verification.md);
 - the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
   runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
-  pinned Bun 1.4.2, and needs a published populated reader fixture;
+  pinned Bun 1.4.2, and needs a published populated reader fixture: its ready file in
+  `BLAST_POPULATED_FIXTURE_READY` and the `BLAST_POPULATED_FIXTURE_*` bindings that
+  `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
+  `BLAST_BACKEND_READER_TEST_API_KEY`, loopback `MISSION_CONTROL_TEST_DATABASE_URL`,
+  `BLAST_POPULATED_FIXTURE_DATABASE_URL` and `BLAST_TEST_REDIS_URL`. The script is the
+  source of truth, and a failed run marks the fixture used;
 - the analytics dashboard is a standalone package, so its warehouse suite runs inside
   `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
   against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
