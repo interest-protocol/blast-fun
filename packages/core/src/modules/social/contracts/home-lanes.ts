@@ -291,6 +291,17 @@ export function homeLanesOf(reads: Readonly<Partial<Record<HomeWindow, AppHome>>
 const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage);
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
+/** Each window's [buys, sells] the frame counts; 24h falls back to the day window. */
+function tradeCounts(frame: CoinStatsFrame): Partial<Record<HomeWindow, [number, number]>> {
+  const n: Partial<Record<HomeWindow, [number, number]>> = {};
+  for (const window of HOME_WINDOWS) {
+    const each = frame.windows?.[window];
+    const counted = (each?.buys == null || each.sells == null) && window === "24h" ? frame.window_24h : each;
+    if (counted?.buys != null && counted.sells != null) n[window] = [Math.min(counted.buys, TALLY_MAX), Math.min(counted.sells, TALLY_MAX)];
+  }
+  return n;
+}
+
 /** A `coin_stats` frame as lane numbers. */
 export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
@@ -303,12 +314,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   const volume = frame.volume_24h;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
   const recentUsd = coveredUsd.nullable().safeParse(frame.volume_5m?.usd);
-  const n: Partial<Record<HomeWindow, [number, number]>> = {};
-  for (const window of HOME_WINDOWS) {
-    const each = frame.windows?.[window];
-    const counted = (each?.buys == null || each.sells == null) && window === "24h" ? frame.window_24h : each;
-    if (counted?.buys != null && counted.sells != null) n[window] = [Math.min(counted.buys, TALLY_MAX), Math.min(counted.sells, TALLY_MAX)];
-  }
+  const n = tradeCounts(frame);
   const dev = frame.health;
   const hasDev = dev?.dev_bps !== undefined || dev?.dev_sold !== undefined;
   return {
