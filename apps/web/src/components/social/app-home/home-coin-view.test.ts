@@ -176,6 +176,39 @@ test("the selected DEX window governs activity after a rollover and stale counts
   assert.equal(windowHasTrades(stale, liveFigures(stale, { window: "1h" }), "1h"), null);
 });
 
+test("a DEX count a little behind the read's clock still proves its hour of trades", () => {
+  // The live DEEP row on dev: the hour's swap count is cut at the indexer's clock, a few hundred
+  // milliseconds behind the read's activity clock. Its window starts at the first whole minute after
+  // that clock less an hour (as blast-infra counts minutes), so it lies inside the read's hour.
+  const base = coin("deep");
+  const lagging: AppHomeCoin = {
+    ...base,
+    venue: "cetus", lifecycle: "migrated", curve: null, last_trade_ms: null, progress_bps: 10_000,
+    change_24h_bps: 545, price_as_of_ms: NOW - 10_000,
+    live_inputs: {
+      total_supply: "1000000000000000000", circulating_supply: "1000000000000000000",
+      open_1h_usd: "0.0000196", open_24h_usd: null, baselines_until_ms: NOW + 180_000,
+    },
+    activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000, participants: 0, events: 0, buyers: 0, sellers: 0 },
+    dex_swaps: { scope: "cetus_bluefin", count: 2_969, market_checkpoint: 50, to_ms: NOW - 266 },
+    dex_volume: {
+      usd: "99596.69", usd_complete: false,
+      venues: { cetus: { usd: "72398.72", usd_complete: false }, bluefin: { usd: "27197.97", usd_complete: false } },
+    },
+  };
+  const figures = liveFigures(lagging, { window: "1h", nowMs: NOW });
+  assert.equal(windowHasTrades(lagging, figures, "1h", NOW), true);
+  assert.equal(windowMove(lagging, figures, "1h", NOW), 204, "$0.00002 against the hour's open of $0.0000196");
+  assert.equal(trendingChange(lagging, figures, "1h", NOW).text, "+2.0%");
+  // The same count read through the rank's DEX metrics (no count on the read) proves the same hour.
+  const ranked = { ...lagging, dex_swaps: undefined };
+  const rankFigures = { ...liveFigures(ranked, { window: "1h", nowMs: NOW }), dexTrades: 2_969, dexAsOfMs: NOW - 266 };
+  assert.equal(windowHasTrades(ranked, rankFigures, "1h", NOW), true);
+  // A count whose whole minutes begin before the read's hour still proves nothing about it.
+  const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
+  assert.equal(windowHasTrades(early, liveFigures(early, { window: "1h", nowMs: NOW }), "1h", NOW), null);
+});
+
 test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {
   const traded = coin("old", { launched_ms: NOW - 2 * 86_400_000, change_24h_bps: null });
   const figures = liveFigures(traded);

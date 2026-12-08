@@ -154,6 +154,16 @@ export const HOME_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindow = (typeof HOME_WINDOWS)[number];
 export const HOME_WINDOW_MS: Readonly<Record<HomeWindow, number>> =
   Object.freeze({ "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 });
+/**
+ * Where a DEX count or sum over `window` ending at `toMs` starts: the first whole minute at or after
+ * `window` before `toMs`, as blast-infra's minute windows count (`Minutes::since`), so a `coin_stats`
+ * frame's `volume_24h`, the Home read's `dex_volume` and `dex_swaps`, and the rank's DEX metrics all
+ * cover the same minutes. A reader judging what such a count proves must start it here, not at
+ * `toMs - window`.
+ */
+export function volumeWindowStartMs(toMs: number, window: HomeWindow): number {
+  return Math.ceil((toMs - HOME_WINDOW_MS[window]) / 60_000) * 60_000;
+}
 /** The windows the social Home reads accept. */
 export const HOME_V1_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeWindow[];
 export type HomeV1Window = (typeof HOME_V1_WINDOWS)[number];

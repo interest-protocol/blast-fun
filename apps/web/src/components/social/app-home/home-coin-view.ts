@@ -3,7 +3,7 @@
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { volumeWindowStartMs, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
@@ -98,7 +98,7 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   if (end === null) return null;
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
-  if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
+  if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && volumeWindowStartMs(selectedDex, figures.volume.window) >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
@@ -128,7 +128,7 @@ function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, s
   const { activity, dex_swaps: swaps } = row;
   if (selectedDex !== null && activity.window === figures.volume.window) return false;
   if (swaps) {
-    return swaps.to_ms - WINDOW_MS[activity.window] >= start &&
+    return volumeWindowStartMs(swaps.to_ms, activity.window) >= start &&
       ((swaps.count ?? 0) > 0 || Number(row.dex_volume?.usd ?? 0) > 0);
   }
   if (activity.to_ms - WINDOW_MS[activity.window] < start) return false;
