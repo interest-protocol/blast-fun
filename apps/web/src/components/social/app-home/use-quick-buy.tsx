@@ -26,10 +26,12 @@ import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 /** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
 const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
+/** After a sign-out that threw while the session still shows: only long enough for an ended session to render. */
+const SIGN_IN_AFTER_FAILED_SIGN_OUT_MS = 1_000;
 
-/** When a sign-in waiting on a sign-out started now stops waiting. Called from a click, never in render. */
-function signInDeadline(): number {
-  return Date.now() + SIGN_IN_AFTER_SIGN_OUT_MS;
+/** When a sign-in waiting on a sign-out stops waiting. Called from a click, never in render. */
+function signInDeadline(ms: number): number {
+  return Date.now() + ms;
 }
 
 type Runner = typeof QuickBuyRunner;
@@ -66,7 +68,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address, walletPending, reconnect, reconnected } = useHomeWalletIdentity();
+  const { address, walletPending, reconnect, reconnected, walletCount } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -141,11 +143,13 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     }
     if (!isCurrentViewer()) return;
     // Armed before the call: a sign-out that throws after the session ended still opens sign-in.
-    signInBy.current = signInDeadline();
+    signInBy.current = signInDeadline(SIGN_IN_AFTER_SIGN_OUT_MS);
     try {
       await viewer.signOut();
     } catch {
       if (!signedIn.current) return; // The session ended anyway: the effect below opened sign-in.
+      // Still signed in: a menu sign-out later must not pop sign-in unasked.
+      signInBy.current = signInDeadline(SIGN_IN_AFTER_FAILED_SIGN_OUT_MS);
       kitToast({
         tone: "err",
         text: <DiagnosticText message={diagnosticMessage("Sign-out didn’t finish. Try again.", { code: "sign_out_failed" })} />,
@@ -154,7 +158,8 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
       }, { id: "quick-buy-wallet", duration: Infinity });
       return;
     }
-    if (signedIn.current) return;
+    // Still signed in: the effect below opens sign-in on the signed-out render. Disarmed: it already did.
+    if (signedIn.current || signInBy.current === 0) return;
     signInBy.current = 0;
     openSignIn();
   };
@@ -203,7 +208,9 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
         const isCurrentViewer = captureViewer();
         kitToast({
           tone: "neutral",
-          text: "This wallet isn’t on your Blast account. Sign in again to trade.",
+          text: walletCount === 0
+            ? "Your Blast account has no wallet yet. Sign in again to trade."
+            : "This wallet isn’t on your Blast account. Sign in again to trade.",
           wrapText: true,
           action: { label: "Sign in", onClick: () => void signInAgain(isCurrentViewer) },
         }, { id: "quick-buy-wallet", duration: Infinity });
