@@ -35,7 +35,7 @@ export function useListTraversal(matchesPath: (pathname: string) => boolean): vo
   }, [matchesPath]);
 }
 
-export function signalListTraversal(state: PopStateEvent["state"]): void {
+function signalListTraversal(state: PopStateEvent["state"]): void {
   recordTraversal(state);
   // The router may have mounted the destination while popstate was already being dispatched.
   window.dispatchEvent(new window.Event(LIST_TRAVERSAL_EVENT));

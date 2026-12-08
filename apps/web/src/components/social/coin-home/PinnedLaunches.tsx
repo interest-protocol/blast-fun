@@ -45,11 +45,10 @@ export function PinnedLaunches({ now, nowMs, initialPinSeed, launchpad, presales
   const [seed] = useState(() => initialPinSeed);
   const sales = shuffleFeatured(eligibleFeatured(presales.data ?? [], now), seed);
   const pinnedCurves = launchpad && curves.data?.featured === true ? (pageOf(curves.data)?.rows ?? []) : [];
-  const count = sales.length + pinnedCurves.length;
-  if (count === 0) return null;
+  if (sales.length === 0 && pinnedCurves.length === 0) return null;
   return (
     <section aria-label="Featured by Blast" className={`${carousel.catalogFeatured} ${styles.bar}`}>
-      <FeaturedCarousel count={count} hideControlsOnMobile kind="launches">
+      <FeaturedCarousel kind="launches">
         {sales.map((sale) => <FeaturedSale className={styles.sale} key={sale.presale_id} now={now} sale={sale} viewer={null} />)}
         {pinnedCurves.map((row) => <FeaturedCurve className={`card ${styles.curve}`} key={row.launchId} featured metrics={curves.data?.metrics?.[row.launchId]} row={row} seed={seededCurves?.details[row.launchId]} />)}
       </FeaturedCarousel>

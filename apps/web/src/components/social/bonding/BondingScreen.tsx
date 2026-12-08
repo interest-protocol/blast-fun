@@ -210,7 +210,7 @@ function FeaturedCurves({ heroes, answer, details }: Readonly<{
 }>) {
   if (heroes.length === 0) return null;
   return <section aria-label="Selected bonding curves">
-    <FeaturedCarousel count={heroes.length} hideControlsOnMobile kind="bonding curves">
+    <FeaturedCarousel kind="bonding curves">
       {heroes.map(hero => <FeaturedCurve key={hero.launchId} row={hero} featured={answer?.featured === true} metrics={answer?.metrics?.[hero.launchId]} seed={details?.[hero.launchId]} />)}
     </FeaturedCarousel>
   </section>;

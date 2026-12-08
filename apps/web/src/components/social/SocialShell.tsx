@@ -1,7 +1,6 @@
 "use client";
 
 import { NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
-import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
@@ -27,7 +26,7 @@ import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useHeaderSession, type HeaderSession } from "./use-header-session";
 import { BalancesProvider, useBalances } from "./coins/balances";
-import { CoinsHost } from "./coins/CoinsHost";
+import { CoinsOverlay } from "./coins/CoinsOverlay";
 import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./notifications/use-unread-notifications";
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
@@ -117,7 +116,6 @@ function SocialShellContent({
     <AppShell
       renderAvatar={renderAccountAvatar}
       aside={isHomePath(pathname) ? null : rail}
-      asideMini={<TrendingCoinStrip />}
       banner={banner}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
@@ -125,7 +123,7 @@ function SocialShellContent({
         <>
           <SignInSheet />
           <SearchSheet />
-          <CoinsHost />
+          <CoinsOverlay />
           <CelebrationHost />
           <LiveQueries />
           {commit.node}

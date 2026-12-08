@@ -2,9 +2,9 @@
 
 import { canonicalHomePath } from "#web/components/blast-ui/nav.ts";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { HOME_SOURCES, type HomeCoinsByIds, type HomeCoinsPage, type HomeQuery, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
+import { HOME_SOURCES, HOME_TRADERS_LIMIT, type HomeCoinsByIds, type HomeCoinsPage, type HomeSource, type HomeTradersPage } from "@blast/core/web/contracts/home.ts";
 import type { SocialHappeningResponse } from "@blast/core/web/contracts/happening.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
@@ -27,18 +27,16 @@ import { setHomeRows, useHomeRows } from "./use-home-rows";
 import { FollowedTape } from "./FollowedTape";
 import { CoinsListControls, HomeSearch, HomeSettingsMenu, SourceTabs } from "./HomeControls";
 import { HomeSections, type SectionChange, type SectionSpec } from "./HomeSections";
-import { PresaleSection } from "./PresaleSection";
+import { PresaleSection, SaleCardsLoading } from "./PresaleSection";
 import { PinnedLaunches } from "./PinnedLaunches";
 import { PostsSection } from "./PostsSection";
 import { HeaderRankingControls } from "./RankingControls";
 import { createRankingsStore, RankingsSlot } from "./rankings-store.ts";
-import { DiscoverList, DiscoverPending, FollowingList, WatchlistList, type ListProps } from "./sources";
+import { DiscoverList, DiscoverPending, FollowingList, ListSkeleton, WatchlistList, type ListProps } from "./sources";
 import { TableCard } from "./TableFooter";
 import { HomeBondingCurves } from "./HomeBondingCurves";
 import { TradersSection } from "./TradersSection";
 import { setHomeSections, useHomeSections } from "./use-home-sections";
-
-
 /** Relative times move on every 30 s (as the feed's), never while Blast mode covers the page. */
 function useClock(initialMs: number): number {
   const [now, setNow] = useState(initialMs);
@@ -90,18 +88,16 @@ function useViewState(initial: HomeViewState): readonly [HomeViewState, (next: H
   return [state, set];
 }
 
-export type CoinHomeProps = Readonly<{
-  /** The confirmed server result for the initial Discover view, when available. */
-  initial: HomeCoinsPage | null;
+type SectionRead<Data> = Promise<Data | null> | null;
+
+type CoinHomeProps = Readonly<{
+  initial: SectionRead<HomeCoinsPage>;
   initialState: HomeViewState;
-  /** The server's happening read (the presales section) and the presale items it named; null when hidden or failed. */
-  happening: SocialHappeningResponse | null;
-  presales: HomeCoinsByIds | null;
+  presales: SectionRead<Readonly<{ happening: SocialHappeningResponse | null; coins: HomeCoinsByIds | null }>>;
   /** The server's reads of Blast's pins (presales, bonding curves); null when a read failed, and the browser then asks. */
   pinned?: Readonly<{ presales: readonly SocialPresaleSummary[] | null; curves: BondingHeroSeed | null; seed: string }>;
-  /** The server's traders read; null when hidden or failed. */
-  traders: HomeTradersPage | null;
-  posts?: SocialFeedPage | null;
+  traders: SectionRead<HomeTradersPage>;
+  posts: SectionRead<SocialFeedPage>;
   /** The device's sections as the server read them from the cookie. */
   sections: HomeSectionPrefs;
   /** The device's rows per page as the server read them from the cookie (`home-rows.ts`). */
@@ -110,9 +106,6 @@ export type CoinHomeProps = Readonly<{
   trading: boolean;
   launchpad?: boolean;
 }>;
-
-type DiscoverSeed = CoinHomeProps["initial"] | Promise<CoinHomeProps["initial"]>;
-type CoinHomeReadProps = Omit<CoinHomeProps, "initial"> & Readonly<{ initial: DiscoverSeed }>;
 
 /** Brings the Coins section's top under the sticky bar after a page turn (its `scroll-margin-top`), so the new page starts where the reader looks. */
 function scrollToCoins(): void {
@@ -132,7 +125,7 @@ function scrollToCoins(): void {
  * trades), Posts and Top traders (tables) — movable and hideable from
  * Customize Home, the hidden ones never read. The page has no right column.
  */
-export function CoinHome({ initial, initialState, happening, presales, pinned, traders, posts = null, sections, initialRows, nowMs, trading, launchpad = false }: CoinHomeReadProps) {
+export function CoinHome({ initial, initialState, presales, pinned, traders, posts, sections, initialRows, nowMs, trading, launchpad = false }: CoinHomeProps) {
   const [state, setState] = useViewState(initialState);
   const phone = usePhoneLayout();
   const prefs = useHomeSections(sections);
@@ -198,7 +191,9 @@ export function CoinHome({ initial, initialState, happening, presales, pinned, t
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `change` closes over the same state the keys name.
   }), [state, rows, now, trading, onPage, onRows]);
   const specs: Readonly<Record<HomeSectionKey, SectionSpec>> = {
-    posts: { children: <PostsSection initial={posts} nowMs={now} /> },
+    posts: { children: <Suspense fallback={<div className={styles.pending}><TableCard><ListSkeleton rows={3} /></TableCard></div>}>
+      <HomeRead read={posts}>{(data) => <PostsSection initial={data} nowMs={now} />}</HomeRead>
+    </Suspense> },
     coins: {
       tools: (
         <div className={styles.coinHead}>
@@ -217,7 +212,9 @@ export function CoinHome({ initial, initialState, happening, presales, pinned, t
           {HOME_SOURCES.map((source) => (
             <section aria-labelledby={`${panelId(source)}-tab`} hidden={state.source !== source} id={panelId(source)} key={source} role="tabpanel">
               {state.source === source ? (
-                source === "discover" ? <DiscoverSource initial={initial} matchesInitial={matchesInitial} props={list} query={query} />
+                source === "discover" ? <Suspense fallback={<div className={styles.pending}><DiscoverPending props={list} /></div>}>
+                  <HomeRead read={matchesInitial ? initial : null}>{(data) => <DiscoverList initial={data} props={list} query={query} />}</HomeRead>
+                </Suspense>
                   : source === "following" ? <FollowingList onDiscover={() => change({ ...state, source: "discover" })} props={list} />
                     : <WatchlistList props={list} />
               ) : null}
@@ -226,12 +223,16 @@ export function CoinHome({ initial, initialState, happening, presales, pinned, t
         </TableCard>
       ),
     },
-    traders: { title: "PnL leaderboard", children: <TradersSection initial={traders} initialMs={nowMs} nowMs={now} window={state.window} /> },
+    traders: { title: "PnL leaderboard", children: <Suspense fallback={<div className={styles.pending}><TableCard><ListSkeleton rows={HOME_TRADERS_LIMIT} /></TableCard></div>}>
+      <HomeRead read={traders}>{(data) => <TradersSection initial={data} initialMs={nowMs} nowMs={now} window={state.window} />}</HomeRead>
+    </Suspense> },
     bonding: {
       children: <HomeBondingCurves nowMs={now} />,
     },
     presales: {
-      children: <PresaleSection happening={happening} initial={presales} initialMs={nowMs} nowMs={now} window={state.window} />,
+      children: <Suspense fallback={<div className={styles.pending}><SaleCardsLoading /></div>}>
+        <HomeRead read={presales}>{(data) => <PresaleSection happening={data?.happening ?? null} initial={data?.coins ?? null} initialMs={nowMs} nowMs={now} window={state.window} />}</HomeRead>
+      </Suspense>,
     },
   };
   const customize = <HomeSettingsMenu launchpad={launchpad} onSections={changeSections} sections={prefs} showLabel={phone} />;
@@ -263,16 +264,6 @@ export function CoinHome({ initial, initialState, happening, presales, pinned, t
   );
 }
 
-function DiscoverSource({ initial, matchesInitial, props, query }: Readonly<{ initial: DiscoverSeed; matchesInitial: boolean; props: ListProps; query: HomeQuery }>) {
-  if (!initial || !("then" in initial)) return <DiscoverList initial={matchesInitial ? initial : null} props={props} query={query} />;
-  return (
-    <Suspense fallback={<DiscoverPending props={props} />}>
-      <DiscoverWithSeed read={matchesInitial ? initial : null} props={props} query={query} />
-    </Suspense>
-  );
-}
-
-function DiscoverWithSeed({ read, props, query }: Readonly<{ read: Promise<HomeCoinsPage | null> | null; props: ListProps; query: HomeQuery }>) {
-  const initial = read ? use(read) : null;
-  return <DiscoverList initial={initial} props={props} query={query} />;
+function HomeRead<Data>({ read, children }: Readonly<{ read: SectionRead<Data>; children: (data: Data | null) => ReactNode }>) {
+  return children(read ? use(read) : null);
 }

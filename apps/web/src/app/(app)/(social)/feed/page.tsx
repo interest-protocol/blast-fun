@@ -11,6 +11,7 @@ import { HOME_SECTIONS_COOKIE, isHomeSectionShown, parseHomeSections, type HomeS
 import { presaleIdsOf } from "#web/components/social/coin-home/presale-ids.ts";
 import { discoverQueryOf, viewStateOf, type HomeViewState } from "#web/components/social/coin-home/home-state.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
+import { HOME_DEFAULT_WINDOW } from "@blast/core/web/contracts/home.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { readBondingHeroFromBackend } from "#web/lib/backend-api/bonding.ts";
 import { readFeaturedPresalesFromBackend } from "#web/lib/backend-api/presales.ts";
@@ -24,31 +25,28 @@ export async function generateMetadata({ searchParams }: Readonly<{ searchParams
 }
 
 const requestNow = cache((): number => Date.now());
-const coinsPending = Symbol("coins pending");
 
 const failed = (read: string) => () => { recordMetric("social.home", { outcome: "error", read }); return null; };
 
-/** Load the other sections alongside Discover so a slow Coins read only suspends its own panel. */
+/** Start every visible read together. Only the leading carousel gates the first paint. */
 async function loadHome(state: HomeViewState, sections: HomeSectionPrefs, rows: number, launchpad: boolean) {
   await connection();
   const shown = (key: Parameters<typeof isHomeSectionShown>[1]) => isHomeSectionShown(sections, key);
   const coins = shown("coins") && state.source === "discover"
     ? readHomeFromBackend(discoverQueryOf(state, rows)).catch(failed("discover"))
     : null;
-  const happening = homeHappening();
-  return Promise.all([
-    happening,
-    shown("presales") ? happening.then(({ read }) => readHomeCoinsFromBackend(presaleIdsOf(read, Date.now()).ids, state.window)).catch(failed("presales")) : null,
-    shown("traders") ? readHomeTradersFromBackend(state.window).catch(failed("traders")) : null,
-    shown("posts") ? readFeedPageFromBackend().catch(failed("posts")) : null,
+  const presales = shown("presales") ? homeHappening().then(async ({ read, nowMs }) => ({
+    happening: read,
+    coins: await readHomeCoinsFromBackend(presaleIdsOf(read, nowMs).ids, state.window).catch(failed("presales")),
+  })).catch(failed("presales")) : null;
+  const traders = shown("traders") ? readHomeTradersFromBackend(HOME_DEFAULT_WINDOW).catch(failed("traders")) : null;
+  const posts = shown("posts") ? readFeedPageFromBackend().catch(failed("posts")) : null;
+  const [pinnedPresales, pinnedCurves] = await Promise.all([
     // Blast's pins lead the page, so they are in the first paint: both lists and the curves' details come from the backend's 10 s shared caches.
     readFeaturedPresalesFromBackend().catch(failed("pinned-presales")),
-    launchpad ? readBondingHeroFromBackend().then((seed) => seed ?? failed("pinned-curves")()) : null,
-  ]).then(async ([{ read }, presales, traders, posts, pinnedPresales, pinnedCurves]) => {
-    // A ready result can paint directly. An unfinished read streams into the card.
-    const initial = await Promise.race([coins, coinsPending] as const);
-    return { coins: initial === coinsPending ? coins : initial, happening: read, presales, traders, posts, pinned: { presales: pinnedPresales, curves: pinnedCurves, seed: crypto.randomUUID() } };
-  });
+    launchpad ? readBondingHeroFromBackend("featured-only").then((seed) => seed ?? failed("pinned-curves")()) : null,
+  ]);
+  return { coins, presales, traders, posts, pinned: { presales: pinnedPresales, curves: pinnedCurves, seed: crypto.randomUUID() } };
 }
 
 /**
@@ -74,7 +72,6 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   const loaded = await loadHome(state, sections, rows, launchpad);
   return (
     <CoinHome
-      happening={loaded.happening}
       initial={loaded.coins}
       initialRows={rows}
       initialState={state}

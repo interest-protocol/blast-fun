@@ -58,7 +58,7 @@ export function bondingHeroRead(dependencies: Dependencies) {
       return [];
     }
   }
-  return async (): Promise<BondingHeroSeed | null> => {
+  return async (mode: "include-fallback" | "featured-only" = "include-fallback"): Promise<BondingHeroSeed | null> => {
     const nowMs = Date.now();
     const signal = AbortSignal.timeout(dependencies.deadlineMs);
     let answer: DiscoveryResponse;
@@ -68,7 +68,8 @@ export function bondingHeroRead(dependencies: Dependencies) {
       return null;
     }
     const { section } = answer;
-    const rows = section.state === "available" || section.state === "stale" ? section.data.rows : [];
+    const includeDetails = mode === "include-fallback" || answer.featured === true;
+    const rows = includeDetails && (section.state === "available" || section.state === "stale") ? section.data.rows : [];
     const queue = rows.map(({ launchId }) => launchId);
     const entries: (readonly [string, LaunchPageDetails | null])[] = [];
     await Promise.all(

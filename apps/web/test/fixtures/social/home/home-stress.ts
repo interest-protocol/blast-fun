@@ -1,5 +1,6 @@
 import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.ts";
-import type { CoinHomeProps } from "#web/components/social/coin-home/CoinHome.tsx";
+import type { CoinHome } from "#web/components/social/coin-home/CoinHome.tsx";
+import type { ComponentProps } from "react";
 import type {
   HomeCoin,
   HomeParticipant,
@@ -14,6 +15,7 @@ export const HOME_STRESS_STATES = [
   "max",
 ] as const;
 export type HomeStressState = (typeof HOME_STRESS_STATES)[number];
+type CoinHomeProps = ComponentProps<typeof CoinHome>;
 
 // Imported token metadata has no name/symbol maximum in the Home API contract.
 // Accounts still respect the server's 32-code-point name / 20-character handle limits.
@@ -204,30 +206,40 @@ function traderAt(
 }
 
 /** Dev/test data only. The same typed props as the server's Home read, never a production route. */
-export function homeStressProps(
+export async function homeStressProps(
   demo: CoinHomeProps,
   state: HomeStressState,
-): CoinHomeProps {
+): Promise<CoinHomeProps> {
   if (state === "demo") return demo;
+  const [initial, salesRead, posts, traders] = await Promise.all([
+    demo.initial,
+    demo.presales,
+    demo.posts,
+    demo.traders,
+  ]);
+  const presales = salesRead?.coins;
+  const happening = salesRead?.happening;
   if (
-    !demo.initial?.coins.length ||
-    !demo.presales?.coins.length ||
-    !demo.posts?.items.length
+    !initial?.coins.length ||
+    !presales?.coins.length ||
+    !posts?.items.length ||
+    !happening ||
+    !traders
   )
     throw new Error(
-      "Home stress data needs one trading coin, presale and post",
+      "Home stress data needs a coin, presale, post and successful presales and traders reads",
     );
   const count = { empty: 0, one: 1, max: 50, worst: 5 }[state];
   const coins = Array.from({ length: count }, (_, i) =>
     stressCoin(
-      demo.initial!.coins[i % demo.initial!.coins.length]!,
+      initial.coins[i % initial.coins.length]!,
       i,
       demo.nowMs,
     ),
   );
   const sales = Array.from({ length: count }, (_, i) =>
     stressCoin(
-      demo.presales!.coins[i % demo.presales!.coins.length]!,
+      presales.coins[i % presales.coins.length]!,
       i,
       demo.nowMs,
     ),
@@ -238,7 +250,7 @@ export function homeStressProps(
     }
   }
   const items = Array.from({ length: Math.min(count, 20) }, (_, i) => {
-    const base = demo.posts!.items[i % demo.posts!.items.length]!;
+    const base = posts.items[i % posts.items.length]!;
     const coin = [...sales, ...coins][i % Math.max(1, count)]!;
     return {
       ...base,
@@ -265,7 +277,7 @@ export function homeStressProps(
   });
   const today = sales.map((coin) => ({
     presale: {
-      ...demo.posts!.items.find((item) => item.presale)!.presale!,
+      ...posts.items.find((item) => item.presale)!.presale!,
       presale_id: coin.presale_id!,
       symbol: coin.symbol,
       name: coin.name,
@@ -280,30 +292,26 @@ export function homeStressProps(
   return {
     ...demo,
     initialRows: state === "max" ? 20 : 5,
-    initial: {
-      ...demo.initial,
+    initial: Promise.resolve({
+      ...initial,
       coins: coins.slice(0, state === "max" ? 20 : 5),
       page: 1,
       pages: state === "max" ? 9999 : 1,
       total: state === "max" ? 199_980 : count,
       next_cursor: null,
-    },
-    presales: { ...demo.presales, coins: sales },
-    happening: {
-      ...demo.happening!,
-      today,
-      fastest: [],
-      opening_soon: [],
-      tape: [],
-    },
-    traders: {
-      ...demo.traders!,
+    }),
+    presales: Promise.resolve({
+      coins: { ...presales, coins: sales },
+      happening: { ...happening, today, fastest: [], opening_soon: [], tape: [] },
+    }),
+    traders: Promise.resolve({
+      ...traders,
       traders: coins.slice(0, 10).map((_, i) => traderAt(coins, i, demo.nowMs)),
-    },
-    posts: {
-      ...demo.posts,
+    }),
+    posts: Promise.resolve({
+      ...posts,
       items,
-      next_cursor: state === "max" ? demo.posts.next_cursor : null,
-    },
+      next_cursor: state === "max" ? posts.next_cursor : null,
+    }),
   };
 }

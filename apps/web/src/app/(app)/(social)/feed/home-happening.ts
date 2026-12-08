@@ -8,10 +8,8 @@ import type { SocialHappeningResponse } from "@blast/core/modules/social/contrac
 import { readHappeningFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 /**
- * Home's happening read for one request, shared by the page (the ≤1219 live
- * card and Today on Blast) and the `@rail` slot (the right column): one read
- * on the replica per page view. A failed read leaves the parts to the browser,
- * which reads `GET /api/social/happening` on its first signal.
+ * Seed the visible Home Presales section. On failure the section can read
+ * `GET /api/social/happening` in the browser.
  */
 export const homeHappening = cache(async (): Promise<Readonly<{ read: SocialHappeningResponse | null; nowMs: number }>> => {
   await connection();

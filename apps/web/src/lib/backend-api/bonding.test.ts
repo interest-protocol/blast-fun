@@ -37,14 +37,14 @@ function reads(answer: (path: string, signal: AbortSignal) => Response | Promise
   return { read, seen };
 }
 
-test("the Bonding hero reads the featured answer and every slide's details the browser would read", async () => {
+test("the Home hero reads the featured answer and every pinned slide's details", async () => {
   const tagline = { tagline: "Story", cover: { url: "https://cdn.test/a.webp", width: 1536, height: 512 }, links: [] };
   const { read, seen } = reads((path) => {
     if (path.includes("catalog=featured")) return featured();
     if (path.endsWith(A)) return Response.json({ details: tagline });
     return Response.json({ details: null });
   });
-  const seed = await read();
+  const seed = await read("featured-only");
   assert.ok(seed);
   assert.deepEqual(seed.details, { [A]: tagline, [B]: null });
   assert.deepEqual(seen.map(({ relay, url }) => [relay, url]), [
@@ -53,6 +53,23 @@ test("the Bonding hero reads the featured answer and every slide's details the b
     ["private", `https://frontend.test/api/launchpad/launch-details/${B}`],
   ]);
   assert.ok(seen.every(({ forwarded }) => forwarded === "192.0.2.1"));
+});
+
+test("Home seeds the fallback answer without reading its details, which Bonding still reads", async () => {
+  const fallback = { ...await (await featured()).json(), featured: false };
+  const { read, seen } = reads((path) =>
+    path.includes("catalog=featured") ? Response.json(fallback) : Response.json({ details: null }),
+  );
+
+  const home = await read("featured-only");
+  assert.equal(home?.answer.featured, false);
+  assert.deepEqual(home?.details, {});
+  assert.deepEqual(seen.splice(0).map(({ relay }) => relay), ["public"]);
+
+  const bonding = await read();
+  assert.deepEqual(bonding?.answer, home?.answer);
+  assert.deepEqual(bonding?.details, { [A]: null, [B]: null });
+  assert.deepEqual(seen.map(({ relay }) => relay), ["public", "private", "private"]);
 });
 
 test("a failed details read is left for the browser; a failed featured read seeds nothing", async () => {
