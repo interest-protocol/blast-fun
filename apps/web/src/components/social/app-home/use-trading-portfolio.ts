@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -19,6 +20,7 @@ export function useHomeWalletIdentity(enabled = true) {
   const viewer = useSocialViewer();
   const { account, status } = useSocialAccount();
   const client = useAppQueryClient();
+  const hydrated = useHydrated();
   const wallets = account?.wallets;
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
   const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
@@ -38,7 +40,9 @@ export function useHomeWalletIdentity(enabled = true) {
     ...homeWalletReadiness({
       active,
       address,
-      sessionPending: enabled && viewer.sessionPending === true,
+      // Before hydration every visitor's session reads as pending and nothing can be pressed yet,
+      // so the server paint keeps guests' Quick Buy live instead of greying it for everyone.
+      sessionPending: enabled && hydrated && viewer.sessionPending === true,
       status,
       walletCount,
       signerPending: identity.isPending,
@@ -87,7 +91,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletPending, walletCount, accountId } = useHomeWalletIdentity(enabled);
+  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address),
     enabled: Boolean(address),
@@ -104,7 +108,6 @@ export function useHomeWalletPortfolio(enabled = true) {
   return {
     accountId,
     address,
-    walletPending,
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
