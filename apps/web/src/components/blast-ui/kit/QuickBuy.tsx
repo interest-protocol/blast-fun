@@ -4,7 +4,7 @@ import { useContext, type MouseEventHandler, type ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending, showQuickBuyWalletPending } from "./quick-buy-wallet.ts";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
 export type QuickBuyProps = Readonly<{
@@ -41,7 +41,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, on
     <button aria-busy={busy ? "true" : "false"} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={walletPendingDescription ?? undefined}
       data-unavailable={walletPending || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={walletPending ? showQuickBuyWalletPending : onClick} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label} type="button">
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label} type="button">
       <span className={styles.in} data-form={surface}>
         {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
       </span>

@@ -7,7 +7,7 @@ import { useContext, useEffect, useRef, type RefObject } from "react";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending, showQuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -95,9 +95,7 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
     <Button aria-busy={busy} aria-describedby={walletPendingDescription ?? undefined}
       aria-label={label} className={`lg-qb ${styles.buy}`} data-unavailable={walletPending || !quickBuy.enough || undefined}
       onClick={() => {
-        if (busy) return;
-        if (walletPending) showQuickBuyWalletPending();
-        else onQuickBuy(coin);
+        if (!busy) onQuickBuy(coin);
       }} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label}>
       <span>
         <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
