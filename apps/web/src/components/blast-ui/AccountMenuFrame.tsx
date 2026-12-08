@@ -6,6 +6,7 @@ import { IconButton } from "./Button.tsx";
 import { LaunchesScreenExample } from "./blocks/home/phone/example-phone-screen.tsx";
 import type { ShellViewer } from "./shell-viewer.ts";
 import { ShellAvatar } from "./ShellAvatar.tsx";
+import styles from "./AccountMenuFrame.module.css";
 
 const KAI: ShellViewer = { accountId: "a-kai", callsign: "kaimoreno", displayName: "Kai Moreno", avatarUrl: null, verified: true };
 
@@ -18,7 +19,7 @@ export function AccountMenuFrame() {
     <>
       <LaunchesScreenExample
         profile={(
-          <BlastMenuTrigger aria-label="Account menu" handle={handle} render={<IconButton aria-label="Account menu" size="touch" />}>
+          <BlastMenuTrigger handle={handle} render={<IconButton aria-label="Account menu" className={styles.trigger} size="touch" />}>
             <ShellAvatar size={32} viewer={KAI} />
           </BlastMenuTrigger>
         )}

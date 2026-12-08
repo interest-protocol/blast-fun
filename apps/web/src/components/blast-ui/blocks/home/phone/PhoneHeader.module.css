@@ -49,7 +49,7 @@
 }
 
 .account {
-  --header-action-height: 2.75rem;
+  --header-action-height: max(44px, 2.75rem);
   display: grid;
   grid-template-columns: minmax(0, 7rem) minmax(0, 8rem);
   gap: inherit;

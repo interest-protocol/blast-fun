@@ -65,12 +65,13 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   };
 }
 
-function tickerFee(trade: HomeTickerTrade): string {
+/** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
+function tickerFee(trade: HomeTickerTrade): string | undefined {
   const { coin, fees } = trade;
-  if (!fees) return "Trade fee unavailable";
+  if (!fees) return undefined;
   const quote = exactAtoms(fees.quote, fees.quoteDecimals);
   const meme = exactAtoms(fees.meme, coin.decimals);
-  if (!quote || !meme) return "Trade fee unavailable";
+  if (!quote || !meme) return undefined;
   const charged = [quote.n > 0n && `${exactText(quote)} ${fees.quoteSymbol}`, meme.n > 0n && `${exactText(meme)} ${coin.symbol}`].filter(Boolean);
   return `Trade fee ${charged.join(" + ") || "0"}`;
 }
@@ -79,6 +80,7 @@ function tickerFee(trade: HomeTickerTrade): string {
 export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
+  const fee = tickerFee(trade);
   return {
     id,
     expiresAt,
@@ -89,7 +91,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
     pay,
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
-    fee: tickerFee(trade),
+    ...(fee && { fee }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
 }
@@ -125,8 +127,8 @@ const sixPlaces = (text: string) => text.replace(/(\.\d{6})\d+$/, "$1").replace(
  * The Quick buy presets (the phone sheet and the desktop popover): 25, 50, 75 and 100% of the pay coin held (Jose, 2026-11-28: trade
  * presets are shares of the balance), each with the amount it writes into the field. Blast pays the
  * fee, so 100% is the whole balance. The shares read as the wallet's own presets do (`presetText`: 3 places
- * for SUI, 2 for USDC, cut down, so a share never spends more than its percent), and 100% is the balance
- * cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
+ * for SUI, 2 for USDC, cut down, so a share never spends more than its percent; a share too small for
+ * those places keeps up to six), and 100% is the balance cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
  * the same amount as the one before it (a wallet of a cent), so one tap never lights two chips.
  */
 export function quickPercentPresets(pay: QuickPay, held: string | undefined): readonly QuickPreset[] {

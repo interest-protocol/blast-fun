@@ -22,7 +22,9 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
   const figure = (entry: DesktopTrendingRow): number => {
     const text = sort === "c1" ? entry.c1?.text : sort === "mc" ? entry.coin.marketCap : sort === "vol" ? entry.volume : undefined;
     const value = Number.parseFloat((text ?? "").replace(/[^\d.−-]/g, "").replace("−", "-"));
-    const scale = /K$/.test(text ?? "") ? 1e3 : /M$/.test(text ?? "") ? 1e6 : /B$/.test(text ?? "") ? 1e9 : 1;
+    // "$1.2M" and a compact move ("+9.9M%") both scale by their suffix.
+    const suffix = /([KMB])%?$/.exec(text ?? "")?.[1];
+    const scale = suffix === "K" ? 1e3 : suffix === "M" ? 1e6 : suffix === "B" ? 1e9 : 1;
     return Number.isFinite(value) ? value * scale : Number.NEGATIVE_INFINITY;
   };
   const shown = sort ? rows.toSorted((a, b) => figure(b) - figure(a)) : rows;

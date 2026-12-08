@@ -280,6 +280,8 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       </div>
       <AmountOutput
         className="ws-get"
+        fit
+        key={`${get.coin.symbol}@${get.coin.chain}`}
         label="To"
         sub={<><span>{get.usd}</span><span className="num">{get.wallet}</span></>}
         top={<span className="num" />}

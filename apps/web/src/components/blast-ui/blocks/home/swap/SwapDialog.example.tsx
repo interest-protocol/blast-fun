@@ -9,6 +9,7 @@ const examples: KitExample[] = [
   { id: "swap-search", title: "Swap, search results", frame: "desktop", height: 900, render: () => <SwapExample state="search" /> },
   { id: "swap-search-none", title: "Swap, search with no match", frame: "desktop", height: 900, render: () => <SwapExample state="searchNone" /> },
   { id: "swap-short", title: "Swap, not enough SUI", frame: "desktop", height: 900, render: () => <SwapExample state="short" /> },
+  { id: "swap-long-quote", title: "Swap, a long quote (every digit shows; the coin moves under it)", frame: "both", height: 900, render: () => <SwapExample state="longQuote" /> },
   { id: "swap-invalid-slippage", title: "Swap, invalid slippage", frame: "both", height: 900, render: () => <SwapExample state="invalidSlippage" /> },
   { id: "swap-busy", title: "Swap, signing", frame: "desktop", height: 900, render: () => <SwapExample state="busy" /> },
   { id: "swap-done", title: "Swap, bought", frame: "both", height: 900, render: () => <SwapExample state="done" /> },

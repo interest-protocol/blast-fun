@@ -45,6 +45,8 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat" }, "zero is neutral");
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
+  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down" }, "a move under 0.1% keeps its direction");
+  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up" });
 });
 
 test("view: elapsed holder history expires even when the stream is quiet", () => {

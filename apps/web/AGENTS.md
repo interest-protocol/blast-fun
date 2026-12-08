@@ -16,7 +16,10 @@ directly works until the next run, then your change is gone and the `--check` ga
 - `kit/kit.css` — `python3 scripts/port-kit.py`, from
   `docs/design-system/boards/2026-12-02-home-v2/{Main,Mobile}.dc.html`. To change it,
   edit the board and re-run. Phone rules come from `Mobile.dc.html` and land under
-  `max-width: 760px`; desktop from `Main.dc.html` under `min-width: 761px`. Only the
+  `max-width: 760px`; desktop from `Main.dc.html` under `not all and (max-width: 760px)`. The phone
+  wallet sheet reuses the desktop wallet panels, so their classes (`PHONE_BORROWS` in the
+  script) take the desktop rules on the phone too; add a class there when a panel part
+  shows unstyled at 390px. Only the
   boards' `<style>` blocks are ported — inline `style=` on board markup is board-only,
   and the app mirrors it by hand in the matching `.module.css`.
 - `CATALOG.md` — `node scripts/generate-ui-catalog.mjs`.

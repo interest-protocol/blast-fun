@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { rowAmount } from "./quick-buy-row-amount.ts";
 
-test("the row pill's amount is four characters at most and never rounds up", () => {
+test("the row pill's amount is four characters at most (or \"<0.01\") and never rounds up", () => {
   const cases: ReadonlyArray<readonly [string, string]> = [
     ["35.025", "35"], ["70.05", "70"], ["105.075", "105"], ["140.1", "140"], ["12.5", "12.5"], ["19.99", "19.9"],
     ["1.234567", "1.23"], ["1.999999", "1.99"], ["7", "7"], ["0.09", "0.09"], ["0.0225", "0.02"], ["0.009", "<0.01"],

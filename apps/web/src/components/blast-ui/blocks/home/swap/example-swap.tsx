@@ -134,6 +134,11 @@ export const SWAP_VIEWS = {
     line: { text: "Not enough SUI for this amount.", strong: true },
     action: { label: "Not enough SUI", off: true, status: "idle" },
   },
+  longQuote: {
+    ...BUY_VIEW,
+    get: { ...BUY_VIEW.get, amount: "13,238,174.481920517" },
+    line: { text: "Buy at least 13,105,792 STONE for 10 SUI. Blast fee 0.3%.", strong: false },
+  },
   invalidSlippage: {
     ...BUY_VIEW,
     line: null,

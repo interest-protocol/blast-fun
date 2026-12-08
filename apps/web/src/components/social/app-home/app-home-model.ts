@@ -593,12 +593,19 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
-/** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
+/**
+ * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1234%"); 10,000 % and over, in K or M.
+ * Every step is cut down, never rounded up: 99.96 % reads "+99.9%", not "+100.0%". A real move under 0.1 % keeps
+ * its sign as "+<0.1%" or "−<0.1%", so it never reads as flat; only no move at all is "0.0%". Its window is said around it.
+ */
 export function changeText(bps: number | null): string {
   if (bps === null) return "";
-  const pct = Math.abs(bps) / 100;
-  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
-  if (Number(digits) === 0) return `${digits}%`;
+  const tenths = Math.floor(Math.abs(bps) / 10);
+  const whole = Math.floor(tenths / 10);
+  const digits = whole >= 1e6 ? `${whole < 1e7 ? Math.floor(whole / 1e5) / 10 : Math.floor(whole / 1e6)}M`
+    : whole >= 1e4 ? `${Math.floor(whole / 1e3)}K`
+    : whole >= 100 ? `${whole}` : tenths === 0 ? "<0.1" : `${whole}.${tenths % 10}`;
+  if (bps === 0) return "0.0%";
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }
 

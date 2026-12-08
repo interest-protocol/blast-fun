@@ -1,6 +1,8 @@
 /**
  * The phone row pill's amount, short enough to keep clear of the row's figures: at most four characters,
- * cut down and never up ("35.025" → "35", "105.075" → "105", "1.234567" → "1.23", "1930" → "1.9K").
+ * or "<0.01" under a hundredth, cut down and never up ("35.025" → "35", "105.075" → "105", "1.234567" →
+ * "1.23", "1930" → "1.9K"). The widest pill is "999M" (Mobile.dc.html, `.m-qbw>.k-row`). The amount field
+ * takes at most nine whole digits, so B is a guard that keeps the four characters if that limit grows.
  * The exact amount stays in the button's name and in the trade.
  */
 export function rowAmount(amount: string): string {

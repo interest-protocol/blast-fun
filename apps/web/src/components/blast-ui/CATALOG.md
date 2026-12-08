@@ -89,6 +89,7 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 | `field-range-desktop` | Labelled fields (Min and Max) | desktop |
 | `field-search-desktop` | Field with icon and hotkey (search) | desktop |
 | `field-amount-send` | Amount with presets (send) | phone |
+| `field-amount-quote` | Quoted amount that fits (a short and a 17-digit quote) | phone |
 
 ### Glass
 
@@ -567,7 +568,7 @@ Launches' floating lane switch above the tab bar: New, Graduating, Graduated on 
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap with its change, and the coin's activity figures (an empty volume left out).
+A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name (its one identifier: the ticker is spoken, not drawn), `holders · age`, the creator's line, the live market cap with its change, and the coin's activity figures (an empty volume left out).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -822,6 +823,7 @@ Home's Swap dialog.
 | `swap-search` | Swap, search results | desktop |
 | `swap-search-none` | Swap, search with no match | desktop |
 | `swap-short` | Swap, not enough SUI | desktop |
+| `swap-long-quote` | Swap, a long quote (every digit shows; the coin moves under it) | both |
 | `swap-invalid-slippage` | Swap, invalid slippage | both |
 | `swap-busy` | Swap, signing | desktop |
 | `swap-done` | Swap, bought | both |

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
@@ -234,6 +234,7 @@ export type AmountOutputProps = Readonly<{
  * quote in an `<output>` instead of an input. The panel announces a new quote politely.
  */
 export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className, fit }: AmountOutputProps) {
+  const [rowRef, wrapped] = useHeldWrap(fit === true, value);
   const amount = <output className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
   return (
     <div aria-live="polite" className={clsx("k-amt", size === "m" && "m", className)}>
@@ -241,7 +242,7 @@ export function AmountOutput({ label, top, value, zero = false, trailing, sub, s
         <span>{label}</span>
         {top}
       </div>
-      <div className="k-amt-row">
+      <div className={clsx("k-amt-row", fit && styles.fitRow, wrapped && styles.held)} ref={rowRef}>
         {fit ? <AmountFit value={value}>{amount}</AmountFit> : amount}
         {trailing}
       </div>
@@ -308,4 +309,32 @@ export function Presets<V extends string>({
       ))}
     </div>
   );
+}
+
+/**
+ * Once a long quote has moved the coin under the amount, it stays there while the panel is open, so a
+ * requote a digit shorter (or the "…" between quotes) never hops the coin back up and shifts the button.
+ * A narrower panel that wraps the same quote holds it as well. Callers key the panel by its coin, so
+ * picking or flipping to another coin measures afresh.
+ */
+function useHeldWrap(fit: boolean, value: ReactNode) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!fit || wrapped || !row) return;
+    const measure = () => {
+      const [amount, coin] = row.children;
+      if (!amount || !coin) return;
+      const box = amount.getBoundingClientRect();
+      // A row that is not laid out (a hidden ancestor) measures all zeros; that is not a wrap.
+      if (box.height > 0 && coin.getBoundingClientRect().top >= box.bottom - 1) setWrapped(true);
+    };
+    measure();
+    // The panel narrowing (a resize, a rotation) can wrap the same quote too.
+    const resized = new ResizeObserver(measure);
+    resized.observe(row);
+    return () => resized.disconnect();
+  }, [fit, wrapped, value]);
+  return [rowRef, wrapped] as const;
 }
