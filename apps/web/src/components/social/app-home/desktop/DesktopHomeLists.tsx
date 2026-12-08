@@ -173,7 +173,8 @@ function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
   requestAnimationFrame(() => {
     const box = focused.getBoundingClientRect();
     const hidden = bar.getBoundingClientRect().bottom - box.top;
-    if (hidden <= 1) return;
+    // A control under the bars only; nothing for a sub-pixel overlap or a control that is off screen or detached.
+    if (hidden <= 1 || box.bottom <= 0) return;
     const room = Math.min(16, Math.max(0, window.innerHeight - box.bottom - hidden));
     window.scrollBy({ top: -(hidden + room), behavior: "instant" });
   });

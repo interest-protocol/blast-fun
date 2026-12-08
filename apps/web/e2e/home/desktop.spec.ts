@@ -597,19 +597,24 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
 
     // A card already inside the window but 10px under the pinned switch: Tab onto it from the card before. The
     // card's scroll-margin is cleared, as an engine that skips it there would, so only the page's own correction
-    // can bring the card out from under the switch.
-    const under = await panel.evaluate((node) => {
+    // can bring the card out from under the switch. The start control is focused first and its own correction
+    // (focus after a Tab counts as keyboard focus) is let settle; only then is the card placed, since scrolling
+    // fires no focus event.
+    const under = await panel.evaluate(async (node) => {
       const bar = node.querySelector(".gc-tabs")!;
       const cards = [...node.querySelectorAll<HTMLElement>(".gc:not([inert])")];
       const card = cards[1];
       if (!card) return null;
       for (const control of card.querySelectorAll<HTMLElement>("a, button")) control.style.scrollMarginTop = "0px";
+      for (const control of [...cards[0]!.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")].reverse()) {
+        control.focus({ preventScroll: true });
+        if (document.activeElement === control) break;
+      }
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       // Where the switch's bottom sits once pinned: directly under the pinned toolbar.
       const toolbar = document.querySelector<HTMLElement>(".hm-lhd")!;
       const pinnedBottom = parseFloat(getComputedStyle(toolbar).top) + toolbar.getBoundingClientRect().height + bar.getBoundingClientRect().height;
       window.scrollBy({ top: card.getBoundingClientRect().top - (pinnedBottom - 10), behavior: "instant" });
-      const focusable = cards[0]!.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
-      focusable[focusable.length - 1]!.focus({ preventScroll: true });
       const gap = card.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
       return { gap, inside: card.getBoundingClientRect().bottom < window.innerHeight };
     });
@@ -623,7 +628,7 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
 
     // The same for a control lower in a card (its copy button): only that control is measured, so the page
     // scrolls just enough to clear the switch instead of moving the whole card down past it.
-    const copyUnder = await panel.evaluate((node) => {
+    const copyUnder = await panel.evaluate(async (node) => {
       const bar = node.querySelector(".gc-tabs")!;
       const card = node.querySelectorAll<HTMLElement>(".gc:not([inert])")[2];
       const copy = card?.querySelector<HTMLElement>('button[aria-label^="Copy"]');
@@ -634,13 +639,14 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       const before = controls.slice(0, controls.indexOf(copy)).reverse();
       if (!before.length) return null;
       copy.style.scrollMarginTop = "0px";
-      const toolbar = document.querySelector<HTMLElement>(".hm-lhd")!;
-      const pinnedBottom = parseFloat(getComputedStyle(toolbar).top) + toolbar.getBoundingClientRect().height + bar.getBoundingClientRect().height;
-      window.scrollBy({ top: copy.getBoundingClientRect().top - (pinnedBottom - 10), behavior: "instant" });
       for (const control of before) {
         control.focus({ preventScroll: true });
         if (document.activeElement === control) break;
       }
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const toolbar = document.querySelector<HTMLElement>(".hm-lhd")!;
+      const pinnedBottom = parseFloat(getComputedStyle(toolbar).top) + toolbar.getBoundingClientRect().height + bar.getBoundingClientRect().height;
+      window.scrollBy({ top: copy.getBoundingClientRect().top - (pinnedBottom - 10), behavior: "instant" });
       return copy.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
     });
     assert.ok(copyUnder !== null && copyUnder < -5 && copyUnder > -15, `the third card's copy button sits about 10px under the pinned switch (${copyUnder})`);
