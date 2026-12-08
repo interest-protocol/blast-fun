@@ -250,7 +250,13 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
     socket.hello();
     assert.deepEqual(socket.sent[0], {
       op: "subscribe",
-      topics: ["activity", `pool:${deep.poolKey}`, `pool:${wheels.poolKey}`],
+      // DEEP's price and cues come from both its tracked pools.
+      topics: [
+        "activity",
+        `pool:${deep.poolKey}`,
+        `pool:${deep.additionalTapePool}`,
+        `pool:${wheels.poolKey}`,
+      ],
     });
     socket.receive({ ...snapshot(deep.poolKey), trades: [swap(deep, 10, "8").trade] });
     socket.receive(snapshot(wheels.poolKey));
@@ -285,8 +291,16 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
     assert.deepEqual(deepTab.market(), []);
 
     deepTab.view(wheels.coinType);
+    const sentBefore = socket.sent.length;
     secondDeepTab.stop();
-    assert.deepEqual(socket.sent.at(-1), { op: "unsubscribe", topics: [`pool:${deep.poolKey}`] });
+    // The last DEEP tab leaving releases both of DEEP's pools.
+    const released = socket.sent
+      .slice(sentBefore)
+      .flatMap((message) => (message.op === "unsubscribe" ? message.topics : []));
+    assert.deepEqual(
+      new Set(released),
+      new Set([`pool:${deep.poolKey}`, `pool:${deep.additionalTapePool}`]),
+    );
     socket.receive(swap(deep, 15, "23", "sell"));
     const sell = swap(wheels, 16, "42.5", "sell");
     socket.receive(sell);

@@ -117,7 +117,7 @@ test("a chart that conceals the migration, mixes sources or fills a gap is refus
 });
 
 test("the pool reader accepts legacy candles and empty legacy pages without a migration", async () => {
-  const poolKey = "cetus:0x0e40203fe4290967117b69be99785dd3a4798bc92e5ec460177f842309430a0d";
+  const poolKey = "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2";
   const candle = {
     bucket_start: 1_795_305_600_000, interval: "1m", open: "1", high: "1", low: "0.25", close: "0.25",
     volume_quote: "17", volume_meme: "23", volume_usd: null, buys: 0, sells: 1, trades: 1,
