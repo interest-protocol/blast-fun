@@ -136,6 +136,19 @@ export function useOnPhone(): boolean | null {
 }
 
 /**
+ * Whether the rows' own pools feed the market: on a relay without lanes, while the lane publisher is
+ * stale, or for the observations an older relay's basic lanes lack. Once pools owned the market, their
+ * figures keep precedence over legacy lane metrics for the rest of the visit.
+ */
+function usePoolFallback(lanes: Pick<ReturnType<typeof useHomeLive>, "laneless" | "health" | "legacyMetrics">, following: boolean) {
+  const legacyMetrics = following && lanes.legacyMetrics;
+  const poolOwnsMarket = lanes.laneless || lanes.health === "stale";
+  const [hadMarketFallback, setHadMarketFallback] = useState(false);
+  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
+  return { legacyMetrics, usesPools: following && (poolOwnsMarket || legacyMetrics), hadMarketFallback };
+}
+
+/**
  * The board as shown: the read, with the lane feed's rows and figures over it while the feed is live,
  * and on a relay without lanes (or a stale one) the rows' own pools instead.
  */
@@ -151,11 +164,7 @@ function useLiveBoard(initial: AppHomeRead | null, initialAt: number, followed: 
   const lanesLive = useHomeLive(followed);
   const following = followed.length > 0;
   const { laneless, laneReady } = lanesLive;
-  const legacyMetrics = following && lanesLive.legacyMetrics;
-  const poolOwnsMarket = laneless || lanesLive.health === "stale";
-  const [hadMarketFallback, setHadMarketFallback] = useState(false);
-  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
-  const usesPools = following && (poolOwnsMarket || legacyMetrics);
+  const { legacyMetrics, usesPools, hadMarketFallback } = usePoolFallback(lanesLive, following);
   const hasLaneBoard = following && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
   // A stale lane publisher can leave the market socket healthy. Follow visible pools until the
   // publisher recovers. With fresh basic lanes, pools only supply the missing observations.
