@@ -1101,7 +1101,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    1440, four from 900 of column, three from 630, two from 420. The phone rule below is this
    board's own: it sits inside the sheet the porter reads from 761px up, so it never reaches the
    app, where the phone Home draws its own list rather than this grid. */
-.gc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
+.gc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(11.25rem,100%),1fr));gap:0.875rem}
 @media (max-width:760px){.gc-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .gc{position:relative;min-width:0;border-radius:var(--rd-l);background:var(--c-card,#121217);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 6px 16px -10px rgba(0,0,0,calc(.6*var(--c-sh,1)));transition:transform .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1)}
 /* The card's link is a stretched, empty anchor, the rich row's `.lr2-lnk` pattern, rather than a
