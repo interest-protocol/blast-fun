@@ -540,12 +540,34 @@ test("every lane row streams: the lanes hold all 120 pools, and coin pages take 
   for (const pool of fourthPools) assert.ok(held().has(`pool:${pool}`), "the coin page got every pool");
   assert.ok(held().has(`pool:${poolOf(1)}`) && held().has(`pool:${poolOf(1_001)}`), "New and Graduating keep their pools");
   assert.ok(held().has(`pool:${poolOf(2_001 + 20)}`), "Graduated's 1h leader keeps its pool");
+  // Freed rank by rank from the bottom: ranks 15-20 of every Graduated window, nothing else.
+  const freed = lanePools.filter((pool) => !held().has(`pool:${pool}`)).toSorted();
+  const bottom = [0, 1, 2, 3].flatMap((window) => [14, 15, 16, 17, 18, 19].map((rank) => poolOf(2_001 + window * 20 + rank))).toSorted();
+  assert.deepEqual(freed, bottom);
   // When it leaves, the lanes take the room back.
   fourth.sub.stop();
   assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
   for (const pool of lanePools) assert.ok(held().has(`pool:${pool}`));
   assert.ok(!fourthPools.some((pool) => held().has(`pool:${pool}`)));
   for (const tab of [lanes, ...pages]) tab.sub.stop();
+});
+
+test("lanes that want more than 120 pools hold 120, best ranked first", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const lanes = join();
+  hello(sockets[0]!);
+  // Every lane ranks a different 20 per window: 240 pools wanted.
+  const many = (from: number) => {
+    const top = (window: number) => Array.from({ length: 20 }, (_, i) => window * 20 + i);
+    return { coins: Array.from({ length: 80 }, (_, n) => laneCoin(from + n, n)), order: { "5m": top(0), "1h": top(1), "6h": top(2), "24h": top(3) } };
+  };
+  publish({ kind: "home_lanes", revision: 1, clock_ms: 5_000, lanes: { new: many(1), graduating: many(1_001), graduated: many(2_001) } });
+  lanes.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new", "graduating", "graduated"] });
+  const subscribed = sockets[0]!.sent.filter((sent) => sent.op === "subscribe").flatMap((sent) => (sent.topics as string[]).filter((topic) => topic.startsWith("pool:")));
+  assert.equal(subscribed.length, HOME_LANE_MAX_POOLS);
+  assert.ok(!subscribed.includes(`pool:${poolOf(2_001)}`), "Graduated comes after New and Graduating");
+  lanes.sub.stop();
 });
 
 test("the feed reads the lanes body only when the publisher's revision or digest moves", async () => {
