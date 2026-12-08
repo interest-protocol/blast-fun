@@ -6,6 +6,7 @@
 import { atomsValue, HIDDEN_AMOUNT, MINUS, NO_VALUE } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -129,7 +130,7 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verifi
 /** A tab's list: the rows shown first, and how many each growth adds (the board's). */
 export const SHOW_MORE = {
   launches: { first: 9, step: 4 },
-  trending: { first: 12, step: 10 },
+  trending: { first: HOME_TRENDING_SEED_QUERY.limit, step: 10 },
   following: { first: 20, step: 5 },
 } as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
 

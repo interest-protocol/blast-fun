@@ -26,6 +26,7 @@ export type SocialViewer = Readonly<{
   signedIn: boolean;
   sessionIdentity?: string;
   sessionPending?: boolean;
+  signingOut?: boolean;
   callsign: string | null;
   signOut?: () => Promise<void>;
   getAccessToken?: AccessTokenSource;
@@ -51,6 +52,7 @@ export function useCaptureViewerScope(): () => () => boolean {
 export function SocialViewerProvider({
   signedIn,
   sessionPending = false,
+  signingOut = false,
   sessionIdentity,
   callsign = null,
   accountId = null,
@@ -60,6 +62,7 @@ export function SocialViewerProvider({
 }: Readonly<{
   signedIn: boolean;
   sessionPending?: boolean;
+  signingOut?: boolean;
   sessionIdentity?: string;
   callsign?: string | null;
   accountId?: string | null;
@@ -68,8 +71,8 @@ export function SocialViewerProvider({
   children: ReactNode;
 }>) {
   const viewer = useMemo<SocialViewer>(
-    () => ({ signedIn, sessionPending, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, getAccessToken }),
-    [signedIn, sessionPending, sessionIdentity, callsign, signOut, getAccessToken],
+    () => ({ signedIn, sessionPending, signingOut, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, getAccessToken }),
+    [signedIn, sessionPending, signingOut, sessionIdentity, callsign, signOut, getAccessToken],
   );
   const captureScope = useViewerQueryScope(signedIn, accountId ?? callsign, sessionIdentity);
   return (

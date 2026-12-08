@@ -3,24 +3,12 @@
 import clsx from "clsx";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { toast, Toaster, type ToastClassnames } from "sonner";
+import { Toaster, type ToastClassnames } from "sonner";
 
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
+import { KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
 import styles from "./KitToast.module.css";
-
-/**
- * The kit's own sonner toaster. Toasts fired with this `toasterId` render
- * only there, and the app's existing `<Toaster>` (no id) keeps rendering only
- * untargeted toasts, so the two never mix.
- */
-export const KIT_TOASTER_ID = "kit";
-
-/** kit.css's phone breakpoint, where the toast is the full-width `.lg`. */
-const PHONE = "(max-width: 760px)";
-
-/** The board's toast lives 3.6 s; the pointer over it pauses the timer (sonner's own hover pause). */
-const LIFE_MS = 3600;
 
 export type KitToastAction = Readonly<{ label: string; href: string; target?: "_blank"; ariaLabel?: string } | { label: string; onClick: () => void }>;
 
@@ -94,29 +82,6 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
       )}
     </div>
   );
-}
-
-type KitToastOptions = Readonly<{
-  /** Reuse an id to replace a toast in place (a second buy updates the first). */
-  id?: string;
-  /** Milliseconds; `Infinity` keeps it until its action or `toast.dismiss(id)`. Default 3.6 s. */
-  duration?: number;
-  /** The phone toast. Defaults to whether the viewport is phone-wide when it fires. */
-  lg?: boolean;
-}>;
-
-/**
- * Fires one kit toast into {@link KitToaster}. Returns sonner's id, for
- * `toast.dismiss(id)` from `sonner`.
- */
-export function kitToast(content: KitToastContent, { id, duration = LIFE_MS, lg = window.matchMedia(PHONE).matches }: KitToastOptions = {}) {
-  return toast.custom((toastId) => <KitToastView {...content} lg={lg} onAction={() => toast.dismiss(toastId)} />, {
-    toasterId: KIT_TOASTER_ID,
-    id,
-    duration,
-    // The board's toast has no swipe; its timer, its action and `toast.dismiss` close it.
-    dismissible: false,
-  });
 }
 
 /** sonner's two wrappers around a custom toast take no box, so the toast lays out in the dock. */

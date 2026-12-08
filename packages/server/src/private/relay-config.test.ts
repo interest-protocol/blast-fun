@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { appHomeReadPaths } from "@blast/core/modules/social/contracts/app-home.ts";
+import { socialHomePath, withHomeDiscoverDetails } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { verifyPrivateEnvelope } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { privateBackendRelay } from "./relay.ts";
 import { parseRelayConfig } from "./relay-config.ts";
@@ -71,7 +74,7 @@ test("outside production every relay value is optional", () => {
   });
 });
 
-test("Dev routes only the published Launches board to its reader and keeps the existing fallback", async () => {
+test("Dev routes the published Launches and Trending first reads to its reader and keeps the existing fallback", async () => {
   const dev = {
     ...preview,
     BLAST_BACKEND_API_ORIGIN: "https://api.blast.test",
@@ -90,6 +93,7 @@ test("Dev routes only the published Launches board to its reader and keeps the e
   const calls: string[] = [];
   let publishedStatus = 200;
   let unfinishedBody = false;
+  let delayed: "headers" | "body" | null = null;
   const relay = privateBackendRelay(parseRelayConfig(dev), {
     clientAddress: () => "192.0.2.1",
     fetch: async (target, init) => {
@@ -105,9 +109,18 @@ test("Dev routes only the published Launches board to its reader and keeps the e
         assert.equal(headers.has("authorization"), false);
         assert.equal(headers.has("x-csrf-token"), false);
         assert.equal(headers.has("x-blast-api-key"), false);
+        const signal = init?.signal ?? undefined;
+        if (delayed === "headers") await delay(725, undefined, { signal });
         const body = unfinishedBody
           ? new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("{")) })
-          : "{}";
+          : delayed === "body" ? new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              await delay(725);
+              if (signal?.aborted) return;
+              controller.enqueue(new TextEncoder().encode("{}"));
+              controller.close();
+            },
+          }) : "{}";
         return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
       }
       assert.notEqual(headers.get("x-blast-private-namespace"), dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE);
@@ -127,16 +140,56 @@ test("Dev routes only the published Launches board to its reader and keeps the e
   assert.equal((await relay(request(preferred + "&new_min_holders=1"), "ssr-read")).status, 201);
   assert.equal((await relay(request(preferred + "&window=24h"), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["api.blast.test", "api.blast.test", "api.blast.test"]);
+  const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
+  assert.equal((await relay(request(trending), "ssr-read")).status, 200);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.equal((await relay(request(trending))).status, 201);
+  for (const other of ["&window=1h", "&sort=volume", "&page=2", "&limit=12", "&stage=new"]) {
+    assert.equal((await relay(request(trending + other), "ssr-read")).status, 201);
+  }
+  assert.deepEqual(calls.splice(0), Array(6).fill("api.blast.test"));
+  publishedStatus = 503;
+  assert.equal((await relay(request(trending), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
   publishedStatus = 429;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 429);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  const metrics: string[] = [];
+  const info = console.info;
+  const metricsMode = process.env.MISSION_CONTROL_METRICS;
+  unfinishedBody = true;
+  try {
+    delete process.env.MISSION_CONTROL_METRICS;
+    console.info = (line: string) => { metrics.push(line); };
+    const limited = await relay(request(preferred), "ssr-read");
+    assert.equal(limited.status, 429);
+    assert.equal(await limited.text(), "");
+  } finally {
+    console.info = info;
+    if (metricsMode !== undefined) process.env.MISSION_CONTROL_METRICS = metricsMode;
+  }
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.ok(metrics.some((line) => {
+    const event = JSON.parse(line);
+    return event.metric === "social.home.publisher_read" && event.outcome === "timeout" && event.status === 429;
+  }));
+  unfinishedBody = false;
   publishedStatus = 502;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
   publishedStatus = 200;
   unfinishedBody = true;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
-  assert.deepEqual(calls, ["dev-api.blast.test", "api.blast.test"]);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
+  unfinishedBody = false;
+
+  delayed = "headers";
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
+
+  delayed = "body";
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 200);
+  assert.deepEqual(calls, ["dev-api.blast.test"]);
 });
 
 // This fails if a set value that does not parse is ignored in a preview, or if

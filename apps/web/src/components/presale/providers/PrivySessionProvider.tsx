@@ -26,7 +26,7 @@ type RuntimeComponent = ComponentType<PrivySessionRuntimeProps>;
 let latestRuntime: RuntimeComponent = runtimeLoader();
 function runtimeLoader(): RuntimeComponent {
   const runtime = dynamic<PrivySessionRuntimeProps>(
-    () => import("./PrivySessionRuntime.tsx").catch(() => {
+    () => import("#web/components/presale/providers/PrivySessionRuntime.tsx").catch(() => {
       if (latestRuntime === runtime) latestRuntime = runtimeLoader();
       return RuntimeUnavailable;
     }),
