@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { appHomeReadPaths } from "@blast/core/modules/social/contracts/app-home.ts";
+import { verifyPrivateEnvelope } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { privateBackendRelay } from "./relay.ts";
 import { parseRelayConfig } from "./relay-config.ts";
 
@@ -78,11 +79,13 @@ test("Dev routes only the published Launches board to its reader and keeps the e
     BLAST_REDIS_NAMESPACE: "mainnet:deploy_1-a",
     BLAST_DEV_HOME_API_ORIGIN: "https://dev-api.blast.test",
     BLAST_DEV_HOME_API_GATEWAY_SECRET: "d".repeat(32),
+    BLAST_DEV_HOME_API_QUOTA_NAMESPACE: "1".repeat(64),
     NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun",
     VERCEL_TARGET_ENV: "dev",
   };
   assert.equal(parseRelayConfig({ ...dev, VERCEL_TARGET_ENV: "preview" }).devHomeBoard, undefined);
   assert.equal(parseRelayConfig({ ...dev, VERCEL_ENV: "production" }).devHomeBoard, undefined);
+  assert.equal(parseRelayConfig({ ...dev, BLAST_DEV_HOME_API_QUOTA_NAMESPACE: undefined }).devHomeBoard, undefined);
 
   const calls: string[] = [];
   let publishedStatus = 200;
@@ -94,6 +97,10 @@ test("Dev routes only the published Launches board to its reader and keeps the e
       calls.push(host);
       const headers = new Headers(init?.headers);
       if (host === "dev-api.blast.test") {
+        assert.ok(verifyPrivateEnvelope(new Request(target, init), dev.BLAST_DEV_HOME_API_GATEWAY_SECRET, {
+          namespace: dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE,
+          siteOrigin: dev.NEXT_PUBLIC_SITE_URL,
+        }));
         assert.equal(headers.has("cookie"), false);
         assert.equal(headers.has("authorization"), false);
         assert.equal(headers.has("x-csrf-token"), false);
@@ -103,6 +110,7 @@ test("Dev routes only the published Launches board to its reader and keeps the e
           : "{}";
         return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
       }
+      assert.notEqual(headers.get("x-blast-private-namespace"), dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE);
       assert.equal(headers.get("cookie"), "fixture=1");
       return new Response(null, { status: 201 });
     },

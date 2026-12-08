@@ -27,7 +27,7 @@ export type RelayConfig = Readonly<{
   /** `BLAST_BACKEND_HINTS_ORIGIN` and `BLAST_BACKEND_HINTS_GATEWAY_SECRET`: both or neither; the secret signs live socket tickets. */
   hints: RelayUpstream | null;
   /** The isolated Dev publisher's unfiltered Launches snapshot. */
-  devHomeBoard?: RelayUpstream;
+  devHomeBoard?: RelayUpstream & Readonly<{ namespace: string }>;
   /** Hashed from the raw `BLAST_REDIS_NAMESPACE` and the deployment identity; the backend compares it. */
   quotaNamespace: string | null;
   /** `NEXT_PUBLIC_SITE_URL`, normalized and signed as text; the backend compares it. */
@@ -71,14 +71,18 @@ export function parseRelayConfig(environment: Environment): RelayConfig {
   };
 }
 
-function devHomeBoardUpstream(environment: Environment): RelayUpstream | undefined {
+function devHomeBoardUpstream(environment: Environment): RelayConfig["devHomeBoard"] {
+  const namespace = environment.BLAST_DEV_HOME_API_QUOTA_NAMESPACE;
+  if (!namespace) return undefined;
+  if (!/^[0-9a-f]{64}$/.test(namespace)) {
+    throw new Error("BLAST_DEV_HOME_API_QUOTA_NAMESPACE must be a SHA-256 namespace.");
+  }
   const origin = backendOrigin(environment, "BLAST_DEV_HOME_API_ORIGIN", false);
   const secret = optionalSecret(environment, "BLAST_DEV_HOME_API_GATEWAY_SECRET");
-  if (!origin && !secret) return undefined;
   if (!origin || !secret) {
     throw new Error("Dev Home requires BLAST_DEV_HOME_API_ORIGIN and BLAST_DEV_HOME_API_GATEWAY_SECRET.");
   }
-  return { origin, secret };
+  return { origin, secret, namespace };
 }
 
 function hintsUpstream(environment: Environment): RelayUpstream | null {

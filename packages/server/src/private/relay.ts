@@ -65,7 +65,13 @@ export function privateBackendRelay(
       // Gzip on the Vercel-to-Render hop; the relay client decodes it and drops
       // the upstream encoding and length before the answer leaves.
       headers.set("accept-encoding", "gzip");
-      const call = (destination: RelayUpstream, outgoing: Headers, timeoutMs: number, signal = request.signal) => callBackend({
+      const call = (
+        destination: RelayUpstream,
+        outgoing: Headers,
+        timeoutMs: number,
+        signal = request.signal,
+        signingNamespace = namespace,
+      ) => callBackend({
         url: new URL(source.pathname + source.search, destination.origin),
         method: request.method,
         headers: outgoing,
@@ -73,7 +79,7 @@ export function privateBackendRelay(
         signing: {
           scheme: "private",
           secret: destination.secret,
-          context: { namespace, purpose, siteOrigin: config.siteOrigin, ip },
+          context: { namespace: signingNamespace, purpose, siteOrigin: config.siteOrigin, ip },
         },
         signal,
         timeoutMs,
@@ -85,7 +91,7 @@ export function privateBackendRelay(
       if (purpose === "ssr-read" && config.devHomeBoard && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(650)]);
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
-        const board = await call(config.devHomeBoard, publicHeaders, 650, signal)
+        const board = await call(config.devHomeBoard, publicHeaders, 650, signal, config.devHomeBoard.namespace)
           .then(async (response) => {
             const published = response.status === 200 && response.headers.get("x-blast-home-source") === "publisher";
             if (!published && response.status !== 429) {
