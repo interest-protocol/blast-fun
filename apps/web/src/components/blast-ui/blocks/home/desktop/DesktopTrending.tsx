@@ -10,7 +10,7 @@ import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
@@ -44,6 +44,8 @@ export type DesktopTrendingRow = Readonly<{
   c2: TrendingChange | null;
   /** What the chart column says, e.g. "+12% over 24 hours". */
   chartSay: string;
+  /** The line's colour: the change over the period the line covers, else its own shape. */
+  chartTrend?: SparkTrend | "flat";
   volume: string | null;
   volumeLabel?: string;
   liquidity?: string | null;
@@ -83,7 +85,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: "Chart 24h", cls: " tr-sp" },
+    { key: null, label: "Chart", cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
     ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
@@ -132,7 +134,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
-        {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
+        {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume}>

@@ -28,14 +28,20 @@ export type SparklineProps = Readonly<{
   /** The prices or market caps over the window, oldest first; two or more. The last is the live figure. */
   values: readonly number[];
   form: SparkForm;
+  /**
+   * The change shown beside the line, which sets its colour so the two never disagree: a +0.1%
+   * beside a line that ends lower is still green. Without it the line colours itself, end against start.
+   */
+  trend?: "up" | "down" | "flat";
 }>;
 
 /**
- * A coin's small price line (`k-spark`): muted at rest, green when it ended at or above where it
- * started and red below, with a soft fill under it. The fills are gradients from `KitDefs`.
+ * A coin's small price line (`k-spark`): muted at rest, green or red as the change beside it (`trend`),
+ * else as it ended against where it started, with a soft fill under it. The fills are gradients from `KitDefs`.
  */
-export function Sparkline({ values, form }: SparklineProps) {
-  const { line, area, trend } = sparkPaths(values);
+export function Sparkline({ values, form, trend: shown }: SparklineProps) {
+  const { line, area, trend: drawn } = sparkPaths(values);
+  const trend = shown ?? drawn;
   const { className, width, height, hidden } = FORMS[form];
   return (
     <svg aria-hidden={hidden || undefined} className={className} data-trend={trend} height={height}
