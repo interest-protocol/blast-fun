@@ -44,12 +44,7 @@
   background: linear-gradient(180deg, rgba(var(--c-fg-rgb, 255, 255, 255), 0.11), rgba(var(--c-fg-rgb, 255, 255, 255), 0.05));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 6px 12px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
 }
-/* The current place's icon is pink (`th-stroke-pink-ink` on the board): #FF4C98, the light ink in light. */
-.nav[aria-current="page"] > svg { stroke: #FF4C98; }
-:global([data-blast-ui][data-theme="light"]) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
-@media (prefers-color-scheme: light) {
-  :global([data-blast-ui]:not([data-theme="dark"])) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
-}
+.nav[aria-current="page"] > svg { stroke: var(--coin-verified); }
 
 /* The profile ball: the account ball's material at 28 px. */
 .ball {
