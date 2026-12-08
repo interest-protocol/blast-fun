@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
-import { homeCoinKey } from "../coin-home/home-model";
 import type { HomeTickerTrade, HomeTradeHistory } from "./use-home-board";
 
 /**
- * The newest ticker trade, kept after its timer runs out (`latestTrade` goes null then). Held above the tabs,
- * so a tab switch keeps it too. A wallet or venue that arrives after the timer still reaches it: the history
- * records them per trade in `seen` (a verified fill's venue replaces an earlier one), and recording one re-renders
- * the screen. Fees and a refined amount are not in `seen`, so they stop at the timer.
+ * The newest ticker trade, kept after its timer runs out (the history's `latestTrade` goes null then). Held above
+ * the tabs, so a tab switch keeps it too. The returned history is the one to hand to every board: each update a
+ * board makes to the ticker trade (a new trade, a later wallet or venue, a corrected amount) also lands on the
+ * kept copy, so a correction that arrives after the timer still shows.
  */
-export function useKeptTrade({ latestTrade, seen }: Pick<HomeTradeHistory, "latestTrade" | "seen">): HomeTickerTrade | null {
-  const [kept, setKept] = useState(latestTrade);
-  // `latestTrade` is history state, so this runs once per new or refined trade, not on every render.
-  if (latestTrade && latestTrade !== kept) setKept(latestTrade);
-  if (latestTrade || !kept) return latestTrade;
-  const late = seen.get(`${homeCoinKey(kept.coin)}:${kept.side}:${kept.id}`);
-  return late ? { ...kept, actor: kept.actor ?? late.actor, venue: late.venue ?? kept.venue } : kept;
+export function useKeptTrade(history: HomeTradeHistory): Readonly<{ history: HomeTradeHistory; kept: HomeTickerTrade | null }> {
+  const [kept, setKept] = useState<HomeTickerTrade | null>(null);
+  const { setTrade } = history;
+  const both = useCallback<typeof setTrade>((next) => {
+    setTrade(next);
+    setKept(next);
+  }, [setTrade]);
+  return { history: { ...history, setTrade: both }, kept };
 }

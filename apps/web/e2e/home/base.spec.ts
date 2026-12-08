@@ -70,7 +70,6 @@ test("phone: Trending keeps the chart below both market explanations on a narrow
   assert.ok(chart.y >= change.y + change.height && chart.x + chart.width <= buy.x);
 });
 
-/** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
 type PopLog = { __pops: SeenPop[] };
 
@@ -98,6 +97,7 @@ const popOn = async (page: Page, row: string) => {
   return (await seenPops(page)).filter((pop) => pop.row === row);
 };
 
+/** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
 async function rowText(row: Locator): Promise<string> {
   const link = row.locator("a[href^='/coin/']").first();
   return (await link.ariaSnapshot()).split("\n")[0] ?? "";
@@ -126,6 +126,35 @@ function waitForRowSlide(page: Page, row: ElementHandle<HTMLElement | SVGElement
       animation.effect.getKeyframes().some((keyframe) => typeof keyframe.translate === "string" && keyframe.translate !== "0px"));
   }, row);
 }
+
+test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when it cannot fit, never cut", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "about:blank" });
+  const measure = async (id: string) => {
+    await page.goto(`/dev/ui/frame/${id}`, { waitUntil: "load" });
+    const pill = page.locator("[data-home-live-trade] .tk");
+    await pill.waitFor();
+    return pill.evaluate((element) => {
+      const symbol = element.querySelector(".tk-in:not(.tk-out) > .ticker")!;
+      const who = element.querySelector(".tk-in:not(.tk-out) > .tk-who")!;
+      const box = element.getBoundingClientRect(), mark = symbol.getBoundingClientRect();
+      return {
+        pill: Math.round(box.height),
+        lines: Math.round(mark.height / parseFloat(getComputedStyle(symbol).lineHeight)),
+        inside: mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5,
+        whoCut: who.scrollWidth > who.clientWidth,
+      };
+    });
+  };
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal((await measure("phone-ticker-kept")).pill, 36, `${width}: one line is the board's 36px pill`);
+    const long = await measure("phone-ticker-long");
+    if (width === 390) assert.deepEqual([long.lines, long.pill], [1, 36], "390: a symbol that fits once the handle shrinks stays one line");
+    assert.ok(long.inside, `${width}: the long symbol is whole inside the pill`);
+    const worst = await measure("phone-ticker-worst");
+    assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
+  }
+});
 
 for (const frame of FRAMES) {
   test(`${frame}: a first visit lands on Launches with New first`, async (t) => {

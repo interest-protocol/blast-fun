@@ -107,7 +107,8 @@ export type PhoneHomeProps = Readonly<{
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const tradeHistory = useHomeTradeHistory();
+  // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
+  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
@@ -129,8 +130,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  // One ticker for every tab, so the tabs row never moves; the kept trade is held here, above the tabs.
-  const keptTrade = useKeptTrade(tradeHistory);
+  // One ticker for every tab, so the tabs row keeps its place across tabs.
   const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
