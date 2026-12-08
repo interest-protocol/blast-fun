@@ -7,7 +7,7 @@ import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
-import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "../app-home-model.ts";
+import { APP_HOME_DEFAULT_PREFS, type AppHomePrefs } from "../app-home-model.ts";
 import { hasCurrentHomeLane } from "../use-home-board.ts";
 import { useHomeController } from "../use-home-controller.ts";
 import { LaunchesPanel } from "./DesktopHomeLists.tsx";
@@ -26,7 +26,6 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
     balances={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}
-    filter={NO_TAB_FILTER}
     home={home}
     live={{
       arrivals: { seq: 0, items: [] },

@@ -15,10 +15,14 @@
 }
 
 .toolbar .actions > :global(.k-ib),
-.toolbar .actions > * > :global(.k-ib) {
+.toolbar .actions > * > :global(.k-ib),
+.toolbar .actions > .slot {
   width: var(--toolbar-control-height);
   height: var(--toolbar-control-height);
 }
+
+/* An empty Filters slot: room only, nothing to see or reach. */
+.slot { flex: 0 0 auto; }
 
 @media (pointer: coarse) {
   .toolbar {

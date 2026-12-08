@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { bxAgo, countWords } from "@blast/core/lib/format.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -7,7 +7,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { Button, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -21,7 +21,9 @@ import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
-import { OnlySmallTrades, SmallTradeSwitch } from "./SmallTradeSwitch";
+import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "./SmallTradeSwitch";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "./TraderWallet";
@@ -118,9 +120,19 @@ export function useTradeVisibility<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, children,
+  visibility, entering, leaving, slide, hold, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
+  /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
+  filteredRead?: boolean;
+  /** The read proves every trade in the window is under $1, though it left them out of the rows. */
+  allSmall?: boolean;
+  /** The read for the switch's new setting has not answered yet: the rows are the old setting's. */
+  switching?: boolean;
+  /** That read failed: offer it again under the switch, which keeps focus, with the error's code. */
+  failure?: TradeReadFailure;
+  /** The title when the switch is off and nothing is listed. */
+  emptyTitle?: string;
   entering?: string | null;
   leaving?: Row | null;
   slide?: boolean;
@@ -147,6 +159,7 @@ export function CompactTradeList<Row extends { position: string }>({
     !visibleRows.some((row) => row.position === leaving.position)
     ? [...visibleRows, leaving]
     : visibleRows;
+  const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
     <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     {visibleRows.length ? (
@@ -169,10 +182,41 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : onlySmall
-      ? <OnlySmallTrades filter={filterSwitch} onShow={() => changeFilter(false)} />
-      : <EmptyState compact title="No trades match this filter" />}
+    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={failure} emptyTitle={emptyTitle} />}
   </>;
+}
+
+export type TradeReadFailure = Readonly<{ retry: () => void; error: unknown }>;
+
+const TRADES_UNAVAILABLE = "Trades couldn’t load";
+
+type EmptyTrades = "switching" | "failed" | "onlySmall" | "hidden" | "none";
+
+/** `hidden`: the switch is on over a read that left small trades out; rows on screen prove the rest. */
+function emptyTrades({ switching, failed, onlySmall, hidden }: Readonly<{
+  switching: boolean; failed: boolean; onlySmall: boolean; hidden: boolean;
+}>): EmptyTrades {
+  if (switching) return "switching";
+  if (failed) return "failed";
+  if (onlySmall) return "onlySmall";
+  return hidden ? "hidden" : "none";
+}
+
+/** The list is empty: hold its place while the other setting reads, else say why, with the way to more trades. */
+function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonly<{
+  state: EmptyTrades;
+  emptyTitle: string;
+  filter: RefObject<HTMLButtonElement | null>;
+  onShow: () => void;
+  failure?: TradeReadFailure;
+}>) {
+  if (state === "switching") return <SmallTradesPending />;
+  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={failure?.retry}>Try again</Button>}>
+    <DiagnosticCode generic={TRADES_UNAVAILABLE} message={publicErrorMessage(failure?.error, TRADES_UNAVAILABLE)} />
+  </EmptyState>;
+  if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
+  if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
+  return <EmptyState compact title={emptyTitle} />;
 }
 
 function filteredTrades<Row extends { position: string }>(

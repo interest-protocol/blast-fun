@@ -56,6 +56,14 @@ const examples: KitExample[] = [
     render: () => <TrendingExample />,
   },
   {
+    // A new sort or timeframe on its way: the header holds its columns over skeleton rows of the table's size.
+    id: "desktop-trending-waiting",
+    title: "Trending table waiting for a new sort",
+    frame: "desktop",
+    height: 760,
+    render: () => <TrendingExample waiting />,
+  },
+  {
     id: "desktop-trending-no-liquidity",
     title: "Without Liquidity: no read carries it yet (as the app ships)",
     frame: "desktop",

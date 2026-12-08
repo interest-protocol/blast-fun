@@ -37,7 +37,9 @@ export type { BlastMenuPlacement } from "./menu-placement.ts";
  *   (`highlightItemOnHover={false}`: hovering does not move focus).
  * - No typeahead: the gate's menus answer only the arrows and Escape.
  * - It is not modal: the page scrolls and takes presses while it is open, and
- *   a press outside closes it and still lands.
+ *   a press outside closes it and still lands. A phone's docked menu is the
+ *   exception: it sits over a scrim (`Menu.Backdrop`), so a press outside only
+ *   closes it, as a sheet's scrim does.
  * - Motion is `menu-motion.ts`: grows from its trigger on desktop and for
  *   anchored menus; sheets rise from the bottom on phones. Reduced motion
  *   fades in place. A menu still
@@ -147,6 +149,7 @@ export function BlastMenu<Payload>({
   placement,
   finalFocus,
   onOpenChange,
+  surface,
   children,
 }: Readonly<{
   /** For detached triggers (`useMenuHandle`). */
@@ -164,6 +167,8 @@ export function BlastMenu<Payload>({
   placement: (payload: Payload | undefined) => BlastMenuPlacement;
   finalFocus?: Menu.Popup.Props["finalFocus"];
   onOpenChange?: (open: boolean) => void;
+  /** `kit`: Home's menu: the shared thick glass with the kit popover's corners and inset, and kit.css row styles; put `mm-i` on its rows. */
+  surface?: "kit";
   children: ReactNode | ((payload: Payload | undefined) => ReactNode);
 }>) {
   const container = usePortalContainer();
@@ -205,6 +210,8 @@ export function BlastMenu<Payload>({
           <>
             {trigger}
             <Menu.Portal container={container}>
+              {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
+              {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
               <Menu.Positioner
                 align={at.align}
                 alignOffset={at.alignOffset ?? 0}
@@ -220,7 +227,8 @@ export function BlastMenu<Payload>({
                   aria-label={label}
                   // The menu is named by its label, not by its trigger.
                   aria-labelledby={undefined}
-                  className={clsx("k-glass-thick", className, menuStyles.popup)}
+                  className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
+                  data-kit={surface === "kit" ? "" : undefined}
                   id={id}
                   finalFocus={finalFocus}
                   onKeyDown={(event) => {

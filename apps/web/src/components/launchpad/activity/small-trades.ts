@@ -1,6 +1,6 @@
 import { SMALL_TRADE_USD, TINY_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
 import { CREATE_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
-import type { HomeEvent } from "@blast/core/web/contracts/home.ts";
+import type { HomeEvent, HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 import { compareExact, exactAtoms, exactDecimal, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
 
 /** Dust: what the "Hide trades under $1" switch hides. */
@@ -54,4 +54,13 @@ export function isHomeTradeUnderDollar(quote: HomeEvent["quote"], floor: Exact =
     return isTradeUnderDollar({ quote: quote.atoms, decimals: quote.quote_decimals, quoteUsd: "1" }, floor);
   }
   return quote.usd_complete && isTradeUnderDollar({ usd: quote.usd }, floor);
+}
+
+/**
+ * The page lists every event of its window: no further page, and no participant cut short. With the switch on,
+ * such a page with no trade, from a window that traded, proves every trade in it is under $1: the totals count
+ * every trade but tiny ones, and the read leaves out only trades proven under $1.
+ */
+export function listsWholeWindow(page: HomeThreadPage): boolean {
+  return !page.next_cursor && page.participants.every((participant) => participant.events_more !== true);
 }

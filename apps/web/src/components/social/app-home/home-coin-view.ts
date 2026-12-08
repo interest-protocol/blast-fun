@@ -265,13 +265,13 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  // A partly priced total shows no `+`; the label says "partial coverage".
+  // A partly priced total shows no `+`; the label calls it a priced subtotal.
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
   return {
     text,
-    label: `${amount} ${volume.complete ? "volume" : "priced volume, partial coverage"} from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin`,
+    label: `${amount} ${volume.complete ? "volume" : "priced subtotal of the volume, unpriced trades left out,"} from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin`,
   };
 }
 
@@ -377,5 +377,5 @@ export function phoneFilterGroups(column: AppHomeColumn) {
 }
 
 export function choiceOn(column: AppHomeColumn, choice: LaneChoice): boolean {
-  return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || (LANE_FILTERS[column].known && choice.known);
+  return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || choice.known;
 }

@@ -7,7 +7,6 @@ import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
-import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
@@ -34,21 +33,28 @@ export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
 export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
 
-/** The tabs with Filters: every list but Posts. */
-export const FILTER_TABS = ["launches", "trending", "following"] as const;
+/**
+ * The tabs with a tabs-row Filters: Trending and Following. Launches filters inside each lane
+ * (`phone`), so a Launches tab filter saved before 2026-12-08 is dropped when read and never filters.
+ */
+export const FILTER_TABS = ["trending", "following"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
 /**
- * The range boxes a tab's Filters offer and a Home read can answer: market cap and volume. A stored id
- * outside this list is dropped when read, because a range with no figure behind it fails every row
- * (`passesTabFilter`) and would empty the lists with no box or dot to show why (Trending's `liq` is one).
+ * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap and
+ * volume ranges (a Home read answers both; every row is Blast's own or ranked, so no Verified),
+ * Following only Verified (a short list, as on the phone). Anything else stored is dropped when read,
+ * because a filter with no control behind it would empty the list with no box or dot to show why.
  */
-export const TAB_RANGE_IDS = ["mc", "vol"] as const;
+const TAB_FILTER_FIELDS: Readonly<Record<FilterTab, Readonly<{ ranges: readonly string[]; verified: boolean }>>> = {
+  trending: { ranges: ["mc", "vol"], verified: false },
+  following: { ranges: [], verified: true },
+};
 
-/** A tab's Filters as typed: its ranges by id (`TAB_RANGE_IDS`), each end as typed ("10K", "1M"), and the Verified switch. */
+/** A tab's Filters as typed: its ranges by id (`TAB_FILTER_FIELDS`), each end as typed ("10K", "1M"), and the Verified switch. */
 export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>; verified: boolean }>;
 export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}), verified: false });
-const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ launches: NO_TAB_FILTER, trending: NO_TAB_FILTER, following: NO_TAB_FILTER });
+const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER, following: NO_TAB_FILTER });
 
 export type AppHomePrefs = Readonly<{
   view: AppHomeView;
@@ -63,16 +69,20 @@ export type AppHomePrefs = Readonly<{
   tab: AppHomeTab;
   /** The lane Launches shows: the phone's one lane at a time, and the desktop grid's. */
   lane: AppHomeColumn;
-  /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Known dev. */
+  /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
   /** Trending's sort (`TRENDING_SORT`), on both boards. */
   sort: string;
   /** Trending's timeframe, on both boards. */
   trendingWindow: TrendingWindow;
-  /** Each list tab's Filters (the desktop's ranges and Verified; the phone's Following Verified is the same switch). */
+  /** Trending's and Following's Filters (Trending's ranges; Following's Verified, the same switch on the phone). */
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
 }>;
 
+/**
+ * A lane's choice: its chips by row key, and `known`, the lane's Verified switch (verified teams only;
+ * stored under its first name, New's "Known dev", so a saved switch survives). Every lane offers it.
+ */
 export type LaneChoice = Readonly<{ rows: Readonly<Record<string, string>>; known: boolean }>;
 export type PhoneChoices = Readonly<Record<AppHomeColumn, LaneChoice>>;
 export const NO_CHOICE: LaneChoice = Object.freeze({ rows: Object.freeze({}), known: false });
@@ -130,7 +140,7 @@ const CHIP_VALUE = /^\d{1,21}$/;
 
 /**
  * A lane's choice as stored: only the rows the phone sheet has for the lane (`PHONE_FILTER_KEYS`), each
- * set to a whole number, and Known dev only where the lane offers it (`LANE_FILTERS`). Any other key and
+ * set to a whole number, and the lane's Verified switch (`known`). Any other key and
  * any value that is not a number are dropped on read and on write: a row the sheet does not have would
  * filter with no way to clear it, and a row put back to Any would keep the cookie. A number the row has
  * no chip for (a desktop preset, a typed market cap) is kept; the sheet shows it as a chip of its own.
@@ -140,7 +150,7 @@ function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
   const raw = value as Record<string, unknown>;
   const rows = typeof raw.rows === "object" && raw.rows !== null ? raw.rows as Record<string, unknown> : {};
   const kept = PHONE_FILTER_KEYS[column].flatMap((key) => typeof rows[key] === "string" && CHIP_VALUE.test(rows[key]) ? [[key, rows[key]]] : []);
-  const known = LANE_FILTERS[column].known && raw.known === true;
+  const known = raw.known === true;
   return kept.length === 0 && !known ? NO_CHOICE : { rows: Object.fromEntries(kept), known };
 }
 
@@ -149,20 +159,20 @@ function choicesOf(value: unknown): PhoneChoices {
   return Object.fromEntries(APP_HOME_COLUMNS.map((column) => [column, storedLaneChoice(column, raw[column])])) as Record<AppHomeColumn, LaneChoice>;
 }
 
-const isRangeId = (id: string): boolean => (TAB_RANGE_IDS as readonly string[]).includes(id);
-
-function tabFilterOf(value: unknown): TabFilter {
+function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTER;
+  const fields = TAB_FILTER_FIELDS[tab];
   const raw = value as Record<string, unknown>;
+  const allowed = new Set(fields.ranges);
   const rangesRaw = typeof raw.ranges === "object" && raw.ranges !== null ? raw.ranges as Record<string, unknown> : {};
   const ranges = Object.fromEntries(Object.entries(rangesRaw).flatMap(([id, ends]) => {
-    if (!isRangeId(id) || typeof ends !== "object" || ends === null) return [];
+    if (!allowed.has(id) || typeof ends !== "object" || ends === null) return [];
     const kept = Object.entries(ends as Record<string, unknown>)
       .filter((end): end is ["min" | "max", string] => (end[0] === "min" || end[0] === "max") && typeof end[1] === "string" && capNumber(end[1]) !== null)
       .map(([end, text]) => [end, text.trim()]);
     return kept.length ? [[id, Object.fromEntries(kept)]] : [];
   }));
-  const verified = raw.verified === true;
+  const verified = fields.verified && raw.verified === true;
   return Object.keys(ranges).length === 0 && !verified ? NO_TAB_FILTER : { ranges, verified };
 }
 
@@ -212,7 +222,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
 function tabFiltersOf(value: unknown): Readonly<Record<FilterTab, TabFilter>> {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTERS;
   const raw = value as Record<string, unknown>;
-  return Object.fromEntries(FILTER_TABS.map((tab) => [tab, tabFilterOf(raw[tab])])) as Record<FilterTab, TabFilter>;
+  return Object.fromEntries(FILTER_TABS.map((tab) => [tab, tabFilterOf(tab, raw[tab])])) as Record<FilterTab, TabFilter>;
 }
 
 /** The prefs with a new ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
@@ -251,7 +261,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   // A tab's Filters keep only the boxes that read as a number (so typed junk cannot outgrow the cookie), and only while one is set.
   const tabFilters = Object.fromEntries(FILTER_TABS.flatMap((tab) => {
-    const filter = tabFilterOf(prefs.tabFilters[tab]);
+    const filter = tabFilterOf(tab, prefs.tabFilters[tab]);
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
   return encodeURIComponent(JSON.stringify({

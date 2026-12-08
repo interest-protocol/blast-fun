@@ -4,20 +4,24 @@
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NO_FIGURE } from "#web/components/blast-ui/kit/Figures.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
 export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
 
-/** A price comparison may be missing even when this coin traded during the displayed window. */
-function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
+/**
+ * The move the change column shows for `window`, or null: the figure is another window's (the 24 h
+ * fallback) or the coin did not trade in it by the screen clock. A price comparison may be missing
+ * even when it traded.
+ */
+export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
   return figures.changeWindow === window && windowHasTrades(row, figures, window, nowMs) === true ? figures.changeBps : null;
 }
 
@@ -81,7 +85,8 @@ function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChang
   const change = period === timeframe ? (c1.note ? null : c1) : period === "24h" ? dayChange : null;
   const spoken = SPOKEN_WINDOW[period];
   return {
-    chartSay: change ? `Price ${change.text} over ${spoken}` : `Price over ${spoken}`,
+    // The moves are spoken once, by the change cells (the hidden 24h one through the first cell), never by the chart.
+    chartSay: `Price over ${spoken}`,
     chartTrend: period !== timeframe ? "flat" : change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
   };
 }
@@ -152,25 +157,4 @@ export function rankedTrendingRow(row: RankedTrendingCoin, rank: number, nowMs: 
     quickBuy: null,
     detailsPending: true,
   };
-}
-
-export function rankedTrendingFigure({ metrics }: RankedTrendingCoin, key: string): number | null {
-  if (key === "tx") return metrics.trades;
-  return key === "vol" && metrics.volume_usd !== null ? Number(metrics.volume_usd) : null;
-}
-
-/** A row's figure for a header sort; null sorts last. */
-export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figures: LiveFigures, other: LiveFigures, key: TrendingColumn | string, nowMs: number): number | null {
-  const number = (text: string | null) => (text === null ? null : Number(text));
-  switch (key) {
-    case "price": return number(figures.priceUsd);
-    case "c1": return windowMove(row, figures, timeframe, nowMs);
-    case "c2": return windowMove(row, other, OTHER_WINDOW[timeframe], nowMs);
-    case "vol": return number(figures.volume.usd);
-    case "liq": return number(currentPoolLiquidity(row)?.usd ?? null);
-    case "mc": return number(marketCapOf(row, figures));
-    case "hold": return figures.holders;
-    case "tx": return figures.dexTrades ?? (figures.tapeTrades ? figures.tapeTrades.buys + figures.tapeTrades.sells : trackedTrades(row, timeframe));
-    default: return null;
-  }
 }

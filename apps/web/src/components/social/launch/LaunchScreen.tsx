@@ -1,7 +1,7 @@
 "use client";
 
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -26,11 +26,11 @@ import { useQuoteUsd } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
-import { LaunchLoadingFields } from "./LaunchLoading";
+import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchEditButton, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, goToLaunchStep, initialLaunchState, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, goToLaunchStep, issuesOf, launchPublishAction, launchStore, minimumQuoteTarget, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
 import { lcx } from "./lcx";
-import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, useReopenLaunchDraft } from "./use-launch-draft";
+import { NOT_LOADED, useLaunchApi, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchResume, useLaunchSave, useReopenLaunchDraft } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -90,18 +90,40 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   }, [minimumQuoteType, suiUsd, quoteUsd]);
 }
 
+/** The draft can start once the viewer is verified, while the launch rules stream in. */
+export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
+  const viewer = useSocialViewer();
+  const accountState = useSocialAccount();
+  const api = useLaunchApi(viewer);
+  const sessionPending = viewer.sessionPending === true;
+  const principal = viewer.sessionIdentity;
+  const verified = viewer.signedIn && !sessionPending && principal && principal === accountState.sessionIdentity && accountState.status === "ready";
+  const account = verified ? accountState.account : null;
+  const accountId = account?.account_id ?? null;
+  const resume = useLaunchResume({ api, accountId, principal });
+
+  return (
+    <Suspense fallback={<LaunchLoading />}>
+      <LaunchScreen account={account} api={api} pendingContext={context} resume={resume} sessionPending={sessionPending} signedIn={viewer.signedIn} />
+    </Suspense>
+  );
+}
+
 /**
  * `/launch` (a bonding-curve coin): the account's newest unpublished launch
  * draft, or a fresh one, saved after each pause in typing; four steps like
  * Create's, the right column in the shell's medium aside (folded under the
  * step on narrow screens), and launching in a sheet.
  */
-export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext }>) {
-  const viewer = useSocialViewer();
-  const { status, account } = useSocialAccount();
-  useLayoutEffect(() => {
-    launchStore.reset(initialLaunchState(context));
-  }, [context]);
+function LaunchScreen({ pendingContext, account, api, resume, sessionPending, signedIn }: Readonly<{
+  pendingContext: Promise<LaunchPageContext>;
+  account: ReturnType<typeof useSocialAccount>["account"];
+  api: ReturnType<typeof useLaunchApi>;
+  resume: ReturnType<typeof useLaunchResume>;
+  sessionPending: boolean;
+  signedIn: boolean;
+}>) {
+  const context = use(pendingContext);
   const state = useLaunchState();
   useRaiseMinimum(state);
   const privyMounted = usePrivySessionMounted();
@@ -109,9 +131,8 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
     privy.current = signer;
   }, []);
-  const api = useLaunchApi(viewer);
   useLaunchStepLocation();
-  useLaunchLoad({ context, signedIn: viewer.signedIn, sessionPending: viewer.sessionPending === true, ready: status === "ready", accountId: viewer.signedIn ? account?.account_id ?? null : null, api });
+  useLaunchLoad({ context, signedIn, sessionPending, accountId: account?.account_id ?? null, resume });
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);
@@ -126,7 +147,7 @@ export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext 
   // The account's wallet and who pays launching's network fees.
   useEffect(() => {
     launchStore.set({ selfAddress: selfAddressOf(account ?? null), networkFees: networkFeesOf(account ?? null) });
-  }, [account, context]);
+  }, [account, context, resume]);
 
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (

@@ -82,6 +82,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
   return {
     id,
     expiresAt,
+    atMs,
     who: { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
     verb: side === "sell" ? "sold" : "bought",
     amount,

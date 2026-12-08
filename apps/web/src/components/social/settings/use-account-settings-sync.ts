@@ -1,16 +1,18 @@
 "use client";
 
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { useEffect, useRef } from "react";
+import { createContext, useCallback, useEffect, useRef } from "react";
 
-import { adoptAccountSound, soundChangeMark } from "#web/components/blast-feel/index.ts";
+import { adoptAccountSound } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
-import { settingsQuery } from "../queries";
+import { settingsQuery, settingsSoundReadMark } from "../queries";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { keepDeviceSound } from "./use-sound-switch";
+
+export const WarmAccountSettingsContext = createContext<() => void>(() => undefined);
 
 const SYNCED_KEY = "blast.settingsSynced";
 /**
@@ -44,20 +46,21 @@ function markSynced(accountId: string): void {
  */
 export function adoptAccountSettings(
   settings: Pick<SocialSettingsResponse, "explorer" | "sound">,
-  soundMark: number,
+  soundMark: number | undefined,
   getAccessToken: TokenSource,
 ): void {
   setDevicePref("explorer", settings.explorer);
+  if (soundMark === undefined) return;
   const unsaved = adoptAccountSound(settings.sound, soundMark);
   if (unsaved !== null) void keepDeviceSound(getAccessToken, unsaved);
 }
 
 /**
  * One `GET /api/social/me/settings` per account per tab session, copied onto
- * the device (`adoptAccountSettings`); the settings page refreshes it on
- * every read. A visitor's choices stay on the device.
+ * the device (`adoptAccountSettings`). Opening the account menu warms the
+ * same private query for Settings. A visitor's choices stay on the device.
  */
-export function useAccountSettingsSync(accountId: string | null, getAccessToken: TokenSource | undefined): void {
+export function useAccountSettingsSync(accountId: string | null, getAccessToken: TokenSource | undefined): () => void {
   const client = useAppQueryClient();
   const tokens = useRef(getAccessToken);
   useEffect(() => {
@@ -67,16 +70,24 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
     const source = tokens.current;
     if (!accountId || !source || syncedAccount() === `${accountId}:${SYNC_VERSION}`) return;
     const controller = new AbortController();
-    const mark = soundChangeMark();
+    const query = settingsQuery(source, accountId);
     // The shared settings query (OA-38): on the settings page this is the page's own read.
-    void client.fetchQuery(settingsQuery(source, accountId)).then(
-      (settings) => {
+    void client.fetchQuery(query).then(
+      () => {
         if (controller.signal.aborted) return;
+        const settings = client.getQueryData(query.queryKey);
+        if (!settings) return;
+        const mark = settingsSoundReadMark(settings);
         adoptAccountSettings(settings, mark, source);
-        markSynced(accountId);
+        // A save that replaced this read in flight carries no mark: sync again next time.
+        if (mark !== undefined) markSynced(accountId);
       },
       () => undefined,
     );
     return () => controller.abort();
   }, [accountId, client]);
+
+  return useCallback(() => {
+    if (accountId && getAccessToken) void client.prefetchQuery(settingsQuery(getAccessToken, accountId));
+  }, [accountId, client, getAccessToken]);
 }

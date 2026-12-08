@@ -10,6 +10,15 @@ import { openHome } from "../lib/home.ts";
 const artifacts = process.env.E2E_ARTIFACTS;
 const widths = [320, 407, 768, 1054, 1414];
 
+/** Waits for the glass layer under `target` to finish its transitions, so a media switch reads the settled fill, not a step of the fade. */
+async function settled(target: Locator) {
+  await target.evaluate(async (element) => {
+    const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick") ?? element;
+    await new Promise(requestAnimationFrame);
+    await Promise.all([layer, element].flatMap((node) => node.getAnimations()).map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
 async function glassOf(dialog: Locator) {
   return dialog.evaluate((element) => {
     const layer = element.closest(".k-glass-thick") ?? element.querySelector(".k-glass-thick");
@@ -62,6 +71,7 @@ async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: stri
   await shot("swap");
   await page.emulateMedia({ contrast: "more" });
   try {
+    await settled(swap);
     const solid = await glassOf(swap);
     assert.equal(solid?.backdrop, "none", "higher contrast disables blur");
     assert.match(solid?.background ?? "", /^rgb\(/, "higher contrast uses an opaque fill");
@@ -150,6 +160,71 @@ async function rowOnSurface(item: Locator) {
   });
 }
 
+/**
+ * The worst case behind glass is a bright or a black picture (a coin image under the account
+ * menu). Over pure white and pure black, this composites the glass fill, the brightest stop of its
+ * sheen and the row's own fill, and returns the lowest WCAG contrast of any text in the row.
+ * It also returns how far `--glass-solid` sits from the glass over the page at the sheen's last
+ * stop, which is where a sticky footer meets the glass.
+ */
+async function textOnGlass(item: Locator) {
+  return item.evaluate((row) => {
+    const surface = row.closest(".k-glass-thick");
+    if (!surface) return null;
+    const style = getComputedStyle(surface);
+    const probe = (value: string) => {
+      const span = document.createElement("span");
+      span.style.backgroundColor = value;
+      surface.append(span);
+      const color = getComputedStyle(span).backgroundColor;
+      span.remove();
+      return color;
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const paint = (...colors: string[]) => {
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const stops = [...style.backgroundImage.matchAll(/rgba?\([^)]*\)/g)].map((match) => match[0]);
+    // Only an rgba() stop carries an alpha; an rgb() stop is opaque, and its last channel is blue.
+    const alpha = (color: string) => (color.startsWith("rgba(") ? Number(/,\s*([\d.]+)\)$/.exec(color)?.[1] ?? 1) : 1);
+    const brightest = stops.reduce((best, stop) => (alpha(stop) > alpha(best) ? stop : best), "rgba(0, 0, 0, 0)");
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((channel) => {
+        const c = channel / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ratio = (a: number[], b: number[]) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    const texts = [...row.querySelectorAll<HTMLElement>("*"), row as HTMLElement].filter((element) =>
+      [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()),
+    );
+    let lowest = Infinity;
+    for (const backdrop of ["#ffffff", "#000000"]) {
+      const under = [backdrop, style.backgroundColor, brightest, getComputedStyle(row).backgroundColor];
+      const ground = paint(...under);
+      for (const element of texts) lowest = Math.min(lowest, ratio(paint(...under, getComputedStyle(element).color), ground));
+    }
+    const glass = paint(probe("var(--bg)"), style.backgroundColor, stops.at(-1) ?? "rgba(0, 0, 0, 0)");
+    const solid = paint(probe("var(--glass-solid)"));
+    return {
+      contrast: Math.round(lowest * 100) / 100,
+      texts: texts.length,
+      solidGap: Math.max(...solid.map((channel, index) => Math.abs(channel - glass[index]!))),
+    };
+  });
+}
+
 for (const theme of ["dark", "light"] as const) {
   test("desktop " + theme + ": a focused or hovered menu row shows on the glass, and a sheet stays an opaque card", async (t) => {
     const { page, row } = await openHome(t, { theme, frame: "desktop", signedIn: true, reducedMotion: true });
@@ -164,6 +239,10 @@ for (const theme of ["dark", "light"] as const) {
     assert.match(focused.backdrop, /blur/);
     assert.equal(focused.outline, "solid", "keyboard focus rings the row");
     assert.ok(focused.overflow <= 1, "an open menu adds no horizontal scroll");
+    const legible = await textOnGlass(item);
+    assert.ok(legible && legible.texts > 0, "the focused row has text");
+    assert.ok(legible.contrast >= 4.5, `the focused row's text keeps 4.5:1 over a white or black picture behind the glass (got ${legible.contrast})`);
+    assert.ok(legible.solidGap <= 4, `--glass-solid matches the glass over the page within 4/255 (got ${legible.solidGap})`);
 
     await item.hover();
     await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
@@ -173,6 +252,10 @@ for (const theme of ["dark", "light"] as const) {
     const cdp = await page.context().newCDPSession(page);
     try {
       await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+      // The media switch can drop the pointer's hover until it moves again, so hover anew and let the fills settle.
+      await item.hover();
+      await page.waitForFunction((row) => getComputedStyle(row as Element).backgroundColor !== "rgba(0, 0, 0, 0)", await item.elementHandle());
+      await settled(item);
       const solid = await rowOnSurface(item);
       assert.equal(solid?.backdrop, "none", "reduced transparency removes the blur");
       assert.match(solid?.surface ?? "", /^rgb\(/, "reduced transparency uses an opaque fill");

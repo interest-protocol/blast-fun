@@ -12,8 +12,7 @@
   visibility: hidden;
   transform: translateY(-0.25rem);
   border-radius: var(--r-sm);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
+  /* PopoverSurface's glass paints the fill, edge and shadow. */
   /* It drops in from just above, never unfolding its height. */
   transition:
     opacity var(--t2) var(--ease-std),

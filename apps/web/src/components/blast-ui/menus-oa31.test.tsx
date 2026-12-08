@@ -47,7 +47,7 @@ function ActionHost({ onDeposit, onNotifications }: Readonly<{ onDeposit: () => 
   return null;
 }
 
-async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onDeposit = () => undefined, onNotifications = () => undefined }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onDeposit?: () => void; onNotifications?: () => void }> = {}) {
+async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onAccountMenuOpen, onDeposit = () => undefined, onNotifications = () => undefined }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onAccountMenuOpen?: () => void; onDeposit?: () => void; onNotifications?: () => void }> = {}) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -56,7 +56,7 @@ async function mount(t: TestContext, { signedIn = true, viewerLoading = false, o
     root.render(
       <AppRouterContext value={router as never}>
         <RouterContext value={linkRouter}><PathnameContext value={pathname}>
-          <AppShell portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: { usd: 120.5, pct: 2.6 }, wallet: { sui: { units: 812.5, usd: 3660.34 }, usdc: { units: 1100, usd: 1100 } } } }} overlays={<ActionHost onDeposit={onDeposit} onNotifications={onNotifications} />} onSignOut={onSignOut} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
+          <AppShell portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: { usd: 120.5, pct: 2.6 }, wallet: { sui: { units: 812.5, usd: 3660.34 }, usdc: { units: 1100, usd: 1100 } } } }} overlays={<ActionHost onDeposit={onDeposit} onNotifications={onNotifications} />} onSignOut={onSignOut} onAccountMenuOpen={onAccountMenuOpen} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
             <p>page</p>
           </AppShell>
         </PathnameContext></RouterContext>
@@ -204,13 +204,18 @@ test("UI-01 (§1.4): the viewer's row goes to their profile and closes the menu"
   assert.equal(menuOf(ACCOUNT_MENU_ID), null);
 });
 
-test("R3-73-AC-5: Settings goes to /settings and closes the menu (the gate's `go-settings`)", async (t) => {
-  await mount(t);
+test("opening the account menu starts Settings warming before navigation, and pressing Settings closes it", async (t) => {
+  const warm = t.mock.fn();
+  await mount(t, { onAccountMenuOpen: warm });
+  assert.equal(warm.mock.calls.length, 0);
   await press(button(ACCOUNT_MENU_ID));
   await settle();
+  assert.equal(warm.mock.calls.length, 1);
+  assert.deepEqual(pushed, []);
   await press(rows(ACCOUNT_MENU_ID).find((item) => item.textContent === "Settings")!);
   assert.deepEqual(pushed, ["/settings"]);
   await settle();
+  assert.equal(warm.mock.calls.length, 1);
   assert.equal(menuOf(ACCOUNT_MENU_ID), null);
 });
 

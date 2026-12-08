@@ -1048,6 +1048,15 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-pm-i:active,.m-pm-i:focus-visible{background:rgba(var(--c-fg-rgb,255,255,255),.07)}
 @media (hover:hover) and (pointer:fine){.m-pm-i:hover{background:rgba(var(--c-fg-rgb,255,255,255),.07)} }
 .m-pm-i:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+/* Kit menu rows on the phone (the header wallet and Sell menus, docked as sheets): the phone
+   menu row's size and corner, as .m-pm-i; the desktop board draws the same classes at 40px. */
+.mm-sep{height:1px;margin:6px 8px;background:rgba(var(--c-fg-rgb,255,255,255),0.08)}
+.mm-i{height:48px;padding:0 12px;border-radius:calc(var(--rd-f) - 6px);display:flex;align-items:center;gap:10px;font-size:16px;font-weight:500;line-height:20px;color:var(--c-ink,#F5F5F7);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.mm-i>svg{flex:0 0 18px;width:18px;height:18px;color:var(--c-ink-2,#D1D1D6)}
+.mm-i .mm-end{margin-left:auto;width:14px;height:14px;flex-basis:14px;color:var(--c-muted,#98989F)}
+.mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
+.mm-i:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:-2px}
+button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
 /* The reader's own picture inside the phone tab bar's profile ball. It fills the ball and takes
    its shape; the glyph beside it in the markup shows for a reader with no picture, or when
    theirs will not load. */

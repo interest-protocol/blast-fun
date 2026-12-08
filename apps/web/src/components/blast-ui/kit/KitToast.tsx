@@ -2,12 +2,12 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Toaster, type ToastClassnames } from "sonner";
 
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
-import { KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
+import { holdKitDock, KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
 import styles from "./KitToast.module.css";
 
 export type KitToastAction = Readonly<{ label: string; href: string; target?: "_blank"; ariaLabel?: string } | { label: string; onClick: () => void }>;
@@ -103,6 +103,9 @@ type KitToasterProps = Readonly<{
  * on the client, once a toast exists.
  */
 export function KitToaster({ offset = 24, phoneOffset = 84 }: KitToasterProps) {
+  // While mounted, `kitToast` comes here; once gone, it goes to the shell's toast, and a failure still up
+  // moves there. A layout effect, so the dock is held before any child's passive effect can fire a toast.
+  useLayoutEffect(() => holdKitDock(), []);
   const style = { "--k-dock-b": `${offset}px`, "--k-dock-b-lg": `${phoneOffset}px` } as CSSProperties;
   return (
     <div data-kit="">

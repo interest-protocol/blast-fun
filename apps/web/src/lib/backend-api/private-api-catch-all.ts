@@ -1,3 +1,4 @@
+import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
 import { LAUNCH_DRAFT_RESUME_PARAMETER, SOCIAL_LAUNCH_DRAFTS_PATH } from "@blast/core/modules/social/contracts/launch.ts";
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
@@ -31,6 +32,11 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "GET" && pathname === SOCIAL_LAUNCH_DRAFTS_PATH && searchParams.get(LAUNCH_DRAFT_RESUME_PARAMETER) === "true") {
       return readLatestLaunchDraft(request, backendPrivateRequest);
     }
-    return readDevLaunchFilters(request, backendPrivateRequest, () => webConfig().legacyDevLaunchFilters);
+    return readDevLaunchFilters(
+      request,
+      backendPrivateRequest,
+      () => webConfig().legacyDevLaunchFilters,
+      pathname === APP_HOME_PATH && webConfig().legacyDevHomeBoard,
+    );
   };
 }

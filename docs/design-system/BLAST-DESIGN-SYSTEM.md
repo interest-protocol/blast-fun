@@ -703,12 +703,13 @@ material turns opaque, with no blur, under increased contrast or reduced
 transparency.
 
 Inside glass, a fill one step up from the surface (a highlighted or selected
-row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays
-visible on whatever shows through. A sticky footer or fade inside glass
-paints `--glass-solid`, the opaque colour that matches the glass (the card in
-light, the raised grey in dark), never `--card`. Faint text on glass reads
-`--glass-faint`, about 3.7:1 on the dark glass. The legacy `Sheet` keeps an
-opaque card fill with the glass edge: its content and sticky action bars are
+row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays visible
+on whatever shows through. A sticky footer or fade inside glass paints
+`--glass-solid`, the opaque colour that matches the glass (the card in light; in
+dark, the glass's composite over the page, #212126), never `--card` or `--bg`. A
+selected row inside glass takes an ink tint (`--track`). Faint text on glass
+reads `--glass-faint`, about 3.7:1 on the dark glass. The legacy `Sheet` keeps
+an opaque card fill with the glass edge: its content and sticky action bars are
 drawn on the card, and the scrim behind it already blurs the page.
 
 ### Compact market workspace
