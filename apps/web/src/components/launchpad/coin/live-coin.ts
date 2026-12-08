@@ -73,12 +73,18 @@ export type LiveCoin = Readonly<{
   stats: LiveCoinStats | null;
   /** The stream is live on the chart's pool: its lists need no timer. */
   live: boolean;
-  /** The stream is still connecting, so its first stats may yet arrive; false once it is live or has failed. */
+  /**
+   * The stream has not yet settled on the chart's pool, so its first stats may yet arrive. It ends
+   * on the pool's first answer other than connecting, recovering (the relay still fencing the pool)
+   * or paused (a tab opened in the background), and never comes back: a later reconnect keeps
+   * what is shown rather than holding the slot again on every retry.
+   */
   joining: boolean;
 }>;
 
 const IDLE: LiveCoin = { stats: null, live: false, joining: false };
 const JOINING: LiveCoin = { stats: null, live: false, joining: true };
+const JOINING_STATES: ReadonlySet<MarketStreamState> = new Set(["connecting", "recovering", "paused"]);
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -103,7 +109,8 @@ export function useLiveCoin(request: Readonly<{
     if (!hub || !coin) return;
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
-    const publish = () => setShown({ key, value: { stats, live: state === "live", joining: state === null || state === "connecting" } });
+    let settled = false;
+    const publish = () => setShown({ key, value: { stats, live: state === "live", joining: !settled } });
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
@@ -111,6 +118,7 @@ export function useLiveCoin(request: Readonly<{
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
         state = next;
+        settled ||= !JOINING_STATES.has(next);
         publish();
       },
       stats: (frame) => {
@@ -126,6 +134,7 @@ export function useLiveCoin(request: Readonly<{
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
-  if (!enabled || !coin || !poolList) return IDLE;
+  // No stream in this runtime (no WebSocket): nothing will arrive, so nothing is held.
+  if (!enabled || !coin || !poolList || typeof WebSocket === "undefined") return IDLE;
   return shown?.key === key ? shown.value : JOINING;
 }
