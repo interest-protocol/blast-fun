@@ -31,6 +31,7 @@ const SETUP = [
   // The public read cache requires a real Valkey; no skip.
   ["packages/server/src/modules/social/home/home.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/public-reads/runtime.", { redis: true }],
+  ["packages/server/src/modules/launchpad-market/home-lanes.integration.", { hooks: "runtime", redis: true }],
   ["packages/server/src/modules/read-routing/replica-streaming.", { ...PLAIN, replica: true }],
   ["packages/server/src/modules/read-routing/", { hooks: false }],
   ["packages/server/src/modules/mission-control/", PLAIN],
@@ -193,6 +194,7 @@ function selfCheck() {
     ["apps/workers/src/modules/social/worker/social-worker.integration.test.ts", `${db} --test --test-concurrency=1 --experimental-strip-types`],
     ["apps/web/src/modules/social/commit/commits.integration.test.ts", "<root>/scripts/with-disposable-postgres.sh bun --no-env-file test --max-concurrency 1 --timeout 120000"],
     ["packages/server/src/modules/partner-api-keys/usage.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs --test --test-concurrency=1 --experimental-strip-types`],
+    ["packages/server/src/modules/launchpad-market/home-lanes.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/lib/web-security/redis-rate-limits.integration.test.ts", `<root>/scripts/with-disposable-redis.sh bash ${db} --import <root>/scripts/register-runtime-types.mjs --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/modules/database/runtime-roles.integration.test.ts", `${db} --test --test-concurrency=1 --experimental-strip-types`],
     ["packages/core/src/modules/database/database.integration.test.ts", `${db} --test --experimental-strip-types`],

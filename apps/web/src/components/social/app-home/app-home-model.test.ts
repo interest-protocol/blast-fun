@@ -226,6 +226,8 @@ test("live figures: a coin with no trade in a day shows no move, even from a str
   const streamed = stat({ atMs: NOW + 1, changeBps: -140, windows: { "24h": { volumeUsd: "0.00", changeBps: -150 } } });
   assert.equal(liveFigures(quiet, { stat: streamed, window: "24h", nowMs: NOW }).changeBps, null, "a market frame is not a trade");
   assert.equal(liveFigures({ ...quiet, activity: { ...day, window: "1h" } }, { window: "1h", nowMs: NOW }).changeBps, null, "nor is the 1 h move");
+  const bought = stat({ atMs: NOW + 1, changeBps: -140, windows: { "24h": { volumeUsd: "12.00", changeBps: -150 } }, tapeTrades: { "24h": { buys: 1, sells: 0, atMs: NOW + 1 } } });
+  assert.equal(liveFigures(quiet, { stat: bought, window: "24h", nowMs: NOW + 1 }).changeBps, -150, "a streamed buy ends the quiet day at once, before any read");
   const dexQuiet = coin("z", { venue: "cetus", activity: day, last_trade_ms: null, dex_swaps: { count: 0 }, change_24h_bps: -130 });
   assert.equal(liveFigures(dexQuiet).changeBps, null, "a day's DEX read with no swap");
   const dexUnknown = coin("d", { venue: "cetus", activity: day, last_trade_ms: old, change_24h_bps: 729 });
