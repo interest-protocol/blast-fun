@@ -1,0 +1,2 @@
+/* The tab bar's last slot is 48px tall, so the frame's stand-in trigger fills it like the real profile ball. */
+[data-blast-ui] .trigger.trigger[data-ui-size="touch"] { --control-height: 48px; }

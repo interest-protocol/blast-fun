@@ -5,6 +5,7 @@ import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contra
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -33,6 +34,40 @@ export function reconcileHomeTrade(group: HomeTradeGroup | undefined, cursor: st
   // An outside trade with a known event slot may share the cue for that same event.
   const event = `${checkpoint}:${txSlot}:${eventSlot}:0`;
   return { group, id: group?.firstFill === event ? group.alias ?? event : event };
+}
+
+export const MAX_RECENT_TRADES = 512;
+
+/** Remembers `key`, dropping the oldest once the map holds more than the last 512 trades. */
+export function rememberTrade<Value>(recent: Map<string, Value>, key: string, value: Value) {
+  recent.set(key, value);
+  if (recent.size <= MAX_RECENT_TRADES) return;
+  const oldest = recent.keys().next().value;
+  if (oldest !== undefined) recent.delete(oldest);
+}
+
+export type HomeTradeSeen = Map<string, Readonly<{ actor: string | null; venue?: ActivityVenue }>>;
+
+/**
+ * One trade hint or price-stream fill, recorded: its shared identity, its trader and venue as known so
+ * far, and whether its row pops: once per list, even when only its trader is new to the shared record. `seen` is the list's own record;
+ * `groups` is shared by every list, so a fill another list recorded still pops a row here.
+ */
+export function noteHomeTrade(
+  { seen, groups }: Readonly<{ seen: HomeTradeSeen; groups: Map<string, HomeTradeGroup> }>,
+  row: string,
+  { cursor, side, quoteKey, venue, actor, physical }: Readonly<{ cursor: string; side: string; quoteKey: string; venue?: ActivityVenue; actor?: string; physical: boolean }>,
+) {
+  const [checkpoint, txSlot] = cursor.split(":", 2);
+  const tx = `${row}:${side}:${checkpoint}:${txSlot}:${quoteKey}`;
+  const identity = reconcileHomeTrade(groups.get(tx), cursor, physical);
+  if (identity.group) rememberTrade(groups, tx, identity.group);
+  const trade = `${row}:${side}:${identity.id}`;
+  const known = seen.get(trade);
+  const trader = known?.actor ?? actor ?? null;
+  const tradeVenue = physical ? venue ?? known?.venue : known?.venue ?? venue;
+  rememberTrade(seen, trade, { actor: trader, venue: tradeVenue });
+  return { id: identity.id, actorOnly: identity.actorOnly === true, trader, venue: tradeVenue, pop: known === undefined };
 }
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */

@@ -26,7 +26,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, reconcileHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type LiveStats } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen, type LiveStats } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
@@ -46,14 +46,6 @@ const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
 const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
-const MAX_RECENT_TRADES = 512;
-
-function rememberTrade<Value>(recent: Map<string, Value>, key: string, value: Value) {
-  recent.set(key, value);
-  if (recent.size <= MAX_RECENT_TRADES) return;
-  const oldest = recent.keys().next().value;
-  if (oldest !== undefined) recent.delete(oldest);
-}
 /** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
 const TRADE_POP_MS = 1_000;
 
@@ -100,7 +92,7 @@ export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 export function useHomeTradeHistory() {
   const [latest, setTrade] = useState<HomeTickerTrade | null>(null);
   const [expired, setExpired] = useState<string | null>(null);
-  const [seen] = useState(() => new Map<string, Pick<HomeTickerTrade, "actor" | "venue">>());
+  const [seen] = useState((): HomeTradeSeen => new Map());
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
   const key = latest ? `${homeCoinKey(latest.coin)}:${latest.side}:${latest.id}` : null;
   const expiresAt = latest?.expiresAt;
@@ -144,12 +136,10 @@ export function useOnPhone(): boolean | null {
 }
 
 /**
- * The Home's board and its live state, shared by the phone and desktop trees: the read, the lane
- * feed (or, on a relay without it, the rows in view on their pools), graduated coins' prices, and
- * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
- * the latest trade, from the tab's existing activity hints and price stream.
+ * The board as shown: the read, with the lane feed's rows and figures over it while the feed is live,
+ * and on a relay without lanes (or a stale one) the rows' own pools instead.
  */
-export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory, trackTrades = true }: HomeBoardInput) {
+function useLiveBoard(initial: AppHomeRead | null, initialAt: number, followed: readonly AppHomeColumn[]) {
   const client = useAppQueryClient();
   const read = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
@@ -159,21 +149,20 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }, client);
   const data = read.data;
   const lanesLive = useHomeLive(followed);
-  const laneless = lanesLive.laneless;
-  const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
+  const following = followed.length > 0;
+  const { laneless, laneReady } = lanesLive;
+  const legacyMetrics = following && lanesLive.legacyMetrics;
   const poolOwnsMarket = laneless || lanesLive.health === "stale";
   const [hadMarketFallback, setHadMarketFallback] = useState(false);
-  if (!hadMarketFallback && followed.length > 0 && poolOwnsMarket) setHadMarketFallback(true);
-  const usesPools = followed.length > 0 && (poolOwnsMarket || legacyMetrics);
-  const hasLaneBoard = followed.length > 0 && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
+  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
+  const usesPools = following && (poolOwnsMarket || legacyMetrics);
+  const hasLaneBoard = following && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
   // A stale lane publisher can leave the market socket healthy. Follow visible pools until the
   // publisher recovers. With fresh basic lanes, pools only supply the missing observations.
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools((data !== undefined || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
-  const live = laneless ? pools : lanesLive;
   // Prefer HTTP during a socket outage when it has answered. Otherwise keep the last lane view while reconnecting.
-  const showLaneBoard = hasLaneBoard && (data === undefined || lanesLive.laneReady);
-  const staleLaneBoard = showLaneBoard && !lanesLive.laneReady;
+  const showLaneBoard = hasLaneBoard && (data === undefined || laneReady);
   const stats = useMemo(() => {
     const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
     return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
@@ -185,6 +174,18 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     return liveBoard(membership, laneless ? pools.launches : [], stats);
   }, [data, laneless, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board]);
+  const live = laneless ? pools : lanesLive;
+  return { read, data, board, live, laneless, usesPools, pools, staleLaneBoard: showLaneBoard && !laneReady, stats };
+}
+
+/**
+ * The Home's board and its live state, shared by the phone and desktop trees: the read, the lane
+ * feed (or, on a relay without it, the rows in view on their pools), graduated coins' prices, and
+ * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
+ * the latest trade, from the tab's existing activity hints and price stream.
+ */
+export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory, trackTrades = true }: HomeBoardInput) {
+  const { read, data, board, live, laneless, usesPools, pools, staleLaneBoard, stats } = useLiveBoard(initial, initialAt, followed);
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
@@ -266,21 +267,12 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     physical?: boolean;
   }>) => {
     const key = homeCoinKey(row);
-    const [checkpoint, txSlot] = cursor.split(":", 2);
-    const tx = `${key}:${side}:${checkpoint}:${txSlot}:${coinKey(quoteType) ?? ""}`;
-    const identity = reconcileHomeTrade(groups.get(tx), cursor, physical);
-    if (identity.group) rememberTrade(groups, tx, identity.group);
-    const { id } = identity;
-    const trade = `${key}:${side}:${id}`;
-    const known = seen.get(trade);
-    const trader = known?.actor ?? actor ?? null;
-    const tradeVenue = physical ? venue ?? known?.venue : known?.venue ?? venue;
-    rememberTrade(seen, trade, { actor: trader, venue: tradeVenue });
+    const { id, actorOnly, trader, venue: tradeVenue, pop } = noteHomeTrade({ seen, groups }, key, { cursor, side, quoteKey: coinKey(quoteType) ?? "", venue, actor, physical });
 
     const quote = quoteType ? createQuoteOf(quoteType) : null;
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical ? cursor : undefined;
-    const tickerTrade: HomeTickerTrade | null = !identity.actorOnly && quote && amount > 0 && Number.isFinite(amount)
+    const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
       ? {
         id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
         expiresAt: Date.now() + BUY_TICKER_MS,
@@ -292,7 +284,8 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
       const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
       return latestHomeTickerTrade(current, observed);
     });
-    if (known || identity.actorOnly) return;
+    // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
+    if (!pop) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
     const value = exactDecimal(usd);
     const expiresAt = Date.now() + TRADE_POP_MS;

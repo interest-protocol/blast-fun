@@ -61,7 +61,7 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   const sale = tickerTrade({ ...fill, side: "sell", venue: "cetus" });
   assert.equal(sale?.verb, "sold");
   assert.match(sale?.details ?? "", /^Cetus · Dec 7.*18:00 UTC$/);
-  assert.equal(sale?.fee, "Trade fee unavailable");
+  assert.equal(sale?.fee, undefined, "an unknown fee leaves the line out");
   const exact = tickerTrade({ ...fill, side: "sell", fees: { quote: "1", meme: "2500000", quoteDecimals: 6, quoteSymbol: "USDC" } });
   assert.equal(exact?.fee, "Trade fee 0.000001 USDC + 0.0025 CAT");
   const free = tickerTrade({ ...fill, side: "buy", fees: { quote: "0", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" } });

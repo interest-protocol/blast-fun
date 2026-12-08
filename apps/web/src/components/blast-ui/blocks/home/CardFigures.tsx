@@ -48,7 +48,8 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
  * desktop card's links.
  */
 export function CardSub({ symbol, holders, holderChange, age, creator, end }: Readonly<{
-  symbol: string;
+  /** Left out on a phone, where the name above is the card's one identifier. */
+  symbol?: string;
   holders?: number | null;
   holderChange?: RecentHolderChange;
   age: string | null;
@@ -61,7 +62,7 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
     // holder change, which speaks its own sentence.
     <span className={styles.sub}>
       <span className={styles.parts}>
-        <span aria-hidden="true" className={styles.symbol}>{symbol}</span>
+        {symbol ? <span aria-hidden="true" className={styles.symbol}>{symbol}</span> : null}
         {counted === null && !holderChange ? null : (
           <span className={clsx("num", styles.holders)} data-holder-count={counted ?? undefined}>
             <HolderIcon />

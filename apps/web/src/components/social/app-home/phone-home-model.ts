@@ -63,12 +63,13 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   };
 }
 
-function tickerFee(trade: HomeTickerTrade): string {
+/** The trade's fee as the ticker says it; none when the fill's fee is not known (a DEX trade), so the line is left out. */
+function tickerFee(trade: HomeTickerTrade): string | undefined {
   const { coin, fees } = trade;
-  if (!fees) return "Trade fee unavailable";
+  if (!fees) return undefined;
   const quote = exactAtoms(fees.quote, fees.quoteDecimals);
   const meme = exactAtoms(fees.meme, coin.decimals);
-  if (!quote || !meme) return "Trade fee unavailable";
+  if (!quote || !meme) return undefined;
   const charged = [quote.n > 0n && `${exactText(quote)} ${fees.quoteSymbol}`, meme.n > 0n && `${exactText(meme)} ${coin.symbol}`].filter(Boolean);
   return `Trade fee ${charged.join(" + ") || "0"}`;
 }
@@ -77,6 +78,7 @@ function tickerFee(trade: HomeTickerTrade): string {
 export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
+  const fee = tickerFee(trade);
   return {
     id,
     expiresAt,
@@ -87,7 +89,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
     pay,
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
-    fee: tickerFee(trade),
+    ...(fee && { fee }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
 }

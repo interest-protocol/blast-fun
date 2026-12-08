@@ -151,7 +151,34 @@ mob = items(strip(board_css('Mobile.dc.html'))); main = items(strip(board_css('M
 # have would be smaller, but it moves them ahead of the width-only ones and flips ties the boards settle by order
 # (the phone board resizes .k-chip before its base rule, which must still win).
 def block(L): return '\n'.join(css for x in L for css in emit(x))
-phone_css, desk_css = block(mob), block(main)
+
+# The phone wallet flow sheet (Mobile.dc.html #ws-sheet) renders the desktop wallet panels: Deposit, Withdraw
+# and Bridge (WalletDeposit, WalletWithdraw, BridgeView, the amount Field). The phone board draws only the sheet
+# around them, so the phone also takes the desktop board's rules for the panel parts below. They lead the phone
+# block, so the phone board's own rules after them still win a tie, and each keeps only the selectors that name one
+# of these parts: a selector list that also styles desktop-only chrome is cut down, never borrowed whole.
+PHONE_BORROWS = (
+    'k-amt k-amt-top k-amt-row k-amt-sub k-presets k-coin k-ok k-x sw-cb sw-flip sw-flipw '
+    'ws-cl ws-cr ws-crn ws-crv ws-ic ws-bdg ws-tk ws-tkn ws-cp ws-addr ws-al ws-av ws-bar ws-bl ws-dn ws-dot '
+    'ws-dt ws-dtl ws-ex ws-go ws-k ws-line ws-lk ws-note ws-q ws-qr ws-rc ws-rcp ws-rcr ws-rcs ws-res ws-ring '
+    'ws-rows ws-rt ws-rte ws-rtn ws-sl ws-st ws-steps ws-sth ws-sts ws-stt ws-sv ws-to'
+).split()
+BORROWED = re.compile(r'\.(?:' + '|'.join(map(re.escape, PHONE_BORROWS)) + r')(?![\w-])')
+
+def borrow(item):
+    """A desktop board item cut down to the selectors that style a borrowed part, or None."""
+    if item.startswith('@keyframes') or item.startswith('@font-face') or item.startswith('@property'):
+        return None
+    if item.startswith('@'):
+        head, body = item.split('{', 1); body = body.rsplit('}', 1)[0]
+        inner = [kept for sub in items(body) if (kept := borrow(sub))]
+        return f"{head.strip()}{{{''.join(inner)}}}" if inner else None
+    head, body = item.split('{', 1)
+    keep = [sel for sel in split_sel(head.strip()) if BORROWED.search(sel)]
+    return f"{','.join(keep)}{{{body}" if keep else None
+
+borrowed = [kept for item in main if (kept := borrow(item))]
+phone_css, desk_css = block(borrowed + mob), block(main)
 light = standalone_tokens(tokens['light'])
 shared = ''.join(f'{name}:{value};' for name, value in SHARED_PALETTE.items())
 mixed = ''.join(f'{name}:{value};' for name, value in MIXED_PALETTE.items())
@@ -178,4 +205,4 @@ if '--check' in sys.argv:
     if open(OUT, encoding='utf-8').read() != out: sys.exit('kit.css is stale: run python3 scripts/port-kit.py')
 else:
     open(OUT, 'w', encoding='utf-8').write(out)
-    print(f'kit.css: {len(main)} desktop and {len(mob)} phone rules, {len(out)} bytes')
+    print(f'kit.css: {len(main)} desktop and {len(mob)} phone rules (+{len(borrowed)} borrowed from desktop), {len(out)} bytes')

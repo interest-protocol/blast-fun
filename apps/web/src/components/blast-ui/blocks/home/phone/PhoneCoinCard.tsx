@@ -40,7 +40,8 @@ export type PhoneCoinCardProps = Readonly<{
 
 /**
  * A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and
- * price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap
+ * price line, the bonding bar, the name (its one identifier: the ticker is spoken, not drawn),
+ * `holders · age · @creator`, the live market cap
  * with its change, and the coin's activity figures (an empty volume left out). The card is one link; quick buy and Sell ride the
  * picture's corner, shown on hover or focus (always on touch screens).
  */
@@ -67,7 +68,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
+        <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} />
         {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
