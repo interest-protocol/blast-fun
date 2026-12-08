@@ -68,7 +68,7 @@ const examples: KitExample[] = [
     title: "New lane filters on, none match",
     frame: "desktop",
     height: 640,
-    render: () => <LaneExample coins={[]} initialFilter={{ age: 15, holders: 50, mcMin: "5K", knownDev: true }} lane="new" open title="New" />,
+    render: () => <LaneExample coins={[]} initialFilter={{ age: 15, holders: 50, mcMin: "5K", verified: true }} lane="new" open title="New" />,
   },
   {
     id: "desktop-lane-graduating-filters",

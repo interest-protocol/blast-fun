@@ -3,26 +3,26 @@ import { SortExample, TabsRowExample } from "./example-row.tsx";
 
 const examples: KitExample[] = [
   {
-    // The board's Filters on Launches, opened: nothing set.
+    // Following's Filters, opened: Verified only (Launches filters in its lanes).
     id: "desktop-filters",
-    title: "Filters popover (board)",
+    title: "Filters popover on Following: Verified",
     frame: "desktop",
-    height: 520,
-    render: () => <TabsRowExample filtersOpen />,
+    height: 260,
+    render: () => <TabsRowExample filtersOpen tab="following" />,
   },
   {
     id: "desktop-filters-set",
-    title: "Filters popover, a range and Verified set",
+    title: "Filters popover on Following, Verified set",
     frame: "desktop",
-    height: 520,
-    render: () => <TabsRowExample filtersOpen ranges={{ mc: { min: "10K", max: "1M" } }} verifiedOnly />,
+    height: 260,
+    render: () => <TabsRowExample filtersOpen tab="following" verifiedOnly />,
   },
   {
     id: "desktop-filters-trending",
-    title: "Filters popover on Trending: sort, three ranges",
+    title: "Filters popover on Trending: sort and ranges, a range set",
     frame: "desktop",
     height: 640,
-    render: () => <TabsRowExample filtersOpen sort="gainers" tab="trending" />,
+    render: () => <TabsRowExample filtersOpen ranges={{ mc: { min: "10K", max: "1M" } }} sort="gainers" tab="trending" />,
   },
   {
     id: "desktop-sort",

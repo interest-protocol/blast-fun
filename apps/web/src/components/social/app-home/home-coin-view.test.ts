@@ -8,7 +8,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
-import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
+import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, rankedHomeCoinView, standoutValues, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
@@ -140,7 +140,10 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
-  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1", NOW), null, "sort sees the same absence");
+  assert.equal(windowMove(claimed, figures, "24h", NOW), null, "Gainers ranks by the same absence, so the row sorts last");
+  // A coin with no 1 h comparison carries its 24 h move: under 1 h it has no move to rank by.
+  const fallback = { ...liveFigures(ordinary), changeBps: 40_000, changeWindow: "24h" as const };
+  assert.equal(windowMove(ordinary, fallback, "1h", NOW), null, "a 24 h move never ranks a 1 h Gainers list");
 });
 
 test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {
@@ -224,8 +227,6 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(curveRow.trades?.text, "7");
   assert.equal(trackedRow.trades?.text, "7");
   assert.equal(presaleRow.trades, null, "commitments are not trades");
-  const figures = liveFigures(presale);
-  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx", NOW), null, "sort uses the same trade count as the table");
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {

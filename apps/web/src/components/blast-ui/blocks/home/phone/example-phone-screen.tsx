@@ -24,7 +24,7 @@ const LANES: readonly PhoneLane[] = ["new", "graduating", "graduated"];
 const NAMES = ["New", "Graduating", "Graduated"] as const;
 const LISTS: readonly PhoneHomeTab[] = ["launches", "trending", "following", "posts"];
 
-/** Each lane's chosen chips by row key (a row left out is Any) and its Known dev box. */
+/** Each lane's chosen chips by row key (a row left out is Any) and its Verified switch. */
 export type LaneChoices = Readonly<Partial<Record<PhoneLane, Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>>>>;
 
 /** Opens a sheet or menu the way a person does, with a tap on its button, so focus moves as it would. */
@@ -100,7 +100,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
   const set = LANE_FILTERS[laneKey];
   const mine = chosen[laneKey] ?? {};
   const rows = set.groups.map((group) => ({ ...group, value: mine.rows?.[group.key] ?? ANY }));
-  const on = rows.some((row) => row.value !== ANY) || (set.known && mine.known === true);
+  const on = rows.some((row) => row.value !== ANY) || mine.known === true;
   const choose = (next: Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>) => setChosen((all) => ({ ...all, [laneKey]: next }));
 
   return (
@@ -118,7 +118,6 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         }} onSwipe={setPosition} page={page} />
       </StageSection>
       <PhoneFilterSheet
-        known={set.known ? { on: mine.known === true, onChange: (known) => choose({ ...mine, known }) } : null}
         marketCap={{ bounds: mine.rows ?? {}, onChange: (rows) => choose({ ...mine, rows }) }}
         onOpenChange={setSheet}
         onReset={on ? () => choose({}) : null}
@@ -127,6 +126,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         open={sheet}
         rows={rows}
         tabs={LISTS}
+        verified={{ on: mine.known === true, onChange: (known) => choose({ ...mine, known }) }}
       />
       <QuickBuySheetExample amount={quickBuy ?? "10"} onOpenChange={setQb} open={qb} wallet={low ? THIN_WALLET : WALLET} />
     </PhoneStage>
