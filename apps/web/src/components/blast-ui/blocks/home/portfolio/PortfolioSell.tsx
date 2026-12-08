@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+
 import { BlastMenu, BlastMenuItem, BlastMenuTrigger } from "../../../BlastMenu.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
@@ -29,6 +31,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
       className={styles.sellMenu}
       label={label}
       placement={() => ({ side: "top", align: "end", sideOffset: 6, avoid: "flip", originX: "100%" })}
+      surface="kit"
       trigger={(
         <BlastMenuTrigger
           aria-label={label}
@@ -51,7 +54,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={terms ? `Sell ${pct}% of ${name}. ${terms}.` : `Sell ${pct}% of ${name}`} className={styles.sellPreset} key={pct} onClick={() => onSell(pct)}>
+        <BlastMenuItem aria-label={terms ? `Sell ${pct}% of ${name}. ${terms}.` : `Sell ${pct}% of ${name}`} className={clsx("mm-i", styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
           {pct}%
         </BlastMenuItem>
       ))}

@@ -77,6 +77,8 @@ export type SheetProps = Readonly<{
   hasDock?: boolean;
   /** Extra classes for the sheet box. */
   className?: string;
+  /** `kit`: Home's popup surface (kit.css `.k-glass-thick.is-solid`, the kit corners), so a sheet opened on Home matches its popovers and dialogs. */
+  surface?: "kit";
   children: ReactNode;
 }>;
 
@@ -112,8 +114,9 @@ function isPhone(): boolean {
   return typeof window !== "undefined" && window.matchMedia(PHONE).matches;
 }
 
-function sheetClass({ hasCta = false, hasDock = false, className }: SheetProps): string {
-  return [styles.sheet, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
+function sheetClass({ hasCta = false, hasDock = false, surface, className }: SheetProps): string {
+  const kit = surface === "kit" ? `k-glass-thick is-solid ${styles.kit}` : "";
+  return [styles.sheet, kit, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
 }
 
 export function Sheet(props: SheetProps) {

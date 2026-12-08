@@ -61,7 +61,7 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
 
   const glyph = icon ?? (tone === "err" ? <AlertIcon className="err" /> : tone === "neutral" ? <InfoIcon className={styles.neutral} /> : <CheckIcon className="ok" />);
   return (
-    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
+    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick is-solid k-toast", lg && "lg")} ref={ref}>
       {glyph}
       <span className={clsx("k-toast-text", wrapText && styles.wrapped, num && "num")}>{text}</span>
       {action === undefined ? null : "href" in action ? (

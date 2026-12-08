@@ -40,6 +40,12 @@
 /* The dialog itself takes focus only when nothing inside it should: no ring. */
 [data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--sh-pop); }
 .sheet > * { flex-shrink: 0; }
+/* Home's kit surface: kit.css paints the fill and shadow; the corners are the kit's, and the sticky CTA fades into the raised fill. */
+.sheet.kit { border-radius: var(--rd-l, 0.75rem); }
+@media (max-width: 760px) {
+  .sheet.kit { border-radius: var(--rd-f, 1rem) var(--rd-f, 1rem) 0 0; }
+}
+.kit .cta { background: linear-gradient(to bottom, transparent, var(--raised) 1.3125rem); }
 .sheet.hasCta { padding-bottom: 0; }
 
 .cta {

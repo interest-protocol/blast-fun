@@ -23,7 +23,7 @@ import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/bloc
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
@@ -127,12 +127,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
-  const toast = useToast();
   const logOut = () => {
     setMenuOpen(false);
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      toast(message, { tone: "error", titleContent: <DiagnosticText message={message} /> });
+      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
@@ -258,7 +257,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         />
       </div>
     </div>
-    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
+    <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} surface="kit" />
     <SwapHost {...swap.host} desktopQuickPicks markets={markets} onTraded={traded} trendingLimit={shownRows("trending", 0)} />
     <WalletHost frame="desktop" />
     {runner}

@@ -28,6 +28,7 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator, Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -75,7 +76,6 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const privyAvailable = usePrivySessionMounted();
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
-  const toast = useToast();
   const switching = useAccountSwitchPending();
 
   if (!wallet.available) return null;
@@ -91,15 +91,15 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   async function copyAddress(address: string) {
     try {
       await navigator.clipboard.writeText(address);
-      toast("Address copied");
+      kitToast({ text: "Address copied" });
     } catch {
-      toast("Couldn’t copy the address.", { tone: "error" });
+      kitToast({ tone: "err", text: "Couldn’t copy the address." });
     }
   }
 
   return (
-    <BlastMenu actionsRef={menu} anchored={!phone} className={clsx(styles.menu, styles.accountSubmenu, walletStyles.picker)}
-      label="Wallets" placement={accountMenuPlacement} trigger={
+    <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
+      label="Wallets" placement={accountMenuPlacement} surface="kit" trigger={
         <BlastMenuTrigger data-header-wallet="" aria-label={activeWallet ? `Wallets, active: ${activeWallet.label}` : "Wallets"}
           aria-description={description} className={walletStyles.trigger} title={activeWallet?.address ?? name}
           render={<DisclosureButton leadingIcon={switching ? <span className={walletStyles.mark}><Spinner /></span> : <ProviderMark name={name} />} size="chip">
@@ -109,8 +109,8 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
       }>
       <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
       {activeWallet && <>
-        <BlastMenuSeparator className={styles.menuSep} />
-        <BlastMenuItem className={clsx(styles.mitem, walletStyles.copy)} disabled={switching} onClick={() => { void copyAddress(activeWallet.address); }}>
+        <BlastMenuSeparator className="mm-sep" />
+        <BlastMenuItem className="mm-i" disabled={switching} onClick={() => { void copyAddress(activeWallet.address); }}>
           <CopyIcon /> Copy address
         </BlastMenuItem>
       </>}
@@ -147,7 +147,13 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const { account } = useSocialAccount();
   const client = useAppQueryClient();
   const run = useShellActions();
-  const toast = useToast();
+  const shellToast = useToast();
+  // Home mounts the kit toaster; the V1 account submenu keeps the shell's toasts.
+  function notifyError(message: string, code: string): void {
+    const detail = diagnosticMessage(message, { code });
+    if (home) kitToast({ tone: "err", text: <DiagnosticText message={detail} />, wrapText: true }, { id: switchNotice.id });
+    else shellToast(message, { ...switchNotice, titleContent: <DiagnosticText message={detail} /> });
+  }
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
   const pending = useAccountSwitchPending();
 
@@ -162,19 +168,12 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     if (!block) {
       return false;
     }
-    const message = WITHDRAWAL_SWITCH_MESSAGE[block];
-    toast(message, {
-      ...switchNotice,
-      titleContent: <DiagnosticText message={diagnosticMessage(message, { code: "withdrawal_switch_blocked" })} />,
-    });
+    notifyError(WITHDRAWAL_SWITCH_MESSAGE[block], "withdrawal_switch_blocked");
     return true;
   }
 
   function reportSwitchFailure() {
-    toast(SWITCH_FAILED, {
-      ...switchNotice,
-      titleContent: <DiagnosticText message={diagnosticMessage(SWITCH_FAILED, { code: "account_switch_failed" })} />,
-    });
+    notifyError(SWITCH_FAILED, "account_switch_failed");
   }
 
   function signIn(session: AccountSession) {
@@ -257,7 +256,7 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
   onSignIn: (session: AccountSession) => void;
 }>) {
   const multiple = walletCount > 1 || (walletSignedIn && privySignedIn);
-  const choice = clsx(styles.mitem, styles.accountChoice);
+  const choice = home ? "mm-i" : clsx(styles.mitem, styles.accountChoice);
   return (
     <>
       {active === "wallet" && privyReady && !privySignedIn && (
@@ -309,7 +308,7 @@ function AccountRow({ session, name, address, showProvider, pending, pendingSess
 
   return (
     <BlastMenuRadioItem
-      className={clsx(styles.mitem, styles.accountChoice)}
+      className={showProvider ? clsx("mm-i", walletStyles.choice) : clsx(styles.mitem, styles.accountChoice)}
       closeOnClick={false}
       disabled={pending}
       onClick={() => onSelect(session)}

@@ -9,7 +9,7 @@ import { Button } from "./Button";
 import { DiagnosticText } from "./DiagnosticText";
 import styles from "./FeedbackSheet.module.css";
 import { Segmented, type SegmentedOption } from "./Segmented";
-import { Sheet, SheetClose, SheetHeading } from "./Sheet";
+import { Sheet, SheetClose, SheetHeading, type SheetProps } from "./Sheet";
 import { TextArea } from "./TextField";
 
 const KINDS: readonly SegmentedOption<FeedbackKind>[] = [
@@ -22,7 +22,7 @@ const EMPTY_DRAFT: Readonly<{ kind: FeedbackKind; message: string; sent: boolean
   sent: false,
 };
 
-export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClose: () => void }>) {
+export function FeedbackSheet({ open, onClose, surface }: Readonly<{ open: boolean; onClose: () => void; surface?: SheetProps["surface"] }>) {
   const titleId = useId();
   const messageId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -86,7 +86,7 @@ export function FeedbackSheet({ open, onClose }: Readonly<{ open: boolean; onClo
   }
 
   return (
-    <Sheet labelledBy={titleId} open={open} onRequestClose={onClose} onClosed={resetAfterClose}>
+    <Sheet labelledBy={titleId} open={open} onRequestClose={onClose} onClosed={resetAfterClose} surface={surface}>
       <SheetClose onClick={onClose} />
       {sent ? (
         <>
