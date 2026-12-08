@@ -220,6 +220,14 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   await render([sparse]);
   assert.equal(container.querySelector(".tr-hold, .tr-liq"), null);
 
+  // No sparkline: the chart cell stays silent unless its text carries a known move (the other-window column can be hidden).
+  const noSpark = { ...sparse, coin: { ...priced, spark: [] } };
+  const chartText = () => container.querySelector('[role="cell"].tr-sp')?.textContent;
+  await render([{ ...noSpark, chartSay: "Price over 24 hours" }]);
+  assert.equal(chartText(), "");
+  await render([{ ...noSpark, chartSay: "Price +5% over 24 hours", chartMove: true }]);
+  assert.equal(chartText(), "Price +5% over 24 hours");
+
   await render([sparse, confirmedZero]);
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));
   assert.ok(container.querySelector('[role="columnheader"].tr-liq'));

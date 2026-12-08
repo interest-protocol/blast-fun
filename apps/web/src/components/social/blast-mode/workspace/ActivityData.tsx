@@ -447,7 +447,6 @@ function ActivityAmount({ quote }: Readonly<{ quote: HomeActivityStreamEvent["qu
         value={`${quote.usd} USD${quote.usd_complete ? "" : " (partial)"} · ${exactQuote}`}
       >
         {usdFigure(quote.usd, quote.atoms)}
-        {quote.usd_complete ? "" : "+"}
       </InspectValue>
     );
   return (

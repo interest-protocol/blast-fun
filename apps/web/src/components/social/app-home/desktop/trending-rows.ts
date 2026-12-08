@@ -75,13 +75,14 @@ function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingW
  * line spans the timeframe; drawn neutral when it is the day line beside a shorter timeframe, as
  * on Home's rows, since the 24h column it matches can be hidden at narrow widths; its own shape when live.
  */
-function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartTrend"> {
+function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartMove" | "chartTrend"> {
   if (coin.sparkPeriod === "Live") return { chartSay: "Live price", chartTrend: undefined };
   const period = coin.sparkPeriod ?? "24h";
   const change = period === timeframe ? (c1.note ? null : c1) : period === "24h" ? dayChange : null;
   const spoken = SPOKEN_WINDOW[period];
   return {
     chartSay: change ? `Price ${change.text} over ${spoken}` : `Price over ${spoken}`,
+    chartMove: Boolean(change),
     chartTrend: period !== timeframe ? "flat" : change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
   };
 }

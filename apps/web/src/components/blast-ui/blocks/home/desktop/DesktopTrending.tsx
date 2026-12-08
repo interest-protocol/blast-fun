@@ -44,6 +44,8 @@ export type DesktopTrendingRow = Readonly<{
   c2: TrendingChange | null;
   /** What the chart column says, e.g. "+12% over 24 hours". */
   chartSay: string;
+  /** The chart text carries a known move, so it is spoken even when there is no sparkline to draw. */
+  chartMove?: boolean;
   /** The line's colour: the change over the period the line covers, else its own shape. */
   chartTrend?: SparkTrend | "flat";
   volume: string | null;
@@ -135,7 +137,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe, oth
       <ChangeCell change={row.c2} className="tr-n tr-c2" window={other} />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
-        {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
+        {hasSpark(coin.spark) || row.chartMove ? <span className="vh">{row.chartSay}</span> : null}
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" say={row.volumeLabel} text={row.volume}>
         {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
