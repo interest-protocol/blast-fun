@@ -13,7 +13,7 @@ const { renderToString } = await import("react-dom/server");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
-const { useHomeWalletIdentity } = await import("./use-trading-portfolio");
+const { homeWalletReadiness, useHomeWalletIdentity } = await import("./use-trading-portfolio");
 
 function Pending() {
   return <i>{String(useHomeWalletIdentity().walletPending)}</i>;
@@ -49,11 +49,13 @@ test("a signer the account does not list: background rechecks keep it steady; th
   const listed = `0x${"ca1".padEnd(64, "0")}`;
   const other = `0x${"b0b".padEnd(64, "0")}`;
   let signer = other;
+  let down = false;
   let gate: PromiseWithResolvers<void> | null = null;
   let accountRefreshes = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     if (String(url) !== "/api/social/me/wallet?identity=1") return Response.json({});
     await gate?.promise;
+    if (down) return Response.json({ error: "unavailable" }, { status: 503 });
     return Response.json({ ...fixtureWallet("sponsored"), address: signer, coins: null });
   });
   const account = { account_id: "acct", wallets: [{ kind: "embedded", address: listed }, { kind: "external", address: `0x${"e".repeat(64)}` }] };
@@ -94,13 +96,23 @@ test("a signer the account does not list: background rechecks keep it steady; th
   release.resolve();
   await settle();
 
+  // A reconnect whose read fails proves nothing about the account: the next tap reads again rather
+  // than telling the trader the wallet is not theirs.
+  down = true;
+  await act(async () => latest.seen?.reconnect());
+  await settle();
+  assert.equal(latest.seen?.address, undefined);
+  assert.equal(latest.seen?.reconnected, false, "a failed read never asks to sign in again");
+  down = false;
+
   // The trader's tap reconnects and still finds the unlisted signer: reading again will not fix it.
   release = await held(() => latest.seen?.reconnect());
-  assert.equal(latest.seen?.walletPending, true, "the ⚡ waits while the tap's reconnect reads");
+  // `held` returns once the read is in flight; the render that greys the ⚡ may land a tick later.
+  await waitFor(() => latest.seen?.walletPending === true, "the ⚡ waits while the tap's reconnect reads");
   assert.equal(latest.seen?.unavailable, true);
   release.resolve();
   await settle();
-  assert.equal(accountRefreshes, 1, "the account is read again");
+  assert.equal(accountRefreshes, 2, "each reconnect reads the account again");
   assert.equal(latest.seen?.walletPending, false);
   assert.equal(latest.seen?.reconnected, true, "the next tap asks to sign in again");
 
@@ -111,4 +123,21 @@ test("a signer the account does not list: background rechecks keep it steady; th
   assert.equal(latest.seen?.address, listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
   assert.equal(latest.seen?.reconnected, false);
+});
+
+test("wallet readiness: what waits and what cannot trade", () => {
+  const base = { active: true, address: undefined, sessionPending: false, status: "ready", walletCount: 2, signerPending: false, reconnecting: false } as const;
+  const cases = [
+    ["a verified wallet trades", { address: "0x1" }, { unavailable: false, walletPending: false }],
+    ["a restoring session waits", { active: false, sessionPending: true }, { unavailable: false, walletPending: true }],
+    ["the account still loading waits", { status: "loading" }, { unavailable: false, walletPending: true }],
+    ["the signer read pending waits", { signerPending: true }, { unavailable: false, walletPending: true }],
+    ["a signer the account does not list cannot trade", {}, { unavailable: true, walletPending: false }],
+    ["an account with no wallets cannot trade", { walletCount: 0 }, { unavailable: true, walletPending: false }],
+    ["an account error cannot trade", { status: "error" }, { unavailable: true, walletPending: false }],
+    ["a reconnect waits even when unavailable", { reconnecting: true }, { unavailable: true, walletPending: true }],
+  ] as const;
+  for (const [name, input, expected] of cases) {
+    assert.deepEqual(homeWalletReadiness({ ...base, ...input }), expected, name);
+  }
 });

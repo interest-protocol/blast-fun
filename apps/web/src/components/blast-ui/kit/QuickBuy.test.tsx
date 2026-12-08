@@ -12,7 +12,7 @@ import { QuickBuyWalletPending } from "./quick-buy-wallet.ts";
  */
 test("only a ⚡ that signs waits for the signing wallet", () => {
   const render = (signs: boolean) => renderToStaticMarkup(
-    <QuickBuyWalletPending value="wallet-wait">
+    <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
       <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} signs={signs} />
     </QuickBuyWalletPending>,
   );
@@ -30,7 +30,7 @@ test("the phone grid card's own ⚡ waits only when it signs", async () => {
   const { BOARD_NEW } = await import("../blocks/home/phone/example-phone-coins.ts");
   const coin = BOARD_NEW[0]!;
   const render = (signs: boolean) => renderToStaticMarkup(
-    <QuickBuyWalletPending value="wallet-wait">
+    <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
       <PhoneCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs }} />
     </QuickBuyWalletPending>,
   );

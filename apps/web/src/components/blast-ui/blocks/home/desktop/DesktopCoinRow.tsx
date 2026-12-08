@@ -58,7 +58,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
   const tick = coin.tick ?? 0;
   const bubble = pop ? popView(pop) : null;
   return (
-    <div className={clsx("k-qb", quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
+    <div className={clsx("k-qb", tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
       {pop && bubble ? (
         // Keyed by the trade, so each new trade replays the bubble and an unrelated render never does.
         <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span>

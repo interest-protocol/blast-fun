@@ -34,7 +34,8 @@ export type QuickBuyPress = "signIn" | "wait" | "short" | "join" | "walletPendin
  * with no viewer yet): that may be a trader, so a presale join opens its sheet and a buy that signs
  * waits. Nothing while that coin's buy is in flight; a short pill says so; a join opens its sheet.
  * A buy that signs waits for the verified signing wallet; with none, the first tap reconnects (reads
- * the account and signer again), and once a reconnect has not helped, the trader signs in again.
+ * the account and signer again), and once a reconnect shows the account does not list the signer,
+ * the trader signs in again. A failed read never asks for that: each tap reads again instead.
  */
 export function quickBuyPress(input: Readonly<{
   signedIn: boolean;

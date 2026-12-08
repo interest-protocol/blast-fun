@@ -182,7 +182,7 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       {coin.hot ? <HotTag form="card" /> : null}
       {quickBuy ? (
         // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
-        <span className={clsx("gc-qb", quickSell && tradeStyles.card)} data-long-preset={(quickBuy.amount?.length ?? 0) > 8 || undefined}>
+        <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card)} data-long-preset={(quickBuy.amount?.length ?? 0) > 8 || undefined}>
           <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
             disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
             onClick={(event) => onQuickBuy(coin, event.shiftKey)} />

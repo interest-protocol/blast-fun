@@ -113,7 +113,54 @@ const CASES: readonly Case[] = [
     value: "none",
     at: 1024,
   },
+  // The desktop Buy beside a Sell, and the same Buy alone (#362): the pair's flat face is meant to
+  // beat the kit's press scale and the kit's own height, whether the dock holds a Sell or not.
+  {
+    what: "a desktop card's ⚡ in its pair, pressed: it stays put instead of taking the kit's scale",
+    classes: ["k-qbuy", "ct-bolt"],
+    within: ["pair", "gc-qb"],
+    property: "transform",
+    wins: ":is(.dock > :global(.k-qbo), .pair) >",
+    value: "none",
+    at: 1280,
+  },
+  {
+    what: "a desktop row's lone ⚡ in its dock, at the pair's shared height",
+    classes: ["k-qbuy", "ct-bolt"],
+    within: ["dock", "k-qbo", "k-qb"],
+    property: "height",
+    wins: ":is(.dock > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn))",
+    value: "var(--quick-trade-height, 2rem)",
+    at: 1280,
+  },
+  {
+    what: "the Sell beside it, at the same height rather than its own size's",
+    classes: ["k-btn", "xs"],
+    within: ["pair", "gc-qb"],
+    property: "height",
+    wins: ":is(.dock > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn))",
+    value: "var(--quick-trade-height, 2rem)",
+    at: 1280,
+  },
 ];
+
+/**
+ * One selector per alternative, so a module's `:is(.a > .b, .c) > .d` is read as the two selectors
+ * it stands for, and `:global(.x)` as `.x`. Specificity is still weighed on the selector as written.
+ */
+function alternatives(selector: string): string[] {
+  const unwrapped = selector.replace(/:global\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, "$1");
+  const open = unwrapped.indexOf(":is(");
+  if (open < 0) return [unwrapped];
+  let depth = 0;
+  let end = open + 3;
+  for (; end < unwrapped.length; end += 1) {
+    if (unwrapped[end] === "(") depth += 1;
+    else if (unwrapped[end] === ")" && --depth === 0) break;
+  }
+  return split(unwrapped.slice(open + 4, end)).flatMap((choice) =>
+    alternatives(unwrapped.slice(0, open) + choice + unwrapped.slice(end + 1)));
+}
 
 /** True when a rule's `@media` applies at this width; the sheets only ever condition on width. */
 function applies(media: string, at: number): boolean {
@@ -186,7 +233,7 @@ function candidatesFor(probe: Case): Rule[] {
     for (const rule of sheet.rules) {
       if (!applies(rule.media, probe.at) || declared(rule.body, probe.property) === undefined) continue;
       for (const selector of split(rule.selector)) {
-        if (about(selector, probe)) candidates.push({ ...rule, selector });
+        if (alternatives(selector).some((choice) => about(choice, probe))) candidates.push({ ...rule, selector });
       }
     }
   }

@@ -381,6 +381,59 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+/** A Buy that cannot be pressed again keeps one face through hover and press, alone or beside a Sell. */
+async function steadyBuy(page: Page, buy: Locator, what: string) {
+  const face = () => buy.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return { fill: css.background, edge: css.boxShadow, opacity: css.opacity };
+  });
+  const idle = await face();
+  const box = await buy.boundingBox();
+  await buy.hover();
+  assert.deepEqual(await face(), idle, `${what}: hover leaves the face alone`);
+  await page.mouse.down();
+  assert.deepEqual(await face(), idle, `${what}: a press leaves the face alone`);
+  assert.deepEqual(await buy.boundingBox(), box, `${what}: a press keeps the size`);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+}
+
+test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", async (t) => {
+  const { page, wallet } = await openHome(t, {
+    frame: "desktop", signedIn: true, reducedMotion: true,
+    cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "sui", amount: "0.01", slippageBps: 300 })) },
+  });
+  const sell = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+  await assertEventually(() => sell.isEnabled(), "the active wallet's holdings", 30_000);
+  await page.getByRole("radio", { name: "Grid" }).click();
+  // Every tradable coin pairs its ⚡ with a Sell (disabled when not held); the lone ⚡'s rule is pinned in
+  // load-bearing-rules.test.ts.
+  const card = page.locator(".gc").filter({ has: sell });
+  const buy = card.locator(".k-qbuy");
+  const setAmount = async (value: string) => {
+    await page.getByRole("button", { name: /^Quick buy amount/ }).click();
+    await page.getByRole("textbox", { name: /^Custom quick buy amount/ }).fill(value);
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: new RegExp(`^Quick buy amount: ${value}\\b`) }).waitFor();
+  };
+  // Unaffordable: the amount is more SUI than the wallet holds.
+  await setAmount("999999999");
+  await card.hover({ position: { x: 12, y: 12 } });
+  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the Buy reads as unaffordable");
+  await steadyBuy(page, buy, "an unaffordable Buy");
+  await setAmount("0.01");
+
+  // Busy: the wallet holds the signature, so the Buy stays in flight.
+  await card.hover({ position: { x: 12, y: 12 } });
+  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === null, "the Buy is affordable again");
+  await buy.click();
+  await wallet.next(15_000);
+  await assertEventually(async () => (await buy.getAttribute("aria-busy")) === "true", "the Buy is in flight");
+  await steadyBuy(page, buy, "a busy Buy");
+  await wallet.reject();
+  await assertEventually(async () => (await buy.getAttribute("aria-busy")) !== "true", "the Buy is free again");
+});
+
 test("desktop: board Quick Sell uses active holdings and the selected payout", async (t) => {
   const { page, wallet } = await openHome(t, {
     frame: "desktop",

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
+import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
 import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";
@@ -57,10 +57,11 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
   const home = useHomeController(prefs, update);
   const unreadPosts = useUnreadPosts(home.tab === "posts");
-  const { tap, runner, walletPending } = useQuickBuy(home);
-  const walletPendingDescription = useId();
-  return <QuickBuyWalletPending value={walletPending ? walletPendingDescription : null}>
-    {walletPending ? <span id={walletPendingDescription} hidden>{QUICK_BUY_WALLET_PENDING_TEXT}</span> : null}
+  const { tap, runner, waitText } = useQuickBuy(home);
+  const waitId = useId();
+  const wait = useMemo(() => (waitText === null ? null : { id: waitId, text: waitText }), [waitId, waitText]);
+  return <QuickBuyWalletPending value={wait}>
+    {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
     <HomeReceiptDock />
     <div className={styles.phoneTree}>
       {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}

@@ -4,7 +4,7 @@ import type { MouseEventHandler, ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
-import { QUICK_BUY_WALLET_PENDING_TEXT, useQuickBuyWait } from "./quick-buy-wallet.ts";
+import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
 export type QuickBuyProps = Readonly<{
@@ -35,15 +35,14 @@ export type QuickBuyProps = Readonly<{
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, onClick }: QuickBuyProps) {
-  const walletPendingDescription = useQuickBuyWait(signs);
-  const walletPending = walletPendingDescription !== null;
+  const wait = useQuickBuyWait(signs);
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
   return (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={(disabled && !onClick) || undefined}
-      aria-describedby={walletPendingDescription ?? undefined}
-      data-unavailable={walletPending || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label} type="button">
+      aria-describedby={wait?.id}
+      data-unavailable={wait !== null || disabled || undefined}
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={wait?.text ?? label} type="button">
       <span className={styles.in} data-form={surface}>
         {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
       </span>

@@ -725,6 +725,24 @@ for (const frame of FRAMES) {
     await eventually(async () => (await stub.trades()).some((trade) => trade.kind === "execute"), "the second tap bought");
   });
 
+  test(`${frame}: a reconnect whose read fails says so, and the next tap reads again`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, unlistedSigner: { failRereads: true } });
+    await showRow(home.page, frame, "MOON");
+    await home.row("MOON").waitFor();
+    await home.live();
+    await tapBuy(home, frame, "MOON");
+    await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
+    const buy = home.buyButton("MOON");
+    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the failed reconnect finished");
+    const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
+    await tapBuy(home, frame, "MOON");
+    await reread;
+    await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
+    assert.equal(await home.page.getByText(/isn.t on your Blast account/).count(), 0, "an outage never asks to sign in again");
+    assert.deepEqual(home.wallet.requests(), []);
+    assert.deepEqual(await stub.trades(), []);
+  });
+
   test(`${frame}: a signer a reconnect cannot fix asks to sign in again`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true, unlistedSigner: {} });
     await showRow(home.page, frame, "MOON");
@@ -738,9 +756,11 @@ for (const frame of FRAMES) {
     await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the reconnect finished");
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
-    await home.page.locator("[data-sonner-toast]").getByRole("button", { name: "Sign in" }).waitFor();
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
+    // The action signs out first, then opens sign-in: a fresh sign-in pairs the wallet again.
+    await home.page.locator("[data-sonner-toast]").getByRole("button", { name: "Sign in" }).click();
+    await home.page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 20_000 });
   });
 
   test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {

@@ -7,7 +7,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
+import { useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -88,15 +88,14 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
   onQuickBuy: PhoneCoinCardProps["onQuickBuy"];
   quickBuy: PhoneQuickBuy;
 }>) {
-  const walletPendingDescription = useQuickBuyWait(quickBuy.signs);
-  const walletPending = walletPendingDescription !== null;
+  const wait = useQuickBuyWait(quickBuy.signs);
   const label = quickBuyLabel(quickBuy, coin.name);
   return (
-    <Button aria-busy={busy} aria-describedby={walletPendingDescription ?? undefined}
-      aria-label={label} className={`lg-qb ${styles.buy}`} data-unavailable={walletPending || !quickBuy.enough || undefined}
+    <Button aria-busy={busy} aria-describedby={wait?.id}
+      aria-label={label} className={`lg-qb ${styles.buy}`} data-unavailable={wait !== null || !quickBuy.enough || undefined}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
-      }} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label}>
+      }} title={wait?.text ?? label}>
       <span>
         <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
           <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />

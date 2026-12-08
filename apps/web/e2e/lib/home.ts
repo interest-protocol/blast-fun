@@ -34,9 +34,10 @@ export type HomeOptions = {
   holdWalletIdentity?: Promise<void>;
   /**
    * Signer reads answer a wallet the account does not list (a stale account or signer read). With
-   * `until`, reads after the first wait for it and then answer the listed signer; without, every read does.
+   * `until`, reads after the first wait for it and then answer the listed signer; with `failRereads`,
+   * reads after the first fail (an outage); with neither, every read does.
    */
-  unlistedSigner?: Readonly<{ until?: Promise<void> }>;
+  unlistedSigner?: Readonly<{ until?: Promise<void>; failRereads?: boolean }>;
   reducedMotion?: boolean;
   /** localStorage seeded before the first load (a returning visitor's choices). */
   storage?: Record<string, string>;
@@ -325,6 +326,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
   if (unlisted) {
     let firstRead = true;
     await context.route((url) => url.origin === APP_ORIGIN && url.pathname === "/api/social/me/wallet" && url.searchParams.get("identity") === "1", async (route) => {
+      if (!firstRead && unlisted.failRereads) return route.fulfill({ status: 503, json: { error: "unavailable" } }).catch(ignoreClosed);
       if (!firstRead && unlisted.until) {
         await unlisted.until;
         return route.fallback().catch(ignoreClosed);

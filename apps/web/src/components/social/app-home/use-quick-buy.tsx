@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { normalizeStructTag } from "@mysten/sui/utils";
+import { toast } from "sonner";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
-import { showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
+import { quickBuyWaitText, showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -53,7 +54,7 @@ function shortPillError(buy: RowBuy) {
  * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
-export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; runner: ReactNode; walletPending: boolean }> {
+export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
@@ -63,6 +64,12 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const router = useRouter();
   const showReceipt = useTradeReceiptToast();
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
+  /** Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a session. */
+  const signInNext = useRef(false);
+  const signedIn = useRef(viewer.signedIn);
+  useLayoutEffect(() => {
+    signedIn.current = viewer.signedIn;
+  }, [viewer.signedIn]);
   const [Runner, setRunner] = useState<Runner | null>(null);
   const loading = useRef(false);
   /** Taps made before the runner loaded. */
@@ -95,13 +102,43 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     });
   }, [dispatch, showReceipt]);
 
+  // A wallet that checks out (a background recheck, or a link made elsewhere) retires any reconnect
+  // or sign-in-again notice: it no longer describes the trader's wallet.
+  useEffect(() => {
+    if (address) toast.dismiss("quick-buy-wallet");
+  }, [address]);
+
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  /** The signer is not on this account even after a reconnect: a fresh sign-in pairs them again. */
-  const signInAgain = async () => {
-    await viewer.signOut?.();
+  const openSignIn = () => {
     if (!run("openSignIn")) router.push(gate.signInHref);
   };
+
+  /**
+   * The signer is not on this account even after a reconnect: a fresh sign-in pairs them again. Only
+   * for the viewer who saw the notice; sign-in opens only once sign-out has finished.
+   */
+  const signInAgain = async (isCurrentViewer: () => boolean) => {
+    if (!isCurrentViewer()) return;
+    try {
+      await viewer.signOut?.();
+    } catch {
+      kitToast({
+        tone: "err",
+        text: <DiagnosticText message={diagnosticMessage("Sign-out didn’t finish. Try again.", { code: "sign_out_failed" })} />,
+        wrapText: true,
+        action: { label: "Try again", onClick: () => void signInAgain(isCurrentViewer) },
+      }, { id: "quick-buy-wallet", duration: Infinity });
+      return;
+    }
+    if (signedIn.current) signInNext.current = true;
+    else openSignIn();
+  };
+  useEffect(() => {
+    if (viewer.signedIn || !signInNext.current) return;
+    signInNext.current = false;
+    if (!run("openSignIn")) router.push(gate.signInHref);
+  }, [viewer.signedIn, run, router, gate.signInHref]);
 
   const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
@@ -117,7 +154,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     });
     switch (press) {
       case "signIn":
-        if (!run("openSignIn")) router.push(gate.signInHref);
+        openSignIn();
         return;
       case "wait":
         return;
@@ -129,22 +166,24 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
         return;
       case "walletPending":
         // Only a buy that signs waits for the verified signing wallet; an early press sends nothing.
-        showQuickBuyWalletPending();
+        showQuickBuyWalletPending(viewer.signedIn);
         return;
       case "reconnect":
         // The signer is not one the account lists, or its read failed: read both again. The ⚡
         // waits while they load, and the next tap buys once the wallet checks out.
-        reconnect();
+        reconnect(() => quickBuyError("quick-buy-wallet", "Your Blast wallet couldn’t load. Tap ⚡ to try again.", "wallet_identity_unavailable"));
         kitToast({ tone: "neutral", text: "Reconnecting your Blast wallet. Try again in a moment.", wrapText: true }, { id: "quick-buy-wallet" });
         return;
-      case "signInAgain":
+      case "signInAgain": {
+        const isCurrentViewer = captureViewer();
         kitToast({
           tone: "neutral",
           text: "This wallet isn’t on your Blast account. Sign in again to trade.",
           wrapText: true,
-          action: { label: "Sign in", onClick: () => void signInAgain() },
+          action: { label: "Sign in", onClick: () => void signInAgain(isCurrentViewer) },
         }, { id: "quick-buy-wallet", duration: Infinity });
         return;
+      }
       case "buy":
         break;
     }
@@ -178,7 +217,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
 
   return {
     tap,
-    walletPending,
+    waitText: walletPending ? quickBuyWaitText(viewer.signedIn) : null,
     runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
   };
 }

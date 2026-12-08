@@ -37,6 +37,9 @@ export function useHomeWalletIdentity(enabled = true) {
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
+  // The account is ready and the signer read succeeded, yet the account does not list that signer.
+  // Only that is fixed by a fresh sign-in; a failed read or an account error stays a reconnect.
+  const unlisted = lookUpSigner && status === "ready" && identity.isSuccess && Boolean(signer) && !verified;
   // A signer the account does not list, or a failed read: the trader's tap reads both again, so a
   // wallet linked since the last read, or a passing error, clears without a reload. Every reader of
   // the wallet sees the same reconnect (one mutation key per viewer), and only that reconnect counts
@@ -47,9 +50,11 @@ export function useHomeWalletIdentity(enabled = true) {
     mutationKey: reconnectKey,
     mutationFn: async () => {
       refresh();
+      // `refresh()` already starts the account read; awaiting it here is what keeps the ⚡ waiting.
+      // A read that fails rejects, so the reconnect fails rather than passing for a finished check.
       await Promise.all([
-        client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false }),
-        lookUpSigner ? identity.refetch() : null,
+        client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false, throwOnError: true }),
+        lookUpSigner ? identity.refetch({ throwOnError: true }) : null,
       ]);
     },
   }, client);
@@ -71,9 +76,9 @@ export function useHomeWalletIdentity(enabled = true) {
       signerPending: identity.isPending,
       reconnecting,
     }),
-    reconnect: () => mutate(),
-    /** A reconnect ran and the wallet still does not check out: reading again will not fix it. */
-    reconnected: reconnected && !address,
+    reconnect: (onError?: () => void) => mutate(undefined, { onError }),
+    /** A reconnect ran and the account still does not list the signer: reading again will not fix it. */
+    reconnected: reconnected && !address && unlisted,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
@@ -85,7 +90,8 @@ function embeddedWalletAddress(wallets: readonly { kind: string; address: string
   return wallet?.kind === "embedded" ? wallet.address : undefined;
 }
 
-function homeWalletReadiness({ active, address, sessionPending, status, walletCount, signerPending, reconnecting }: Readonly<{
+/** Whether a signed-in trader's wallet is still loading, or cannot be used until something changes. */
+export function homeWalletReadiness({ active, address, sessionPending, status, walletCount, signerPending, reconnecting }: Readonly<{
   active: boolean;
   address: string | undefined;
   sessionPending: boolean;
