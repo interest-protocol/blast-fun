@@ -109,6 +109,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
+  const { amountsHidden } = useShellPrefs();
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;

@@ -181,7 +181,7 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
         </KitPopoverTrigger>
         <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start">
           <KitPopoverTitle>Quick buy</KitPopoverTitle>
-          <ChipGroup aria-label="Quick buy" className="bb-slip" num value={picked}
+          <ChipGroup aria-label="Quick buy" className={clsx("bb-slip", styles.shares)} num value={picked}
             onValueChange={(label) => {
               const preset = quickBuy.presets.find((each) => each.label === label)?.amount;
               if (!preset) return;
