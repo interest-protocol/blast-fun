@@ -12,7 +12,7 @@ import {
   type AppHomeLinks,
   httpsUrlSchema,
 } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_QUERY, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, isHomeWindow, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
@@ -36,12 +36,23 @@ import { readProTraders } from "./pro-traders.ts";
 
 /**
  * `window`: absent is `APP_HOME_DEFAULT_WINDOW`; once, one of `HOME_WINDOWS`.
- * Any other parameter is refused too, so each window has one cached URL.
+ * Readers can opt into DEX swap counts (`dex_swaps=1`) and, with them, their
+ * buy/sell split (`dex_sides=1`). Any other parameter, a duplicate, or a value
+ * other than `1` is refused, so each view has one cached URL.
  */
 export function parseAppHomeWindow(params: URLSearchParams): HomeWindow {
-  const names = [...params.keys()];
-  const unknown = names.find((name) => name !== "window");
+  const flags: readonly string[] = [HOME_DEX_SWAPS_PARAM, HOME_DEX_SIDES_PARAM];
+  const unknown = [...params.keys()].find((name) => name !== "window" && !flags.includes(name));
   if (unknown !== undefined) throw new SocialRouteError("invalid_parameter", { extra: { parameter: unknown } });
+  for (const parameter of flags) {
+    const values = params.getAll(parameter);
+    if (values.length > 1 || (values.length === 1 && values[0] !== "1")) {
+      throw new SocialRouteError("invalid_parameter", { extra: { parameter } });
+    }
+  }
+  if (params.has(HOME_DEX_SIDES_PARAM) && !params.has(HOME_DEX_SWAPS_PARAM)) {
+    throw new SocialRouteError("invalid_parameter", { extra: { parameter: HOME_DEX_SIDES_PARAM } });
+  }
   const windows = params.getAll("window");
   if (windows.length === 0) return APP_HOME_DEFAULT_WINDOW;
   if (windows.length > 1 || !isHomeWindow(windows[0])) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });

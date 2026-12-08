@@ -3,7 +3,6 @@ import { encodeHomeRankSnapshot, type HomeRankSnapshot } from "@blast/core/modul
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
-import { readCoveredDexSwaps } from "./dex-volume.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
 import { readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
 
@@ -27,12 +26,12 @@ export async function readDiscoverRankSource(
     includeDexVolume: true, includeCurve: true, includeRecentBuys: true, includeRecentBuyUsd: true,
   });
   const { page, total } = selectHomeDiscoverPage(base, query, null);
-  const dexCoins = page.filter(candidate => !candidate.sale && base.dexVolumes?.has(candidate.coinType)).map(candidate => candidate.facts);
-  const swaps = await readCoveredDexSwaps(db, dexCoins, query.window, base.bounds, base.kinds);
   const rows = page.map((candidate): HomeRankSnapshot["rows"][number] => {
     const key = candidate.facts.presale_id ?? candidate.coinType;
-    const dex = base.dexVolumes?.get(candidate.coinType);
-    const trades = candidate.sale ? null : swaps.get(candidate.coinType) ?? null;
+    const market = base.dexVolumes?.get(candidate.coinType);
+    const dex = market?.volume;
+    // The base's DEX read counted the swaps in the same scan as their volume.
+    const trades = candidate.sale ? null : market?.swaps.count ?? null;
     const sides = base.sides.filter(row => row.sale === key);
     const amounts = ["trade_buy", "trade_sell", "presale_commit"].flatMap(kind => totalsOf(sides.filter(row => row.kind === kind)));
     const priced = amounts.flatMap(amount => amount.usd === null ? [] : [amount.usd]);
@@ -46,6 +45,7 @@ export async function readDiscoverRankSource(
       activity_events: Number(candidate.counts?.events ?? 0), participants: Number(candidate.counts?.participants ?? 0),
       // The physical-swap view lacks trader identities. Only an empty covered window proves zero traders.
       trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
+      ...(trades !== null && market?.swaps.sides && { trade_sides: market.swaps.sides }),
     };
   });
   const snapshot: HomeRankSnapshot = { kind: "home_discover_24h", revision, clock_ms: base.bounds.clockMs, dex_clock_ms: base.bounds.dexClockMs ?? null, market_checkpoint: base.bounds.marketCheckpoint,

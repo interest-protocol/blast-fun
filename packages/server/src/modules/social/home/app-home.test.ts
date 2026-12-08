@@ -78,7 +78,12 @@ test("window: 5m and 6h are accepted, 1h is the default, anything else is refuse
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
   assert.equal(parseAppHomeWindow(new URLSearchParams("")), "1h");
-  for (const query of ["window=7d", "window=1h&window=24h", "window=1h&sort=newest"]) {
+  assert.equal(parseAppHomeWindow(new URLSearchParams("window=24h&dex_swaps=1")), "24h");
+  assert.equal(parseAppHomeWindow(new URLSearchParams("window=24h&dex_swaps=1&dex_sides=1")), "24h");
+  for (const query of [
+    "window=7d", "window=1h&window=24h", "window=1h&sort=newest", "dex_swaps=0", "dex_swaps=1&dex_swaps=1",
+    "dex_sides=1", "dex_swaps=1&dex_sides=0", "dex_swaps=1&dex_sides=1&dex_sides=1", "live_metrics=1",
+  ]) {
     assert.throws(() => parseAppHomeWindow(new URLSearchParams(query)), { name: "SocialRouteError", code: "invalid_parameter" }, query);
   }
 });

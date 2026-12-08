@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MARKET_STREAM_BUDGET } from "../../launchpad-contract/market-stream.ts";
 import { financialDecimalSchema, type FinancialReadonly } from "./financial-wire.ts";
-import { homeCoinSchema } from "./home-schemas.ts";
+import { homeCoinSchema, homeDexSidesSchema } from "./home-schemas.ts";
 import { HOME_PAGE_DEFAULT } from "./home.ts";
 
 const count = z.number().int().nonnegative();
@@ -22,10 +22,12 @@ const row = z.object({
   participants: count,
   trade_scope: z.literal("cetus_bluefin").nullable(),
   trades: count.nullable(),
+  trade_sides: homeDexSidesSchema.optional(),
   traders: z.literal(0).nullable(),
 }).refine(value =>
   (value.trade_scope === null) === (value.trades === null) &&
   value.traders === (value.trades === 0 ? 0 : null) &&
+  (!value.trade_sides || value.trade_sides.buys + value.trade_sides.sells === value.trades) &&
   (!value.volume_complete || value.volume_usd !== null),
 );
 

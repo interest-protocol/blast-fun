@@ -31,7 +31,6 @@ import {
   type HomeCoinsByIds,
   type HomeCoinsPage,
   type HomeCurve,
-  type HomeDexVolume,
   type HomeParticipant,
   type HomeQuery,
   type HomeStage,
@@ -66,7 +65,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { readDexVolumes } from "@blast/server/modules/social/home/dex-volume.ts";
+import { readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -884,6 +883,10 @@ export type HomeReadContext = Readonly<{
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
   includeDexVolume?: boolean;
+  /** Carry `HomeCoin.dex_swaps` (`HOME_DEX_SWAPS_PARAM`); needs `includeDexVolume`, whose read counts them. */
+  includeDexSwaps?: boolean;
+  /** With `includeDexSwaps`, keep the count's buy/sell split (`HOME_DEX_SIDES_PARAM`). */
+  includeDexSides?: boolean;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
@@ -942,7 +945,7 @@ export async function assembleCoins(
     actors: ActorScope;
     scope: HomeActivity["scope"];
     context: HomeReadContext;
-    dexVolumes?: ReadonlyMap<string, HomeDexVolume>;
+    dexVolumes?: ReadonlyMap<string, HomeDexRead>;
     /** The tracked pool snapshot this request already read, if any. */
     trackedMarkets?: TrackedMarkets;
   }>,
@@ -1014,9 +1017,22 @@ export async function assembleCoins(
     const coin = candidate.facts.tracked_pool_only
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
-    const dexVolume = dexVolumes?.get(candidate.coinType);
-    return dexVolume ? { ...coin, dex_volume: dexVolume } : coin;
+    const dex = dexVolumes?.get(candidate.coinType);
+    if (!dex) return coin;
+    // A sale's coin type can hold DEX swaps, but its row counts the sale, not the pool.
+    return {
+      ...coin,
+      dex_volume: dex.volume,
+      ...(context.includeDexSwaps && !candidate.sale && { dex_swaps: dexSwapsForReader(dex.swaps, context.includeDexSides) }),
+    };
   });
+}
+
+/** A reader that did not ask for the split gets the count alone. */
+function dexSwapsForReader(swaps: HomeDexRead["swaps"], includeSides?: boolean): HomeDexRead["swaps"] {
+  if (includeSides || swaps.sides === undefined) return swaps;
+  const { scope, count, market_checkpoint, to_ms } = swaps;
+  return { scope, count, market_checkpoint, to_ms };
 }
 
 /**
@@ -1103,7 +1119,7 @@ export type HomeDiscoverBase = Readonly<{
   kinds: readonly string[];
   sides: readonly SideRow[];
   candidates: readonly Candidate[];
-  dexVolumes?: ReadonlyMap<string, HomeDexVolume>;
+  dexVolumes?: ReadonlyMap<string, HomeDexRead>;
   trackedMarkets?: TrackedMarkets;
 }>;
 
@@ -1214,7 +1230,7 @@ export async function readHomeDiscoverBase(
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
-    const volume = dexVolumes?.get(candidate.coinType);
+    const volume = dexVolumes?.get(candidate.coinType)?.volume;
     // A sale not trading yet keeps its sale score, even if its coin type has DEX volume.
     if (!volume || candidate.sale) return candidate;
     const inputs = { ...candidate.inputs, volume: Number(volume.usd ?? 0) };

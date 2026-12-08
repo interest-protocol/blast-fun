@@ -1232,6 +1232,61 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "dex_swaps": {
+          "description": "Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "cetus_bluefin"
+            },
+            "count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "sides": {
+              "type": "object",
+              "properties": {
+                "buys": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sells": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "buys",
+                "sells"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "scope",
+            "count",
+            "market_checkpoint",
+            "to_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
