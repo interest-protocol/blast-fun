@@ -6,7 +6,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";

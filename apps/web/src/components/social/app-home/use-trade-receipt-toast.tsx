@@ -5,7 +5,8 @@ import { useCallback } from "react";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl: string | null }>;
 

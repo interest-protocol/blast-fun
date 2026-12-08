@@ -34,3 +34,7 @@
   :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
   visibility: hidden;
 }
+
+:global([data-top-receipt]) ~ :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+  visibility: hidden;
+}

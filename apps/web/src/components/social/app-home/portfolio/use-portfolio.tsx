@@ -14,7 +14,7 @@ import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/component
 import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
@@ -431,7 +431,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     activeWallet,
     allWallets,
     compactTotal: figures.compactTotal,
-    pricedSubtotal: state.status === "ready" && !hidden && state.summary.total_usd === null && state.summary.unpriced_assets,
+    pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
@@ -455,6 +455,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
+}
+
+function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boolean {
+  return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets;
 }
 
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token }: Readonly<{
