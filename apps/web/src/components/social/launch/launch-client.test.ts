@@ -116,6 +116,30 @@ test("a failed or aborted legacy detail read never creates a fresh launch", asyn
   assert.equal(result.headers.get("x-request-id"), "detail-trace");
 });
 
+test("an interrupted body or canceled empty reply remains unavailable", async () => {
+  const controller = new AbortController();
+  const canceledEmpty = await readLatestLaunchDraft(new Request(resumeUrl, { signal: controller.signal }), async () => {
+    controller.abort();
+    return Response.json({ drafts: [] });
+  });
+
+  const interruptedBody = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) => {
+    if (incoming.url === listUrl) return Response.json(legacyList);
+    const body = new ReadableStream({
+      start(stream) { stream.error(new DOMException("Interrupted", "AbortError")); },
+    });
+    return new Response(body, { headers: { "X-Request-ID": "detail-trace" } });
+  });
+
+  for (const result of [canceledEmpty, interruptedBody]) {
+    assert.equal(result.status, 503);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    assert.equal(result.headers.get("retry-after"), "5");
+    assert.deepEqual(await result.json(), { error: { code: "service_unavailable" } });
+  }
+  assert.equal(interruptedBody.headers.get("x-request-id"), "detail-trace");
+});
+
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
   const plan = { draft_id: id, version: 1, launchpad_original_package_id: address,
     core_original_package_id: address, deployment_fingerprint: "a".repeat(64), extra: true,
