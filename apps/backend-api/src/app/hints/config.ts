@@ -64,7 +64,9 @@ export function hintsConfig(environment: Environment = process.env) {
     );
   }
   const homeRankEnabled = environment.BLAST_HOME_RANK_STREAM_ENABLED === "true";
-  const homeRankWindow = homeRankWindowSchema.default("1h").parse(environment.BLAST_HOME_RANK_WINDOW);
+  const homeRankWindow = homeRankWindowSchema
+    .default("1h")
+    .parse(environment.BLAST_HOME_RANK_WINDOW);
   if (
     homeRankEnabled &&
     (!liveHost || !isSocialEnabled(environment) || !isTradingVisible(environment))
