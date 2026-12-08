@@ -73,9 +73,20 @@ export type LiveCoin = Readonly<{
   stats: LiveCoinStats | null;
   /** The stream is live on the chart's pool: its lists need no timer. */
   live: boolean;
+  /**
+   * The stream has not yet settled on the chart's pool, so its first stats may yet arrive. It ends
+   * on the pool's first answer other than connecting, recovering (the relay still fencing the pool)
+   * or paused (a tab opened in the background), or JOIN_HOLD_MS after the tab is shown, and never
+   * comes back: a later reconnect keeps what is shown rather than holding the slot again on every retry.
+   */
+  joining: boolean;
 }>;
 
-const IDLE: LiveCoin = { stats: null, live: false };
+const IDLE: LiveCoin = { stats: null, live: false, joining: false };
+const JOINING: LiveCoin = { stats: null, live: false, joining: true };
+const JOINING_STATES: ReadonlySet<MarketStreamState> = new Set(["connecting", "recovering", "paused"]);
+/** Ours: the longest the 24h move keeps its place for a stream's first answer. A first join normally settles within a second or two. */
+export const JOIN_HOLD_MS = 5_000;
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -100,7 +111,27 @@ export function useLiveCoin(request: Readonly<{
     if (!hub || !coin) return;
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
-    const publish = () => setShown({ key, value: { stats, live: state === "live" } });
+    let settled = false;
+    // A pool that never settles (a relay that keeps failing its first snapshot, or never answers)
+    // stops holding JOIN_HOLD_MS after the tab is shown: a coin opened in a background tab still
+    // keeps its place for its first stats.
+    let timer: number | undefined;
+    const publish = () => setShown({ key, value: { stats, live: state === "live", joining: !settled } });
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // Only a hidden tab waits; a shown tab that went offline (also paused) stops holding.
+        if (settled || document.visibilityState === "hidden") return;
+        settled = true;
+        publish();
+      }, JOIN_HOLD_MS);
+    };
+    arm();
+    // Shown again (from a background tab, offline or not): the trader now sees the slot, so the hold restarts.
+    const shown = () => {
+      if (document.visibilityState === "visible" && !settled) arm();
+    };
+    document.addEventListener("visibilitychange", shown);
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
@@ -108,6 +139,7 @@ export function useLiveCoin(request: Readonly<{
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
         state = next;
+        if (!JOINING_STATES.has(next)) settled = true;
         publish();
       },
       stats: (frame) => {
@@ -119,9 +151,15 @@ export function useLiveCoin(request: Readonly<{
       },
     };
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });
-    return () => subscription.stop();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", shown);
+      subscription.stop();
+    };
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);
-  return enabled && shown?.key === key ? shown.value : IDLE;
+  // No stream in this runtime (no WebSocket): nothing will arrive, so nothing is held.
+  if (!enabled || !coin || !poolList || typeof WebSocket === "undefined") return IDLE;
+  return shown?.key === key ? shown.value : JOINING;
 }
