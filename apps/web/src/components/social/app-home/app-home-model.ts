@@ -497,7 +497,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
       currentFlow, dayVolume, hasDexRead, sameWindow,
     });
   const tape = currentTapeTrades(row, live, window);
-  const traded = (tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
+  const traded = (tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   return {
     volume,
     ...dexSwapFigures(dexRead, rank, newerDexRank),
@@ -512,7 +512,8 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
  * T − its length > now − `window` − 60 s (the slack the tape has). So a 5 min tally minutes old still
  * proves the hour, whatever the read's clock. On a read of another window (Trending's second column) a
  * DEX coin has no count of its own for the picked window: the stream's tallies, or for a coin with no
- * Blast pool the 5 min volume its read or rank carries, are its only proof.
+ * Blast pool the 5 min volume its read or rank carries, are its only proof. A curve's 5 min volume counts
+ * trades its trade time skips as tiny, so it proves nothing for a curve.
  */
 function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeWindow, nowMs: number): boolean {
   const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;

@@ -530,4 +530,7 @@ test("live figures: on the 24 h read, a DEX coin with no stream proves its hour 
   // A curve's quiet day skips tiny trades, which 5 min volume counts: that volume does not end it.
   const curve = coin("c", { ...quietDay, venue: "blast_curve", lifecycle: "bonding" });
   assert.equal(windowMove(curve, liveFigures(curve, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
+  // Nor does it prove a curve's hour: a curve that last traded 3 h ago, with dust in the last 5 min, shows no 1 h move.
+  const traded = coin("c", { ...curve, last_trade_ms: NOW - 3 * 3_600_000, dex_swaps: undefined });
+  assert.equal(windowMove(traded, liveFigures(traded, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
 });
