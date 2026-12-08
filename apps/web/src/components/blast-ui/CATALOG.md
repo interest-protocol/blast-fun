@@ -400,7 +400,7 @@ A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pi
 
 [blocks/home/desktop/DesktopCoinRow.tsx](blocks/home/desktop/DesktopCoinRow.tsx) · examples [blocks/home/desktop/DesktopCoinRow.example.tsx](blocks/home/desktop/DesktopCoinRow.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinRow`
 
-A desktop Home lane row.
+A desktop Home lane row (`CoinRow`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
