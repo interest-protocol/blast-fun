@@ -86,7 +86,7 @@ const IDLE: LiveCoin = { stats: null, live: false, joining: false };
 const JOINING: LiveCoin = { stats: null, live: false, joining: true };
 const JOINING_STATES: ReadonlySet<MarketStreamState> = new Set(["connecting", "recovering", "paused"]);
 /** Ours: the longest the 24h move keeps its place for a stream's first answer. A first join normally settles within a second or two. */
-const JOIN_HOLD_MS = 5_000;
+export const JOIN_HOLD_MS = 5_000;
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -127,16 +127,19 @@ export function useLiveCoin(request: Readonly<{
       }, JOIN_HOLD_MS);
     };
     arm();
+    // Shown again (from a background tab, offline or not): the trader now sees the slot, so the hold restarts.
+    const shown = () => {
+      if (document.visibilityState === "visible" && !settled) arm();
+    };
+    document.addEventListener("visibilitychange", shown);
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
       // One pool's state: the other pool may recover or wait for a slot without the header saying so.
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
-        const shownAgain = state === "paused";
         state = next;
         if (!JOINING_STATES.has(next)) settled = true;
-        else if (shownAgain && !settled) arm();
         publish();
       },
       stats: (frame) => {
@@ -150,6 +153,7 @@ export function useLiveCoin(request: Readonly<{
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });
     return () => {
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", shown);
       subscription.stop();
     };
     // `expected` is keyed by its network and deployment.
