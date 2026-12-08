@@ -179,7 +179,7 @@ function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
   const sorts = (key: TrendingColumn | null): key is TrendingColumn => key !== null && (!sortable || sortable.has(key));
   return (
     <div className="tr-hd" role="row">
-      <span className="tr-h0" role="columnheader">#</span>
+      <span aria-label="Rank" className="tr-h0" role="columnheader">#</span>
       <span className={styles.coinHead} role="columnheader">
         Coin
         {/* Where Holders ride the byline (a 740-960 px list), their sort rides the Coin header. */}
