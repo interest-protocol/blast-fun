@@ -17,7 +17,9 @@ type Dependencies = Readonly<{
   clientAddress?: (request: Request) => string | null;
 }>;
 
-const DEV_HOME_BOARD_TIMEOUT_MS = 650;
+const DEV_HOME_BOARD_HEADERS_MS = 650;
+// A response that has started can use more of Home's 1 s first-render budget.
+const DEV_HOME_BOARD_TIMEOUT_MS = 900;
 
 function unavailable(): Response {
   return Response.json(
@@ -39,10 +41,13 @@ async function readDevHomeBoard(
   call: (signal: AbortSignal) => Promise<Response>,
 ): Promise<Response | null> {
   const startedAt = performance.now();
-  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(DEV_HOME_BOARD_TIMEOUT_MS)]);
+  const headersDeadline = new AbortController();
+  const headersTimer = setTimeout(() => headersDeadline.abort(), DEV_HOME_BOARD_HEADERS_MS);
+  const signal = AbortSignal.any([requestSignal, headersDeadline.signal, AbortSignal.timeout(DEV_HOME_BOARD_TIMEOUT_MS)]);
   let status: number | undefined;
   let outcome = "transport_error";
   const board = await call(signal)
+    .finally(() => clearTimeout(headersTimer))
     .then(async (response) => {
       status = response.status;
       const published = status === 200 && response.headers.get("x-blast-home-source") === "publisher";
