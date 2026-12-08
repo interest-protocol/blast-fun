@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
@@ -77,7 +77,7 @@ export type AppShellProps = Readonly<{
   /** The signed-in account; null for a visitor or while it loads. */
   viewer: ShellViewer | null;
   renderAvatar?: RenderAvatar;
-  headerActions?: Readonly<{ state: HeaderAccountState; switchingWallet: boolean }>;
+  headerActions?: Readonly<{ state: HeaderAccountState; switchingWallet: boolean; accountError?: string }>;
   accountMenuItems?: (closeMenu: () => void) => ReactNode;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
@@ -226,12 +226,14 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
   );
 }
 
-function HeaderWalletFeedback({ error }: Readonly<{ error: boolean }>) {
+function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean; accountError?: string }>) {
   if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
-  const message = diagnosticMessage("Account unavailable", { code: "account_read_failed" });
+  const message = accountError ?? diagnosticMessage("Account unavailable", { code: "account_read_failed" });
+  const { detail } = splitDiagnostic(message);
   return (
     <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={message}>
-      <DiagnosticText message={message} />
+      Account unavailable
+      {detail && <span className="err-code">{detail}</span>}
     </span>
   );
 }
@@ -283,7 +285,7 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
         ) : (
           <>
             {account ? <ShellWallet {...wallet} size="chip" stable switchingWallet={headerActions.switchingWallet} /> : headerActions.state === "signed-in" ? (
-              <HeaderWalletFeedback error={error} />
+              <HeaderWalletFeedback error={error} accountError={headerActions.accountError} />
             ) : null}
             {profile}
           </>

@@ -72,7 +72,7 @@ export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
 }
 
 function useSocialHeader({
-  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity,
+  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message,
 }: Readonly<{
   pathname: string | null;
   initialSession: HeaderSession | null;
@@ -80,6 +80,7 @@ function useSocialHeader({
   viewer: ReturnType<typeof useSocialViewer>;
   shellViewer: HeaderSession["viewer"];
   status: ReturnType<typeof useSocialAccount>["status"];
+  message?: string;
   sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
 }>) {
   const stable = pathname === LAUNCH_PATH;
@@ -98,7 +99,7 @@ function useSocialHeader({
   });
   return {
     headerSession,
-    headerActions: stable ? { state, switchingWallet } : undefined,
+    headerActions: stable ? { state, switchingWallet, accountError: message } : undefined,
     previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
   };
 }
@@ -115,10 +116,10 @@ function SocialShellContent({
   const bridge = useBridge();
   useListTraversal(isHomePath);
   const viewer = useSocialViewer();
-  const { account, status, sessionIdentity, refresh: refreshAccount } = useSocialAccount();
+  const { account, status, sessionIdentity, message, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity });
+  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity, message });
   useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({

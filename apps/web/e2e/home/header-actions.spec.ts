@@ -33,14 +33,15 @@ function recordHeader() {
   };
   function sample() {
     const launch = box('[data-header-launch], #launch-b, a.tab-ln, [data-shell-topbar] a[href="/launch"], [data-shell-tabbar] a[href="/launch"]');
-    if (launch || frames.length > 0) {
+    const signIn = Array.from(document.querySelectorAll("header button, header a"))
+      .some((node) => node.textContent?.trim() === "Sign in" && node.getBoundingClientRect().width > 0);
+    if (launch || signIn || frames.length > 0) {
       frames.push({
         launch,
         wallet: box("[data-header-wallet]"),
         profile: box("[data-header-profile]"),
         photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
-        signIn: Array.from(document.querySelectorAll("header button, header a"))
-          .some((node) => node.textContent?.trim() === "Sign in" && node.getBoundingClientRect().width > 0),
+        signIn,
         state: visible("[data-header-account]")?.getAttribute("data-header-account") ?? null,
         viewport: document.documentElement.clientWidth,
         content: document.documentElement.scrollWidth,
@@ -272,7 +273,7 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   const retry = page.getByRole("button", { name: "Retry loading account" });
   await retry.waitFor();
   await page.getByText("Account unavailable", { exact: true }).waitFor();
-  await page.getByText(/Code: account_read_failed/).waitFor();
+  await page.getByText(/Code: service_unavailable/).waitFor();
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
   await retry.click();
