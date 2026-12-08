@@ -109,7 +109,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,
-    legacyDevHomeBoard: target === "dev" && branch === "dev" && !production,
+    legacyDevHomeBoard: target === "dev" && branch === "dev" && !production && relay.siteOrigin === "https://dev.blast.fun",
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(liveEnvironment, relay),
     timingDrain: timingDrainConfig(environment),
