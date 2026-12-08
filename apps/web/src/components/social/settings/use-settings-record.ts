@@ -45,7 +45,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
           if (controller.signal.aborted) return;
           // Without a fresh read, keep the explorer but hand over no sound.
           if (!fresh) {
-            adoptAccountSettings(settings, undefined, source);
+            adoptAccountSettings(client.getQueryData(query.queryKey) ?? settings, undefined, source);
             return;
           }
         }
