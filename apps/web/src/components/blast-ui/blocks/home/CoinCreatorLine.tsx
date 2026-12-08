@@ -12,17 +12,17 @@ import { StatIcon } from "./StatIcon.tsx";
 import styles from "./CoinCreatorLine.module.css";
 
 /** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
-export type CreatorTone = "violet" | "cyan" | "gold" | "pink";
+type CreatorTone = "violet" | "cyan" | "gold" | "pink";
 const CREATOR_TONES: readonly CreatorTone[] = ["violet", "cyan", "gold", "pink"];
 
-export function creatorTone(name: string): CreatorTone {
+function creatorTone(name: string): CreatorTone {
   let hash = 7;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return CREATOR_TONES[(Math.imul(hash, 2654435761) >>> 0) % CREATOR_TONES.length]!;
 }
 
 /** The ball's letter: the name's first ("@shib" gives S), or "0x" for a wallet with no name. */
-export function creatorInitial(creator: Pick<CoinCreator, "name" | "named">): string {
+function creatorInitial(creator: Pick<CoinCreator, "name" | "named">): string {
   if (creator.named === false) return "0x";
   return [...creator.name.replace(/^@/, "")][0]?.toUpperCase() ?? "";
 }

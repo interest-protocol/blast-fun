@@ -33,16 +33,16 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
   min-block-size: 0;
-  margin: 0 -3px;
-  border-radius: var(--rd-xs, 4px);
+  margin: 0 -0.1875rem;
+  border-radius: var(--rd-xs, 0.25rem);
   color: var(--c-muted, #98989F);
   pointer-events: auto;
 }
-.line > :global(.lr2-cp)::after { content: ""; position: absolute; inset: -6px; }
-.line > :global(.lr2-cp) svg { inline-size: 13px; block-size: 13px; }
+.line > :global(.lr2-cp)::after { content: ""; position: absolute; inset: -0.375rem; }
+.line > :global(.lr2-cp) svg { inline-size: 0.8125rem; block-size: 0.8125rem; }
 
 .fact {
   display: inline-flex;
@@ -62,11 +62,11 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: 1rem;
+  block-size: 1rem;
   overflow: hidden;
-  border-radius: 999px;
-  font-size: 9px;
+  border-radius: 62.4375rem;
+  font-size: 0.5625rem;
   font-weight: 700;
 }
 .ball[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }

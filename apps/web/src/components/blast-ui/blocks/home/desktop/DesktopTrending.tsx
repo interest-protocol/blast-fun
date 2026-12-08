@@ -32,8 +32,8 @@ import styles from "./DesktopTrending.module.css";
  * beside the table's own columns at 1280 px. The columns are always there at desktop list widths,
  * blank where a coin has none, so the headers never come and go with the data.
  */
-export const LIST_STATS = ["net", "top10", "dev"] as const satisfies readonly Exclude<CardStatKey, "tx">[];
-export type ListStat = (typeof LIST_STATS)[number];
+const LIST_STATS = ["net", "top10", "dev"] as const satisfies readonly Exclude<CardStatKey, "tx">[];
+type ListStat = (typeof LIST_STATS)[number];
 
 /** A column the table sorts by. */
 export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hold" | "tx" | ListStat;
@@ -102,13 +102,60 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
-  const shape = wait ?? trendingShape(shown, liquidity);
-  const tableRef = useRef<HTMLDivElement>(null);
-  const skeletonRef = useRef<HTMLDivElement>(null);
   const waiting = wait !== undefined;
   const group = `${timeframe}:${motionVersion}`;
-  // The body reports its height whenever it changes (new rows, a breakpoint, a font), so a wait
-  // can stand at exactly that height even after this table was unmounted in between.
+  const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
+  // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
+  // when the first figure arrives.
+  const hasBuy = (wait ?? trendingShape(shown, liquidity)).buy;
+  const heads = trendingHeads(timeframe, other, liquidity);
+  // A sort on a column this table does not draw (one the data left out) shows no arrow.
+  const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
+  return <>
+    {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
+      <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
+      {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
+        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
+        {shown.map((row, index) => {
+          const missing = inactive.has(row.coin.key);
+          return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
+            <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
+              rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
+          </div>;
+        })}
+      </RankMotion>}
+    </div>
+    {/* The skeleton is hidden from assistive tech; this one line says a new order is on its way. */}
+    <span className="sr-only" role="status">{waiting ? `Loading ${label}` : ""}</span>
+  </>;
+}
+
+/** The table's figure headers, in column order; Liquidity only where a read carries it. */
+function trendingHeads(timeframe: string, other: string, liquidity: boolean): readonly Head[] {
+  return [
+    { key: "price", label: "Price", cls: " tr-pr" },
+    { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
+    { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
+    { key: null, label: "Chart", cls: " tr-sp" },
+    { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
+    { key: "mc", label: "Market cap", cls: "" },
+    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
+    { key: "hold", label: "Holders", cls: " tr-hold" },
+    { key: "tx", label: "Trades", cls: " tr-tx" },
+    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: " tr-st", spoken: LIST_STAT_SPOKEN[key] })),
+  ];
+}
+
+/**
+ * The row body reports its height whenever it changes (new rows, a breakpoint, a font), so a wait
+ * can stand at exactly that height even after this table was unmounted in between. While a new sort
+ * loads, the skeleton holds that height, so a touch desktop's taller quick-buy rows do not collapse to
+ * skeleton height and pull the page up. Set through the CSSOM: the CSP drops a server-rendered style attribute.
+ */
+function useBodyHeight(waiting: boolean, group: string, holdHeight: number, onBodyHeight: ((px: number) => void) | undefined) {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const skeletonRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const body = tableRef.current?.querySelector<HTMLElement>("[role=rowgroup]");
     if (waiting || !body || !onBodyHeight || typeof ResizeObserver === "undefined") return;
@@ -119,62 +166,32 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     observer.observe(body);
     return () => observer.disconnect();
   }, [waiting, group, onBodyHeight]);
-  // While a new sort loads, the skeleton holds the body's last height, so a touch desktop's taller
-  // quick-buy rows do not collapse to skeleton height and pull the page up. Set through the CSSOM:
-  // the CSP drops a server-rendered style attribute.
-  const holdHeight = wait?.height ?? 0;
   useLayoutEffect(() => {
     const skeleton = skeletonRef.current;
     if (skeleton) skeleton.style.minBlockSize = holdHeight > 0 ? `${holdHeight}px` : "";
   }, [waiting, holdHeight]);
-  // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
-  // when the first figure arrives.
-  const showLiquidity = liquidity;
-  const hasBuy = shape.buy;
-  const heads: readonly Head[] = [
-    { key: "price", label: "Price", cls: " tr-pr" },
-    { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
-    { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: "Chart", cls: " tr-sp" },
-    { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
-    { key: "mc", label: "Market cap", cls: "" },
-    ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
-    { key: "hold", label: "Holders", cls: " tr-hold" },
-    { key: "tx", label: "Trades", cls: " tr-tx" },
-    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: " tr-st", spoken: LIST_STAT_SPOKEN[key] })),
-  ];
-  // A sort on a column this table does not draw (one the data left out) shows no arrow.
-  const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
-  return <>
-    {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
-      <div className="tr-hd" role="row">
-        <span className="tr-h0" role="columnheader">#</span>
-        <span className={styles.coinHead} role="columnheader">
-          Coin
-          {/* Where Holders ride the byline (a 740-960 px list), their sort rides the Coin header. */}
-          {!sortable || sortable.has("hold") ? <span className={styles.bylineSort}>
-            <SortButton label="Holders" onSort={() => onSort("hold")} sort={shownSort?.key === "hold" ? (shownSort.asc ? "asc" : "desc") : null} />
-          </span> : null}
-        </span>
-        {heads.map((head) => head.key === null || (sortable && !sortable.has(head.key))
-          ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
-          : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={shownSort} />)}
-      </div>
-      {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
-        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
-        {shown.map((row, index) => {
-          const missing = inactive.has(row.coin.key);
-          return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
-            <TrendingRow timeframe={timeframe} other={other} liquidity={showLiquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
-              rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
-          </div>;
-        })}
-      </RankMotion>}
+  return { tableRef, skeletonRef };
+}
+
+function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
+  heads: readonly Head[]; sort: DesktopTrendingProps["sort"]; sortable: DesktopTrendingProps["sortable"]; onSort: (key: TrendingColumn) => void;
+}>) {
+  const sorts = (key: TrendingColumn | null): key is TrendingColumn => key !== null && (!sortable || sortable.has(key));
+  return (
+    <div className="tr-hd" role="row">
+      <span className="tr-h0" role="columnheader">#</span>
+      <span className={styles.coinHead} role="columnheader">
+        Coin
+        {/* Where Holders ride the byline (a 740-960 px list), their sort rides the Coin header. */}
+        {sorts("hold") ? <span className={styles.bylineSort}>
+          <SortButton label="Holders" onSort={() => onSort("hold")} sort={sort?.key === "hold" ? (sort.asc ? "asc" : "desc") : null} />
+        </span> : null}
+      </span>
+      {heads.map((head) => sorts(head.key)
+        ? <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />
+        : <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>)}
     </div>
-    {/* The skeleton is hidden from assistive tech; this one line says a new order is on its way. */}
-    <span className="sr-only" role="status">{waiting ? `Loading ${label}` : ""}</span>
-  </>;
+  );
 }
 
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
@@ -231,19 +248,28 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           {coin.verified ? <VerifiedMark /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
-        <span className={`k-row-sub ${styles.coinSub}`}>
-          <span className={styles.identity}>{row.sub}</span>
-          {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
-            : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null}
-          <span className={styles.inlineHolders}>
-            {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
-          </span>
-          {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
-          {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
-        </span>
+        <TrendingByline row={row} />
         {coin.activity?.recentVolume ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
       {pop && bubble ? <span aria-hidden="true" className={`hm-pop ${styles.pop}`} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+    </span>
+  );
+}
+
+/** The row's second line: ticker and age, creator, holders where their column is hidden, and "old" for held figures. */
+function TrendingByline({ row }: Readonly<{ row: DesktopTrendingRow }>) {
+  const { coin } = row;
+  const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
+    : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null;
+  return (
+    <span className={`k-row-sub ${styles.coinSub}`}>
+      <span className={styles.identity}>{row.sub}</span>
+      {creator}
+      <span className={styles.inlineHolders}>
+        {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
+      </span>
+      {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
+      {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
     </span>
   );
 }

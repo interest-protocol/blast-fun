@@ -152,13 +152,15 @@ test("Home's blocks never draw a dash, whatever data they get", async (t) => {
     holders: null, liquidity: null, trades: null, quickBuy: null, detailsPending: pending,
   });
   const gaps = [{ ...bare, young: false }, { ...bare, young: true }, { ...bare, change: null, holders: null, activity: undefined, stats: undefined, creator: undefined }];
-  const desktop = [...NEW_GRID, ...EDGE_COINS, ...gaps];
-  const phone = [...BOARD_NEW, ...BOARD_GRADUATED, ...gaps.map((coin) => ({ ...coin, links: {} }))];
+  // One stable, unique key per coin (the fixtures repeat a few), so React keys never use the list index.
+  const unique = <T extends { key: string }>(coins: readonly T[]): T[] => coins.map((coin, n) => ({ ...coin, key: `${coin.key}~${n}` }));
+  const desktop = unique([...NEW_GRID, ...EDGE_COINS, ...gaps]);
+  const phone = unique([...BOARD_NEW, ...BOARD_GRADUATED, ...gaps.map((coin) => ({ ...coin, links: {} }))]);
   await act(async () => root.render(<>
-    <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, key: `card-${index}`, statsPending: index % 2 === 0 }} key={`c${index}`} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
-    {desktop.map((coin, index) => <DesktopCoinRow coin={coin} key={`r${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
-    {phone.map((coin, index) => <PhoneCoinCard coin={coin} key={`p${index}`} quickBuy={{ amount: "5", coin: "SUI", enough: false, signs: false }} onQuickBuy={() => {}} />)}
-    {phone.map((coin, index) => <PhoneCoinRow coin={coin} key={`q${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, statsPending: index % 2 === 0 }} key={coin.key} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
+    {desktop.map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    {phone.map((coin) => <PhoneCoinCard coin={coin} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: false, signs: false }} onQuickBuy={() => {}} />)}
+    {phone.map((coin) => <PhoneCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
     <DesktopTrending label="Trending coins" liquidity other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
       rows={[...BOARD_TRENDING, ...desktop.map((coin, index) => blankRow({ ...coin, key: `t-${index}` }, 100 + index, index % 2 === 0))]} />
   </>));

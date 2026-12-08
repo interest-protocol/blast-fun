@@ -144,6 +144,33 @@ export function useOnPhone(): boolean | null {
 }
 
 /**
+ * Where the board's live rows come from: the lane feed, or (on a relay without it, or while its
+ * publisher is stale) the visible rows' pools. A stale lane publisher can leave the market socket
+ * healthy, so visible pools are followed until the publisher recovers. With fresh basic lanes, pools
+ * only supply the missing observations.
+ */
+function useLaneSource(followed: HomeBoardInput["followed"], hasData: boolean) {
+  const lanesLive = useHomeLive(followed);
+  const following = followed.length > 0;
+  const laneless = lanesLive.laneless;
+  const legacyMetrics = following && lanesLive.legacyMetrics;
+  const poolOwnsMarket = laneless || lanesLive.health === "stale";
+  const [hadMarketFallback, setHadMarketFallback] = useState(false);
+  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
+  const usesPools = following && (poolOwnsMarket || legacyMetrics);
+  const hasLaneBoard = following && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
+  const boardRef = useRef<Board | null>(null);
+  const pools = useHomePools((hasData || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
+  // Prefer HTTP during a socket outage when it has answered. Otherwise keep the last lane view while reconnecting.
+  const showLaneBoard = hasLaneBoard && (!hasData || lanesLive.laneReady);
+  return {
+    lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, boardRef, pools,
+    staleLaneBoard: showLaneBoard && !lanesLive.laneReady,
+    live: laneless ? pools : lanesLive,
+  };
+}
+
+/**
  * The Home's board and its live state, shared by the phone and desktop trees: the read, the lane
  * feed (or, on a relay without it, the rows in view on their pools), graduated coins' prices, and
  * each coin's figures as shown. Trades on listed coins come back as pops (one per real trade) and
@@ -158,22 +185,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
-  const lanesLive = useHomeLive(followed);
-  const laneless = lanesLive.laneless;
-  const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
-  const poolOwnsMarket = laneless || lanesLive.health === "stale";
-  const [hadMarketFallback, setHadMarketFallback] = useState(false);
-  if (!hadMarketFallback && followed.length > 0 && poolOwnsMarket) setHadMarketFallback(true);
-  const usesPools = followed.length > 0 && (poolOwnsMarket || legacyMetrics);
-  const hasLaneBoard = followed.length > 0 && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
-  // A stale lane publisher can leave the market socket healthy. Follow visible pools until the
-  // publisher recovers. With fresh basic lanes, pools only supply the missing observations.
-  const boardRef = useRef<Board | null>(null);
-  const pools = useHomePools((data !== undefined || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
-  const live = laneless ? pools : lanesLive;
-  // Prefer HTTP during a socket outage when it has answered. Otherwise keep the last lane view while reconnecting.
-  const showLaneBoard = hasLaneBoard && (data === undefined || lanesLive.laneReady);
-  const staleLaneBoard = showLaneBoard && !lanesLive.laneReady;
+  const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
   const stats = useMemo(() => {
     const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
     return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
