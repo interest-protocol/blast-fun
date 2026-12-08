@@ -205,6 +205,8 @@ export function BlastMenu<Payload>({
           <>
             {trigger}
             <Menu.Portal container={container}>
+              {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
+              {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
               <Menu.Positioner
                 align={at.align}
                 alignOffset={at.alignOffset ?? 0}

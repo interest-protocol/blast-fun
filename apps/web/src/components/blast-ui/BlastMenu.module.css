@@ -6,6 +6,7 @@
  */
 /* Above sheets (80), so a menu opens inside one; below toasts (90). */
 .positioner { z-index: 85; }
+.backdrop { display: none; }
 .submenuPositioner { z-index: 86; }
 
 /*
@@ -38,9 +39,25 @@
  * ≤760px). Its rise and sink are `menu-motion.ts`.
  */
 @media (max-width: 760px) {
+  /* The sheets' scrim (`Sheet.module.css`): the page dims and blurs behind the docked menu. */
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 84;
+    background: var(--scrim);
+    -webkit-backdrop-filter: blur(0.5rem);
+    backdrop-filter: blur(0.5rem);
+    transition: opacity var(--t2) var(--ease-std);
+  }
+  .backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
   .positioner:not([data-anchored]) {
     position: fixed !important;
     inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) 0.5rem !important;
     transform: none !important;
   }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
