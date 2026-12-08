@@ -1,15 +1,17 @@
+import { z } from "zod";
 import {
+  LAUNCH_DRAFT_RESUME_PARAMETER,
   LAUNCH_RECIPIENT_CAPABILITY,
   SOCIAL_LAUNCH_DRAFTS_PATH,
   launchDraftListSchema,
   launchDraftResponseSchema,
+  launchDraftResumeSchema,
   launchPublishResponseSchema,
   socialLaunchDraftCoverPath,
   socialLaunchDraftLogoPath,
   socialLaunchDraftPath,
   socialLaunchDraftPublishedPath,
   socialLaunchDraftPublishPath,
-  type LaunchDraftList,
   type LaunchDraftResponse,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
@@ -31,10 +33,17 @@ export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
 const recipientPath = (path: string) => `${path}?${LAUNCH_RECIPIENT_CAPABILITY}=1`;
 
+const resumeContract = z.union([launchDraftResumeSchema, launchDraftListSchema]);
+
 /** The newest unpublished draft to resume, or null for a fresh form. */
-export async function fetchLatestLaunchDraftId(options: LaunchApiOptions): Promise<LaunchApiResult<string | null>> {
-  const list = await call<LaunchDraftList>(options, recipientPath(SOCIAL_LAUNCH_DRAFTS_PATH), { method: "GET" }, launchDraftListSchema);
-  return list.status === "ok" ? { ...list, body: list.body.drafts[0]?.draft_id ?? null } : list;
+export async function fetchLatestLaunchDraft(options: LaunchApiOptions): Promise<LaunchApiResult<LaunchDraftResponse | null>> {
+  const result = await call(options, `${recipientPath(SOCIAL_LAUNCH_DRAFTS_PATH)}&${LAUNCH_DRAFT_RESUME_PARAMETER}=true`, { method: "GET" }, resumeContract);
+  if (result.status !== "ok") return result;
+  if ("draft" in result.body) return { ...result, body: result.body.draft };
+
+  // A previous web deployment still returns the draft list.
+  const id = result.body.drafts[0]?.draft_id;
+  return id ? fetchLaunchDraft(options, id) : { ...result, body: null };
 }
 
 export function fetchLaunchDraft(options: LaunchApiOptions, draftId: string): Promise<LaunchApiResult<LaunchDraftResponse>> {
