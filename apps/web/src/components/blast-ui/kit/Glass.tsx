@@ -7,11 +7,12 @@ import clsx from "clsx";
 export type GlassProps = Omit<useRender.ComponentProps<"div">, "style"> & {
   /**
    * `thin` (`.k-glass`, 24 px blur): bars that sit on the page, such as the
-   * phone header dock and tab bar. `thick` (`.k-glass-thick`, 40 px blur):
-   * layers above the page, such as sheets, popovers and toasts.
+   * phone header dock. `thick` (`.k-glass-thick`, 40 px blur): navigation
+   * that floats over the page (the phone tab bar) and every
+   * opened layer: menus, popovers, dialogs and toasts.
    */
   weight?: "thin" | "thick";
-  /** `.is-solid`: the raised colour without blur, for a layer over busy content (desktop popovers and dialogs). */
+  /** `.is-solid`: the raised colour without blur. Opened surfaces are glass (Jose, 2026-12-08); the material turns opaque by itself under increased contrast or reduced transparency. */
   solid?: boolean;
   /** `.k-dock`: a 48 px rounded bar of controls (`lg`: 60 px). */
   dock?: "md" | "lg";

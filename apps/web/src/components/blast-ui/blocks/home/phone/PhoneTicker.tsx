@@ -120,7 +120,7 @@ function TradeDetails({ trade, ticker }: Readonly<{ trade: TickerDetails | null;
     onOpenChangeComplete={(open) => { if (!open) setSelected(null); }}
   >
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
-    <KitPopoverPopup className={styles.detail} aria-label="Trade details" finalFocus={trade ? undefined : (closeType) => closeType === "keyboard" ? ticker.current : false} solid>
+    <KitPopoverPopup className={styles.detail} aria-label="Trade details" finalFocus={trade ? undefined : (closeType) => closeType === "keyboard" ? ticker.current : false}>
       <strong>{selected?.action}</strong>
       <span>{selected?.details}</span>
       {selected?.fee ? <span>{selected.fee}</span> : null}

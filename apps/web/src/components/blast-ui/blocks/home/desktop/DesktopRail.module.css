@@ -99,12 +99,7 @@
 }
 /* Hovered, the current row keeps its tint: beats the kit's `[data-blast-ui] .nav:hover` 6% tint. */
 .rail .nav[aria-current="page"]:hover { background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent); }
-/* The current place's icon is pink (`th-stroke-pink-ink` on the board): #FF4C98, the light ink in light. */
-.nav[aria-current="page"] > svg { stroke: #FF4C98; }
-:global([data-blast-ui][data-theme="light"]) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
-@media (prefers-color-scheme: light) {
-  :global([data-blast-ui]:not([data-theme="dark"])) .nav[aria-current="page"] > svg { stroke: var(--c-pink-ink, #FF4C98); }
-}
+.nav[aria-current="page"] > svg { stroke: var(--pink-accent); }
 
 /*
  * Launch (Jose, 2026-12-08): the rail's one pink action, so it calls for attention on every desktop

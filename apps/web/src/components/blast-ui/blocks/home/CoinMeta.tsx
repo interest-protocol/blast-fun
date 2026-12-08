@@ -1,10 +1,10 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { CoinActivityView } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
-import { holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { shownCount } from "./desktop/coin.ts";
+import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
+import { shownCount, type Standouts } from "./desktop/coin.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
@@ -15,6 +15,14 @@ export type CoinMetaProps = Readonly<{
   holders?: number | null;
   holderChange?: RecentHolderChange;
   activity?: CoinActivityView;
+  /** The figures at the top of the lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts;
+  /**
+   * Keep the line to one row, so every row in a lane has the same height. A part that does not fit
+   * drops whole, with its dot, rather than wrapping or being cut mid-figure; the parts are in order
+   * of importance, so the last ones (buys and sells, liquidity) go first.
+   */
+  oneLine?: boolean;
 }>;
 
 /** One figure on the line: what it shows, and what a pointer's title and a screen reader say. */
@@ -29,11 +37,11 @@ function Fact({ label, children }: Readonly<{ label: string; children: ReactNode
 
 type Part = Readonly<{ key: string; node: ReactNode }>;
 
-function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined): Part | null {
+function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false): Part | null {
   if (holders) return { key: "holders", node: (
     <span className={styles.holders} title={holdersLabel(holders)}>
       <HolderIcon />
-      <span aria-hidden="true" className={styles.strong}><LiveRollText text={holdersText(holders)} /></span>
+      <span aria-hidden="true" className={top || fastHolderGrowth(holders, holderChange) ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
       <span className="vh">{holdersLabel(holders)}</span>
       <HolderChange change={holderChange} />
     </span>
@@ -42,53 +50,50 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
 }
 
 /** Buys and sells, each only when someone made one. */
-function sidesPart(activity: CoinActivityView): Part | null {
+function sidesPart(activity: CoinActivityView, top = false): Part | null {
   const sides = activity.tradeSides;
   if (!sides) return null;
   const { window } = activity.volume;
-  const buys = shownCount(sides.buys) ? <><LiveRollText key={`buys-${window}`} text={sides.buys} /> buys</> : null;
+  const buys = shownCount(sides.buys) ? <><span className={top ? styles.standout : undefined}><LiveRollText key={`buys-${window}`} text={sides.buys} /></span> buys</> : null;
   const sells = shownCount(sides.sells) ? <><LiveRollText key={`sells-${window}`} text={sides.sells} /> sells</> : null;
   if (!buys && !sells) return null;
   return { key: "sides", node: <Fact label={sides.label}>{buys}{buys && sells ? " · " : null}{sells}</Fact> };
 }
 
-function activityParts(activity: CoinActivityView | undefined): Part[] {
+function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}): Part[] {
   if (!activity) return [];
-  const { volume, recentVolume, dexSwaps, liquidity } = activity;
+  const { volume, liquidity } = activity;
   const parts: (Part | null)[] = [
-    shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Fact> } : null,
-    recentVolume ? { key: "recent", node: <Fact label={recentVolume.label}>5m <LiveRollText text={recentVolume.text} /></Fact> } : null,
-    shownCount(dexSwaps?.text) ? { key: "dex", node: <Fact label={dexSwaps!.label}><LiveRollText key={`dex-${volume.window}`} text={dexSwaps!.text} /> DEX</Fact> } : null,
-    sidesPart(activity),
-    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq {liquidity!.text}</Fact> } : null,
+    shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
+    sidesPart(activity, standout.buys),
+    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
   ];
   return parts.filter((part): part is Part => part !== null);
 }
 
 /**
  * A list row's gray detail line, after the ticker and before the market cap and change on the
- * right: `links · 3h · 👥 31 · Vol 24h $87 · 5m $12 · 4 DEX · 3 buys · 1 sells · Liq $9K`. Every
- * figure the coin has stays; only a part with nothing to say is left out (no age, no zero count,
- * no figure without a value), so a row never shows a dash or a zero. The holder count is the one
- * white figure on the line, so how many people hold it reads at a glance. Each part keeps its own
- * key, so a part that comes or goes (the 5m volume) never remounts its neighbours' live figures.
+ * right: `3h · 👥 31 · Vol $87 · 3 buys · 1 sells · Liq $9K`. A part with nothing to say is left
+ * out (no age, no zero count, no figure without a value), so a row never shows a dash or a zero.
+ * The volume carries no window: the lane's header already names it. The DEX swap count and the
+ * 5-minute volume are left out: the first is noise beside the volume, and the second read as a
+ * price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
+ * read at a glance. Pink is signal: any figure at the top of its lane (`laneStandouts`), and holders
+ * arriving fast (`fastHolderGrowth`). Each part draws its own dot,
+ * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
+ * so a part that comes or goes never remounts its neighbours' live figures.
  */
-export function CoinMeta({ lead, age, holders, holderChange, activity }: CoinMetaProps) {
+export function CoinMeta({ lead, age, holders, holderChange, activity, standout = {}, oneLine = false }: CoinMetaProps) {
   const parts = [
     lead ? { key: "lead", node: lead } : null,
     age ? { key: "age", node: <span className="num">{age}</span> } : null,
-    holderPart(holders, holderChange),
-    ...activityParts(activity),
+    holderPart(holders, holderChange, standout.holders),
+    ...activityParts(activity, standout),
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`}>
-      {parts.map(({ key, node }, index) => (
-        <Fragment key={key}>
-          {index ? <span aria-hidden="true" className={styles.dot}>·</span> : null}
-          {node}
-        </Fragment>
-      ))}
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined}>
+      {parts.map(({ key, node }) => <span className={styles.part} key={key}>{node}</span>)}
     </span>
   );
 }

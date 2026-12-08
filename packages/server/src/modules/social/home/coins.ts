@@ -906,7 +906,7 @@ export type HomeReadContext = Readonly<{
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
   includeRecentBuyUsd?: boolean;
-  /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, `sort=relevant` only). */
+  /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending's sorts only). */
   includePresales?: boolean;
 }>;
 

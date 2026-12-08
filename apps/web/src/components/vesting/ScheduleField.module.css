@@ -49,12 +49,9 @@
   z-index: 100;
 }
 .popover {
-  background: var(--card);
   color: var(--ink);
   font-family: var(--font);
-  border: 1px solid var(--hair-2);
   border-radius: var(--r-sm);
-  box-shadow: var(--sh-2);
   padding: 1rem;
   max-width: calc(100vw - 1.5rem);
   outline: none;

@@ -83,11 +83,8 @@
   width: 17.5rem;
   max-width: calc(100vw - 2rem);
   padding: var(--s4);
-  border: 1px solid var(--hair);
   border-radius: var(--r-sm);
-  background: var(--card);
   color: var(--ink);
-  box-shadow: var(--sh-pop);
 }
 .title { margin: 0; font: 600 0.875rem/1.4 var(--font); }
 .summary { margin: 0.25rem 0 1rem; color: var(--muted); font-size: 0.75rem; }

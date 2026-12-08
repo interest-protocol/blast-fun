@@ -400,7 +400,7 @@ A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pi
 
 [blocks/home/desktop/DesktopCoinRow.tsx](blocks/home/desktop/DesktopCoinRow.tsx) · examples [blocks/home/desktop/DesktopCoinRow.example.tsx](blocks/home/desktop/DesktopCoinRow.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinRow`
 
-A desktop Home lane row.
+A desktop Home lane row (`CoinRow`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -523,7 +523,7 @@ Home's Search launcher and centered results dialog.
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
 | `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
-| `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
+| `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
 | `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
@@ -849,7 +849,7 @@ The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the 
 
 [blocks/home/wallet/WalletDialog.tsx](blocks/home/wallet/WalletDialog.tsx) · examples [blocks/home/wallet/WalletDialog.example.tsx](blocks/home/wallet/WalletDialog.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDialog`
 
-The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
+The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
 
 | Example | Title | Frame |
 | --- | --- | --- |

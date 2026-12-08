@@ -151,6 +151,24 @@ async function settledFrame(page: Page) {
   return settled;
 }
 
+function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
+  const { launch, wallet, profile } = settled;
+  assert.ok(launch && wallet && profile);
+  if (frame === "phone") {
+    for (const control of [launch, wallet, profile]) {
+      assert.ok(control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
+    }
+    return;
+  }
+  // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
+  assert.equal(launch.height, 40);
+  assert.equal(launch.width, 48);
+  assert.equal(wallet.height, 36);
+  assert.equal(profile.height, 36);
+  assert.equal(profile.width, 36);
+  assert.equal(wallet.y, profile.y);
+}
+
 async function holdRequest(page: Page, path: string, method: string) {
   const waiting = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
@@ -190,19 +208,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await context.addInitScript(recordHeader);
       await page.evaluate(recordHeader);
       const settled = await settledFrame(page);
-      if (frame === "desktop") {
-        // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
-        assert.equal(settled.launch?.height, 40);
-        assert.equal(settled.launch?.width, 48);
-        assert.equal(settled.wallet?.height, 36);
-        assert.equal(settled.profile?.height, 36);
-        assert.equal(settled.profile?.width, 36);
-        assert.equal(settled.wallet?.y, settled.profile?.y);
-      } else {
-        for (const control of [settled.launch, settled.wallet, settled.profile]) {
-          assert.ok(control && control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
-        }
-      }
+      assertSignedInSlots(frame, settled);
 
       const cdp = await context.newCDPSession(page);
       try {

@@ -75,6 +75,15 @@ test("the rail is the helmet, the pink Launch, then Home, Swap, Portfolio, Searc
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });
 
+test("the phone tab bar floats on the kit's thick glass; the flush desktop rail stays on the page", () => {
+  const document = new JSDOM(shell()).window.document;
+  const tabs = document.querySelector('nav[aria-label="Tabs"]');
+  const rail = document.querySelector('nav[aria-label="Primary"]');
+  assert.ok(tabs && rail);
+  assert.ok(tabs.classList.contains("k-glass-thick"), "the tab bar is thick glass");
+  assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
+});
+
 test("the account bar puts the bell, then the wallet pill and the account; Launch heads the rail", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));

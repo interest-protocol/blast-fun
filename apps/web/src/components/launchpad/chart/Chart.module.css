@@ -366,7 +366,7 @@
 }
 
 .filterLayer { z-index: 1100; }
-.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 14rem; max-width: calc(100vw - 1.5rem); padding: .75rem; border-radius: var(--r-sm); background: var(--card); box-shadow: var(--sh-pop); }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 14rem; max-width: calc(100vw - 1.5rem); padding: .75rem; border-radius: var(--r-sm); }
 .filters .control { color: var(--muted); }
 .filters .control[data-live-range] { grid-column: 1 / -1; }
 .filterClose { grid-column: 1 / -1; justify-self: end; }
