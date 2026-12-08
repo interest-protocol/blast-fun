@@ -310,6 +310,8 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   const token = Promise.withResolvers<string>();
   let asked = 0;
   const harness = await mount(t, { inline: "graduated", getAccessToken: () => (asked++ === 0 ? token.promise : Promise.resolve("test-access-token")) });
+  // The wallet read is still waiting for its token: nothing was sent yet, so the clear cancels it.
+  assert.equal(harness.walletReads(), 0);
   await act(async () => {
     clearViewerQueries(harness.client);
     token.resolve("test-access-token");
