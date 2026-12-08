@@ -123,5 +123,6 @@ test("a confirmed 0.0% shows with its window, and a missing change keeps its exp
   const young = await draw(<PhoneCoinCard coin={{ ...slide, change: null, young: true }} onQuickBuy={() => {}} quickBuy={null} />);
   assert.match(young.text, /New/, "a young coin's change reads New");
   assert.equal(young.container.querySelector("a button"), null, "the phone dash is not a button inside the link");
+  assert.ok(young.container.querySelector('.lg-cw > div button[data-figure-explanation]'), "a tap on the phone dash opens its reason");
   await young.done();
 });

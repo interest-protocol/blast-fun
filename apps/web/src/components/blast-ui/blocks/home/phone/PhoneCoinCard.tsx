@@ -47,25 +47,16 @@ export type PhoneCoinCardProps = Readonly<{
 export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin);
-  const images = useCoinImages();
-  const logo = coinLogoUrl(coin.logo, undefined, images.failed);
   useShake(wrap, bought);
-  const bubble = pop ? popView(pop) : null;
+  const explained = !coin.marketCap || !coin.change;
+  const figures = <>
+    <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
+    <CardActivity activity={coin.activity} />
+  </>;
   return (
     <div className={`lg-cw ${styles.card}`} ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
-        <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
-          {logo ? (
-            // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
-              onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
-              ref={(image) => settledImage(image, logo, images.fail)} />
-          ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
-          {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
-          {coin.hot ? <HotTag form="image" /> : null}
-          {pop && bubble ? <i className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
-        </span>
+        <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className="lg-nm k-name">
           <span>{coin.name}</span>
@@ -74,10 +65,11 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
         <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
-        <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
+        {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
-        <CardActivity activity={coin.activity} />
       </Link>
+      {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a link). */}
+      {explained ? <div className={styles.explained}>{figures}</div> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
   );
@@ -113,6 +105,27 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
         </Button>
       ) : null}
       {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+    </span>
+  );
+}
+
+/** The 16:10 picture: the coin's image (or letter), its price line, the HOT pill and the trade pop. */
+function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
+  const images = useCoinImages();
+  const logo = coinLogoUrl(coin.logo, undefined, images.failed);
+  const bubble = pop ? popView(pop) : null;
+  return (
+    <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
+      {logo ? (
+        // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
+          onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
+          ref={(image) => settledImage(image, logo, images.fail)} />
+      ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
+      {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
+      {coin.hot ? <HotTag form="image" /> : null}
+      {pop && bubble ? <i className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
     </span>
   );
 }

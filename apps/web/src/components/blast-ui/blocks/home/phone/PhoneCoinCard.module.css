@@ -71,6 +71,10 @@
 /* The kit's phone card lines sit 2 px in; the shared card lines follow. */
 .card { --card-pad: .125rem; }
 
+/* The headline and activity lines of a card with a missing reading, outside the link: the link's
+   own column (.125rem apart, in ink). */
+.explained { display: flex; flex-direction: column; gap: .125rem; margin-block-start: .125rem; color: var(--c-ink, #F5F5F7); }
+
 /* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
    inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
    and on keyboard focus inside the card, by opacity alone, so nothing moves. Touch screens have no
