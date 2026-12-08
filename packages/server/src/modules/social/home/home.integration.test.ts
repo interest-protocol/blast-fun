@@ -1042,6 +1042,7 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const orbitHour = coveredHour.coins.find((coin) => coin.symbol === "ORBIT");
     assert.equal(orbitHour?.dex_swaps, undefined, "the day is not covered");
     assert.equal(orbitHour?.dex_swaps_1h?.count, 2, "the hour is");
+    assert.equal(orbitHour?.dex_swaps_1h?.to_ms, now, "cut at the read's DEX clock");
 
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET started_at_ms = $1", [now - DAY]);
     const daily = await ok<HomeCoinsPage>(await discover(dailyTrending), "home-coins-page");

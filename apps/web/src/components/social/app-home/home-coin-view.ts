@@ -114,6 +114,7 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number): boolean
   const hour = row.dex_swaps_1h;
   if (!hour) return null;
   if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
+  // The count starts at the hour's first whole minute, so a swap in the hour's first seconds can go uncounted.
   return hour.count === 0 && isDexMarket(row) && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
 }
 

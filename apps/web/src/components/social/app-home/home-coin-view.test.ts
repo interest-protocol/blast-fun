@@ -220,6 +220,10 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW), false, "a fresh zero: no trades in the hour");
   assert.equal(trendingChange(hourCount(0, NOW - 266), dayFigures, "1h", NOW).note, "No trades in the last 1 hour");
   assert.equal(windowHasTrades(hourCount(0, NOW - 6_000), dayFigures, "1h", NOW), null, "a zero cut before the read's clock says nothing");
+  // The server sends the hour alone when the day is not covered yet.
+  const hourOnly = (count: number) => ({ ...hourCount(count, NOW - 266), dex_swaps: undefined, dex_volume: undefined });
+  assert.equal(windowHasTrades(hourOnly(3), liveFigures(hourOnly(3), { window: "1h", nowMs: NOW }), "1h", NOW), true, "the hour alone");
+  assert.equal(windowHasTrades(hourOnly(0), liveFigures(hourOnly(0), { window: "1h", nowMs: NOW }), "1h", NOW), false, "a zero hour alone");
   assert.equal(windowHasTrades(hourCount(3, NOW - 61_000), dayFigures, "1h", NOW), null, "an hour that began before the read's");
   // A count whose whole minutes begin before the read's hour still proves nothing about it.
   const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
