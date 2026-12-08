@@ -73,7 +73,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <CardSub age={coin.age} creator={coin.creator ? `@${coin.creator.name}` : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
+        <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
         <span className="vh">{spokenCard(coin)}</span>
         <CardActivity activity={coin.activity} />

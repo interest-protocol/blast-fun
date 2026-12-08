@@ -3,8 +3,8 @@ import type { CoinActivityView } from "./CoinActivity.tsx";
 import type { QuickSellControl } from "./portfolio/PortfolioSell.tsx";
 
 /*
- * The picture card's rules for what to show, shared by the phone and desktop grids: each one
- * shows nothing for nothing.
+ * The picture card's rules for what to show, shared by the phone and desktop grids: an empty
+ * figure drops out.
  */
 
 /** A volume read above zero: "$0" and a missing read are both empty. */

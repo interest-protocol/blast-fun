@@ -16,8 +16,8 @@ import styles from "./CardFigures.module.css";
 /**
  * The picture card's shared pieces, drawn the same on the phone and desktop grids: the bonding
  * bar under the picture, the `SYMBOL · holders · age` line, the market cap headline with its
- * change, and the volume line. Each piece shows nothing for nothing: no zero holders, no flat or
- * missing change, no empty volume.
+ * change, and the volume line. Empty pieces drop out (no zero holders, no flat or missing change,
+ * no empty volume); the market cap is required, so a missing read keeps its explained dash.
  */
 
 /** "24 hours" → "24h", "5 minutes" → "5m": the change's window beside its figure. */
