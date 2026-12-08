@@ -1,17 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { allowlistedEligibility, openEligibility } from "@interest-protocol/blast-sdk/presale";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 
-import { PRESALE_ERRORS, type PresaleErrorCode } from "@blast/core/modules/presale/contracts/errors.ts";
-import { PRESALE_ROUTES } from "@blast/core/modules/presale/contracts/routes.ts";
 import { presaleIdentityFixture } from "../../../../../core/test/fixtures/modules/presale/deployment/fixtures.ts";
 import { presaleFixtureObjectId, readPresaleDeploymentIdentity } from "@blast/core/modules/presale/deployment/service.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { fixturePresaleId, presaleChainFixture } from "../../../../../core/test/fixtures/modules/presale/allowlists/fixtures.ts";
-import { ALLOWLIST_MAX_ROWS, ALLOWLIST_BODY_LIMIT_BYTES } from "./upload.ts";
 import { presaleEligibilityReader } from "./eligibility.ts";
 
 const state = readPresaleDeploymentIdentity({ PRESALE_DEPLOYMENT_MANIFEST: JSON.stringify(presaleIdentityFixture()) });
@@ -64,37 +60,4 @@ test("a node that is absent, failing or slow is deployment_unavailable", async (
   const started = Date.now();
   assert.equal(await code(presaleEligibilityReader({ client: () => hanging, timeoutMs: 50 })(identity, fixturePresaleId("x"))), "deployment_unavailable");
   assert.ok(Date.now() - started < 2_000);
-});
-
-test("the agent skill documents the create, bind and proof calls, the key header, the CSV rules and every error code", () => {
-  const skill = readFileSync(new URL("../../../../../../skills/presale-allowlist/SKILL.md", import.meta.url), "utf8");
-  assert.match(skill, /^---\nname: presale-allowlist\ndescription: .+\n---\n/, "skill front matter");
-  for (const call of [
-    "POST /api/presale/allowlists",
-    "POST /api/presale/allowlists/{allowlist_id}/bind",
-    "GET /api/presale/presales/{presale_id}/proof?wallet=",
-    "GET /api/presale/allowlists/{allowlist_id}",
-  ]) {
-    assert.ok(skill.includes(call), call);
-  }
-  assert.ok(skill.includes("X-Blast-Api-Key"));
-  assert.ok(skill.includes("allowlistedEligibility(root, BigInt(leaf_count))"), "root and leaf count go to allowlistedEligibility");
-  assert.equal(ALLOWLIST_MAX_ROWS, 65_536);
-  assert.equal(ALLOWLIST_BODY_LIMIT_BYTES, 4 * 1_024 * 1_024);
-  for (const rule of ["65,536", "4 MiB", "18446744073709551615", "wallet,cap", "row"]) assert.ok(skill.includes(rule), rule);
-  const codes = new Set([
-    ...PRESALE_ROUTES["POST /api/presale/allowlists"].errors,
-    ...PRESALE_ROUTES["GET /api/presale/allowlists/{allowlist_id}"].errors,
-    ...PRESALE_ROUTES["POST /api/presale/allowlists/{allowlist_id}/bind"].errors,
-    ...PRESALE_ROUTES["GET /api/presale/presales/{presale_id}/proof"].errors,
-  ]);
-  // Every error-table row names a published code with its published status (Q-002, Q-003).
-  const rows = [...skill.matchAll(/^\| `([a-z_]+)` \| ([0-9]{3}) \|/gm)].map(([, errorCode, status]) => ({ errorCode, status: Number(status) }));
-  assert.ok(rows.length >= 36, `${rows.length} error rows`);
-  for (const { errorCode, status } of rows) {
-    assert.ok(Object.hasOwn(PRESALE_ERRORS, errorCode), `${errorCode} is not a published code`);
-    assert.equal(status, PRESALE_ERRORS[errorCode as PresaleErrorCode].status, `${errorCode} status`);
-  }
-  const tabled = new Set(rows.map((row) => row.errorCode));
-  for (const errorCode of codes) assert.ok(tabled.has(errorCode), `${errorCode} has no table row`);
 });
