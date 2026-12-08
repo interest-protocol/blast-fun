@@ -5,7 +5,8 @@ import { useCallback } from "react";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { kitToast, KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl: string | null }>;
 
@@ -16,12 +17,13 @@ type Receipt = Readonly<{
   status: "confirmed" | "pending";
   digest: string | null;
   paid?: string;
+  top?: boolean;
 }>;
 
 /** Home's compact receipt for a trade that reached submission. */
 export function useTradeReceiptToast() {
   const { explorer } = useDevicePrefs();
-  return useCallback(({ id, coin, side, status, digest, paid }: Receipt) => {
+  return useCallback(({ id, coin, side, status, digest, paid, top }: Receipt) => {
     const href = digest && explorerTransactionUrl(explorer, digest);
     const verb = side === "buy"
       ? status === "confirmed" ? "Bought" : "Buying"
@@ -31,6 +33,6 @@ export function useTradeReceiptToast() {
       text: <>{verb} <KitToastStrong>{coin.symbol}</KitToastStrong>{paid && <> for {paid}</>}</>,
       num: paid !== undefined,
       action: href ? { label: "View", ariaLabel: "View transaction in explorer", href, target: "_blank" } : undefined,
-    }, { id });
+    }, top ? { id, position: "top-center", lg: false } : { id });
   }, [explorer]);
 }
