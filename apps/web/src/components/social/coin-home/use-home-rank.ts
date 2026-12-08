@@ -13,7 +13,7 @@ export type CompactCoin = RankIdentity & Readonly<{ rankOnly: true; metrics: Hom
 export type HomeListCoin = (HomeCoin & Readonly<{ metrics?: HomeRankRow }>) | CompactCoin;
 
 export function isHomeRankQuery(query: HomeQuery): query is HomeQuery & Readonly<{ window: HomeRankWindow }> {
-  return (query.window === "1h" || query.window === "24h") && query.sort === "relevant" && query.stage === "all"
+  return (query.window === "1h" || query.window === "24h") && query.sort === "trending" && query.stage === "all"
     && query.page === 1 && query.limit === 10 && query.presales === true && !query.ranked && query.cursor === null
     && query.age === "all" && query.minParticipants === 0 && !query.knownDeployer && !query.tradable;
 }

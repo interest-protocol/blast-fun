@@ -219,6 +219,9 @@ input, a new payment interaction, financial copy or an animation library.
 
 ### Home hierarchy
 
+Desktop and mobile Home share the Blast UI color roles. Use the same tokens for
+page surfaces, text, controls and overlays, including panels rendered in a portal.
+
 Use contrast and weight to show what matters first. Coin names, market caps,
 wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
@@ -688,6 +691,25 @@ Do not copy reference-specific payment interactions or replace Blast
 corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
+
+Glass everywhere (Jose, 2026-12-08): opened surfaces and floating navigation
+use the kit's thick glass material. Menus, popovers (Quick buy and Sound
+included), dialogs (Swap included) and the phone tab bar share the same
+neutral tint, lit edge and elevation. Keep the existing layout for each role.
+The desktop rail is the exception: it is a flush strip on the page background
+that opens over the page (#373). The phone tab bars keep the thick fill and
+edge with the thin 24px blur, since they sit over a scrolling list. The
+material turns opaque, with no blur, under increased contrast or reduced
+transparency.
+
+Inside glass, a fill one step up from the surface (a highlighted or selected
+row, a tile, a hairline) is a tint of ink, not a fixed grey, so it stays
+visible on whatever shows through. A sticky footer or fade inside glass
+paints `--glass-solid`, the opaque colour that matches the glass (the card in
+light, the raised grey in dark), never `--card`. Faint text on glass reads
+`--glass-faint`, about 3.7:1 on the dark glass. The legacy `Sheet` keeps an
+opaque card fill with the glass edge: its content and sticky action bars are
+drawn on the card, and the scrim behind it already blurs the page.
 
 ### Compact market workspace
 

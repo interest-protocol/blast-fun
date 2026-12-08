@@ -9,7 +9,8 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -304,4 +305,15 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
     metrics: { volume_usd: "5849.2", volume_complete: false, trades: null, trade_sides: null, volume_5m: null } };
   const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
   assert.equal(view.activity?.volume.text, "$5.8K");
+});
+
+test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {
+  // Median of the traded coins ($10, $20, $30, $90) is $25: only $90 clears $50. A whale does not
+  // move the median, untraded coins are ignored, and a lane of one never highlights itself.
+  assert.deepEqual(standoutValues(["10", "20", "30", "90", null, "0"]), [false, false, false, true, false, false]);
+  assert.deepEqual(standoutValues([5000]), [false]);
+  assert.deepEqual(standoutValues([-900, 10, 20, 90]), [false, false, false, true], "a fall never stands out");
+  assert.equal(fastHolderGrowth(40, { count: 3, expiresAtMs: 0 }), true);
+  assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
+  assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
 });

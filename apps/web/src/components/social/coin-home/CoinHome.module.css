@@ -314,8 +314,7 @@ a.name:active { opacity: .6; }
 .customize { align-self: flex-end; }
 .settingsLayer { z-index: 100; }
 .sectionsMenu {
-  width: 18.75rem; max-width: calc(100vw - 1.5rem); display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem;
-  background: var(--card); color: var(--ink); border-radius: var(--r-md); box-shadow: var(--sh-pop);
+  width: 18.75rem; max-width: calc(100vw - 1.5rem); display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; color: var(--ink); border-radius: var(--r-md);
   transform-origin: var(--transform-origin); transition: opacity 160ms var(--ease-std), transform 160ms var(--ease-std);
 }
 .sectionsMenu[data-starting-style], .sectionsMenu[data-ending-style] { opacity: 0; transform: scale(.97); }
@@ -327,7 +326,7 @@ a.name:active { opacity: .6; }
 .sectionRow label { display: flex; align-items: center; align-self: stretch; gap: 0.625rem; flex: 1; font-size: 0.8125rem; font-weight: 500; }
 .sectionRow[data-static] { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .sectionRow[data-static]:hover { background: none; } }
-.selectMenu { min-width: 7.5rem; max-width: calc(100vw - 1.5rem); padding: 0.25rem; border-radius: var(--r-sm); background: var(--card); color: var(--ink); box-shadow: var(--sh-pop); }
+.selectMenu { min-width: 7.5rem; max-width: calc(100vw - 1.5rem); padding: 0.25rem; border-radius: var(--r-sm); color: var(--ink); }
 .selectOption { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.25rem; padding: 0.5rem 0.75rem; border-radius: var(--r-inner); font-size: 0.8125rem; cursor: pointer; outline: none; }
 .selectOption[data-highlighted] { background: var(--hair); }
 @media (hover:hover) and (pointer:fine) { .selectOption:hover { background: var(--hair); } }

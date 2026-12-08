@@ -3,6 +3,7 @@ import type { RecentHolderChange } from "../holder-count-text.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
+import type { Standouts } from "../desktop/coin.ts";
 
 /**
  * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
@@ -48,6 +49,8 @@ export type PhoneCoin = Readonly<{
   /** Counts live updates; each new value rolls the digits that changed. */
   tick?: number;
   activity?: CoinActivityView;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;
 }>;

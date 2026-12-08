@@ -117,7 +117,7 @@ test("row ⚡ signs for a curve buy and a swap, never for a presale join, which 
 test("trending: Gainers sorts by the move; other sorts keep the read's order; unknown sort falls back", () => {
   const rows = [{ id: "a", c: 1 }, { id: "b", c: null }, { id: "c", c: 9 }];
   assert.deepEqual(trendingRows(rows, "gainers", (row) => row.c).map((row) => row.id), ["c", "a", "b"]);
-  assert.equal(trendingRows(rows, "volume", (row) => row.c), rows);
+  assert.equal(trendingRows(rows, "marketCap", (row) => row.c), rows);
   assert.equal(trendingSort("nope"), "trending");
   assert.equal(trendingSort("constructor"), "trending", "an inherited name is not a sort");
   assert.equal(trendingSort("marketCap"), "marketCap");
@@ -127,8 +127,8 @@ test("filter button name says what is set", () => {
   assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
   assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
   assert.equal(filterLabel("following", true, "new", "trending"), "Filters: verified teams only");
-  assert.equal(filterLabel("trending", false, "new", "volume"), "Filters");
-  assert.match(filterLabel("trending", true, "new", "volume"), /^Filters: sorted by \S/);
+  assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
+  assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
 
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {

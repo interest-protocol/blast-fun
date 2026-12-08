@@ -9,7 +9,7 @@ const row: HomeRankSnapshot["rows"][number] = {
   trade_scope: "cetus_bluefin", trades: 0, traders: 0,
 };
 const snapshot: HomeRankSnapshot = {
-  kind: "home_discover_1h", revision: 1, clock_ms: 0, dex_clock_ms: null, market_checkpoint: 0, presale_checkpoint: 0, total: 1, rows: [row],
+  kind: "home_trending_1h", revision: 1, clock_ms: 0, dex_clock_ms: null, market_checkpoint: 0, presale_checkpoint: 0, total: 1, rows: [row],
 };
 
 test("the bounded snapshot distinguishes physical trades, unavailable traders and activity", () => {

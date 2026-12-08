@@ -4,7 +4,7 @@ import test from "node:test";
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
 import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
 import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
-import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS } from "@blast/server/modules/social/home/x-followers.ts";
+import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS, X_USERS_PER_REQUEST } from "@blast/server/modules/social/home/x-followers.ts";
 
 const wallet = `0x${"a".repeat(64)}`;
 
@@ -21,34 +21,41 @@ test("a creator keeps what the schema accepts and drops the rest, never the row"
   assert.ok(shape.pro_traders.safeParse(7).success && !shape.pro_traders.safeParse(-1).success);
 });
 
-test("X followers: readers never wait, one batched request, daily refresh, a spend cap and a retry pause", async () => {
+/** The ids a SocialData users-by-ids call asked for, and its answer. */
+const askedIds = (init?: RequestInit) => (JSON.parse(String(init?.body)) as { ids: string[] }).ids;
+const users = (ids: readonly string[], followers: (id: string) => number) =>
+  Response.json({ users: ids.map((id) => ({ id_str: id, followers_count: followers(id) })) });
+
+test("X followers: readers never wait, one batched request, hourly refresh, a spend cap and a retry pause", async () => {
   let nowMs = Date.UTC(2026, 11, 8, 12);
-  const calls: string[] = [];
+  const calls: string[][] = [];
   let fail = false;
   const cache = createXFollowerCache({
     token: "t".repeat(40), dailyLookups: 4, now: () => nowMs,
-    fetch: async (url) => {
-      calls.push(url);
+    fetch: async (url, init) => {
+      assert.equal(url, "https://api.socialdata.tools/twitter/users-by-ids");
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${"t".repeat(40)}`);
+      const ids = askedIds(init);
+      calls.push(ids);
       if (fail) return new Response("{}", { status: 429 });
-      // X leaves out an account it cannot show (here id 5).
-      const ids = new URL(url).searchParams.get("ids")!.split(",").filter((id) => id !== "5");
-      return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: Number(id) * 10 } })) });
+      // SocialData leaves out an account it cannot show (here id 5).
+      return users(ids.filter((id) => id !== "5"), (id) => Number(id) * 10);
     },
   });
   assert.equal(cache.read(["1", "2", "bad", "2"]).size, 0, "first read answers from the empty cache");
   await cache.settled();
   assert.deepEqual([...cache.read(["1", "2"])], [["1", 10], ["2", 20]]);
-  assert.equal(calls.length, 1);
-  assert.match(calls[0]!, /ids=1,2&user\.fields=public_metrics$/);
+  assert.deepEqual(calls, [["1", "2"]]);
 
-  // An id X does not return waits a day like any other, so it never burns the cap twice.
+  // An id SocialData does not return waits like any other, so it does not burn the cap twice.
   cache.read(["5"]);
   await cache.settled();
   cache.read(["5"]);
   await cache.settled();
-  assert.equal(calls.length, 2, "an id X left out is not asked again the same day");
+  assert.equal(calls.length, 2, "an id left out is not asked again within the hour");
 
-  // A failed call costs nothing against the cap and its ids wait for the pause, then go again.
+  // A refused call costs nothing against the cap and its ids wait for the pause, then go again.
   fail = true;
   cache.read(["3"]);
   await cache.settled();
@@ -60,64 +67,78 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   nowMs += X_FOLLOWERS_RETRY_MS;
   cache.read(["4"]);
   await cache.settled();
-  assert.equal(calls.length, 4);
-  assert.match(calls[3]!, /ids=3&/, "the refunded id goes first and fills the day's cap (4)");
+  assert.deepEqual(calls[3], ["3"], "the refunded id goes first and fills the day's cap (4)");
   assert.deepEqual([...cache.read(["3", "4"])], [["3", 30]], "the cap stops the fifth id");
   await cache.settled();
   assert.equal(calls.length, 4);
 
-  // A new UTC day resets the cap; stale counts still show while they refresh.
+  // An hour later counts are stale but still show while they refresh; the cap holds for the day.
   nowMs += X_FOLLOWERS_FRESH_MS;
+  assert.equal(cache.read(["1"]).get("1"), 10);
+  await cache.settled();
+  assert.equal(calls.length, 4, "the day's cap is spent");
+  // A new UTC day resets the cap.
+  nowMs += 24 * 60 * 60 * 1000;
   assert.equal(cache.read(["1", "4"]).get("1"), 10);
   await cache.settled();
-  assert.equal(calls.length, 5);
+  assert.deepEqual(calls[4], ["4", "1"], "the id left waiting yesterday goes first");
   assert.deepEqual([...cache.read(["1", "4"])], [["1", 10], ["4", 40]]);
+  // A 404 (no user found) is an answer: its ids wait an hour, not a minute.
+  let notFound = 0;
+  const gone = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async () => {
+    notFound += 1;
+    return Response.json({ message: "User not found" }, { status: 404 });
+  } });
+  gone.read(["6"]);
+  await gone.settled();
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  assert.equal(gone.read(["6"]).size, 0);
+  await gone.settled();
+  assert.equal(notFound, 1, "a 404 is not retried after the pause");
   // An id asked for again while its request is in flight is sent once.
   const sent: string[] = [];
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  const once = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async (url) => {
-    const ids = new URL(url).searchParams.get("ids")!.split(",");
+  const once = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async (_url, init) => {
+    const ids = askedIds(init);
     sent.push(...ids);
     await gate;
-    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+    return users(ids, () => 1);
   } });
   once.read(["7"]);
   once.read(["7"]);
   release();
   await once.settled();
   assert.deepEqual(sent, ["7"]);
-  // A call that breaks after it may have reached X (a timeout) keeps its ids counted, but a retry of them is free.
+  // A call that breaks after it may have reached SocialData (a timeout) keeps its cost.
   const asked: string[] = [];
   let timeouts = true;
-  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 1, now: () => nowMs, fetch: async (url) => {
-    const ids = new URL(url).searchParams.get("ids")!.split(",");
+  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 2, now: () => nowMs, fetch: async (_url, init) => {
+    const ids = askedIds(init);
     asked.push(ids.join(","));
     if (timeouts) throw new Error("timeout");
-    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 2 } })) });
+    return users(ids, () => 2);
   } });
-  unsure.read(["8"]);
-  await unsure.settled();
-  nowMs += X_FOLLOWERS_RETRY_MS;
   unsure.read(["8"]);
   await unsure.settled();
   nowMs += X_FOLLOWERS_RETRY_MS;
   timeouts = false;
   unsure.read(["8", "9"]);
   await unsure.settled();
-  assert.deepEqual(asked, ["8", "8", "8"], "id 8 retries for free; id 9 waits, the day's one lookup is spent");
+  assert.deepEqual(asked, ["8", "8"], "the retry of id 8 spends the day's second lookup, so id 9 waits");
   assert.equal(unsure.read(["8"]).get("8"), 2);
   // The queue and the kept counts are bounded.
   const bigAsk: string[][] = [];
-  const big = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 100_000, now: () => nowMs, fetch: async (url) => {
-    const ids = new URL(url).searchParams.get("ids")!.split(",");
+  const big = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 100_000, now: () => nowMs, fetch: async (_url, init) => {
+    const ids = askedIds(init);
     bigAsk.push(ids);
-    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+    return users(ids, () => 1);
   } });
   const many = Array.from({ length: X_FOLLOWERS_MAX_ENTRIES + 500 }, (_, index) => String(index + 1));
   big.read(many.slice(0, X_FOLLOWERS_MAX_QUEUED + 5));
   await big.settled();
   assert.equal(bigAsk.flat().length, X_FOLLOWERS_MAX_QUEUED, "ids past the queue limit wait for a later read");
+  assert.ok(bigAsk.every((ids) => ids.length <= X_USERS_PER_REQUEST));
   for (let start = X_FOLLOWERS_MAX_QUEUED; start < many.length; start += X_FOLLOWERS_MAX_QUEUED) {
     big.read(many.slice(start, start + X_FOLLOWERS_MAX_QUEUED));
     await big.settled();
