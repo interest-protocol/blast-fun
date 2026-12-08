@@ -71,7 +71,7 @@ export type PostView = Readonly<{
   /** The share button shows its check for a moment after the link is copied. */
   shared: boolean;
   /** The one-tap buy; null hides it (no route to buy, or the pay coin's own post). */
-  quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; disabled?: boolean }> | null;
+  quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; disabled?: boolean; signs?: boolean }> | null;
   /** The text is shown in full and the replies (when available) are open. */
   open: boolean;
   /** Arrived with the new-posts pill: fades in once. */

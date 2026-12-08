@@ -8,8 +8,9 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
-import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, windowHasTrades } from "./home-coin-view.ts";
+import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -57,7 +58,7 @@ test("view: elapsed holder history expires even when the stream is quiet", () =>
   assert.equal(view(NOW + 1000).holders, 22);
 });
 
-test("view: the latest five-minute volume is dated, discloses partial coverage and expires", () => {
+test("view: the latest five-minute volume is dated, discloses a priced subtotal and expires", () => {
   const row = coin("a", {
     lifecycle: "live", venue: "blast_curve", tradable: true, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
     volume_5m: { usd: "14.25", usd_complete: false, market_checkpoint: 100, as_of_ms: NOW },
@@ -68,7 +69,7 @@ test("view: the latest five-minute volume is dated, discloses partial coverage a
   assert.deepEqual(stat.recentVolume, figures.recentVolume);
   const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
   assert.equal(view(NOW)?.text, "$14", "no trailing +: the label says the coverage is partial");
-  assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
+  assert.match(view(NOW)?.label ?? "", /priced subtotal.*first full minute.*UTC/);
   assert.equal(view(NOW + 60_000), undefined);
   assert.equal(view(NOW - 60_000), undefined);
   assert.equal(liveFigures(row, { stat: {
@@ -139,7 +140,10 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
-  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1", NOW), null, "sort sees the same absence");
+  assert.equal(windowMove(claimed, figures, "24h", NOW), null, "Gainers ranks by the same absence, so the row sorts last");
+  // A coin with no 1 h comparison carries its 24 h move: under 1 h it has no move to rank by.
+  const fallback = { ...liveFigures(ordinary), changeBps: 40_000, changeWindow: "24h" as const };
+  assert.equal(windowMove(ordinary, fallback, "1h", NOW), null, "a 24 h move never ranks a 1 h Gainers list");
 });
 
 test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {
@@ -223,8 +227,6 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(curveRow.trades?.text, "7");
   assert.equal(trackedRow.trades?.text, "7");
   assert.equal(presaleRow.trades, null, "commitments are not trades");
-  const figures = liveFigures(presale);
-  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx", NOW), null, "sort uses the same trade count as the table");
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {
@@ -289,14 +291,14 @@ test("view: a live price newer than the read moves the line's window with it", (
   assert.equal(view.spark?.length, 8);
 });
 
-test("view: Home shows a partly priced volume without its +, and the label still says partial", () => {
+test("view: a partly priced volume shows no +, and the label calls it a priced subtotal", () => {
   const base = coin("part");
   const row = coin("part", { dex_volume: { usd: "5849.2", usd_complete: false }, activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000 } });
   const figures = liveFigures(row, { window: "1h" });
-  assert.equal(figures.volume.text, "$5.8K+", "the shared figure keeps its + for the coin pages");
+  assert.equal(figures.volume.text, "$5.8K");
   const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.activity?.volume.text, "$5.8K");
-  assert.match(view.activity?.volume.label ?? "", /partial/);
+  assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
 });
 
 test("view: a rank-only row shows a partly priced volume without its +, as the full row will", () => {
@@ -304,4 +306,16 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
     metrics: { volume_usd: "5849.2", volume_complete: false, trades: null, trade_sides: null, volume_5m: null } };
   const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
   assert.equal(view.activity?.volume.text, "$5.8K");
+  assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
+});
+
+test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {
+  // Median of the traded coins ($10, $20, $30, $90) is $25: only $90 clears $50. A whale does not
+  // move the median, untraded coins are ignored, and a lane of one never highlights itself.
+  assert.deepEqual(standoutValues(["10", "20", "30", "90", null, "0"]), [false, false, false, true, false, false]);
+  assert.deepEqual(standoutValues([5000]), [false]);
+  assert.deepEqual(standoutValues([-900, 10, 20, 90]), [false, false, false, true], "a fall never stands out");
+  assert.equal(fastHolderGrowth(40, { count: 3, expiresAtMs: 0 }), true);
+  assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
+  assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
 });

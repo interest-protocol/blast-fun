@@ -64,7 +64,7 @@ export function HeaderExample({ buy = BOARD_BUY, signedOut = false, menuOpen = f
   const shown = live && tick ? LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]! : buy;
   return (
     <div className={styles.bar}>
-      <DesktopHeader buy={shown} launch={{ href: "#launch", hotkey: "L" }} onSignIn={() => undefined}
+      <DesktopHeader buy={shown} onSignIn={() => undefined}
         account={signedOut ? null : {
           menu: ACCOUNT_MENU,
           menuOpen: menu,
@@ -96,7 +96,7 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   }, []);
   return (
     <div className={styles.railPage} ref={page}>
-      <DesktopRail active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
+      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
         moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
         theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>

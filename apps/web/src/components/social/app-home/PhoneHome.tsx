@@ -9,10 +9,10 @@ import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/co
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { ANY, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.tsx";
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
@@ -49,7 +49,7 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
@@ -62,6 +62,7 @@ import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
+import { useKeptTrade } from "./use-kept-trade";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
@@ -106,7 +107,8 @@ export type PhoneHomeProps = Readonly<{
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
-  const tradeHistory = useHomeTradeHistory();
+  // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
+  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
@@ -128,14 +130,20 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory } as const;
+  // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
+  // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
+  const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
+  const postsHistory = { ...tradeHistory, seen: postsSeen };
+  // One ticker for every tab, so the tabs row keeps its place across tabs.
+  const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
+  const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} unreadPosts={unreadPosts}>
-            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
+          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
+            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
           </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
@@ -198,7 +206,7 @@ type TabProps = Readonly<{
   home: HomeController;
   nowMs: number;
   trading: boolean;
-  tap: (buy: RowBuy, coin: PhoneCoin) => void;
+  tap: QuickBuyTap;
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The live portfolio summary: the header's wallet pill. */
   portfolio: PortfolioSummaryState;
@@ -206,12 +214,14 @@ type TabProps = Readonly<{
   quickSell: (coinType: string) => QuickSellControl;
   unreadPosts: boolean;
   onSwap: () => void;
+  /** The phone ticker every tab draws above its tabs row. */
+  ticker: ReactNode;
 }>;
 
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
-  /** Above the tabs: Launches' ticker. */
+  /** Above the tabs: the latest trade. */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
   pill?: ReactNode;
@@ -317,14 +327,15 @@ type RowContext = Readonly<{
   pop: TradePop | null;
   arrival?: number;
   showChart?: boolean;
+  standout?: Standouts;
   /** The grid card's Sell; the card shows it only while the trader holds the coin. */
   quickSell?: QuickSellControl;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy }: RowContext) {
-  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy, standout }: RowContext) {
+  const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
@@ -348,7 +359,7 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
-function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -377,10 +388,11 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
 
   const choice = home.choice(lane);
   const on = choiceOn(lane, choice);
-  const set = LANE_FILTERS[lane];
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
+    const figures = rows?.map(figuresOf) ?? [];
+    const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
       label: LANE_WORD[column],
@@ -391,14 +403,14 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
         order={JSON.stringify(rows.map(homeCoinKey))}
         paused={held?.column === column}
       >
-        {rows.map((row) => {
+        {rows.map((row, index) => {
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
           const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
           return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
-            column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
+            column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
             quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
@@ -420,7 +432,6 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     portfolio={portfolio}
     pill={<LanePill arrival={glow.lanes.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet
-      known={set.known ? { on: choice.known, onChange: (known) => choose({ ...choice, known }) } : null}
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
@@ -428,8 +439,9 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
       marketCap={{ bounds: choice.rows, onChange: (rows) => choose({ ...choice, rows }) }}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
+      verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
-    ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}
+    ticker={ticker}
   >
     <span className="vh" ref={announcement} role="status" />
     <LaunchesStaleNotice visible={staleLaneBoard} />
@@ -448,7 +460,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
 }
 
 /** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
-function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
+function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = trendingSort(home.sort);
@@ -459,7 +471,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops, latestTrade } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
   const on = sort !== "trending";
   return <PhoneScreen
@@ -468,7 +480,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    ticker={<PhoneTicker buy={tickerTrade(latestTrade)} />}
+    ticker={ticker}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
@@ -504,7 +516,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
   loading: boolean;
   empty: string | null;
   more?: ReactNode;
@@ -557,7 +569,7 @@ function usePhoneFollowing(viewer: ReturnType<typeof useSocialViewer>) {
 }
 
 /** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, tradeHistory }: TabProps) {
+function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, tradeHistory }: TabProps) {
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -579,6 +591,7 @@ function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPo
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    ticker={ticker}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
       verified={{ on: verified, onChange: setVerified }}

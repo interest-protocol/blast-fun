@@ -120,6 +120,7 @@ export function SettingsScreen() {
   return (
     <>
       <SettingsView
+        accountReady={account !== null}
         onSoundToggle={toggleSound}
         errorMessage={current?.status === "error" ? current.message : undefined}
         callsign={account?.callsign ?? null}

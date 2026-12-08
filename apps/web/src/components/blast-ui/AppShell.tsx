@@ -2,7 +2,7 @@
 
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
-import { Button, ButtonLink, IconButton, IconButtonLink, type ControlSize } from "./Button";
+import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
@@ -80,6 +80,7 @@ export type AppShellProps = Readonly<{
   renderAvatar?: RenderAvatar;
   headerActions?: Readonly<{ state: HeaderAccountState; switchingWallet: boolean; accountError?: string }>;
   accountMenuItems?: (closeMenu: () => void) => ReactNode;
+  onAccountMenuOpen?: () => void;
   /** The session or account is still being read: reserve its controls without offering Sign in. */
   viewerLoading?: boolean;
   viewerError?: boolean;
@@ -174,9 +175,10 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/** The fallback header and the shell rail hand a focused control to the board's matching one. */
 function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
+  if (!(focused instanceof HTMLElement) || !(fallback.contains(focused) || focused.closest("[data-shell-rail]"))) return null;
   const name = focused.getAttribute("aria-label");
   const selector = focused.hasAttribute("data-header-launch")
     ? "[data-header-launch]"
@@ -221,7 +223,7 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
       <div className={styles.homeHeaderDesktop}>
-        <DesktopHeader account={null} accountState="loading" buy={null} launch={{ href: LAUNCH_PATH }} streamingFallback />
+        <DesktopHeader account={null} accountState="loading" buy={null} />
       </div>
       <div className={styles.homeHeaderPhone}>
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
@@ -245,7 +247,7 @@ function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean
   );
 }
 
-/** The top bar's right side: the wallet pill (or the account's state), Launch and the account. */
+/** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
 function TopbarEnd({ account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
@@ -259,12 +261,6 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
   signedIn: boolean;
   wallet: Omit<Parameters<typeof ShellWallet>[0], "size">;
 }) {
-  const launch = (
-    <ButtonLink aria-current={current === "launch" ? "page" : undefined} className={styles.launchAction} data-header-launch={headerActions ? "" : undefined} href={LAUNCH_PATH} prefetch size="chip" variant="primary">
-      <PlusIcon />
-      Launch
-    </ButtonLink>
-  );
   const profile = (
     <TopbarAccount
       handle={handle}
@@ -281,11 +277,10 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
     />
   );
   if (!headerActions) {
-    return <>{account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}{launch}{profile}</>;
+    return <>{account ? <ShellWallet {...wallet} size="chip" /> : <AccountMessage error={error} loading={loading} signedIn={signedIn} />}{profile}</>;
   }
   return (
     <div className={styles.headerActions} data-header-actions="">
-      {launch}
       <div className={styles.headerAccount} data-header-account={headerActions.state}>
         {headerActions.state === "loading" ? (
           <><span data-header-wallet=""><HeaderWalletSkeleton /></span><span data-header-profile=""><HeaderPendingProfile /></span></>
@@ -321,7 +316,7 @@ function PhoneTabs({ account, current, home, headerActions, loading, onSignIn, p
   };
   const face = <span aria-hidden="true" className={styles.tabAvatar}>{account ? <ShellAvatar size={32} viewer={account} /> : headerActions?.state === "loading" ? <HeaderPendingProfile /> : <UserIcon />}</span>;
   return (
-    <nav aria-label="Tabs" className={styles.tabbar} data-shell-tabbar="">
+    <nav aria-label="Tabs" className={clsx("k-glass-thick glass-bar", styles.tabbar)} data-shell-tabbar="">
       <TabItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
       <button aria-haspopup="dialog" aria-label="Swap" className={styles.tabSwap} onClick={() => run("openTrade")} type="button">
         <SwapIcon />
@@ -425,6 +420,7 @@ function shellHeaderViewer({
 function ShellFrame({
   accountMenuItems,
   headerActions,
+  onAccountMenuOpen,
   signedIn,
   viewer,
   viewerLoading = false,
@@ -513,6 +509,10 @@ function ShellFrame({
           <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
             <RailLabel>Blast</RailLabel>
+          </Link>
+          <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} data-header-launch="" href={LAUNCH_PATH} prefetch>
+            <PlusIcon />
+            <RailLabel>Launch</RailLabel>
           </Link>
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
           <Button variant="nav" aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")}>
@@ -610,6 +610,7 @@ function ShellFrame({
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
+        onOpen={onAccountMenuOpen}
         onProfile={() => pushRoute(ownProfile)}
         onSettings={() => pushRoute(SETTINGS_PATH)}
         onInvites={() => pushRoute(INVITES_PATH)}

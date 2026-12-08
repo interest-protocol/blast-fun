@@ -12,17 +12,17 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-grid-filtered",
-    title: "List row, grid view, a range set, Following has news",
+    title: "List row on Trending, grid view, a range set, Following has news",
     frame: "desktop",
     height: 64,
-    render: () => <TabsRowExample ranges={{ mc: { min: "10K" } }} unread={{ following: true }} view="grid" />,
+    render: () => <TabsRowExample ranges={{ mc: { min: "10K" } }} tab="trending" unread={{ following: true }} view="grid" />,
   },
   {
     id: "desktop-tabs-trending-sorted",
-    title: "List row, Trending sorted by Volume",
+    title: "List row, Trending sorted by Market cap",
     frame: "desktop",
     height: 64,
-    render: () => <TabsRowExample sort="volume" tab="trending" />,
+    render: () => <TabsRowExample sort="marketCap" tab="trending" />,
   },
   {
     id: "desktop-tabs-posts",

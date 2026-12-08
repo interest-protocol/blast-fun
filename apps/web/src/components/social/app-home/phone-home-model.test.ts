@@ -96,18 +96,28 @@ test("row ⚡: off while trading is off; enough only fails on a known short bala
   assert.equal(rowBuy(coin(), QUICK, NOW, false, null), null);
   const unknown = rowBuy(coin(), QUICK, NOW, true, null);
   assert.equal(unknown?.route, "curve");
-  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null }, "no balance read yet, so nothing to say about one");
+  assert.deepEqual(unknown?.pill, { amount: "2", coin: "SUI", enough: true, held: null, signs: true }, "no balance read yet, so nothing to say about one");
   const short = rowBuy(coin(), QUICK, NOW, true, { sui: "1000000000", usdc: "0" });
-  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00" }, "1 SUI held, 2 wanted");
+  assert.deepEqual(short?.pill, { amount: "2", coin: "SUI", enough: false, held: "1.00", signs: true }, "1 SUI held, 2 wanted");
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "2000000000", usdc: "0" })?.pill.enough, true);
   assert.equal(rowBuy(coin(), QUICK, NOW, true, { sui: "900000", usdc: "0" })?.pill.held, "under 0.01", "a real holding never reads as nothing");
   assert.equal(rowBuy(coin({ quote: { symbol: "DEEP", type: "0xd::deep::DEEP" } }), QUICK, NOW, true, null)?.pill.coin, "SUI");
 });
 
+test("row ⚡ signs for a curve buy and a swap, never for a presale join, which only opens its sheet", () => {
+  const sale = { start_ms: NOW - 1, end_ms: NOW + 60_000 };
+  const join = rowBuy(coin({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }), QUICK, NOW, true, null);
+  assert.equal(join?.route, "join");
+  assert.equal(join?.pill.signs, false);
+  const swap = rowBuy(coin({ launch_id: null, curve: null, lifecycle: "migrated" }), QUICK, NOW, true, null);
+  assert.equal(swap?.route, "swap");
+  assert.equal(swap?.pill.signs, true);
+});
+
 test("trending: Gainers sorts by the move; other sorts keep the read's order; unknown sort falls back", () => {
   const rows = [{ id: "a", c: 1 }, { id: "b", c: null }, { id: "c", c: 9 }];
   assert.deepEqual(trendingRows(rows, "gainers", (row) => row.c).map((row) => row.id), ["c", "a", "b"]);
-  assert.equal(trendingRows(rows, "volume", (row) => row.c), rows);
+  assert.equal(trendingRows(rows, "marketCap", (row) => row.c), rows);
   assert.equal(trendingSort("nope"), "trending");
   assert.equal(trendingSort("constructor"), "trending", "an inherited name is not a sort");
   assert.equal(trendingSort("marketCap"), "marketCap");
@@ -117,8 +127,8 @@ test("filter button name says what is set", () => {
   assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
   assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
   assert.equal(filterLabel("following", true, "new", "trending"), "Filters: verified teams only");
-  assert.equal(filterLabel("trending", false, "new", "volume"), "Filters");
-  assert.match(filterLabel("trending", true, "new", "volume"), /^Filters: sorted by \S/);
+  assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
+  assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
 
 test("quick buy sheet: the board's balances, hint, short line and receipt", () => {

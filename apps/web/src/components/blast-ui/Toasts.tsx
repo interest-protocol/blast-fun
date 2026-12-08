@@ -8,6 +8,7 @@ import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
+import { serveShellToast } from "./kit/kit-toast-config.ts";
 
 /**
  * Toasts (FEATURE-MAP §18), on sonner (OA-28): bottom right (centred above
@@ -53,6 +54,9 @@ const showToast: ShowToast = (title, options = {}) => {
     duration: inline && options.tone !== "neutral" ? Infinity : life,
     position: options.mobileTargetId ? inline ? "top-center" : "bottom-right" : undefined,
     id: options.id,
+    // Explicitly the shell's toaster: a create inside the frame a dismissed kit toast with this id still holds
+    // merges into it and would keep its `toasterId`, so the toast would wait for the kit dock.
+    toasterId: undefined,
   });
 };
 
@@ -142,6 +146,8 @@ function stopToasterFocusTracking(event: FocusEvent<HTMLElement>) {
 /** Hosts the toast region; the app shell mounts it once. */
 export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   const outer = useContext(ToastContext);
+  // Home's kit toast falls back to this region once Home's own dock has gone.
+  useLayoutEffect(() => (outer === noop ? serveShellToast(showToast) : undefined), [outer]);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>

@@ -33,5 +33,5 @@ export function BuyLifetime({ expiresAt }: Readonly<{ expiresAt?: number }>) {
     return () => progress.cancel();
   }, [expiresAt, reduced]);
 
-  return expiresAt === undefined || reduced ? null : <span aria-hidden="true" className={styles.progress} ref={track} />;
+  return expiresAt === undefined || reduced ? null : <span aria-hidden="true" className={styles.progress} data-buy-lifetime="" ref={track} />;
 }

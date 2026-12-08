@@ -2,23 +2,18 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { soundChangeMark } from "#web/components/blast-feel/index.ts";
+import { soundSavePending } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
-import { settingsQuery } from "../queries";
+import { settingsQuery, settingsSoundReadMark } from "../queries";
 import { adoptAccountSettings } from "./use-account-settings-sync";
 
 export type SettingsRecord =
   | Readonly<{ accountId: string; status: "ready"; settings: SocialSettingsResponse }>
   | Readonly<{ accountId: string; status: "error"; message?: string }>;
-
-/** The account's settings, read on every visit through the shared cache (OA-38: the shell's one-time sync in flight is the same request); null on any failure. */
-function freshSettings(client: QueryClient, getAccessToken: TokenSource, accountId: string): Promise<SocialSettingsResponse | null> {
-  return client.fetchQuery({ ...settingsQuery(getAccessToken, accountId), staleTime: 0 }).catch(() => null);
-}
 
 export function useSettingsRecord(client: QueryClient, accountId: string | null, getAccessToken: TokenSource | undefined) {
   const [loaded, setLoaded] = useState<SettingsRecord | null>(null);
@@ -28,31 +23,53 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     tokens.current = getAccessToken;
   }, [getAccessToken]);
 
+  const hasTokenSource = getAccessToken !== undefined;
   useEffect(() => {
     const source = tokens.current;
     if (!accountId || !source) return;
     const controller = new AbortController();
-    const mark = soundChangeMark();
-    void freshSettings(client, source, accountId).then((settings) => {
-      if (controller.signal.aborted) return;
-      if (settings) {
+    const query = settingsQuery(source, accountId);
+    const cachedAt = client.getQueryState(query.queryKey)?.dataUpdatedAt;
+    // Reuse a fresh or in-flight menu read for display. A stale record can stay visible while it refreshes.
+    void client.fetchQuery(query).then(
+      () => {
+        if (controller.signal.aborted) return;
+        const settings = client.getQueryData(query.queryKey);
+        if (!settings) return;
         setLoaded({ accountId, status: "ready", settings });
-        // The account's explorer and sound choice, onto this device (its sound only if it has one and it
-        // was not changed here since; an account with none is handed this device's own choice).
-        adoptAccountSettings(settings, mark, source);
-      } else if (!client.getQueryData(queryKeys.me.settings(accountId))) {
-        setLoaded({ accountId, status: "error", message: publicErrorMessage(client.getQueryState(queryKeys.me.settings(accountId))?.error, "Your settings could not load. Try again.") });
-      }
-    });
+        // The first read's mark guards the whole visit, so a change made during it still wins after a recheck.
+        const mark = settingsSoundReadMark(settings);
+        // A record cached before this visit may predate a sound choice made on another device: it is
+        // shown, but its sound is not copied here (the session's own sync did that). A read with no
+        // account sound may predate such a choice too, even one that finished after this screen
+        // joined it: read again before this device's choice is saved.
+        const fromCache = cachedAt !== undefined && client.getQueryState(query.queryKey)?.dataUpdatedAt === cachedAt;
+        const recheck = settings.sound === null && soundSavePending()
+          ? client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false)
+          : Promise.resolve(!fromCache);
+        void recheck.then((fresh) => {
+          if (controller.signal.aborted) return;
+          // Use the current cache value if a save completed just after this read.
+          const latest = client.getQueryData(query.queryKey) ?? settings;
+          if (latest !== settings) setLoaded({ accountId, status: "ready", settings: latest });
+          // Without a fresh read, keep the explorer but hand over no sound.
+          adoptAccountSettings(latest, fresh ? mark : undefined, source);
+        });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted || client.getQueryData(query.queryKey)) return;
+        setLoaded({ accountId, status: "error", message: publicErrorMessage(error, "Your settings could not load. Try again.") });
+      },
+    );
     return () => controller.abort();
-  }, [accountId, client, generation]);
+  }, [accountId, client, generation, hasTokenSource]);
 
   const cached = accountId && getAccessToken
     ? client.getQueryData<SocialSettingsResponse>(queryKeys.me.settings(accountId))
     : undefined;
   const current: SettingsRecord | null = cached && accountId
     ? { accountId, status: "ready", settings: cached }
-    : loaded?.accountId === accountId ? loaded : null;
+    : hasTokenSource && loaded?.accountId === accountId ? loaded : null;
   const setStored = useCallback(
     (settings: SocialSettingsResponse) => {
       if (!accountId) return;

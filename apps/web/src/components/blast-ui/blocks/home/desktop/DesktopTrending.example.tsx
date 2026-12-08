@@ -56,6 +56,14 @@ const examples: KitExample[] = [
     render: () => <TrendingExample />,
   },
   {
+    // A new sort or timeframe on its way: the header holds its columns over skeleton rows of the table's size.
+    id: "desktop-trending-waiting",
+    title: "Trending table waiting for a new sort",
+    frame: "desktop",
+    height: 760,
+    render: () => <TrendingExample waiting />,
+  },
+  {
     id: "desktop-trending-no-liquidity",
     title: "Without Liquidity: no read carries it yet (as the app ships)",
     frame: "desktop",
@@ -71,8 +79,8 @@ const examples: KitExample[] = [
       <TrendingExample liquidity={false} rows={[
         { ...BOARD_TRENDING[0]!, price: null, trades: null, c2: null, coin: { ...BOARD_TRENDING[0]!.coin, spark: [] } },
         { ...BOARD_TRENDING[2]!, coin: { ...BOARD_TRENDING[2]!.coin, name: "A very long coin name that runs past its column" },
-          quickBuy: { amount: "500", coin: "SUI", enough: false } },
-        { ...BOARD_TRENDING[6]!, quickBuy: { amount: null, coin: "SUI", enough: false } },
+          quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
+        { ...BOARD_TRENDING[6]!, quickBuy: { amount: null, coin: "SUI", enough: false, signs: true } },
       ]} />
     ),
   },

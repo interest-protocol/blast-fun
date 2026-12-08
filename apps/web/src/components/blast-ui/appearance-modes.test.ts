@@ -34,9 +34,10 @@ const base = read("./blast-ui.css");
 const TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
 const CONTRAST = "(prefers-contrast: more)";
 const CONTRAST_DARK = "(prefers-contrast: more) and (prefers-color-scheme: dark)";
-const LIGHT = "--muted: #4d4c57; --faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4;";
-const DARK = "--muted: #b4b3c0; --faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967;";
-const SOLID = "--glass: var(--bg); --glass-card: var(--card); --float: var(--raised);";
+// Faint ink on glass (--glass-faint) takes the same raised value as the page's faint ink.
+const LIGHT = "--muted: #4d4c57; --faint: #6c6b76; --glass-faint: #6c6b76; --hair: #cfced8; --hair-2: #a9a8b4;";
+const DARK = "--muted: #b4b3c0; --faint: #8f8e9b; --glass-faint: #8f8e9b; --hair: #3a3944; --hair-2: #5a5967;";
+const SOLID = "--glass: var(--bg); --glass-card: var(--card);";
 const NO_BLUR = "[data-blast-ui] *, [data-blast-ui] *::before, [data-blast-ui] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }";
 const EDGE = "outline: 1px solid var(--hair-2); outline-offset: -1px;";
 
@@ -77,4 +78,11 @@ test("Increase Contrast edges every surface, with the sheet's stronger ink outli
 test("OA-31: the gold card's glass chips turn solid in both modes", () => {
   const profile = read("../social/profile/Profile.module.css");
   for (const query of [TRANSPARENCY, CONTRAST]) assert.ok(media(profile, query).includes(".glassChip { background: rgba(15, 14, 19, .86); }"), query);
+});
+
+test("the phone tab bars keep the thick fill with the thin 24px blur, and drop it in both modes", () => {
+  // `base` reads rem as design px, so the source's 1.5rem reads 24px here.
+  const bar = "[data-blast-ui] .k-glass-thick.glass-bar";
+  assert.ok(base.replace(/\s+/g, " ").includes(`${bar} { -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }`));
+  assert.ok(media(base, `${TRANSPARENCY}, ${CONTRAST}`).includes(`${bar} { -webkit-backdrop-filter: none; backdrop-filter: none; }`));
 });

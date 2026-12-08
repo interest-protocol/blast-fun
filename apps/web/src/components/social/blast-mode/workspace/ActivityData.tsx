@@ -21,7 +21,7 @@ import type {
 import { bxAgo } from "@blast/core/web/format.ts";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { coinFigure } from "../../coin-home/home-model";
+import { coinFigure, usdVolumeText } from "../../coin-home/home-model";
 import { QuoteMark } from "../../coin-home/glyphs";
 import { ActorAvatar } from "./ActorCell";
 import { actorIdentity } from "./actor-identity";
@@ -444,10 +444,9 @@ function ActivityAmount({ quote }: Readonly<{ quote: HomeActivityStreamEvent["qu
     return (
       <InspectValue
         label="USD at event"
-        value={`${quote.usd} USD${quote.usd_complete ? "" : " (partial)"} · ${exactQuote}`}
+        value={`${quote.usd} USD${quote.usd_complete ? "" : " priced subtotal"} · ${exactQuote}`}
       >
-        {usdFigure(quote.usd, quote.atoms)}
-        {quote.usd_complete ? "" : "+"}
+        {quote.usd_complete ? usdFigure(quote.usd, quote.atoms) : partialUsdFigure(quote.usd, quote.atoms)}
       </InspectValue>
     );
   return (
@@ -477,6 +476,11 @@ function nonzeroFigure(atoms: string, symbol: string | null, decimals: number | 
   const figure = coinFigure(atoms, symbol, decimals, 4);
   if (figure === null || symbol === null) return figure;
   return atoms !== "0" && /^0(\.0+)? /.test(figure) ? `<0.0001 ${symbol}` : figure;
+}
+
+/** A priced subtotal never reads above what was priced: compact figures round down (`usdVolumeText`). */
+function partialUsdFigure(usd: string, atoms: string): string {
+  return Number(usd) >= 10_000 ? usdVolumeText({ usd, usd_complete: false }) ?? usdFigure(usd, atoms) : usdFigure(usd, atoms);
 }
 
 /** The indexer's two-place dollars, grouped, compact from $10,000 (`$1.23M`); a priced nonzero trade below a cent reads `<$0.01`. */

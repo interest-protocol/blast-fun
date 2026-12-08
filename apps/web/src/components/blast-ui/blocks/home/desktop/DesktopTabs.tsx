@@ -47,7 +47,11 @@ export type DesktopTabsProps = Readonly<{
   onView?: (view: DesktopView) => void;
   /** The switch's key ("G"), shown under it on hover or focus. */
   viewKey?: string;
-  /** Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button; none on Posts. */
+  /**
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button. A tab with
+   * none (Launches filters in its lanes; Posts) keeps the button's room, so the switch beside it does
+   * not slide when the tab changes.
+   */
   filters?: ReactNode;
   /** The Tabs popover reorders tabs by pointer or keyboard. */
   order: DesktopTabOrderProps;
@@ -69,7 +73,8 @@ export type DesktopTabOrderProps = Readonly<{
 function observeTabHeight(node: HTMLDivElement | null) {
   const home = node?.closest<HTMLElement>("[data-desktop-home]");
   if (!node || !home) return;
-  const measure = () => home.style.setProperty("--home-tabs-height", node.offsetHeight + "px");
+  // The exact height: offsetHeight rounds, which can leave a hairline between the toolbar and a row pinned under it.
+  const measure = () => home.style.setProperty("--home-tabs-height", node.getBoundingClientRect().height + "px");
   measure();
   if (typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(measure);
@@ -92,7 +97,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onVi
               { value: "grid", label: <span>Grid</span>, icon: <GridIcon /> },
             ]} />
         ) : null}
-        {filters}
+        {filters ?? <span aria-hidden="true" className={styles.slot} />}
         <TabOrder tabs={tabs} {...order} />
       </div>
     </div>

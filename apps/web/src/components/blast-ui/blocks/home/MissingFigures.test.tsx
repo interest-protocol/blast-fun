@@ -132,7 +132,7 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   assert.ok(full.text.includes(priced.marketCap!), "a known market cap still leads the right column");
 });
 
-test("a list row keeps every real figure in its gray line and drops zeros", async (t) => {
+test("a list row keeps the figures that carry signal in its gray line and drops zeros", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -146,7 +146,11 @@ test("a list row keeps every real figure in its gray line and drops zeros", asyn
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 31, age: "3h", activity }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const meta = container.querySelector(".k-row-main .k-row-sub")!;
   const text = (meta.textContent ?? "").replace(/\s+/g, " ");
-  for (const shown of ["3h", "31", "Vol 24h $87", "5m $12", "4 DEX", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  for (const shown of ["3h", "31", "Vol $87", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  // Jose, 2026-12-08: the lane header names the window, a 5m volume read as a price, and a swap count is noise.
+  const drawn = meta.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  for (const gone of ["24h", "5m", "DEX"]) assert.ok(!drawn.textContent!.includes(gone), `${gone} is not drawn on the row, got "${drawn.textContent}"`);
   assert.ok(!container.querySelector(".lr2-px"), "no price on the row");
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 0, activity: { volume: { window: "24h", text: null, label: "24h volume unavailable" } } }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const quiet = (container.querySelector(".k-row-main")?.textContent ?? "").replace(/\s+/g, " ");
@@ -223,22 +227,37 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   await render([sparse]);
   assert.equal(container.querySelector(".tr-hold, .tr-liq"), null);
 
+  // The other window's move is also spoken in the first change cell (CSS shows it only once its own column hides);
+  // a missing or explained move is not repeated there.
+  const day = { text: "+5%", dir: "up" as const, say: "up 5% over 24 hours" };
+  await render([{ ...sparse, c2: day }]);
+  const echoes = [...container.querySelectorAll("[data-tr] .vh")].filter((el) => el.textContent === ", up 5% over 24 hours" && !el.closest(".tr-c2"));
+  assert.equal(echoes.length, 1);
+  await render([{ ...sparse, c2: { ...day, note: "Launched less than 24 hours ago" } }]);
+  assert.doesNotMatch(container.querySelector('[data-tr]')?.textContent ?? "", /up 5% over 24 hours/);
+
   await render([sparse, confirmedZero]);
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));
   assert.ok(container.querySelector('[role="columnheader"].tr-liq'));
   const holders = () => [...container.querySelectorAll('[role="cell"].tr-hold')].map((cell) => (
-    cell.getAttribute("aria-label") ?? cell.querySelector(".vh")?.textContent
+    cell.getAttribute("aria-label") ?? cell.querySelector(".vh")?.textContent ?? cell.textContent
   ));
   const liquidity = () => [...container.querySelectorAll('[role="cell"].tr-liq')].map((cell) => cell.textContent);
-  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
+  assert.deepEqual(holders(), ["", "0 holders"]);
   assert.deepEqual(liquidity(), ["", "$0"]);
+  // Optional figures leave their cells empty; required ones (price, change, market cap) keep the explained dash.
+  const sparseRow = container.querySelector("[data-tr]")!;
+  for (const optional of [".tr-vol", ".tr-hold", ".tr-tx"]) {
+    assert.equal(sparseRow.querySelector(`[role="cell"]${optional}`)?.textContent, "", optional);
+  }
+  assert.ok(sparseRow.querySelector('[role="cell"].tr-c2')?.textContent?.includes("\u2014"), "a missing change explains its gap");
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
     assert.equal(row.querySelectorAll('[role="cell"]').length, columns);
   }
 
   await render([sparse, confirmedZero], false);
-  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
+  assert.deepEqual(holders(), ["", "0 holders"]);
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 

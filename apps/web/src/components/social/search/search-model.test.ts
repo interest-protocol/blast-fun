@@ -188,6 +188,17 @@ test("R3-82: the Coins group: SUI first, three with nothing typed and five with 
   assert.deepEqual(pricedCoins(listedCoins("sui", []), [null]).map((coin) => [coin.price, coin.changePct]), [[null, null]]);
   // A falling coin keeps its sign.
   assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, -182)])[0]!.changePct, -1.82);
+  // A move that would read +0% is left out, as an unknown one is; the smallest that reads is kept.
+  assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, 0)])[0]!.changePct, null);
+  assert.equal(pricedCoins(listed, [history(KESTREL.presale_id, KESTREL.coin_type, null, 1)])[0]!.changePct, 0.01);
+});
+
+test("the suggested presales leave cancelled sales out; a typed term still finds them", () => {
+  const cancelled = { ...sale("Gone", "GONE"), phase: "cancelled" as const };
+  const answer: SocialSearchResponse = { query: "", presales: [sale("Live", "LIVE"), cancelled], people: [], as_of: AS_OF };
+  const names = (raw: string) => searchGroups(raw, answer, [], null).find((group) => group.id === "presales")?.rows.map((row) => row.kind === "presale" && row.presale.name);
+  assert.deepEqual(names(""), ["Live"]);
+  assert.deepEqual(names("g"), ["Live", "Gone"]);
 });
 
 test("R3-82: no-match copy: when a coin matches, no \"No coins, presales or people match\" line", () => {

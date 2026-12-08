@@ -13,7 +13,6 @@ export const TRENDING_SORT: LaneFilterGroup = {
   options: [
     { value: "trending", label: "Trending" },
     { value: "gainers", label: "Gainers" },
-    { value: "volume", label: "Volume" },
     { value: "marketCap", label: "Market cap" },
     { value: "newest", label: "Newest" },
   ],
@@ -32,8 +31,8 @@ export type LaneFilterGroup = Readonly<{
   format?: (n: number, exact?: boolean) => string;
 }>;
 
-/** A lane's rows, and whether it offers the Known dev box. */
-export type LaneFilterSet = Readonly<{ known: boolean; groups: readonly LaneFilterGroup[] }>;
+/** A lane's chip rows. Every lane also has the Verified switch (`LaneChoice.known`). */
+export type LaneFilterSet = Readonly<{ groups: readonly LaneFilterGroup[] }>;
 
 /** Every row's first chip: the filter is off. */
 export const ANY = "any";
@@ -76,7 +75,6 @@ export function chipOptions(row: LaneFilterGroup, values: readonly string[]): re
 
 export const LANE_FILTERS: Readonly<Record<PhoneLane, LaneFilterSet>> = {
   new: {
-    known: true,
     groups: [
       group("win", "Launched within", [5, 15, 60, 1440], minutes),
       group("mcMin", "Market cap min", [5e3, 10e3, 25e3], usd),
@@ -86,7 +84,6 @@ export const LANE_FILTERS: Readonly<Record<PhoneLane, LaneFilterSet>> = {
     ],
   },
   graduating: {
-    known: false,
     groups: [
       group("prog", "Bonding progress min", [50, 75, 90], pct),
       group("mcMin", "Market cap min", [20e3, 35e3, 45e3], usd),
@@ -97,7 +94,6 @@ export const LANE_FILTERS: Readonly<Record<PhoneLane, LaneFilterSet>> = {
     ],
   },
   graduated: {
-    known: false,
     groups: [
       group("mcMin", "Market cap min", [75e3, 100e3, 150e3], usd),
       group("mcMax", "Market cap max", [100e3, 150e3, 250e3], usd),

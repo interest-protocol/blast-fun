@@ -4,7 +4,7 @@ import { encodeDiscoverShadow, readDiscoverShadow } from "./discover-shadow.ts";
 
 test("shadow frames measure UTF-8 bytes and refuse oversized public snapshots", () => {
   const snapshot = {
-    kind: "home_discover_1h" as const, revision: 1, clock_ms: 1, dex_clock_ms: null, market_checkpoint: 1, presale_checkpoint: 1, total: 1,
+    kind: "home_trending_1h" as const, revision: 1, clock_ms: 1, dex_clock_ms: null, market_checkpoint: 1, presale_checkpoint: 1, total: 1,
     rows: [{ key: "é", coin_type: `0x${"2".padStart(64, "0")}::sui::SUI`, symbol: "SUI", name: "Sui", icon_url: null, lifecycle: "migrated", venue: "cetus",
       score: 1, volume_source: "activity" as const, volume_below_cent: false, volume_usd: null, volume_complete: false,
       activity_events: 0, participants: 0, trade_scope: null, trades: null, traders: null }],

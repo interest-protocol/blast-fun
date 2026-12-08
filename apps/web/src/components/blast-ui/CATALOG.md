@@ -11,6 +11,16 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 ## Layer 2: components
 
+### AccountMenu
+
+[AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
+
+The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Invites, Settings ("Notifications, privacy, wallets"; it left the rail and the tab bar), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
+
 ### AvatarBall
 
 [kit/AvatarBall.tsx](kit/AvatarBall.tsx) · examples [kit/AvatarBall.example.tsx](kit/AvatarBall.example.tsx) · `/dev/ui#kit/AvatarBall`
@@ -400,7 +410,7 @@ A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pi
 
 [blocks/home/desktop/DesktopCoinRow.tsx](blocks/home/desktop/DesktopCoinRow.tsx) · examples [blocks/home/desktop/DesktopCoinRow.example.tsx](blocks/home/desktop/DesktopCoinRow.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinRow`
 
-A desktop Home lane row.
+A desktop Home lane row (`CoinRow`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -442,7 +452,7 @@ The desktop Home dock: the portfolio total with today's change and Deposit, With
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the logo, the live buy pill, then Launch and the account menu.
+The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -492,7 +502,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-Primary actions above, notifications and optional utilities below, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+The pink Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -509,9 +519,9 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-filters` | Filters popover (board) | desktop |
-| `desktop-filters-set` | Filters popover, a range and Verified set | desktop |
-| `desktop-filters-trending` | Filters popover on Trending: sort, three ranges | desktop |
+| `desktop-filters` | Filters popover on Following: Verified | desktop |
+| `desktop-filters-set` | Filters popover on Following, Verified set | desktop |
+| `desktop-filters-trending` | Filters popover on Trending: sort and ranges, a range set | desktop |
 | `desktop-sort` | Sort popover on its own button | desktop |
 | `desktop-search-typed` | Search field with a query | desktop |
 
@@ -522,8 +532,8 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
-| `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
+| `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Following has news | desktop |
+| `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
 | `desktop-tabs-order-changed` | Tabs popover, order changed | desktop |
@@ -535,6 +545,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
+| `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
@@ -587,7 +598,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -685,8 +696,9 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
-| `phone-ticker-none` | Ticker, no buy yet (holds its slot) | phone |
-| `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
+| `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
+| `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
 ### TrendingBar
@@ -849,7 +861,7 @@ The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the 
 
 [blocks/home/wallet/WalletDialog.tsx](blocks/home/wallet/WalletDialog.tsx) · examples [blocks/home/wallet/WalletDialog.example.tsx](blocks/home/wallet/WalletDialog.example.tsx) · `/dev/ui#blocks/home/wallet/WalletDialog`
 
-The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
+The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdraw and Bridge tabs, opened from the footer's funds buttons.
 
 | Example | Title | Frame |
 | --- | --- | --- |

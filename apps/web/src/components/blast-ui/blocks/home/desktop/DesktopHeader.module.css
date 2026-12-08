@@ -15,7 +15,7 @@
   }
 }
 
-[data-blast-ui] .actions {
+[data-blast-ui] .actions:global(.hd-r) {
   --header-action-height: 2.25rem;
   --header-gap: 0.5rem;
   gap: var(--header-gap);
@@ -32,11 +32,6 @@
 .account > span { display: grid; }
 .account > :only-child { grid-column: 2; }
 .account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
-
-[data-blast-ui] .launch {
-  inline-size: 7.5rem;
-  transform: none;
-}
 
 [data-blast-ui] .ball { transform: none; }
 

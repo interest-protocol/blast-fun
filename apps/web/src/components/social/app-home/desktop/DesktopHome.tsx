@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -23,11 +23,12 @@ import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/bloc
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
-import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import { LaneFiltersPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
+import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -39,10 +40,11 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
+import { WarmAccountSettingsContext } from "../../settings/use-account-settings-sync";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
@@ -54,7 +56,7 @@ import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { openWallet, WalletHost } from "../wallet";
-import { boardCoins, desktopBuyOf, hotkeyTarget, moveTab, shownRows, withRange } from "./desktop-home-model";
+import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
 import styles from "./DesktopHome.module.css";
@@ -67,8 +69,10 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
+/** The tabs with a list that grows: Launches, and the two with a tabs-row Filters. */
+type ListTab = "launches" | FilterTab;
 /** Show more presses per list tab, none at first. */
-const NO_PRESSES: Readonly<Record<FilterTab, number>> = { launches: 0, trending: 0, following: 0 };
+const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
@@ -99,6 +103,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const router = useRouter();
   const run = useShellActions();
   const viewer = useSocialViewer();
+  const warmSettings = useContext(WarmAccountSettingsContext);
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
@@ -121,18 +126,17 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
-  const toast = useToast();
   const logOut = () => {
     setMenuOpen(false);
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      toast(message, { tone: "error", titleContent: <DiagnosticText message={message} /> });
+      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
@@ -176,11 +180,26 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home.setTabFilter(list, next);
     setPresses((now) => ({ ...now, [list]: 0 }));
   };
-  const listing = (list: FilterTab): TabListing => ({
-    filter: filters[list],
+  const growing = (list: ListTab) => ({
     presses: presses[list],
     onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
   });
+  const listing = (list: FilterTab): TabListing => ({ filter: filters[list], ...growing(list) });
+  /**
+   * The tabs row's Filters slot. Trending and Following: their Filters. Launches as a list: empty
+   * (each lane's title has its own). Launches as a grid (one lane's cards, no titles): the chosen
+   * lane's own filters, the same ones its title opens. Posts: empty. An empty slot keeps its room.
+   */
+  const tabsRowFilters = () => {
+    if (tab === "trending" || tab === "following") {
+      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />;
+    }
+    if (tab !== "launches" || home.view !== "grid") return undefined;
+    const lane = home.lane;
+    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
+      onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
+      onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title={LANE_WORD[lane]} />;
+  };
   const pickTimeframe = (next: TrendingWindow) => {
     home.setTrendingWindow(next);
     setPresses((now) => ({ ...now, trending: 0 }));
@@ -188,29 +207,32 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} onSignIn={signIn}
           accountState={accountState}
           switchingWallet={switchingWallet}
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
-            onMenuOpenChange: setMenuOpen, onLogOut: logOut,
+            onMenuOpenChange: (open) => {
+              setMenuOpen(open);
+              if (open) warmSettings();
+            },
+            onLogOut: logOut,
           } : null}
         />
       </div>
       <main className={`gut ${styles.gut}`}>
         <h1 className="vh">Home</h1>
-        <section aria-label="Lists" className={styles.lists}>
+        <section aria-label="Lists" className={styles.lists} data-lane-switch={tab === "launches" && home.view === "grid" ? "" : undefined}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
-              filters={tab === "posts" ? undefined
-                : <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />}
+              filters={tabsRowFilters()}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
@@ -231,7 +253,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
                   : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} tradeHistory={tradeHistory} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel tradeHistory={tradeHistory} {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
@@ -290,6 +312,16 @@ type HomeKeysInput = Readonly<{
   onSwap: () => void;
   onHelp: () => void;
 }>;
+
+/**
+ * Open state that belongs to the slot it opened in: a new slot (tab, view or lane) closes it, so a
+ * popover that unmounted while open never reopens by itself on a later visit.
+ */
+function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] {
+  const [openIn, setOpenIn] = useState<string | null>(null);
+  if (openIn !== null && openIn !== slot) setOpenIn(null);
+  return [openIn === slot, (open: boolean) => setOpenIn(open ? slot : null)] as const;
+}
 
 /**
  * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
@@ -363,8 +395,9 @@ function useTradedRefresh(): () => void {
 type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
 
 /**
- * The tabs row's Filters on every list: market cap and volume ranges, Verified (not on Trending,
- * whose rows are all Blast's own), and Trending's sort. Liquidity stays out: no read carries it.
+ * The tabs row's Filters. Trending: its sort, then market cap and volume ranges (Liquidity stays out:
+ * no read carries it). Following: Verified only, as on the phone; its list is short enough that a
+ * range would only hide coins. Launches' lanes have their own (`tabsRowFilters`).
  */
 function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
   tab: FilterTab;
@@ -379,11 +412,11 @@ function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange
     onOpenChange, open, values: filter.ranges,
     onRangeChange: (id: string, end: "min" | "max", text: string) => onChange(withRange(filter, id, end, text)),
   } as const;
-  if (tab !== "trending") {
+  if (tab === "following") {
     return <DesktopFilterPopover {...shared} onReset={() => onChange(NO_TAB_FILTER)} onVerifiedOnlyChange={(on) => onChange({ ...filter, verified: on })}
-      ranges={HOME_RANGES} verifiedOnly={filter.verified} />;
+      ranges={[]} verifiedOnly={filter.verified} />;
   }
   const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
-  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe).filter((range) => range.id !== "liq")}
+  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe)}
     onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
 }

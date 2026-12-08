@@ -4,6 +4,9 @@ import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
+/** The row figures that can stand out in their lane; each one true is drawn pink. */
+export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
+
 /**
  * One coin as the desktop Home draws it. The field names match the phone blocks, so the screen
  * feeds both from one mapper; `address` is the full coin type the copy control writes.
@@ -47,6 +50,8 @@ export type DesktopCoin = Readonly<{
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
   activity?: CoinActivityView;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
 }>;
 
 /**
@@ -64,6 +69,8 @@ export type QuickBuySetting = Readonly<{
   enough: boolean;
   /** What the wallet does hold, as shown ("0.09"); absent while the balance is unknown. */
   held?: string | null;
+  /** True when a press signs a trade, so it waits for the signing wallet; a presale join opens its sheet and never waits. */
+  signs: boolean;
 }>;
 
 /** A trade that just landed on a coin, shown once as a bubble when `id` changes. */
@@ -130,12 +137,10 @@ export function shownCount(text: string | null | undefined): text is string {
 
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
-  const { volume, recentVolume, dexSwaps, tradeSides, liquidity } = activity;
+  const { volume, tradeSides, liquidity } = activity;
   const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
   return [
     shownCount(volume.text) ? volume.label : null,
-    recentVolume?.label,
-    shownCount(dexSwaps?.text) ? dexSwaps!.label : null,
     sides?.label,
     shownCount(liquidity?.text) ? liquidity!.label : null,
   ].filter((label): label is string => Boolean(label));

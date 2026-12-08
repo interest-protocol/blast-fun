@@ -120,7 +120,8 @@ test("Settings offers unlink only for Slush on an active account", () => {
 
 test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error offers a retry; device settings stay usable", () => {
   const loading = view({ mode: "loading", settings: null });
-  assert.match(loading, /^<div aria-busy="true" class="set" data-shell-aside="settings" data-surface="">/);
+  assert.doesNotMatch(loading, /^<div aria-busy/);
+  assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Celebrations", "true"], ["Buy alerts from people you follow", "true"]]);
   assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 10);
@@ -129,6 +130,18 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button type="button"[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);
   assert.match(error, /Log out @kaimoreno/);
+});
+
+test("persisted settings appear independently of wallet balances, and known wallets are available during the Settings read", () => {
+  const accountKnown = view({ mode: "loading", settings: null, accountReady: true });
+  assert.doesNotMatch(accountKnown, /aria-label="Confirm Blast mode trades"/);
+  assert.match(accountKnown, /aria-label="Copy Blast wallet address"/);
+  assert.match(accountKnown, /aria-label="Log out @kaimoreno"[^>]*type="button"/);
+  assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
+
+  const settingsReady = view({ holdCoins: "pending", settings: { ...SETTINGS, blast_mode_confirm_actions: true } });
+  assert.match(settingsReady, /aria-checked="true" aria-label="Confirm Blast mode trades" class="switch" role="switch"/);
+  assert.match(settingsReady, /<span aria-hidden="true" class="skeleton fieldSize"/);
 });
 
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {

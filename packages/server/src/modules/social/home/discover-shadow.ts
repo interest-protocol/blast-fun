@@ -28,7 +28,8 @@ export async function readDiscoverRankSource(
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
-  const query = { ...HOME_DEFAULT_QUERY, window, presales: true };
+  // Trending's order: the window's dollars first (`homeOrder("trending")`), the same for Blast and outside coins.
+  const query = { ...HOME_DEFAULT_QUERY, window, sort: "trending" as const, presales: true };
   const base = sharedBase ?? await readHomeDiscoverBase(db, window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeCurve: true,

@@ -80,6 +80,7 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
   return {
     id,
     expiresAt,
+    atMs,
     who: { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
     verb: side === "sell" ? "sold" : "bought",
     amount,
@@ -156,6 +157,11 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
   };
 }
 
+/** A press on this route signs a trade (a presale join only opens its sheet), so it waits for the signing wallet. */
+export function buySigns(route: HomeBuyRoute): boolean {
+  return route !== "join";
+}
+
 /** What one row's ⚡ does and shows: the route, the trade it starts, and its pill (null: no ⚡). */
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
@@ -185,15 +191,18 @@ export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, tradin
   const enough = held === undefined || want === null || BigInt(held) >= want;
   return {
     route, action, pay: spend.pay, amount: spend.amount,
-    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay) },
+    pill: { amount: spend.amount, coin: PAY_COIN[spend.pay], enough, held: held === undefined ? null : heldText(held, spend.pay), signs: buySigns(route) },
   };
 }
 
-/** The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move. */
+/**
+ * The Filters sheet's Sort by chips, as the Home read orders them; Gainers sorts the read by its move.
+ * Trending is the window's dollars ("trending means volume"): the one figure every coin has, Blast or
+ * outside, so the Volume column explains each row's place. A saved "volume" choice reads as Trending.
+ */
 export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
-  trending: "relevant",
-  gainers: "relevant",
-  volume: "trending",
+  trending: "trending",
+  gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
 };

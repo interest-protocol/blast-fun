@@ -16,6 +16,7 @@ import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/De
 import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
@@ -56,7 +57,8 @@ export function laneFilterOf(column: AppHomeColumn, choice: LaneChoice): Desktop
     mcMin: mcMin === undefined ? undefined : capText(mcMin),
     mcMax: mcMax === undefined ? undefined : capText(mcMax),
   };
-  if (column === "new") Object.assign(filter, { age: chip(choice, "win"), knownDev: choice.known || undefined });
+  filter.verified = choice.known || undefined;
+  if (column === "new") filter.age = chip(choice, "win");
   if (column === "graduating") filter.progress = chip(choice, "prog");
   if (column === "graduated") filter.lastTrade = last === undefined ? undefined : Math.max(1, Math.round(last / 60));
   return Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined)) as DesktopLaneFilter;
@@ -77,7 +79,7 @@ export function laneChoiceOf(column: AppHomeColumn, filter: DesktopLaneFilter): 
   if (column === "new") put("win", filter.age);
   if (column === "graduating") put("prog", filter.progress);
   if (column === "graduated") put("last", filter.lastTrade === undefined ? undefined : filter.lastTrade * 60);
-  return { rows, known: column === "new" && filter.knownDev === true };
+  return { rows, known: filter.verified === true };
 }
 
 /**
@@ -138,25 +140,24 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
   return SHOW_MORE[tab].first + presses * SHOW_MORE[tab].step;
 }
 
-/** A Trending column the table sorts by, and which way; null keeps the read's order. */
-export type TableSort = Readonly<{ key: string; asc: boolean }> | null;
+/**
+ * The Trending table's headers that are also a sort chip: the window's change is Gainers, Volume is
+ * Trending (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only.
+ * A header and its chip are one control: either one picks the sort. Trending and Market cap read that
+ * order from the server; Gainers reads Trending's order and ranks it by the window's move in the
+ * browser (the read has no gainers order).
+ */
+export const HEADER_SORTS = { c1: "gainers", vol: "trending", mc: "marketCap" } as const satisfies Partial<Record<TrendingColumn, string>>;
+export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
-/** A header press: highest first, then lowest first, then the read's order again (the board's). */
-export function nextTableSort(now: TableSort, key: string): TableSort {
-  if (now?.key !== key) return { key, asc: false };
-  return now.asc ? null : { key, asc: true };
+/** The header the chosen sort shows on, highest first; null for a chip-only sort (Newest). */
+export function headerOfSort(sort: string): HeaderSortColumn | null {
+  return (Object.keys(HEADER_SORTS) as HeaderSortColumn[]).find((key) => HEADER_SORTS[key] === sort) ?? null;
 }
 
-/** Rows by one figure, unknown figures last either way; ties keep the read's order. */
-export function sortByFigure<T>(rows: readonly T[], sort: TableSort, figure: (row: T, key: string) => number | null): readonly T[] {
-  if (!sort) return rows;
-  const sign = sort.asc ? 1 : -1;
-  return rows.toSorted((a, b) => {
-    const x = figure(a, sort.key);
-    const y = figure(b, sort.key);
-    if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
-    return (x - y) * sign;
-  });
+/** A header press: its sort, or back to Trending (the Volume header) when that sort is already on. */
+export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
+  return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
 }
 
 /** What a key press runs on Home. */

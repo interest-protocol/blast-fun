@@ -4,7 +4,7 @@ import { diagnosticMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 
 import { createElement, useCallback, useEffect, useRef } from "react";
 
-import { markSoundSaved, soundChangeMark, useFeelSound } from "#web/components/blast-feel/index.ts";
+import { markSoundSaved, startSoundSave, useFeelSound } from "#web/components/blast-feel/index.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -26,6 +26,8 @@ export function soundSaveFailureMessage(on: boolean, diagnostic: ErrorDiagnostic
 /** The last sound save in flight: each waits for the one before, so the server sees them in the reader's order. */
 let saves: Promise<unknown> = Promise.resolve();
 const SOUND_SAVE_TOAST = "sound-save";
+/** The header switch's flips on this page, so a failed save warns only while it is still the latest flip. */
+let flips = 0;
 
 /**
  * Keeps a sound choice on the signed-in account (`PUT /api/social/me/settings
@@ -39,11 +41,16 @@ const SOUND_SAVE_TOAST = "sound-save";
  * device's choice is no longer pending (`markSoundSaved`).
  */
 export function saveAccountSound(getAccessToken: TokenSource, on: boolean, fetch?: typeof globalThis.fetch): Promise<string | null> {
+  const answered = startSoundSave();
   const saved = saves.then(async () => {
-    const result: ApiResult<unknown> = await saveSettings(fetch ? { getAccessToken, fetch } : { getAccessToken }, { sound: on });
-    if (result.status !== "ok") return soundSaveFailureMessage(on, result);
-    markSoundSaved(on);
-    return null;
+    try {
+      const result: ApiResult<unknown> = await saveSettings(fetch ? { getAccessToken, fetch } : { getAccessToken }, { sound: on });
+      if (result.status !== "ok") return soundSaveFailureMessage(on, result);
+      markSoundSaved(on);
+      return null;
+    } finally {
+      answered();
+    }
   });
   saves = saved.catch(() => undefined);
   return saved;
@@ -93,13 +100,14 @@ export function useSoundSwitch(): (on: boolean) => void {
   return useCallback(
     (on: boolean) => {
       setSoundEnabled(on);
-      const change = soundChangeMark();
+      flips += 1;
+      const change = flips;
       dismissToast(SOUND_SAVE_TOAST);
       const { signedIn, hasAccount, getAccessToken } = latest.current;
       if (!signedIn || !hasAccount || !getAccessToken) return;
       void saveAccountSound(getAccessToken, on).then((message) => {
         if (message) {
-          if (change !== soundChangeMark()) return;
+          if (change !== flips) return;
           toast(message, {
             id: SOUND_SAVE_TOAST,
             tone: "error",

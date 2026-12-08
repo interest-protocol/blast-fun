@@ -224,6 +224,12 @@ test("orders are total and deterministic; paging skips the cursor's position and
   // Trending: the window's dollars first (one wallet's $900 outranks four people's $0), breadth next.
   const whale = rankable("w", { score: 13, inputs: { breadth: 1, activity: 3, recency: 0, volume: 900 }, latestMs: 50 });
   assert.deepEqual([a, whale, c].sort(homeOrder("trending")).map((row) => row.coinType), ["w", "a", "c"]);
+  // Trending's default (2026-12-08): an outside coin's $85K in its tracked pool leads a Blast coin's $151 from 3 people,
+  // though only Blast coins have counted participants; Relevant put the $151 coin first.
+  const outside = rankable("deep", { score: 1_500, inputs: { breadth: 0, activity: 0, recency: 0, volume: 85_493 }, latestMs: null });
+  const blast = rankable("nogas", { score: 4_515, inputs: { breadth: 3, activity: 3, recency: 2, volume: 151 }, latestMs: 900 });
+  assert.deepEqual([blast, outside].sort(homeOrder("relevant")).map((row) => row.coinType), ["nogas", "deep"]);
+  assert.deepEqual([blast, outside].sort(homeOrder("trending")).map((row) => row.coinType), ["deep", "nogas"]);
   const first = pageOf([a, b, c, d, e], "relevant", null, 2);
   assert.deepEqual(first.page.map((row) => row.coinType), ["b", "a"]);
   assert.ok(first.nextCursor);

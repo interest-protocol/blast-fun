@@ -218,12 +218,12 @@ test("Home volume distinguishes partial USD, unknown USD and confirmed zero in t
   const followed = { ...tracked, scope: "followed" as const };
   for (const [volume, activity, text, label] of [
     [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "$0.0439", "24h volume: $0.0439"],
-    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0438+", "24h volume: $0.0438 (partial)"],
+    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0438", "24h volume: $0.0438 (priced subtotal)"],
     [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
     [{ ...zero, venues: { cetus: zero, bluefin: zero } }, coin.activity, "$0", "24h volume: $0"],
     [undefined, coin.activity, "—", "24h volume unavailable"],
-    [undefined, tracked, "$1.2K+", "24h volume: $1.2K (partial, tracked trades)"],
-    [undefined, followed, "$1.2K+", "24h volume: $1.2K (partial, followed trades)"],
+    [undefined, tracked, "$1.2K", "24h volume: $1.2K (priced tracked trades)"],
+    [undefined, followed, "$1.2K", "24h volume: $1.2K (priced followed trades)"],
     [undefined, { ...followed, bought: [{ ...trade, usd_complete: true }] }, "$1.2K", "24h volume: $1.2K (followed trades)"],
     [undefined, { ...tracked, bought: [{ ...trade, usd: null }] }, "—", "24h volume unavailable"],
   ] satisfies readonly [HomeCoin["dex_volume"], HomeCoin["activity"], string, string][]) {
@@ -470,12 +470,12 @@ test("Buy picks the coin's own way in: its curve, its open sale, or the swap onc
 });
 
 test("only the first ten unfiltered public Trending rows for supported windows subscribe", () => {
-  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, presales: true, window: "1h" };
+  const pilot: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", presales: true, window: "1h" };
   assert.ok(isHomeRankQuery(pilot));
   assert.ok(isHomeRankQuery({ ...pilot, window: "24h" }));
   for (const change of [
     { window: "5m" }, { window: "6h" }, { presales: false }, { limit: 5 }, { page: 2 }, { cursor: "cursor" },
-    { stage: "almost" }, { sort: "trending" }, { minParticipants: 1 }, { age: "24h" },
+    { stage: "almost" }, { sort: "relevant" }, { minParticipants: 1 }, { age: "24h" },
     { tradable: true }, { knownDeployer: true }, { ranked: true },
   ] satisfies Partial<HomeQuery>[]) assert.equal(isHomeRankQuery({ ...pilot, ...change }), false);
 });
@@ -527,10 +527,10 @@ test("Home desktop Trending adopts socket order and rejects an out-of-date trade
     activity_events: 7, participants: 3, trade_scope: "cetus_bluefin", trades: 1, traders: null,
   });
   const frame = {
-    kind: "home_discover_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
+    kind: "home_trending_24h", revision: 1, rows: [rank(second), { ...rank(first), venue: "bluefin" }, rank(third)], total: 3,
     clock_ms: 20, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2,
   };
-  const wrongWindow = { ...frame, kind: "home_discover_1h", revision: 50, rows: [rank(third)], total: 1 };
+  const wrongWindow = { ...frame, kind: "home_trending_1h", revision: 50, rows: [rank(third)], total: 1 };
   await act(() => {
     socket.emit("hint", { type: "hello", home_rank: true, set: true, provenance: {
       network: "mainnet", deployment_fingerprint: null, checkpoint: 2, timestamp_ms: 20, observed_ms: 20, lag_ms: 0,
@@ -587,10 +587,10 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
   const wal = INDEXED_POOL_COINS.find((poolCoin) => poolCoin.symbol === "WAL")!;
   const entrant = { ...coin, coin_type: wal.coinType, symbol: wal.symbol };
   const page: HomeCoinsPage = { coins: [first], page: 1, pages: 1, total: 1, next_cursor: null, window: "1h", clock_ms: 100, as_of: { checkpoint: 1, timestamp_ms: 10, lag_ms: 0 } };
-  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, window: "1h", presales: true };
+  const query: HomeQuery = { ...HOME_DEFAULT_QUERY, sort: "trending", window: "1h", presales: true };
   const noop = () => {};
   const freshness = { name: "test", subscribe: () => noop };
-  const props: ListProps = { source: "discover", sort: "relevant", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
+  const props: ListProps = { source: "discover", sort: "trending", window: "1h", nowMs: 10, trading: true, streamPrices: true, page: 1, rows: 10, onPage: noop, onRows: noop };
   await act(() => root.render(<AppRouterContext value={router}><QueryProvider client={client}>
     <DiscoverList freshness={freshness} initial={page} props={props} query={query} />
   </QueryProvider></AppRouterContext>));
@@ -608,7 +608,7 @@ test("Home applies full rank snapshots on its existing socket, holding order thr
     icon_url: null, score: 1, volume_usd: trades === null ? null : "12", volume_complete: trades !== null, volume_below_cent: false, volume_source: "dex_volume",
     activity_events: 7, participants: 3, trade_scope: trades === null ? null : "cetus_bluefin", trades, traders: trades === 0 ? 0 : null,
   });
-  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_discover_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
+  const snapshot = (revision: number, rows: HomeRankRow[]): HomeRankSnapshot => ({ kind: "home_trending_1h", revision, rows, total: rows.length, clock_ms: 20 + revision, dex_clock_ms: 20, presale_checkpoint: 2, market_checkpoint: 2 });
   const rows = () => Array.from(host.querySelectorAll<HTMLElement>("[data-list-row]")).map(r => r.dataset.listRow);
   const accessibleCount = () => host.querySelector('p[aria-live="off"]')?.textContent;
   const find = (key: string) => host.querySelector<HTMLElement>(`[data-list-row="${key}"]`)!;

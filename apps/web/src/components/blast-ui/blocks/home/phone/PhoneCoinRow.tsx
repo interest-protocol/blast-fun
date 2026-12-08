@@ -58,7 +58,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
       {quickBuy ? (
-        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
+        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
           }} />
@@ -86,7 +86,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
           {coin.verified ? <VerifiedMark /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders}
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout}
           lead={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
@@ -113,7 +113,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
-        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} />
+        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} standout={coin.standout} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
@@ -140,8 +140,9 @@ function useFigures(coin: PhoneCoin) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
-    marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
-    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? styles.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

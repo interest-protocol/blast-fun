@@ -6,7 +6,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { DotsIcon, HelmetMark, MoonIcon, SunIcon } from "../../../Icons.tsx";
-import { BellIcon } from "../../../kit/icons.tsx";
+import { BellIcon, PlusIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -20,7 +20,7 @@ type RailItemBase = Readonly<{
   id: string;
   /** One word: the name beside the icon in the open rail, and the accessible name ("Home", "Swap"). */
   label: string;
-  /** A 24 px line icon; the rail draws it at 20 px. */
+  /** A 24 px line icon; the rail draws it at 18 px. */
   icon: ReactNode;
   /** The key chip beside the name in the open rail ("S"). */
   hotkey?: string;
@@ -33,6 +33,8 @@ export type DesktopRailItem = RailItemBase & (Readonly<{ href: string }> | Reado
 export type DesktopRailMoreItem = Readonly<{ label: string; href: string; icon: ReactNode; external?: boolean }>;
 
 export type DesktopRailProps = Readonly<{
+  /** Launch: the rail's one pink action, under the helmet. Null leaves it out. */
+  launch: Readonly<{ href: string; hotkey?: string }> | null;
   /** The top group, in display order. */
   items: readonly DesktopRailItem[];
   /** The item for the current page: filled, pink icon, `aria-current="page"`. */
@@ -59,10 +61,11 @@ export type DesktopRailProps = Readonly<{
 }>;
 
 /**
- * Primary actions above, notifications and optional utilities below, on a flush 64 px strip that
- * opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+ * The pink Launch under the helmet, then the primary actions, with notifications and optional
+ * utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key
+ * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
+export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   const railOpen = useRailOpen();
@@ -73,6 +76,13 @@ export function DesktopRail({ items, active, more, moreOpen, onMoreOpenChange, f
           <HelmetMark className={styles.logo} />
           <Name>Blast</Name>
         </Link>
+        {launch ? (
+          // `data-header-launch` marks the Home board as painted (AppShell hands its header over on it).
+          <Link aria-keyshortcuts={launch.hotkey} aria-label="Launch" className={clsx("nav press", styles.nav, styles.launch)} data-header-launch="" href={launch.href} prefetch>
+            <PlusIcon />
+            <Name hotkey={launch.hotkey}>Launch</Name>
+          </Link>
+        ) : null}
         <div className={clsx("rail-navs", styles.navs)}>
           {items.map((item) => (
             <RailItem active={item.id === active} item={item} key={item.id} />
