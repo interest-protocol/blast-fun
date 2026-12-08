@@ -7,6 +7,7 @@ import {
   homeActivitySchema,
   homeCoinSchema,
   homeCoinsPageSchema,
+  homeRecentVolumeSchema,
   homeCoinsByIdsSchema,
   homeThreadPageSchema,
   homeTraderCoinSchema,
@@ -52,7 +53,7 @@ const coin = homeCoinSchema.extend({
   activity,
 });
 export const homeCoinsPageReadSchema = homeCoinsPageSchema.extend({
-  coins: z.array(coin).max(50),
+  coins: z.array(coin.extend({ volume_5m: homeRecentVolumeSchema.optional() })).max(50),
 });
 export const homeCoinsByIdsReadSchema = homeCoinsByIdsSchema.extend({
   coins: z.array(coin).max(50),

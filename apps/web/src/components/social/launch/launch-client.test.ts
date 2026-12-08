@@ -4,8 +4,9 @@ import { Transaction } from "@mysten/sui/transactions";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
-import { fetchLatestLaunchDraftId, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
+import { fetchLatestLaunchDraft, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
+import { readLatestLaunchDraft } from "#web/lib/backend-api/latest-launch-draft.ts";
 
 const id = "00000000-0000-4000-8000-000000000101";
 const address = `0x${"a".repeat(64)}`;
@@ -21,6 +22,9 @@ const draft = {
   published_launch_id: null, issues: [{ section: "coin", path: "name", message: "Add a name" }], rules,
 };
 const api = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async () => Response.json(body) });
+const legacyList = { drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] };
+const listUrl = "https://dev.blast.test/api/social/me/launches?creator_fee_recipient=1";
+const resumeUrl = `${listUrl}&resume=true`;
 
 test("launch reads accept unfinished stored drafts and reject malformed nested rules", async () => {
   const result = await fetchLaunchDraft(api(draft), id);
@@ -28,10 +32,114 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   if (result.status === "ok") assert.deepEqual(result.body, draft);
   const bad = await fetchLaunchDraft(api({ ...draft, rules: { ...rules, creation_fee: 1 } }), id);
   assert.equal(bad.status, "error");
-  const latest = await fetchLatestLaunchDraftId(api({ drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] }));
-  assert.equal(latest.status, "ok");
-  if (latest.status === "ok") assert.equal(latest.body, id);
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
+});
+
+test("Launch resumes a versioned draft in one browser request against the legacy backend", async () => {
+  const browserPaths: string[] = [];
+  const upstreamPaths: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(new URL(String(input), resumeUrl), init);
+    browserPaths.push(request.url);
+    request.headers.set("cookie", "blast_session=test");
+    request.headers.set("if-none-match", '"composed"');
+    return readLatestLaunchDraft(request, async (incoming) => {
+      upstreamPaths.push(incoming.url);
+      assert.equal(incoming.headers.get("authorization"), "Bearer token");
+      assert.equal(incoming.headers.get("cookie"), "blast_session=test");
+      assert.equal(incoming.headers.has("if-none-match"), false);
+      return Response.json(upstreamPaths.length === 1 ? legacyList : draft);
+    });
+  };
+  const result = await fetchLatestLaunchDraft({ ...api(null), fetch });
+  assert.deepEqual(result, { status: "ok", body: draft, httpStatus: 200 });
+  assert.deepEqual(browserPaths, [resumeUrl]);
+  assert.deepEqual(upstreamPaths, [listUrl, `https://dev.blast.test/api/social/me/launches/${id}?creator_fee_recipient=1`]);
+});
+
+test("a rolling deploy can still load the draft through the old web adapter", async () => {
+  const paths: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    paths.push(String(input));
+    return Response.json(paths.length === 1 ? legacyList : draft);
+  };
+  const result = await fetchLatestLaunchDraft({ ...api(null), fetch });
+  assert.deepEqual(result, { status: "ok", body: draft, httpStatus: 200 });
+  assert.equal(paths.length, 2);
+});
+
+test("the launch adapter preserves refusals and only an authenticated empty result starts fresh", async () => {
+  let emptyCalls = 0;
+  const empty = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
+    emptyCalls++;
+    return Response.json({ drafts: [] });
+  });
+  assert.equal(emptyCalls, 1);
+  assert.equal(empty.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await empty.json(), { draft: null });
+  for (const [status, code] of [[401, "unauthorized"], [403, "forbidden"], [429, "rate_limited"]] as const) {
+    const refusal = Response.json({ error: { code } }, { status, headers: { "Retry-After": "9", "X-Request-ID": "refusal-trace", "CDN-Cache-Control": "public, max-age=60" } });
+    let calls = 0;
+    const output = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
+      calls++;
+      return refusal;
+    });
+    assert.equal(calls, 1);
+    assert.equal(output.status, status);
+    assert.equal(output.headers.get("cache-control"), "private, no-store");
+    assert.equal(output.headers.has("cdn-cache-control"), false);
+    assert.equal(output.headers.get("retry-after"), "9");
+    assert.equal(output.headers.get("x-request-id"), "refusal-trace");
+    assert.deepEqual(await output.json(), { error: { code } });
+  }
+  const bad = await readLatestLaunchDraft(new Request(resumeUrl), async () => Response.json({ drafts: [{ draft_id: "../settings" }] }));
+  assert.equal(bad.status, 502);
+  assert.deepEqual(await bad.json(), { error: { code: "invalid_response" } });
+});
+
+test("a failed or aborted legacy detail read never creates a fresh launch", async () => {
+  const controller = new AbortController();
+  const canceled = new Request(resumeUrl, { signal: controller.signal });
+  let calls = 0;
+  const aborted = await readLatestLaunchDraft(canceled, async () => {
+    calls++;
+    controller.abort();
+    return Response.json(legacyList);
+  });
+  assert.equal(calls, 1);
+  assert.equal(aborted.status, 503);
+
+  const missing = Response.json({ error: { code: "not_found" } }, { status: 404, headers: { "X-Request-ID": "detail-trace" } });
+  const result = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) =>
+    incoming.url === listUrl ? Response.json(legacyList) : missing);
+  assert.equal(result.status, 404);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await result.json(), { error: { code: "not_found" } });
+  assert.equal(result.headers.get("x-request-id"), "detail-trace");
+});
+
+test("an interrupted body or canceled empty reply remains unavailable", async () => {
+  const controller = new AbortController();
+  const canceledEmpty = await readLatestLaunchDraft(new Request(resumeUrl, { signal: controller.signal }), async () => {
+    controller.abort();
+    return Response.json({ drafts: [] });
+  });
+
+  const interruptedBody = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) => {
+    if (incoming.url === listUrl) return Response.json(legacyList);
+    const body = new ReadableStream({
+      start(stream) { stream.error(new DOMException("Interrupted", "AbortError")); },
+    });
+    return new Response(body, { headers: { "X-Request-ID": "detail-trace" } });
+  });
+
+  for (const result of [canceledEmpty, interruptedBody]) {
+    assert.equal(result.status, 503);
+    assert.equal(result.headers.get("cache-control"), "private, no-store");
+    assert.equal(result.headers.get("retry-after"), "5");
+    assert.deepEqual(await result.json(), { error: { code: "service_unavailable" } });
+  }
+  assert.equal(interruptedBody.headers.get("x-request-id"), "detail-trace");
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
