@@ -21,8 +21,9 @@ function Trades({ rows }: Readonly<{ rows: readonly Row[] }>) {
 
 async function render(t: test.TestContext, rows: readonly Row[]) {
   const container = dom.document.createElement("div");
+  dom.document.body.append(container);
   const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); });
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<Trades rows={rows} />));
   return container;
 }
@@ -30,13 +31,15 @@ async function render(t: test.TestContext, rows: readonly Row[]) {
 test("a coin whose recent trades are all under $1 says so and shows them in one tap", async (t) => {
   // Two $0.21 buys, as a quiet DEX coin trades.
   const container = await render(t, [{ position: "2", usd: "0.21" }, { position: "1", usd: "0.21" }]);
-  assert.match(container.textContent ?? "", /Recent trades are all under \$1/);
+  assert.match(container.textContent ?? "", /These trades are all under \$1/);
   assert.doesNotMatch(container.textContent ?? "", /No trades match this filter/);
   const show = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show small trades");
   assert.ok(show);
   await act(async () => show.click());
   assert.equal(container.querySelectorAll("li").length, 2);
-  assert.equal(container.querySelector('button[role="switch"]')?.getAttribute("aria-checked"), "false");
+  const filter = container.querySelector('button[role="switch"]');
+  assert.equal(filter?.getAttribute("aria-checked"), "false");
+  assert.equal(dom.document.activeElement, filter, "focus moves to the filter, not the page body");
 });
 
 test("tiny trades the list never shows leave the plain empty state, with nothing to show", async (t) => {

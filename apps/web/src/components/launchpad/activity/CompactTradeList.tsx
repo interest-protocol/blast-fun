@@ -103,7 +103,7 @@ export function useTradeVisibility<Row extends { position: string }>(
   return {
     rows: visibleRows,
     /** The switch hides every loaded trade: the list has trades, all of them under $1. */
-    onlySmall: hideSmallTrades && visibleRows.length === 0 && rows.some((row) => !isUnder(row, tradeFloor(false))),
+    onlySmall: hideSmallTrades && visibleRows.length === 0 && (availableRows ?? rows).some((row) => !isUnder(row, tradeFloor(false))),
     held: heldRows !== null,
     holdRows,
     hideSmallTrades,
@@ -128,6 +128,7 @@ export function CompactTradeList<Row extends { position: string }>({
 }>) {
   const { rows: visibleRows, onlySmall, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
   const list = useRef<HTMLOListElement>(null);
+  const filterSwitch = useRef<HTMLButtonElement>(null);
   const keyboardFocus = useRef(false);
   const openInspectors = useRef(0);
   const updateHold = useCallback((active: boolean) => {
@@ -146,7 +147,7 @@ export function CompactTradeList<Row extends { position: string }>({
     ? [...visibleRows, leaving]
     : visibleRows;
   return <>
-    <SmallTradeSwitch checked={hideSmallTrades} onCheckedChange={changeFilter} />
+    <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     {visibleRows.length ? (
       <TradeInspectContext value={onInspect}>
         <div className={styles.tradeViewport}>
@@ -168,7 +169,11 @@ export function CompactTradeList<Row extends { position: string }>({
         </div>
       </TradeInspectContext>
     ) : onlySmall
-      ? <EmptyState compact title="Recent trades are all under $1" action={<Button size="sm" onClick={() => changeFilter(false)}>Show small trades</Button>} />
+      ? <EmptyState compact title="These trades are all under $1" action={<Button size="sm" onClick={() => {
+        // The button leaves with the empty state; focus stays on the filter it just turned off.
+        filterSwitch.current?.focus();
+        changeFilter(false);
+      }}>Show small trades</Button>} />
       : <EmptyState compact title="No trades match this filter" />}
   </>;
 }
