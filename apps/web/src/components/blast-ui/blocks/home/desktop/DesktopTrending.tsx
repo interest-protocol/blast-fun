@@ -85,7 +85,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     { key: "price", label: "Price", cls: "" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: "Chart 24h", cls: " tr-sp" },
+    { key: null, label: "Chart", cls: " tr-sp" },
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
     ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
