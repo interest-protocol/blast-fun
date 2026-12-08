@@ -446,7 +446,7 @@ export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array
 export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
   const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
   const rowStats = frames.map(encodeLaneFrame);
-  const recentVolume = frames.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "dw")
+  const recentVolume = frames.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "nt") || hasLaneField(frame, "dw")
     ? encodeLaneFrame(withLaneStats(frame, withoutRowStats)) : rowStats[index]!);
   const holderBaseline = frames.map((frame, index) => hasLaneField(frame, "rv")
     ? encodeLaneFrame(withLaneStats(frame, withoutRecentVolume)) : recentVolume[index]!);
@@ -458,7 +458,7 @@ export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: H
   };
 }
 
-function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "dw"): boolean {
+function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "nt" | "dw"): boolean {
   return frame.add?.some((coin) => coin.s[field] !== undefined) === true ||
     frame.stat?.some((stat) => stat[field] !== undefined) === true;
 }
