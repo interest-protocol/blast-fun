@@ -103,17 +103,19 @@ type KitToastOptions = Readonly<{
   duration?: number;
   /** The phone toast. Defaults to whether the viewport is phone-wide when it fires. */
   lg?: boolean;
+  position?: "top-center";
 }>;
 
 /**
  * Fires one kit toast into {@link KitToaster}. Returns sonner's id, for
  * `toast.dismiss(id)` from `sonner`.
  */
-export function kitToast(content: KitToastContent, { id, duration = LIFE_MS, lg = window.matchMedia(PHONE).matches }: KitToastOptions = {}) {
+export function kitToast(content: KitToastContent, { id, duration = LIFE_MS, lg = window.matchMedia(PHONE).matches, position }: KitToastOptions = {}) {
   return toast.custom((toastId) => <KitToastView {...content} lg={lg} onAction={() => toast.dismiss(toastId)} />, {
     toasterId: KIT_TOASTER_ID,
     id,
     duration,
+    position,
     // The board's toast has no swipe; its timer, its action and `toast.dismiss` close it.
     dismissible: false,
   });

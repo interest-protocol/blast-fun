@@ -31,6 +31,6 @@ export function useTradeReceiptToast() {
       text: <>{verb} <KitToastStrong>{coin.symbol}</KitToastStrong>{paid && <> for {paid}</>}</>,
       num: paid !== undefined,
       action: href ? { label: "View", ariaLabel: "View transaction in explorer", href, target: "_blank" } : undefined,
-    }, { id });
+    }, side === "buy" ? { id, position: "top-center", lg: false } : { id });
   }, [explorer]);
 }
