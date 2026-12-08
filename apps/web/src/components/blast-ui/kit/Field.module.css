@@ -31,6 +31,11 @@
   flex-wrap: wrap;
 }
 
+/* After it has wrapped once, the amount keeps the whole first line (see `useHeldWrap`). */
+:global([data-blast-ui] .k-amt) .held > :first-child {
+  flex-basis: 100%;
+}
+
 :global([data-blast-ui] .k-amt .k-amt-row) .fitted {
   display: block;
   font-size: max(1rem, var(--amount-font-size));

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
@@ -234,6 +234,7 @@ export type AmountOutputProps = Readonly<{
  * quote in an `<output>` instead of an input. The panel announces a new quote politely.
  */
 export function AmountOutput({ label, top, value, zero = false, trailing, sub, size = "lg", className, fit }: AmountOutputProps) {
+  const [rowRef, wrapped] = useHeldWrap(fit === true, value);
   const amount = <output className={clsx(styles.out, fit && styles.fitted)} data-zero={zero || undefined}>{value}</output>;
   return (
     <div aria-live="polite" className={clsx("k-amt", size === "m" && "m", className)}>
@@ -241,7 +242,7 @@ export function AmountOutput({ label, top, value, zero = false, trailing, sub, s
         <span>{label}</span>
         {top}
       </div>
-      <div className={clsx("k-amt-row", fit && styles.fitRow)}>
+      <div className={clsx("k-amt-row", fit && styles.fitRow, wrapped && styles.held)} ref={rowRef}>
         {fit ? <AmountFit value={value}>{amount}</AmountFit> : amount}
         {trailing}
       </div>
@@ -308,4 +309,19 @@ export function Presets<V extends string>({
       ))}
     </div>
   );
+}
+
+/**
+ * Once a long quote has moved the coin under the amount, it stays there while the panel is open, so a
+ * requote a digit shorter (or the "…" between quotes) never hops the coin back up and shifts the button.
+ */
+function useHeldWrap(fit: boolean, value: ReactNode) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const [amount, coin] = rowRef.current?.children ?? [];
+    if (!fit || wrapped || !amount || !coin) return;
+    if (coin.getBoundingClientRect().top >= amount.getBoundingClientRect().bottom - 1) setWrapped(true);
+  }, [fit, wrapped, value]);
+  return [rowRef, wrapped] as const;
 }

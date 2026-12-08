@@ -224,8 +224,8 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
-  if (coin.creator) parts.push(`by @${coin.creator.name}`);
-  // The activity line under it speaks its own figures (inside the link, or after it beside a missing reading's reason).
+  // The activity line under it speaks its own figures (inside the link, or after it beside a missing reading's reason),
+  // and the creator's line after the link speaks the creator.
   return `, ${parts.join(", ")}`;
 }
 
