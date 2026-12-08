@@ -51,7 +51,8 @@ export const homeRankSnapshotSchema = z.object({
 );
 export type HomeRankSnapshot = FinancialReadonly<z.infer<typeof homeRankSnapshotSchema>>;
 
-export const homeRankSnapshotKey = (namespace: string, window: HomeRankWindow = "1h") => `${namespace}:home-rank:discover-${window}:v1`;
+/** v2: Trending's volume order. A reader never takes a v1 (relevance-ordered) snapshot or seed across the cutover. */
+export const homeRankSnapshotKey = (namespace: string, window: HomeRankWindow = "1h") => `${namespace}:home-rank:discover-${window}:v2`;
 export const HOME_RANK_MAX_FRAME_BYTES = MARKET_STREAM_BUDGET.maxChunkBytes;
 const encoder = new TextEncoder();
 export const homeRankEvent = (json: string) => `event: home_rank\ndata: ${json}\n\n`;
