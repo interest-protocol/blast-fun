@@ -84,7 +84,8 @@ test("a signer the account does not list: background rechecks keep it steady; th
     return gate;
   };
   await act(async () => root.render(tree));
-  await settle();
+  // `settle` alone can pass before the first signer read starts; wait for that read to have answered.
+  await waitFor(() => client.isFetching() === 0 && latest.seen?.walletPending === false, "the first signer read answers");
   assert.equal(latest.seen?.address, undefined, "an unlisted signer never buys");
   assert.equal(latest.seen?.unavailable, true);
   assert.equal(latest.seen?.walletPending, false);
