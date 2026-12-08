@@ -50,7 +50,7 @@ for (const theme of ["light", "dark"] as const) {
       const home = page.locator(mobile ? "[data-phone-home]" : "[data-desktop-home]");
       await home.waitFor();
       await row("MOON").waitFor();
-      await page.locator('[data-header-account="signed-in"]:visible').waitFor();
+      await home.getByRole("button", { name: mobile ? "Your profile" : "Account", exact: true }).waitFor();
       const resolved = await home.evaluate((element, roles) => {
         const style = getComputedStyle(element);
         return {
