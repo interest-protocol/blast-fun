@@ -69,7 +69,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "Dev's current backend supports the base board");
     state.publisher = true;
     await Home();
-    assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h"], "Dev can try the publisher and go directly to the supported fallback");
+    assert.deepEqual(state.requests.splice(0), [newest], "the page leaves the single fallback to the publisher relay");
     state.mode = "missing";
     await Home();
     assert.deepEqual(state.requests.splice(0), [newest], "the publisher's request shape comes first while configured");

@@ -7,7 +7,7 @@ import {
 } from "@blast/core/modules/backend-api/private-routes.ts";
 import { stripPrivateHeaders } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
-import { DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, appHomeReadPaths, appHomeSchema, DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { relayConfig, type RelayConfig, type RelayUpstream } from "@blast/server/private/relay-config.ts";
 
@@ -69,47 +69,58 @@ export function privateBackendRelay(
         destination: RelayUpstream,
         outgoing: Headers,
         timeoutMs: number,
-        signal = request.signal,
-        signingNamespace = namespace,
+        options: Readonly<{ signal?: AbortSignal; namespace?: string; path?: string }> = {},
       ) => callBackend({
-        url: new URL(source.pathname + source.search, destination.origin),
+        url: new URL(options.path ?? source.pathname + source.search, destination.origin),
         method: request.method,
         headers: outgoing,
         body,
         signing: {
           scheme: "private",
           secret: destination.secret,
-          context: { namespace: signingNamespace, purpose, siteOrigin: config.siteOrigin, ip },
+          context: { namespace: options.namespace ?? namespace, purpose, siteOrigin: config.siteOrigin, ip },
         },
-        signal,
+        signal: options.signal ?? request.signal,
         timeoutMs,
         // Owners retain redirect policy; transport never follows with signed credentials.
         redirect: "manual",
         cache: "no-store",
         fetch: bondingOriginAudit(request, dependencies.fetch, config.bondingAuditScope !== undefined),
       });
-      if (purpose === "ssr-read" && config.devHomeBoard && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
+      const sharedTimeoutMs = (contract.workBudgetMs ?? 30_000) + 5_000;
+      const publisher = config.devHomeBoard;
+      if (purpose === "ssr-read" && publisher && contract.id === "app.home" && isLiveLaunchesBoard(source)) {
         const signal = AbortSignal.any([request.signal, AbortSignal.timeout(650)]);
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
-        const board = await call(config.devHomeBoard, publicHeaders, 650, signal, config.devHomeBoard.namespace)
+        const board = await call(publisher, publicHeaders, 650, { signal, namespace: publisher.namespace })
           .then(async (response) => {
             const published = response.status === 200 && response.headers.get("x-blast-home-source") === "publisher";
             if (!published && response.status !== 429) {
               await response.body?.cancel().catch(() => undefined);
               return null;
             }
-            if (!response.body) return response;
+            if (!response.body) return published && publisher.legacyFallback && request.method === "GET" ? null : response;
             const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
-            return text === null && published ? null : new Response(text, { status: response.status, headers: response.headers });
+            if (published && (text === null || (publisher.legacyFallback && !validPublishedHomeBoard(text)))) return null;
+            return new Response(text, { status: response.status, headers: response.headers });
           })
           .catch(() => null);
         if (board) return board;
+        if (publisher.legacyFallback) {
+          request.signal.throwIfAborted();
+          return await call(target, headers, sharedTimeoutMs, { path: appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).legacy });
+        }
       }
-      return await call(target, headers, (contract.workBudgetMs ?? 30_000) + 5_000);
+      return await call(target, headers, sharedTimeoutMs);
     } catch (error) {
       return error instanceof Response ? error : unavailable();
     }
   };
+}
+
+function validPublishedHomeBoard(text: string): boolean {
+  const board = appHomeSchema.safeParse(JSON.parse(text));
+  return board.success && board.data.window === APP_HOME_LAUNCHES_WINDOW;
 }
 
 /** A config that does not parse answers 503, as a missing upstream does. */

@@ -27,7 +27,7 @@ export type RelayConfig = Readonly<{
   /** `BLAST_BACKEND_HINTS_ORIGIN` and `BLAST_BACKEND_HINTS_GATEWAY_SECRET`: both or neither; the secret signs live socket tickets. */
   hints: RelayUpstream | null;
   /** The isolated Dev publisher's unfiltered Launches snapshot. */
-  devHomeBoard?: RelayUpstream & Readonly<{ namespace: string }>;
+  devHomeBoard?: RelayUpstream & Readonly<{ namespace: string; legacyFallback: boolean }>;
   /** Hashed from the raw `BLAST_REDIS_NAMESPACE` and the deployment identity; the backend compares it. */
   quotaNamespace: string | null;
   /** `NEXT_PUBLIC_SITE_URL`, normalized and signed as text; the backend compares it. */
@@ -54,7 +54,7 @@ export function parseRelayConfig(environment: Environment): RelayConfig {
 
   const siteOrigin = signedSiteOrigin(environment, identity.production);
   const devHomeBoard = identity.target === "dev" && !identity.production && siteOrigin === "https://dev.blast.fun"
-    ? devHomeBoardUpstream(environment)
+    ? devHomeBoardUpstream(environment, identity.branch === "dev")
     : undefined;
   const bondingAuditScope = environment.VERCEL === "1" && identity.target === "dev" && !identity.production && siteOrigin === "https://dev.blast.fun"
     ? environment.VERCEL_DEPLOYMENT_ID ?? environment.VERCEL_GIT_COMMIT_SHA ?? "dev"
@@ -71,7 +71,7 @@ export function parseRelayConfig(environment: Environment): RelayConfig {
   };
 }
 
-function devHomeBoardUpstream(environment: Environment): RelayConfig["devHomeBoard"] {
+function devHomeBoardUpstream(environment: Environment, legacyFallback: boolean): RelayConfig["devHomeBoard"] {
   const namespace = environment.BLAST_DEV_HOME_API_QUOTA_NAMESPACE;
   if (!namespace) return undefined;
   if (!/^[0-9a-f]{64}$/.test(namespace)) {
@@ -82,7 +82,7 @@ function devHomeBoardUpstream(environment: Environment): RelayConfig["devHomeBoa
   if (!origin || !secret) {
     throw new Error("Dev Home requires BLAST_DEV_HOME_API_ORIGIN and BLAST_DEV_HOME_API_GATEWAY_SECRET.");
   }
-  return { origin, secret, namespace };
+  return { origin, secret, namespace, legacyFallback };
 }
 
 function hintsUpstream(environment: Environment): RelayUpstream | null {

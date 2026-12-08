@@ -37,11 +37,10 @@ export async function readAppHomeFromBackend(window: HomeWindow, signal?: AbortS
   const config = webConfig();
   const canonicalDevBoard = window === APP_HOME_LAUNCHES_WINDOW && config.legacyDevHomeBoard;
   const primary = canonicalDevBoard && !config.relay.devHomeBoard ? legacy : preferred;
-  // The richer URL selects the dedicated public publisher before reaching the shared API.
-  const retries = canonicalDevBoard ? [legacy] : [...fallbacks, legacy];
+  // On canonical Dev, the relay owns the publisher's single shared-API fallback.
+  const retries = canonicalDevBoard ? [] : [...fallbacks, legacy];
   let response = await readPrivateBackendPage(primary, undefined, signal);
   for (const path of retries) {
-    if (path === primary) continue;
     if (response.status !== 400) break;
     response = await readPrivateBackendPage(path, undefined, signal);
   }

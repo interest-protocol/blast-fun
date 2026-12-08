@@ -71,7 +71,7 @@ test("outside production every relay value is optional", () => {
   });
 });
 
-test("Dev routes only the published Launches board to its reader and keeps the existing fallback", async () => {
+test("Dev routes only the published Launches board to its reader and signs its single fallback", async () => {
   const dev = {
     ...preview,
     BLAST_BACKEND_API_ORIGIN: "https://api.blast.test",
@@ -82,61 +82,96 @@ test("Dev routes only the published Launches board to its reader and keeps the e
     BLAST_DEV_HOME_API_QUOTA_NAMESPACE: "1".repeat(64),
     NEXT_PUBLIC_SITE_URL: "https://dev.blast.fun",
     VERCEL_TARGET_ENV: "dev",
+    VERCEL_GIT_COMMIT_REF: "dev",
   };
   assert.equal(parseRelayConfig({ ...dev, VERCEL_TARGET_ENV: "preview" }).devHomeBoard, undefined);
   assert.equal(parseRelayConfig({ ...dev, VERCEL_ENV: "production" }).devHomeBoard, undefined);
   assert.equal(parseRelayConfig({ ...dev, BLAST_DEV_HOME_API_QUOTA_NAMESPACE: undefined }).devHomeBoard, undefined);
 
+  const answer = {
+    window: "24h",
+    clock_ms: 100,
+    as_of: { checkpoint: 1, timestamp_ms: 90, lag_ms: 10 },
+    columns: { new: [], graduating: [], graduated: [] },
+  };
   const calls: string[] = [];
   let publishedStatus = 200;
   let unfinishedBody = false;
-  const relay = privateBackendRelay(parseRelayConfig(dev), {
-    clientAddress: () => "192.0.2.1",
-    fetch: async (target, init) => {
-      const host = new URL(String(target)).host;
-      calls.push(host);
-      const headers = new Headers(init?.headers);
-      if (host === "dev-api.blast.test") {
-        assert.ok(verifyPrivateEnvelope(new Request(target, init), dev.BLAST_DEV_HOME_API_GATEWAY_SECRET, {
-          namespace: dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE,
+  let bodyText = JSON.stringify(answer);
+  const createRelay = (environment: Environment) => {
+    const config = parseRelayConfig(environment);
+    return privateBackendRelay(config, {
+      clientAddress: () => "192.0.2.1",
+      fetch: async (target, init) => {
+        const url = new URL(String(target));
+        calls.push(url.href);
+        const headers = new Headers(init?.headers);
+        if (url.origin === dev.BLAST_DEV_HOME_API_ORIGIN) {
+          assert.ok(verifyPrivateEnvelope(new Request(target, init), dev.BLAST_DEV_HOME_API_GATEWAY_SECRET, {
+            namespace: dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE,
+            siteOrigin: dev.NEXT_PUBLIC_SITE_URL,
+          }));
+          assert.equal(headers.has("cookie"), false);
+          assert.equal(headers.has("authorization"), false);
+          assert.equal(headers.has("x-csrf-token"), false);
+          assert.equal(headers.has("x-blast-api-key"), false);
+          const body = unfinishedBody
+            ? new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("{")) })
+            : bodyText;
+          return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
+        }
+        assert.ok(config.quotaNamespace);
+        assert.ok(verifyPrivateEnvelope(new Request(target, init), SECRET, {
+          namespace: config.quotaNamespace,
           siteOrigin: dev.NEXT_PUBLIC_SITE_URL,
         }));
-        assert.equal(headers.has("cookie"), false);
-        assert.equal(headers.has("authorization"), false);
-        assert.equal(headers.has("x-csrf-token"), false);
-        assert.equal(headers.has("x-blast-api-key"), false);
-        const body = unfinishedBody
-          ? new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(new TextEncoder().encode("{")) })
-          : "{}";
-        return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
-      }
-      assert.notEqual(headers.get("x-blast-private-namespace"), dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE);
-      assert.equal(headers.get("cookie"), "fixture=1");
-      return new Response(null, { status: 201 });
-    },
-  });
-  const { preferred } = appHomeReadPaths("24h");
+        assert.equal(headers.get("cookie"), "fixture=1");
+        return new Response(null, { status: 201 });
+      },
+    });
+  };
+  const relay = createRelay(dev);
+  const { preferred, legacy } = appHomeReadPaths("24h");
+  const sharedPreferred = dev.BLAST_BACKEND_API_ORIGIN + preferred;
+  const sharedFallback = dev.BLAST_BACKEND_API_ORIGIN + legacy;
+  const publisherPreferred = dev.BLAST_DEV_HOME_API_ORIGIN + preferred;
   const request = (path: string) => new Request(dev.NEXT_PUBLIC_SITE_URL + path, {
     headers: { cookie: "fixture=1", authorization: "Bearer fixture", "x-csrf-token": "fixture", "x-blast-api-key": "fixture" },
   });
+
   const firstPaint = await relay(request(preferred), "ssr-read");
   assert.equal(firstPaint.status, 200);
-  assert.deepEqual(await firstPaint.json(), {});
-  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.deepEqual(await firstPaint.json(), answer);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
   assert.equal((await relay(request(preferred))).status, 201);
   assert.equal((await relay(request(preferred + "&new_min_holders=1"), "ssr-read")).status, 201);
   assert.equal((await relay(request(preferred + "&window=24h"), "ssr-read")).status, 201);
-  assert.deepEqual(calls.splice(0), ["api.blast.test", "api.blast.test", "api.blast.test"]);
+  assert.deepEqual(calls.splice(0), [sharedPreferred, sharedPreferred + "&new_min_holders=1", sharedPreferred + "&window=24h"]);
+
   publishedStatus = 429;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 429);
-  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
+
   publishedStatus = 502;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
-  assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedFallback]);
+
+  const alternate = createRelay({ ...dev, VERCEL_GIT_COMMIT_REF: "feature-x" });
+  assert.equal((await alternate(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedPreferred]);
+
   publishedStatus = 200;
+  bodyText = JSON.stringify({ ...answer, window: "1h" });
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedFallback]);
+
+  bodyText = "{";
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedFallback]);
+
   unfinishedBody = true;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
-  assert.deepEqual(calls, ["dev-api.blast.test", "api.blast.test"]);
+  assert.deepEqual(calls, [publisherPreferred, sharedFallback]);
 });
 
 // This fails if a set value that does not parse is ignored in a preview, or if
