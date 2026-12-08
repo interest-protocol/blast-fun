@@ -155,7 +155,10 @@ test("wallet loading, setup, errors and visitors keep the forms visible with una
     assert.doesNotMatch(guest, /860|412\.38/);
   }
   const error = render([{ kind: "pick", mode: "withdraw" }], { wallet: { status: "error" } });
-  assert.match(text(error), /Your wallet could not load\. Code: service_unavailable\. Try again/);
+  assert.match(text(error), /Your wallet could not load\. Try again/);
+  // The code stays off the trader's screen, on the element for a support report (TRUE-6).
+  assert.doesNotMatch(text(error), /Code:/);
+  assert.match(error, /data-diagnostic="Code: service_unavailable\."/);
   assert.doesNotMatch(text(error), /Balance|—/, "a failed read leaves the picker rows without a balance line");
   // Signed in: a wallet still loading draws its balance as pending; a failed one is never drawn as loading.
   const loading = render([{ kind: "wd", key: "usdc" }], { wallet: { status: "loading" } });

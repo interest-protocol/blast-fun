@@ -27,14 +27,14 @@ export type HomeLive = Readonly<{
 }>;
 
 /** Lane frames are applied in one batch per flush, so a burst renders the Home once. */
-const FLUSH_MS = 250;
+const FLUSH_MS = 50;
 
 type Flush = Pick<HomeLive, "views" | "trails" | "arrivals" | "legacyMetrics">;
 const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: [], seq: 0 }, legacyMetrics: false };
 
 /**
  * The app Home's live layer: the shared lane feed for `lanes` (one topic per lane on the tab's market
- * stream; the relay sends each lane whole, then one delta per change at most every 500 ms). It reports
+ * stream; the relay sends each lane whole, then one delta per change at most every `HOME_LANE_FLUSH_MS`). It reports
  * each real arrival: a launch newer than any seen, a graduation under a minute old, a curve whose live
  * numbers cross 40 % or migrate. Joining the top 20 or moving rank is not an arrival.
  *

@@ -692,9 +692,10 @@ strengthens control boundaries independently of reduced motion/transparency.
 
 Glass everywhere (Jose, 2026-12-08): opened surfaces and floating navigation
 use the kit's thick glass material. Menus, popovers (Quick buy and Sound
-included), dialogs (Swap included), the navigation rail and the phone tab bar
-share the same neutral tint, lit edge and elevation. Keep the existing layout
-for each role. The material turns opaque, with no blur, under increased
+included), dialogs (Swap included) and the phone tab bar share the same
+neutral tint, lit edge and elevation. Keep the existing layout for each role.
+The desktop rail is the exception: it is a flush strip on the page background
+that opens over the page (#373). The material turns opaque, with no blur, under increased
 contrast or reduced transparency.
 
 Inside glass, a fill one step up from the surface (a highlighted or selected

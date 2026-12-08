@@ -82,7 +82,7 @@
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
-  --rail: 4.75rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.625rem; --page-title-gap: 1.25rem;
   --stick-top: 0.8125rem;

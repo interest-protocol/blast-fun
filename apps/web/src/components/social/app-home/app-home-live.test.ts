@@ -120,6 +120,12 @@ test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint w
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });
 
+test("lane numbers: trade counts are dated when counted, not when the stat last moved, and the dev wallet rides along", () => {
+  const live = laneStat(stat({ t: NOW, n: { "5m": [3, 1] }, nt: NOW - 90_000, dw: [1_250, true] }))!;
+  assert.deepEqual(live.tapeTrades, { "5m": { buys: 3, sells: 1, atMs: NOW - 90_000 } });
+  assert.deepEqual(live.dev, { bps: 1_250, sold: true });
+});
+
 test("a coin shared between lanes keeps its own latest holder and volume observations", () => {
   const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, hs: 4, dv: ["3", true, 5, NOW] });
   const next = stat({ k: 9, t: NOW + 100, m: "2.00", h: null });

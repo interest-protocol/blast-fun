@@ -37,20 +37,29 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is icons named by tooltips: Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot", () => {
+test("the rail is the helmet, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
-  const places = [...rail.children].filter((child) => !child.classList.contains("railFooter"));
+  const [brand, ...places] = [...rail.children].filter((child) => !child.classList.contains("railFooter"));
+  assert.equal(brand.getAttribute("aria-label"), "Blast home");
+  assert.equal(brand.getAttribute("href"), "/");
+  assert.equal(brand.textContent, "Blast");
   assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Home", "Swap", "Portfolio", "Search", "More"]);
-  assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && !item.textContent), "icons only; the names are tooltips");
-  assert.deepEqual([...rail.querySelectorAll(".railFooter > *")].map((item) => item.getAttribute("aria-label")), ["Send feedback", "Switch light or dark", "Notifications"]);
+  // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
+  assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
+  assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
+  const foot = [...rail.querySelectorAll(".railFooter > *")];
+  assert.deepEqual(foot.map((item) => item.getAttribute("aria-label")), ["Send feedback", "Theme: switch light or dark", "Notifications"]);
+  assert.deepEqual(foot.map((item) => item.querySelector(".navLabel")?.textContent), ["Send feedback", "Theme", "Notifications"]);
+  assert.equal(rail.getAttribute("data-open"), null, "the rail rests closed on the first paint");
   assert.equal(rail.querySelector('a[aria-label="Home"]')?.getAttribute("aria-current"), "page");
   assert.equal(rail.querySelector('a[aria-label="Portfolio"]')?.getAttribute("href"), "/portfolio");
   assert.equal(rail.querySelector('button[aria-label="Swap"]')?.getAttribute("aria-haspopup"), "dialog");
   assert.equal(rail.querySelector('button[aria-label="Search"]')?.getAttribute("aria-keyshortcuts"), "/");
   assert.equal(rail.querySelector('button[aria-label="More"]')?.getAttribute("aria-haspopup"), "menu");
-  assert.equal(rail.querySelector("kbd"), null, "no key hints in the rail");
+  assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
+  assert.equal(rail.querySelectorAll("kbd").length, 1);
   assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|href="\/bonding"|Profile|Settings|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
@@ -66,13 +75,13 @@ test("the rail is icons named by tooltips: Home, Swap, Portfolio, Search and Mor
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");
 });
 
-test("the rail and the phone tab bar float on the kit's thick glass", () => {
+test("the phone tab bar floats on the kit's thick glass; the flush desktop rail stays on the page", () => {
   const document = new JSDOM(shell()).window.document;
-  for (const label of ["Primary", "Tabs"]) {
-    const nav = document.querySelector(`nav[aria-label="${label}"]`);
-    assert.ok(nav, label);
-    assert.ok(nav.classList.contains("k-glass-thick"), `${label} navigation is thick glass`);
-  }
+  const tabs = document.querySelector('nav[aria-label="Tabs"]');
+  const rail = document.querySelector('nav[aria-label="Primary"]');
+  assert.ok(tabs && rail);
+  assert.ok(tabs.classList.contains("k-glass-thick"), "the tab bar is thick glass");
+  assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
 });
 
 test("the account bar puts the bell, then the wallet pill, Launch and the account", () => {

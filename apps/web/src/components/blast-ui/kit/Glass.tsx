@@ -8,7 +8,7 @@ export type GlassProps = Omit<useRender.ComponentProps<"div">, "style"> & {
   /**
    * `thin` (`.k-glass`, 24 px blur): bars that sit on the page, such as the
    * phone header dock. `thick` (`.k-glass-thick`, 40 px blur): navigation
-   * that floats over the page (the rail and the phone tab bar) and every
+   * that floats over the page (the phone tab bar) and every
    * opened layer: menus, popovers, dialogs and toasts.
    */
   weight?: "thin" | "thick";

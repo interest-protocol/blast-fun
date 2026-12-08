@@ -15,7 +15,6 @@
     "components/blast-ui/blocks/home/desktop/DesktopHeader.module.css": 8,
     "components/blast-ui/blocks/home/desktop/DesktopLane.module.css": 3,
     "components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": 16,
-    "components/blast-ui/blocks/home/desktop/DesktopRail.module.css": 31,
     "components/blast-ui/blocks/home/desktop/DesktopSearch.module.css": 2,
     "components/blast-ui/blocks/home/desktop/DesktopTabs.module.css": 3,
     "components/blast-ui/blocks/home/desktop/DesktopTrending.module.css": 9,
