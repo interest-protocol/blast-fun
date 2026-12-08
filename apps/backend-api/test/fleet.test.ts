@@ -57,9 +57,13 @@ test("one preview hints instance reports no failover and enforces its capacity",
   plan.visibleSubscribedTabs = 2;
   const hints = { ...local, role: "hints", maxHintStreams: plan.hints.maxHintStreams } as const;
   const dev = { BLAST_DEPLOYMENT_TARGET: "dev", BLAST_DEPLOYMENT_BRANCH: "dev" };
-  assert.equal(validateBackendFleet({ ...environment(plan), ...dev }, hints)?.streamsAfterFailure, 0);
+  assert.equal(
+    validateBackendFleet({ ...environment(plan), ...dev }, hints)?.streamsAfterFailure,
+    0,
+  );
   assert.throws(
-    () => validateBackendFleet({ ...environment(plan), BLAST_DEPLOYMENT_TARGET: "production" }, hints),
+    () =>
+      validateBackendFleet({ ...environment(plan), BLAST_DEPLOYMENT_TARGET: "production" }, hints),
     /after one process failure/,
   );
   plan.visibleSubscribedTabs = plan.hints.maxHintStreams + 1;

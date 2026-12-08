@@ -1289,6 +1289,41 @@
             "reserves_as_of_ms"
           ],
           "additionalProperties": false
+        },
+        "volume_5m": {
+          "description": "Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80,
+                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usd_complete": {
+              "type": "boolean"
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "usd",
+            "usd_complete",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
