@@ -159,12 +159,12 @@ export function rankedTrendingFigure({ metrics }: RankedTrendingCoin, key: strin
 }
 
 /** A row's figure for a header sort; null sorts last. */
-export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figures: LiveFigures, other: LiveFigures, key: TrendingColumn | string): number | null {
+export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figures: LiveFigures, other: LiveFigures, key: TrendingColumn | string, nowMs: number): number | null {
   const number = (text: string | null) => (text === null ? null : Number(text));
   switch (key) {
     case "price": return number(figures.priceUsd);
-    case "c1": return windowMove(row, figures, timeframe);
-    case "c2": return windowMove(row, other, OTHER_WINDOW[timeframe]);
+    case "c1": return windowMove(row, figures, timeframe, nowMs);
+    case "c2": return windowMove(row, other, OTHER_WINDOW[timeframe], nowMs);
     case "vol": return number(figures.volume.usd);
     case "liq": return number(currentPoolLiquidity(row)?.usd ?? null);
     case "mc": return number(marketCapOf(row, figures));
