@@ -2,7 +2,6 @@
 
 import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
-import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -10,6 +9,7 @@ import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
+import { Switch } from "../../../kit/Switch.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
 import { boxText } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
@@ -37,8 +37,8 @@ export type DesktopLaneFilter = Readonly<{
   top10Max?: number;
   /** Last trade within, minutes (Graduated). */
   lastTrade?: number;
-  /** Only devs we know (New). */
-  knownDev?: boolean;
+  /** Verified teams only (every lane). */
+  verified?: boolean;
 }>;
 
 export type ChipField = "age" | "holders" | "devMax" | "progress" | "volume1h" | "top10Max" | "lastTrade";
@@ -166,7 +166,7 @@ type LaneFiltersProps = Readonly<{ lane: DesktopLaneKey; filter: DesktopLaneFilt
 /** Input that puts outside text in the box at once. An IME's commit ("insertFromComposition") is typing. */
 const PASTE_INPUT = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop", "insertFromYank"]);
 
-/** The popover's body: preset chips (press again to clear), the market cap range and Known dev. */
+/** The popover's body: preset chips (press again to clear), the market cap range and Verified. */
 function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   const id = useId();
   // What the trader is typing in a market cap box: kept as typed ("1.", "10004") while the box has
@@ -226,9 +226,10 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
           </div>
         );
       })}
-      {lane === "new" ? (
-        <Checkbox checked={filter.knownDev ?? false} look="native" onCheckedChange={(knownDev) => set({ knownDev })}>Known dev</Checkbox>
-      ) : null}
+      <div className="flt-ver">
+        <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
+        <Switch aria-labelledby={`${id}-ver`} checked={filter.verified ?? false} onCheckedChange={(verified) => set({ verified })} />
+      </div>
       <div className={`k-actions ${styles.actions}`}>
         <KitButton aria-disabled={!on} className="lead" variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
       </div>

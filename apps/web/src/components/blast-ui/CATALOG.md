@@ -508,9 +508,9 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-filters` | Filters popover (board) | desktop |
-| `desktop-filters-set` | Filters popover, a range and Verified set | desktop |
-| `desktop-filters-trending` | Filters popover on Trending: sort, three ranges | desktop |
+| `desktop-filters` | Filters popover on Following: Verified | desktop |
+| `desktop-filters-set` | Filters popover on Following, Verified set | desktop |
+| `desktop-filters-trending` | Filters popover on Trending: sort and ranges, a range set | desktop |
 | `desktop-sort` | Sort popover on its own button | desktop |
 | `desktop-search-typed` | Search field with a query | desktop |
 
@@ -521,7 +521,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
+| `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Following has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Volume | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
@@ -585,7 +585,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |

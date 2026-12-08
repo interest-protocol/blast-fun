@@ -47,7 +47,11 @@ export type DesktopTabsProps = Readonly<{
   onView?: (view: DesktopView) => void;
   /** The switch's key ("G"), shown under it on hover or focus. */
   viewKey?: string;
-  /** Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button; none on Posts. */
+  /**
+   * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button. A tab with
+   * none (Launches filters in its lanes; Posts) keeps the button's room, so the switch beside it does
+   * not slide when the tab changes.
+   */
   filters?: ReactNode;
   /** The Tabs popover reorders tabs by pointer or keyboard. */
   order: DesktopTabOrderProps;
@@ -92,7 +96,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onVi
               { value: "grid", label: <span>Grid</span>, icon: <GridIcon /> },
             ]} />
         ) : null}
-        {filters}
+        {filters ?? <span aria-hidden="true" className={styles.slot} />}
         <TabOrder tabs={tabs} {...order} />
       </div>
     </div>

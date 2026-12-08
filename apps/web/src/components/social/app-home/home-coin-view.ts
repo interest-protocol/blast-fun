@@ -281,5 +281,5 @@ export function phoneFilterGroups(column: AppHomeColumn) {
 }
 
 export function choiceOn(column: AppHomeColumn, choice: LaneChoice): boolean {
-  return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || (LANE_FILTERS[column].known && choice.known);
+  return PHONE_FILTER_KEYS[column].some((key) => (choice.rows[key] ?? ANY) !== ANY) || choice.known;
 }

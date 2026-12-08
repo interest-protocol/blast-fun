@@ -68,13 +68,15 @@ export type DesktopTrendingProps = Readonly<{
   rows: readonly DesktopTrendingRow[];
   motionVersion?: number;
   sort: Readonly<{ key: TrendingColumn; asc: boolean }> | null;
+  /** The headers that sort; the rest are plain labels. Every figure header sorts when left out. */
+  sortable?: ReadonlySet<TrendingColumn>;
   onSort: (key: TrendingColumn) => void;
   onQuickBuy: QuickBuyPress;
 }>;
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
   const showLiquidity = liquidity && shown.some((row) => row.liquidity != null);
   const hasBuy = shown.some((row) => row.quickBuy !== null);
@@ -96,7 +98,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span role="columnheader">Coin</span>
-        {heads.map((head) => head.key === null
+        {heads.map((head) => head.key === null || (sortable && !sortable.has(head.key))
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>

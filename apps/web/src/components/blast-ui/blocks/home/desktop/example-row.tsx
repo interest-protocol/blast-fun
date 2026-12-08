@@ -6,7 +6,7 @@ import { useState } from "react";
 import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
 import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
-import { HOME_RANGES, TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
+import { TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
 import {
   DESKTOP_TAB_KEYS,
   DESKTOP_TAB_ORDER,
@@ -53,8 +53,8 @@ export function TabsRowExample(start: TabsRowStart) {
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
-        filters={tab === "posts" ? null : (
-          <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : HOME_RANGES} values={ranges}
+        filters={tab !== "trending" && tab !== "following" ? null : (
+          <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : []} values={ranges}
             sort={trending ? { options: TRENDING_SORTS, value: sort, onChange: setSort } : undefined}
             verifiedOnly={trending ? undefined : verifiedOnly} onVerifiedOnlyChange={setVerifiedOnly}
             onRangeChange={(id, end, text) => setRanges((now) => ({ ...now, [id]: { ...now[id], [end]: text } }))}

@@ -27,7 +27,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
-import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
+import { trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER, DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
@@ -67,8 +67,10 @@ type DockPopover = "quick-buy" | "sound" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
+/** The tabs with a list that grows: Launches, and the two with a tabs-row Filters. */
+type ListTab = "launches" | FilterTab;
 /** Show more presses per list tab, none at first. */
-const NO_PRESSES: Readonly<Record<FilterTab, number>> = { launches: 0, trending: 0, following: 0 };
+const NO_PRESSES: Readonly<Record<ListTab, number>> = { launches: 0, trending: 0, following: 0 };
 
 export type DesktopHomeProps = Readonly<{
   home: HomeController;
@@ -176,11 +178,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home.setTabFilter(list, next);
     setPresses((now) => ({ ...now, [list]: 0 }));
   };
-  const listing = (list: FilterTab): TabListing => ({
-    filter: filters[list],
+  const growing = (list: ListTab) => ({
     presses: presses[list],
     onMore: () => setPresses((now) => ({ ...now, [list]: now[list] + 1 })),
   });
+  const listing = (list: FilterTab): TabListing => ({ filter: filters[list], ...growing(list) });
   const pickTimeframe = (next: TrendingWindow) => {
     home.setTrendingWindow(next);
     setPresses((now) => ({ ...now, trending: 0 }));
@@ -209,8 +211,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
-              filters={tab === "posts" ? undefined
-                : <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />}
+              // Launches filters inside each lane and Posts has none: the tabs row keeps the button's room.
+              filters={tab === "trending" || tab === "following"
+                ? <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />
+                : undefined}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={viewable ? home.view : null} viewKey={keys.actions.view}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
@@ -231,7 +235,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...listing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
                   : tab === "trending" ? <TrendingPanel {...ctx} {...listing("trending")} board={board} live={streaming} tradeHistory={tradeHistory} onWindow={pickTimeframe} view={home.view} window={timeframe} />
                     : <FollowingPanel tradeHistory={tradeHistory} {...ctx} {...listing("following")} onSignIn={signIn} />}
                 </div>
@@ -364,8 +368,9 @@ function useTradedRefresh(): () => void {
 type TrendingSortValue = (typeof TRENDING_SORTS)[number]["value"];
 
 /**
- * The tabs row's Filters on every list: market cap and volume ranges, Verified (not on Trending,
- * whose rows are all Blast's own), and Trending's sort. Liquidity stays out: no read carries it.
+ * The tabs row's Filters. Trending: its sort, then market cap and volume ranges (Liquidity stays out:
+ * no read carries it). Following: Verified only, as on the phone; its list is short enough that a
+ * range would only hide coins. Launches has none here: each lane has its own.
  */
 function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange }: Readonly<{
   tab: FilterTab;
@@ -380,11 +385,11 @@ function TabFilters({ tab, home, filter, onChange, timeframe, open, onOpenChange
     onOpenChange, open, values: filter.ranges,
     onRangeChange: (id: string, end: "min" | "max", text: string) => onChange(withRange(filter, id, end, text)),
   } as const;
-  if (tab !== "trending") {
+  if (tab === "following") {
     return <DesktopFilterPopover {...shared} onReset={() => onChange(NO_TAB_FILTER)} onVerifiedOnlyChange={(on) => onChange({ ...filter, verified: on })}
-      ranges={HOME_RANGES} verifiedOnly={filter.verified} />;
+      ranges={[]} verifiedOnly={filter.verified} />;
   }
   const sort = TRENDING_SORTS.find((option) => option.value === home.sort)?.value ?? "trending";
-  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe).filter((range) => range.id !== "liq")}
+  return <DesktopFilterPopover<TrendingSortValue> {...shared} ranges={trendingRanges(timeframe)}
     onReset={() => { onChange(NO_TAB_FILTER); home.setSort("trending"); }} sort={{ options: TRENDING_SORTS, value: sort, onChange: home.setSort }} />;
 }

@@ -3,7 +3,6 @@
 import { Button } from "@base-ui/react/button";
 import { useId, useState } from "react";
 
-import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
@@ -38,9 +37,7 @@ export type PhoneFilterSheetProps = Readonly<{
     bounds: Readonly<Record<string, string>>;
     onChange: (bounds: Readonly<Record<string, string>>) => void;
   }>;
-  /** The New lane's Known dev box; null hides it. */
-  known?: PhoneFilterToggle | null;
-  /** Following's verified-teams-only switch; null hides it. */
+  /** The verified-teams-only switch (a Launches lane's, or Following's); null hides it. */
   verified?: PhoneFilterToggle | null;
   /** Some filter is set: Reset shows beside Apply. It clears this list's filters, then the sheet closes. */
   onReset?: (() => void) | null;
@@ -58,10 +55,10 @@ function chips(options: readonly LaneFilterOption[]) {
 
 /**
  * The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's
- * sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
+ * sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
-export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, known, verified, onReset }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {
   const sortLabel = useId();
   const verifiedLabel = useId();
   // Each row's value when the sheet opened. A chip of its own stays while the sheet is open, so picking
@@ -111,9 +108,6 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
               />
             </div>
           ))}
-          {known ? (
-            <Checkbox checked={known.on} onCheckedChange={known.onChange}>Known dev</Checkbox>
-          ) : null}
           {verified ? (
             <div className="flt-ver">
               <span><span className="flt-t" id={verifiedLabel}>Verified</span></span>

@@ -8,7 +8,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
-import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
+import { trendingChange, trendingRow } from "./desktop/trending-rows.ts";
 import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
@@ -139,7 +139,6 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
-  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1"), null, "sort sees the same absence");
 });
 
 test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {
@@ -223,8 +222,6 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(curveRow.trades?.text, "7");
   assert.equal(trackedRow.trades?.text, "7");
   assert.equal(presaleRow.trades, null, "commitments are not trades");
-  const figures = liveFigures(presale);
-  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx"), null, "sort uses the same trade count as the table");
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {

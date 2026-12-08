@@ -9,6 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
@@ -18,16 +19,17 @@ import {
   cashCoinOf,
   desktopBuyOf,
   dockFigures,
+  HEADER_SORTS,
+  headerOfSort,
   hotkeyTarget,
   laneChoiceOf,
   nextLaneChoice,
   laneFilterOf,
   moveTab,
-  nextTableSort,
   passesTabFilter,
   portfolioCoinOf,
   shownRows,
-  sortByFigure,
+  sortOfHeader,
   withRange,
   type HotkeyPress,
 } from "./desktop-home-model.ts";
@@ -141,11 +143,14 @@ test("a lane's desktop filter and the phone's saved choice are the same filter",
   assert.deepEqual(graduated, { rows: { mcMin: "5000", hold: "40", last: "180" }, known: false });
   assert.deepEqual(laneFilterOf("graduated", graduated), { mcMin: "5K", holders: 40, lastTrade: 3 });
 
-  const fresh = laneChoiceOf("new", { age: 10, knownDev: true, mcMax: "bad" });
+  const fresh = laneChoiceOf("new", { age: 10, verified: true, mcMax: "bad" });
   assert.deepEqual(fresh, { rows: { win: "10" }, known: true });
-  assert.deepEqual(laneFilterOf("new", fresh), { age: 10, knownDev: true });
+  assert.deepEqual(laneFilterOf("new", fresh), { age: 10, verified: true });
 
-  assert.deepEqual(laneChoiceOf("graduating", { progress: 80, knownDev: true }), { rows: { prog: "80" }, known: false });
+  // Verified is every lane's, and the phone's sheet reads the same switch.
+  const graduating = laneChoiceOf("graduating", { progress: 80, verified: true });
+  assert.deepEqual(graduating, { rows: { prog: "80" }, known: true });
+  assert.deepEqual(laneFilterOf("graduating", graduating), { progress: 80, verified: true });
 });
 
 test("the dock shows the total with cents and today's move, or nothing before the read", () => {
@@ -278,17 +283,15 @@ test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("following", 1), 25);
 });
 
-test("a Trending header sorts highest first, then lowest first, then the read's order; unknowns stay last", () => {
-  const first = nextTableSort(null, "mc");
-  assert.deepEqual(first, { key: "mc", asc: false });
-  assert.deepEqual(nextTableSort(first, "mc"), { key: "mc", asc: true });
-  assert.equal(nextTableSort({ key: "mc", asc: true }, "mc"), null);
-  assert.deepEqual(nextTableSort(first, "vol"), { key: "vol", asc: false });
-  const rows = [{ v: 2 }, { v: null }, { v: 5 }, { v: 1 }];
-  const figure = (row: { v: number | null }) => row.v;
-  assert.deepEqual(sortByFigure(rows, first, figure).map((row) => row.v), [5, 2, 1, null]);
-  assert.deepEqual(sortByFigure(rows, { key: "mc", asc: true }, figure).map((row) => row.v), [1, 2, 5, null]);
-  assert.equal(sortByFigure(rows, null, figure), rows);
+test("a Trending header and its sort chip are one control", () => {
+  // Every header sort is a chip the Filters offer, so the server reads that order.
+  for (const sort of Object.values(HEADER_SORTS)) assert.ok(TRENDING_SORTS.some((option) => option.value === sort), sort);
+  assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
+  assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
+  assert.equal(sortOfHeader("marketCap", "vol"), "volume");
+  assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
+  assert.equal(headerOfSort("trending"), null, "Trending and Newest are chip-only");
+  assert.equal(headerOfSort("newest"), null);
 });
 
 test("board coins: every lane's row as a search view and a swap market; a curve coin carries its launch", () => {

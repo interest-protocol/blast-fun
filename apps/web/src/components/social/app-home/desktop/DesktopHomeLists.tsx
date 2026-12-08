@@ -37,8 +37,8 @@ import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn } from 
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { laneFilterOf, nextLaneChoice, nextTableSort, passesTabFilter, shownRows, sortByFigure, UNBACKED_FIELDS, type RangeFigures, type TableSort } from "./desktop-home-model";
-import { OTHER_WINDOW, rankedTrendingFigure, rankedTrendingRow, trendingFigure, trendingRow } from "./trending-rows";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
+import { OTHER_WINDOW, rankedTrendingRow, trendingRow } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFilteredLaunches } from "../use-filtered-launches";
@@ -144,7 +144,7 @@ function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows"
 }
 
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
-export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
+export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
@@ -158,7 +158,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const { home } = ctx;
   const { choices } = home;
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
-  const filtered = useFilteredLaunches({ board, live, read }, choices, filter);
+  const filtered = useFilteredLaunches({ board, live, read }, choices);
   const { lanes } = filtered;
   const limit = shownRows("launches", presses);
   const { held, hold, release } = useLaneHold(lanes, filtered.holdKey);
@@ -174,7 +174,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const staleNotice = <LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} />;
 
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
-    group: JSON.stringify(["launches", column, choices[column], filter, limit]),
+    group: JSON.stringify(["launches", column, choices[column], limit]),
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
@@ -310,9 +310,13 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
 /** Trending's table name: "Trending coins, 1 hour". */
 const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
 
+/** The headers that pick a sort, in the table's terms. */
+const SORT_HEADERS = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as HeaderSortColumn[]);
+
 /**
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
- * board's table (each figure header sorts the rows shown); reaching the end reads a longer page, up to 50.
+ * board's table, whose change, Volume and Market cap headers pick the same sort as Filters' chips;
+ * reaching the end reads a longer page, up to 50.
  */
 export function TrendingPanel({ board, view, window, onWindow, tradeHistory, filter, presses, onMore, live, ...ctx }: DesktopListContext & TabListing & Readonly<{
   board: Board["board"];
@@ -327,17 +331,12 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
   const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  // A header sort holds for the order it was picked in; a sort chip starts over.
-  const [picked, setPicked] = useState<Readonly<{ order: string; sort: TableSort }>>({ order: sort, sort: null });
-  const tableSort = picked.order === sort ? picked.sort : null;
+  const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
   const kept = entries.filter((row) => "activity" in row
     ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true)
     : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false));
-  const ordered = sortByFigure(trendingRows(kept, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null), tableSort,
-    (row, key) => "activity" in row
-      ? trendingFigure(row, window, figuresOf(row), figuresOf(row, other), key)
-      : rankedTrendingFigure(row, key));
+  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);
@@ -363,9 +362,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
       };
     });
     return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
-      sort={tableSort as Readonly<{ key: TrendingColumn; asc: boolean }> | null} timeframe={window}
+      sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-      onSort={(key) => setPicked({ order: sort, sort: nextTableSort(tableSort, key) })} />;
+      onSort={(key) => { if (key in HEADER_SORTS) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
   };
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
@@ -406,7 +405,8 @@ function useDesktopFollowing(filter: TabFilter, want: number, nowMs: number, tra
   const data = read.isPlaceholderData ? undefined : read.data;
   const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []), [data]);
   const { figuresOf, pops } = useRowFigures(all, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
-  const kept = all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row)), row.verified_team === true));
+  // Following's Filters is Verified only (its saved ranges are dropped when read).
+  const kept = filter.verified ? all.filter((row) => row.verified_team === true) : all;
   const rows = kept.slice(0, want);
   const idle = enabled && !read.isFetching && !read.isError;
   const fetchMore = data !== undefined && followingNeedsMore(kept.length, want, data.pages, idle);

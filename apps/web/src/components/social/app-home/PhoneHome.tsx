@@ -11,7 +11,7 @@ import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
-import { ANY, LANE_FILTERS, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
+import { ANY, TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.tsx";
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
@@ -370,7 +370,6 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
 
   const choice = home.choice(lane);
   const on = choiceOn(lane, choice);
-  const set = LANE_FILTERS[lane];
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
@@ -411,7 +410,6 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
     portfolio={portfolio}
     pill={<LanePill arrival={glow.lanes.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet
-      known={set.known ? { on: choice.known, onChange: (known) => choose({ ...choice, known }) } : null}
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
@@ -419,6 +417,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       marketCap={{ bounds: choice.rows, onChange: (rows) => choose({ ...choice, rows }) }}
       rows={phoneFilterGroups(lane).map((group) => ({ ...group, value: choice.rows[group.key] ?? ANY }))}
       tabs={APP_HOME_TABS}
+      verified={{ on: choice.known, onChange: (known) => choose({ ...choice, known }) }}
     />}
     ticker={<PhoneTicker buy={tickerTrade(trades.latestTrade)} />}
   >
