@@ -2008,7 +2008,15 @@ test("bad set frames close 1008", async () => {
     const frames = [
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, extra: 1 },
       { op: "set", seq: 1, pools: [], price_coins: [], presale: null, trade_cues: 1 },
-      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["new"], home_lane_trader_stats: "yes" },
+      {
+        op: "set",
+        seq: 1,
+        pools: [],
+        price_coins: [],
+        presale: null,
+        home_lanes: ["new"],
+        home_lane_trader_stats: "yes",
+      },
       { op: "set", seq: 1, pools: ["not-a-pool"], price_coins: [], presale: null },
       {
         op: "set",
@@ -2039,7 +2047,17 @@ test("bad set frames close 1008", async () => {
 
 test("a set's trader-stats flag reaches the relay only with lanes, and a non-boolean is refused", () => {
   const base = { op: "set", seq: 1, pools: [], price_coins: [], presale: null };
-  assert.equal(liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: true }).homeLaneTraderStats, true);
-  assert.equal(liveSetMessage({ ...base, home_lane_trader_stats: true }).homeLaneTraderStats, undefined, "no lanes, no lane format");
-  assert.throws(() => liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: "yes" }));
+  assert.equal(
+    liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: true })
+      .homeLaneTraderStats,
+    true,
+  );
+  assert.equal(
+    liveSetMessage({ ...base, home_lane_trader_stats: true }).homeLaneTraderStats,
+    undefined,
+    "no lanes, no lane format",
+  );
+  assert.throws(() =>
+    liveSetMessage({ ...base, home_lanes: ["new"], home_lane_trader_stats: "yes" }),
+  );
 });
