@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort } from "./phone-home-model.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -121,6 +121,20 @@ test("trending: Gainers sorts by the move; other sorts keep the read's order; un
   assert.equal(trendingSort("nope"), "trending");
   assert.equal(trendingSort("constructor"), "trending", "an inherited name is not a sort");
   assert.equal(trendingSort("marketCap"), "marketCap");
+});
+
+test("trending: a List header's sort ranks Trending's read by its figure, rows with no value last, ties in read order", () => {
+  const rows = [{ id: "a", v: 2 }, { id: "b", v: null }, { id: "c", v: 9 }, { id: "d", v: null }, { id: "e", v: 2 }];
+  for (const sort of ["holders", "tx", "net", "top10", "dev"]) {
+    assert.deepEqual(trendingRows(rows, sort, (row, by) => (assert.equal(by, sort), row.v)).map((row) => row.id), ["c", "a", "e", "b", "d"], sort);
+  }
+  assert.equal(trendingRows(rows, "trending", (row) => row.v), rows, "Trending keeps the read's order");
+});
+
+test("phone: a List header's sort has no chip, so the phone reads it as Trending", () => {
+  for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
+  assert.equal(chipSort("gainers"), "gainers");
+  assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
 });
 
 test("filter button name says what is set", () => {

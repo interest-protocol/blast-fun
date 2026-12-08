@@ -10,14 +10,18 @@ import type { AppHomeCoin } from "../../../../../../../packages/core/src/modules
 import { BlastUiRoot } from "../../../../../src/components/blast-ui/BlastUiRoot.tsx";
 import type { DesktopCoin } from "../../../../../src/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
-import { DesktopTrending, type DesktopTrendingRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NEW_LANE, QUICK_BUY_2_SUI } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-coins.ts";
 import { DesktopCoinRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { LaneFrame } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-home.tsx";
 import { PhoneCoinCard } from "../../../../../src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { RowsExample } from "../../../../../src/components/blast-ui/blocks/home/phone/example-phone-lists.tsx";
 import { coinStatsOf, creatorView, type TraderHealth } from "../../../../../src/components/social/app-home/trader-stats.ts";
+import { HEADER_SORTS } from "../../../../../src/components/social/app-home/desktop/desktop-home-model.ts";
 import { countText } from "../../../../../src/components/social/app-home/desktop/trending-rows.ts";
+
+/** The headers the live List sorts by, so the proof shows the same buttons and plain labels. */
+const SORTABLE = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as TrendingColumn[]);
 
 const WALLET = `0x3f2a${"0".repeat(56)}9c1d`;
 type Creator = NonNullable<AppHomeCoin["creator"]>;
@@ -86,7 +90,7 @@ function List({ width, title }: Readonly<{ width: number; title: string }>) {
     <div data-proof-section={`list-${width}`} style={{ maxWidth: width }}>
       <h2 style={heading}>{title}</h2>
       <div className="tr">
-        <DesktopTrending label="Trending coins, 1 hour" liquidity other="24h" rows={ROWS} sort={{ key: "net", asc: false }} timeframe="1h" onQuickBuy={() => {}} onSort={() => {}} />
+        <DesktopTrending label="Trending coins, 1 hour" liquidity other="24h" rows={ROWS} sort={{ key: "net", asc: false }} sortable={SORTABLE} timeframe="1h" onQuickBuy={() => {}} onSort={() => {}} />
       </div>
     </div>
   );
@@ -121,7 +125,7 @@ export function HomeTraderDataProof() {
         <section data-proof-section="phone">
           <h2 style={heading}>Phone cards</h2>
           <div className="ln-page lg-on" style={{ maxWidth: 420 }}>
-            {COINS.map((coin) => <PhoneCoinCard coin={{ ...coin, tone: undefined }} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: true }} onQuickBuy={() => {}} />)}
+            {COINS.map((coin) => <PhoneCoinCard coin={{ ...coin, tone: undefined }} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />)}
           </div>
         </section>
       </main>

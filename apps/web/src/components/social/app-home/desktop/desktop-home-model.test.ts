@@ -14,6 +14,7 @@ import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/bloc
 
 import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
 import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
+import { TRENDING_ORDER } from "../phone-home-model.ts";
 import {
   boardCoins,
   cashCoinOf,
@@ -284,14 +285,20 @@ test("a list grows by the board's step from each tab's first rows", () => {
 });
 
 test("a Trending header and its sort chip are one control", () => {
-  // Every header sort is a chip the Filters offer, so the server reads that order.
-  for (const sort of Object.values(HEADER_SORTS)) assert.ok(TRENDING_SORTS.some((option) => option.value === sort), sort);
+  // Every header sort is a chip the Filters offer, or ranks Trending's read in the browser; the server reads an order for each.
+  for (const sort of Object.values(HEADER_SORTS)) {
+    assert.ok(TRENDING_SORTS.some((option) => option.value === sort) || TRENDING_ORDER[sort] === "trending", sort);
+    assert.ok(Object.hasOwn(TRENDING_ORDER, sort), sort);
+  }
   assert.equal(sortOfHeader("trending", "mc"), "marketCap", "a header press picks its chip");
   assert.equal(headerOfSort("marketCap"), "mc", "and the chip shows on its header");
   assert.equal(sortOfHeader("marketCap", "vol"), "trending", "Volume is Trending's own order");
   assert.equal(headerOfSort("trending"), "vol", "so Trending shows on the Volume header");
   assert.equal(sortOfHeader("trending", "vol"), "trending", "and pressing it again keeps Trending");
   assert.equal(sortOfHeader("gainers", "c1"), "trending", "pressing the sorted header again goes back to Trending");
+  assert.equal(sortOfHeader("trending", "net"), "net", "a trader-stat header sorts highest first");
+  assert.equal(sortOfHeader("net", "net"), "trending", "and a second press goes back to Trending");
+  assert.equal(sortOfHeader("trending", "hold"), "holders");
   assert.equal(headerOfSort("newest"), null, "Newest is chip-only");
 });
 

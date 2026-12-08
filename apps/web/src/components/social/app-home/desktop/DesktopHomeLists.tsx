@@ -39,7 +39,7 @@ import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-m
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
-import { OTHER_WINDOW, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
+import { OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFilteredLaunches } from "../use-filtered-launches";
@@ -380,9 +380,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
-  // Gainers ranks by the move the change column shows: a coin with no move in this window (its
-  // figure is the 24 h fallback, or it did not trade) sorts last, never above the "—" it reads.
-  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, ctx.nowMs) : null);
+  // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
+  // in this window, no stat yet) sorts last.
+  const ordered = trendingRows(kept, sort, (row, by) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);

@@ -9,7 +9,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
+import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -22,6 +22,19 @@ export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { 
  */
 export function windowMove(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): number | null {
   return figures.changeWindow === window && windowHasTrades(row, figures, window, nowMs) === true ? figures.changeBps : null;
+}
+
+/**
+ * A row's figure for a browser-ranked Trending sort (Gainers or a List header's); null ranks last.
+ * The trader stats rank by the value their cell shows, so a sold dev ranks as the riskiest.
+ */
+export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
+  switch (sort) {
+    case "gainers": return windowMove(row, figures, window, nowMs);
+    case "holders": return figures.holders;
+    case "tx": case "net": case "top10": case "dev": return rowStats(row, figures)[sort]?.value ?? null;
+    default: return null;
+  }
 }
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {

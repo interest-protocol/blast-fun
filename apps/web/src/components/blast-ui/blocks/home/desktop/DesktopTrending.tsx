@@ -233,13 +233,13 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         </span>
         <span className={`k-row-sub ${styles.coinSub}`}>
           <span className={styles.identity}>{row.sub}</span>
-          {/* Held figures from a stalled feed: the row says "old" once, and its stat cells go muted. */}
-          {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
           {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
             : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null}
           <span className={styles.inlineHolders}>
             {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
           </span>
+          {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
+          {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
         </span>
         {coin.activity?.recentVolume ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>

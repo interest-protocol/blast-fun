@@ -281,6 +281,7 @@
 .stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
 .stat[data-old] { color: var(--c-muted, #98989F); }
 .old { flex: none; color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 400; }
+.old::before { content: "· "; }
 
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
 .withStats .coinSub { display: flex; align-items: center; gap: .375rem; min-inline-size: 0; white-space: nowrap; }

@@ -157,7 +157,7 @@ test("Home's blocks never draw a dash, whatever data they get", async (t) => {
   await act(async () => root.render(<>
     <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, key: `card-${index}`, statsPending: index % 2 === 0 }} key={`c${index}`} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
     {desktop.map((coin, index) => <DesktopCoinRow coin={coin} key={`r${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
-    {phone.map((coin, index) => <PhoneCoinCard coin={coin} key={`p${index}`} quickBuy={{ amount: "5", coin: "SUI", enough: false }} onQuickBuy={() => {}} />)}
+    {phone.map((coin, index) => <PhoneCoinCard coin={coin} key={`p${index}`} quickBuy={{ amount: "5", coin: "SUI", enough: false, signs: false }} onQuickBuy={() => {}} />)}
     {phone.map((coin, index) => <PhoneCoinRow coin={coin} key={`q${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
     <DesktopTrending label="Trending coins" liquidity other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
       rows={[...BOARD_TRENDING, ...desktop.map((coin, index) => blankRow({ ...coin, key: `t-${index}` }, 100 + index, index % 2 === 0))]} />
@@ -216,7 +216,7 @@ test("lane rows give a never-traded coin the First buy press, the row's own ⚡"
   const pressed: string[] = [];
   await act(async () => root.render(<>
     <DesktopCoinRow coin={fresh} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={(coin) => pressed.push(`desktop ${coin.key}`)} />
-    <PhoneCoinRow coin={{ ...fresh, links: {} }} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true }} onQuickBuy={(coin) => pressed.push(`phone ${coin.key}`)} />
+    <PhoneCoinRow coin={{ ...fresh, links: {} }} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={(coin) => pressed.push(`phone ${coin.key}`)} />
   </>));
   const cues = [...container.querySelectorAll("button")].filter((button) => button.getAttribute("aria-label")?.startsWith("First buy"));
   assert.equal(cues.length, 2, "one First buy press per row");

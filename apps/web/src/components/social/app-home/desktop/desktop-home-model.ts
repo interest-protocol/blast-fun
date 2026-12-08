@@ -141,13 +141,15 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
 }
 
 /**
- * The Trending table's headers that are also a sort chip: the window's change is Gainers, Volume is
- * Trending (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only.
- * A header and its chip are one control: either one picks the sort. Trending and Market cap read that
- * order from the server; Gainers reads Trending's order and ranks it by the window's move in the
- * browser (the read has no gainers order).
+ * The Trending table's headers that pick a sort: the window's change is Gainers, Volume is Trending
+ * (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only. A header
+ * and its chip are one control: either one picks the sort. Trending and Market cap read that order
+ * from the server; Gainers, Holders, Trades and the trader stats read Trending's order and rank it in
+ * the browser (the read has no such order). Those have no Filters chip.
  */
-export const HEADER_SORTS = { c1: "gainers", vol: "trending", mc: "marketCap" } as const satisfies Partial<Record<TrendingColumn, string>>;
+export const HEADER_SORTS = {
+  c1: "gainers", vol: "trending", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
+} as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
 /** The header the chosen sort shows on, highest first; null for a chip-only sort (Newest). */
