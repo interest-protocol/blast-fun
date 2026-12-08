@@ -82,6 +82,18 @@ export async function holders(
   return { taken: row?.taken === true, held: row?.held === true };
 }
 
+/**
+ * The kind the account's wallet list gives `address` (the same rule as
+ * `GET /api/social/me`), or null when the account does not list it.
+ */
+export async function listedWalletKind(
+  db: ReadableDatabase,
+  address: string,
+  accountId: string,
+): Promise<SocialWalletKind | null> {
+  return (await db.read<WalletRow>(WALLET_BY_ADDRESS, [address, accountId])).rows[0]?.kind ?? null;
+}
+
 export async function linkProvenWallet(
   social: ModuleTransaction<"social">,
   address: string,

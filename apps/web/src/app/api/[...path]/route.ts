@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 40;
 
 const handle = createPrivateApiCatchAll([
+  ["/api/social/me/wallets/session", ["POST"]],
   ["/api/social/me/wallets/challenge", ["POST"]],
   ["/api/social/me/referrals/invitees", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/history", ["GET", "HEAD"]],
