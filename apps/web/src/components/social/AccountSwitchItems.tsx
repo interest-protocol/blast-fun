@@ -321,7 +321,7 @@ function AccountRow({ session, name, address, home, pending, pendingSession, onS
       <span className={styles.mtext}>
         <b><span className={clsx("nm", home && walletStyles.label)}>{suiName ?? name}</span></b>
         {address && (
-          <span className={styles.accountMenuDetails}>
+          <span className={clsx(styles.accountMenuDetails, home && walletStyles.detail)}>
             {suiName && <span className="nm">{name} ·</span>}
             <span>{shortAddress(address)}</span>
           </span>

@@ -35,6 +35,8 @@
 :global([data-blast-ui]) .picker .choice.choice { block-size: auto; min-block-size: 3.25rem; padding-block: .5rem; }
 /* The wallet you are on: a tonal fill beside its check. */
 :global([data-blast-ui]) .choice[aria-checked="true"] { background: var(--track); }
+/* On a filled row (hovered, focused, pressed or yours), muted text on the tint over glass is too faint: step the address up. */
+:global([data-blast-ui]) .choice:is(:hover, :focus-visible, :active, [aria-checked="true"]) .detail { color: var(--ink-2); }
 /* Provider marks match the kit rows' 18px icons. */
 .picker .mark { inline-size: 1.125rem; block-size: 1.125rem; }
 
