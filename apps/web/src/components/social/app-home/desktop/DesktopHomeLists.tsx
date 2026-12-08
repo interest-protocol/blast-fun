@@ -38,7 +38,7 @@ import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneSt
 import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
-import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, shownRows, sortOfHeader, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
+import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
 import { OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
@@ -372,7 +372,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   onWindow: (window: TrendingWindow) => void;
   tradeHistory: HomeTradeHistory;
 }>) {
-  const sort = viewSort(view, ctx.home.sort);
+  const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
@@ -410,7 +410,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
     sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
+    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}

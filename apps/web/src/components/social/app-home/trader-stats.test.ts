@@ -144,6 +144,12 @@ test("trader stats: with no feed health, every health stat hides", () => {
   assert.equal(stale.dev?.text, "Dev sold");
 });
 
+test("phone Stats: curve liquidity stays in the list unless the activity line shows a pool's", () => {
+  const stats = { liq: { text: "$4.1K", value: 4_100, say: "Curve liquidity: $4.1K" } };
+  assert.deepEqual(phoneStatLines({ stats }).map((line) => line.key), ["liq"], "a bonding coin's only liquidity figure");
+  assert.deepEqual(phoneStatLines({ stats, activity: { liquidity: { text: "$310K", label: "Liquidity $310K" } } }).map((line) => line.key), [], "not twice");
+});
+
 test("trader stats: a List header sort puts rows with no value last, and a sold dev as the riskiest", () => {
   const rows = [
     view({ row: coin("a"), health: { top10Bps: 200, devBps: 300 } }),

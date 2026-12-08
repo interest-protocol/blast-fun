@@ -17,9 +17,13 @@ import styles from "./Figures.module.css";
  * "Missing optional metrics" in the design system.
  */
 
-/** A same-size stand-in for a figure that has not landed: decorative, the reason is spoken beside it. */
+/**
+ * A same-size stand-in for a figure that has not landed: decorative, the reason is spoken beside it.
+ * It takes its space at once but paints only after the kit's skeleton delay (`k-sk-visual`, 300 ms),
+ * so a quick read never flashes a loading bar.
+ */
 export function FigurePlaceholder({ className }: Readonly<{ className?: string }>) {
-  return <span aria-hidden="true" className={clsx(styles.placeholder, className)} data-figure-placeholder="" />;
+  return <span aria-hidden="true" className={clsx("k-sk-visual", styles.placeholder, className)} data-figure-placeholder="" />;
 }
 
 export type NoFigureProps = Readonly<{

@@ -30,6 +30,7 @@ import {
   passesTabFilter,
   portfolioCoinOf,
   shownRows,
+  headerPress,
   sortOfHeader,
   withRange,
   type HotkeyPress,
@@ -299,6 +300,12 @@ test("a Trending header and its sort chip are one control", () => {
   assert.equal(sortOfHeader("trending", "net"), "net", "a trader-stat header sorts highest first");
   assert.equal(sortOfHeader("net", "net"), "trending", "and a second press goes back to Trending");
   assert.equal(sortOfHeader("trending", "hold"), "holders");
+  // The chip and a header's own sort are stored apart: Net never overwrites Gainers.
+  assert.deepEqual(headerPress("gainers", null, "net"), { headerSort: "net" }, "Net leaves the chip as it was");
+  assert.deepEqual(headerPress("gainers", "net", "net"), { headerSort: null }, "a second press goes back to the chip's order");
+  assert.deepEqual(headerPress("gainers", "net", "mc"), { sort: "marketCap", headerSort: null }, "a chip header picks its chip and clears Net");
+  assert.deepEqual(headerPress("gainers", "net", "c1"), { sort: "gainers", headerSort: null }, "Gainers from Net picks Gainers, not Trending");
+  assert.deepEqual(headerPress("gainers", null, "c1"), { sort: "trending", headerSort: null }, "a second chip press goes back to Trending");
   assert.equal(headerOfSort("newest"), null, "Newest is chip-only");
 });
 

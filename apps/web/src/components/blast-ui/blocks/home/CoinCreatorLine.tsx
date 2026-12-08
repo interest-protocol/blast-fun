@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { avatarSource } from "../../avatar-source.ts";
 import { settledImage } from "../../coin-images.ts";
-import { CopyControl } from "../../kit/CopyControl.tsx";
+import { CopyAddress } from "../../CopyAddress.tsx";
 import { FigurePlaceholder } from "../../kit/Figures.tsx";
 import type { CoinCreator } from "./coin-stats.ts";
 import { StatIcon } from "./StatIcon.tsx";
@@ -45,19 +45,17 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
 }
 
 /**
- * Who launched it: the ball, the @handle (or the short wallet with its copy control) and, with
- * `followers`, the follower count in words. The copy control is the kit's `CopyControl`, not
- * `CopyAddress`: Home's boards draw every address copy as this 22 px icon (the coin's own, beside
- * its name, on the same card), so one card keeps one copy control; the shortened wallet beside it
- * is the label, and the exact wallet is what is copied.
+ * Who launched it: the ball, the @handle (or the short wallet) and, with `followers`, the follower
+ * count in words. A wallet byline is `CopyAddress`: the glyph and the short wallet are one copy
+ * button with shared hover, focus and feedback, and the exact wallet is what is copied.
  */
 export function CreatorLine({ creator, followers = false, className }: Readonly<{ creator: CoinCreator; followers?: boolean; className?: string }>) {
   const wallet = creator.named === false ? creator.address : undefined;
   return (
     <span className={clsx(styles.line, className)}>
       <CreatorBall creator={creator} />
-      <span aria-hidden="true" className={clsx(styles.name, wallet && "num")}>{creator.name}</span>
-      {wallet ? <CopyControl aria-label={`Copy creator wallet ${creator.name}`} value={wallet} /> : null}
+      {wallet ? <CopyAddress className={clsx(styles.wallet, "num")} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
+        : <span aria-hidden="true" className={styles.name}>{creator.name}</span>}
       {followers && creator.followers ? <span aria-hidden="true" className={styles.fact}><StatIcon kind="followers" />{creator.followers}</span> : null}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>
     </span>

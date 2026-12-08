@@ -135,9 +135,10 @@ test("phone: a List header's sort has no chip, so the phone reads it as Trending
   for (const sort of ["holders", "tx", "net", "top10", "dev"]) assert.equal(chipSort(sort), "trending", sort);
   assert.equal(chipSort("gainers"), "gainers");
   // Grid has no headers: a List header's sort leaves it in its chip's order; the List keeps it.
-  assert.equal(viewSort("grid", "dev"), "trending");
-  assert.equal(viewSort("list", "dev"), "dev");
-  assert.equal(viewSort("grid", "gainers"), "gainers");
+  assert.equal(viewSort("grid", "gainers", "net"), "gainers", "Gainers picked in Grid survives a List Net press");
+  assert.equal(viewSort("list", "gainers", "net"), "net", "the List ranks by its header");
+  assert.equal(viewSort("list", "gainers", null), "gainers", "with no header sort the List shows the chip");
+  assert.equal(viewSort("grid", "dev"), "trending", "an old saved header sort in the chip reads as Trending");
   assert.equal(filterLabel("trending", true, "new", "net"), "Filters: sorted by Trending", "never an empty name");
 });
 

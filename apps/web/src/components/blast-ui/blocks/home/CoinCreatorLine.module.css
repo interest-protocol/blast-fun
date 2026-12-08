@@ -1,6 +1,6 @@
 /*
- * The creator line shared by the desktop card, the phone card and the List row. Its height is the
- * copy control's (22 px), so a line with the control and one without are the same size.
+ * The creator line shared by the desktop card, the phone card and the List row: always 22 px tall,
+ * so a line with the wallet's copy button and one without are the same size.
  */
 .line {
   display: flex;
@@ -8,7 +8,8 @@
   gap: .3125rem;
   min-inline-size: 0;
   block-size: 1.375rem;
-  overflow: hidden;
+  overflow: clip visible;
+  overflow-clip-margin: .25rem;
   color: var(--c-muted, #98989F);
   font-size: .75rem;
   line-height: 1rem;
@@ -24,25 +25,21 @@
 }
 
 /*
- * The kit draws the copy control only above 760 px (its board sheet is desktop), so the line sizes
- * it itself: the phone card shows the same 22 px control, with a 34 px hit area.
+ * A wallet creator's `CopyAddress` (28 px tall) sits in the 22 px line without growing it, and the line
+ * clips only sideways, so its focus ring and hit area are never cut. Its short wallet truncates inside it.
  */
-.line > :global(.lr2-cp) {
+.wallet {
+  /* Above a card link's cover (`::after`), so the press copies instead of opening the coin. */
   position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.375rem;
-  block-size: 1.375rem;
-  min-block-size: 0;
-  margin: 0 -0.1875rem;
-  border-radius: var(--rd-xs, 0.25rem);
-  color: var(--c-muted, #98989F);
-  pointer-events: auto;
+  z-index: 1;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-block: -0.1875rem;
+  color: var(--c-ink-2, #D1D1D6);
+  font-weight: 500;
+  white-space: nowrap;
 }
-.line > :global(.lr2-cp)::after { content: ""; position: absolute; inset: -0.375rem; }
-.line > :global(.lr2-cp) svg { inline-size: 0.8125rem; block-size: 0.8125rem; }
+.wallet > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .fact {
   display: inline-flex;

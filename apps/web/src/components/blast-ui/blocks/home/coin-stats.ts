@@ -90,14 +90,16 @@ export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[
 export const CARD_STAT_KEYS = ["tx", "net", "top10", "dev"] as const satisfies readonly StatKey[];
 export type CardStatKey = (typeof CARD_STAT_KEYS)[number];
 
-/** The phone Stats list: every stat but Liq, which the card's activity line already shows. */
+/** The phone Stats list: every stat, less Liq when the card's activity line already shows the pool's. */
 const PHONE_STAT_KEYS: readonly StatKey[] = STAT_KEYS.filter((key) => key !== "liq");
 
 export type StatLine = Readonly<{ key: string; icon: StatGlyph; word: string; text: string; say: string; tone?: "up" | "down"; sold?: true; old?: true }>;
 
 /** The Stats list's lines, in the order a trader reads them; each one is left out when it has nothing to say. */
-export function phoneStatLines(coin: Readonly<{ stats?: CoinStats; creator?: CoinCreator }>): readonly StatLine[] {
-  const lines: StatLine[] = shownStats(coin.stats, PHONE_STAT_KEYS).map(([key, stat]) => ({ key, icon: key, word: STAT_WORD[key], ...stat }));
+export function phoneStatLines(coin: Readonly<{ stats?: CoinStats; creator?: CoinCreator; activity?: Readonly<{ liquidity?: unknown }> }>): readonly StatLine[] {
+  // A bonding coin's curve liquidity is only in its stats: keep it unless the activity line shows a pool's.
+  const keys = coin.activity?.liquidity ? PHONE_STAT_KEYS : STAT_KEYS;
+  const lines: StatLine[] = shownStats(coin.stats, keys).map(([key, stat]) => ({ key, icon: key, word: STAT_WORD[key], ...stat }));
   // The creator's two facts are already words ("48K followers", "4 launches · 1 graduated"), so they need no label.
   const creator = coin.creator;
   if (creator?.followers) lines.push({ key: "followers", icon: "followers", word: "", text: creator.followers, say: `${creator.followers} on X` });

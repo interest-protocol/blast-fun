@@ -187,17 +187,19 @@ function StatCell({ name, stat }: Readonly<{ name: StatKey; stat: CoinStat }>) {
 /**
  * The card's four trader stats, two by two, each in its own fixed cell: TX, Net, Top 10 and Dev.
  * A stat with nothing to say leaves its cell empty (the others never move up into it), and while
- * the read is on the way each cell holds a placeholder.
+ * the read is on the way each missing one holds a placeholder.
  */
 function CardStats({ coin }: Readonly<{ coin: DesktopCoin }>) {
   // Held figures from a stalled feed: the block says "old" once, beside the cells.
-  const old = !coin.statsPending && CARD_STAT_KEYS.some((key) => coin.stats?.[key]?.old);
+  const old = CARD_STAT_KEYS.some((key) => coin.stats?.[key]?.old);
   return (
     <span className={clsx("num", styles.statGrid)} data-old={old || undefined}>
       {CARD_STAT_KEYS.map((key) => {
-        if (coin.statsPending) return <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>;
+        // A stat the read already has shows at once (a ranked row carries its TX); only a missing one waits.
         const stat = coin.stats?.[key];
-        return stat ? <StatCell key={key} name={key} stat={stat} /> : <span aria-hidden="true" className={styles.stat} key={key} />;
+        if (stat) return <StatCell key={key} name={key} stat={stat} />;
+        return coin.statsPending ? <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>
+          : <span aria-hidden="true" className={styles.stat} key={key} />;
       })}
       {old ? <span aria-hidden="true" className={styles.old}>old</span> : null}
     </span>

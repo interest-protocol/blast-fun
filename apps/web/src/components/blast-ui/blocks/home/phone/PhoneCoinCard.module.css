@@ -173,7 +173,8 @@
  */
 [data-blast-ui] .card { display: flex; flex-direction: column; }
 
-.creator { margin: .125rem 0.125rem 0; }
+/* The creator row keeps its 22 px even when the creator is unknown, so the slot below never moves up. */
+.creator { min-block-size: 1.375rem; margin: .125rem 0.125rem 0; }
 
 .slot {
   display: flex;
@@ -185,7 +186,10 @@
   padding-block-start: .25rem;
 }
 
+/* Above the card link's cover (`::after`, a card with its lines outside), open or closed, so a tap toggles. */
 .statsToggle {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -206,7 +210,7 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.statsToggle[aria-expanded="true"] { position: relative; z-index: 3; color: var(--c-ink, #F5F5F7); }
+.statsToggle[aria-expanded="true"] { z-index: 3; color: var(--c-ink, #F5F5F7); }
 .statsToggle:focus-visible { outline: 0.125rem solid var(--c-pink-text, #FF80B8); outline-offset: 0.125rem; }
 .chevron { transition: transform .16s cubic-bezier(.23, 1, .32, 1); }
 .statsToggle[aria-expanded="true"] > .chevron { transform: rotate(180deg); }

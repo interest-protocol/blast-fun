@@ -96,7 +96,7 @@ export function CoinMeta({ lead, age, holders, holderChange, activity, standout 
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined}>
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined}>
       {parts.map(({ key, node }) => <span className={styles.part} key={key}>{node}</span>)}
     </span>
   );

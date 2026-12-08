@@ -1,6 +1,5 @@
 "use client";
 
-import { FigurePlaceholder } from "../../../kit/Figures.tsx";
 import { useId } from "react";
 
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
@@ -115,7 +114,8 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
           </p>
           {receipt ? (
             <div aria-label="Each buy" className="rf-rc qb-rc" role="group">
-              <div className="rf-tot"><span>Each buy</span><b className="num">{receipt.each ?? <FigurePlaceholder />}</b></div>
+              {/* No USD price for the pay coin: the row is left out, never a bar that never fills. */}
+              {receipt.each ? <div className="rf-tot"><span>Each buy</span><b className="num">{receipt.each}</b></div> : null}
               <div><span>Buys left</span><b className="num">{receipt.left}</b></div>
             </div>
           ) : null}

@@ -242,9 +242,12 @@ export function chipSort(sort: string): string {
   return TRENDING_SORT.options.some((option) => option.value === shown) ? shown : "trending";
 }
 
-/** The sort a Trending view ranks by: the List takes its header sorts; Grid has no headers, so it keeps its chip's sort. */
-export function viewSort(view: "list" | "grid", sort: string): string {
-  return view === "list" ? trendingSort(sort) : chipSort(sort);
+/**
+ * The sort a Trending view ranks by: the List takes a header's own sort when one is set, else the
+ * chip; Grid has no headers, so it keeps its chip's sort.
+ */
+export function viewSort(view: "list" | "grid", sort: string, headerSort: string | null = null): string {
+  return view === "list" && headerSort !== null ? trendingSort(headerSort) : chipSort(sort);
 }
 
 /** The filter button's name: "New filters, set"; Trending says its sort; Following its switch. */

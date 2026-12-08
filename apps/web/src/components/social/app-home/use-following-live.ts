@@ -24,14 +24,31 @@ export function poolFeed(): (pool: string, state: MarketStreamState) => boolean 
 }
 
 /**
+ * Whether a row's figures are current: its own pool reports "live". A pool that is recovering, stale,
+ * reconnecting or paused keeps its last figures on screen, so they read "old" until it is live again.
+ * A row with no pool, or a pool that has not reported yet, shows the read's own figures, never held ones.
+ */
+export function poolLive(states: ReadonlyMap<string, MarketStreamState>, pool: string | null): boolean {
+  if (pool === null) return true;
+  return (states.get(pool) ?? "live") === "live";
+}
+
+/**
  * Live `coin_stats` for the given pools (the Following rows in view, at most the board's cap), through
  * the tab's one market socket. An empty list subscribes to nothing.
  */
-export function usePoolStats(pools: readonly string[]): Readonly<{ stats: ReadonlyMap<string, LiveStat>; feedLive: boolean }> {
+export function usePoolStats(pools: readonly string[]): Readonly<{
+  stats: ReadonlyMap<string, LiveStat>;
+  /** The feed as a whole (`poolFeed`), for a list-wide signal. */
+  feedLive: boolean;
+  /** Each pool's own state, for its rows' "old" (`poolLive`). */
+  poolStates: ReadonlyMap<string, MarketStreamState>;
+}> {
   const key = pools.join(",");
   const [stats, setStats] = useState<ReadonlyMap<string, LiveStat>>(() => new Map());
   // Until the pools report, the figures are the read's own, which are not held from a stopped feed.
   const [feedLive, setFeedLive] = useState(true);
+  const [poolStates, setPoolStates] = useState<ReadonlyMap<string, MarketStreamState>>(() => new Map());
   // Outlives subscriptions, so a resubscribed pool's frame keeps the holders and progress already carried.
   const latestRef = useRef(new Map<string, LiveStat>());
   useEffect(() => {
@@ -45,7 +62,10 @@ export function usePoolStats(pools: readonly string[]): Readonly<{ stats: Readon
       expected: null,
       listener: {
         state: () => {},
-        pool: (pool, state) => setFeedLive(report(pool, state)),
+        pool: (pool, state) => {
+          setFeedLive(report(pool, state));
+          setPoolStates((current) => current.get(pool) === state ? current : new Map(current).set(pool, state));
+        },
         stats: (frame) => {
           const at = statKey(frame.coin);
           latest.set(at, mergeStat(latest.get(at), frame));
@@ -67,5 +87,5 @@ export function usePoolStats(pools: readonly string[]): Readonly<{ stats: Readon
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [key]);
-  return { stats, feedLive };
+  return { stats, feedLive, poolStates };
 }

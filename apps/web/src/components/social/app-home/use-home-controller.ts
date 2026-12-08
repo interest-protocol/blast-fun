@@ -77,7 +77,11 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     choice: (column: AppHomeColumn) => prefs.phone[column],
     setChoice: (column: AppHomeColumn, choice: LaneChoice) => update((now) => ({ ...now, phone: { ...now.phone, [column]: choice } })),
     sort: prefs.sort,
-    setSort: (sort: string) => update((now) => ({ ...now, sort })),
+    /** Picks a sort chip; it also clears a List header's own sort, so the List shows the chip's order. */
+    setSort: (sort: string) => update((now) => ({ ...now, sort, headerSort: null })),
+    headerSort: prefs.headerSort,
+    /** A List header press: its chip (Gainers, Market cap, Trending) or its own sort, never both. */
+    setHeaderSort: (press: Readonly<{ sort?: string; headerSort: string | null }>) => update((now) => ({ ...now, ...press })),
     trendingWindow: prefs.trendingWindow,
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,

@@ -274,7 +274,17 @@
 /* Narrower than a desktop list: the kit's own columns, without the stat columns. */
 @container (width <= 740px) {
   :global([data-blast-ui]) .withStats :global(.tr-st) { display: none; }
+  /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
+  .withStats .narrowActivity { display: inline-flex; flex: none; gap: .375rem; }
+  .withStats .narrowTrades { display: inline; }
+  .withStats .coinSub:has(.narrowActivity) .rowCreator { display: none; }
 }
+@container (width <= 640px) {
+  .withStats .narrowVolume { display: inline; }
+}
+.narrowActivity,
+.narrowVolume,
+.narrowTrades { display: none; }
 
 .stat[data-tone="up"] { color: var(--c-up, #3FD38B); }
 .stat[data-tone="down"] { color: var(--c-down, #FF6B7E); }
@@ -292,4 +302,8 @@
 .otherMove { display: none; }
 @container (width <= 840px) {
   .otherMove { display: inline; }
+}
+/* The trader-stat table hides that column from 1120px down (above), so it speaks the move there too. */
+@container (width <= 1120px) {
+  .withStats .otherMove { display: inline; }
 }

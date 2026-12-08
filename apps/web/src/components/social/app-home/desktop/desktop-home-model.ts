@@ -17,6 +17,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
@@ -160,6 +161,18 @@ export function headerOfSort(sort: string): HeaderSortColumn | null {
 /** A header press: its sort, or back to Trending (the Volume header) when that sort is already on. */
 export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
   return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
+}
+
+/**
+ * A List header press, as the two stored choices. A header that is a chip (Gainers, Trending, Market
+ * cap) picks that chip, as Filters do, and clears a header's own sort; a second press goes back to
+ * Trending. A header-only sort (Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
+ * the chip as it was; a second press clears it, back to the chip's order.
+ */
+export function headerPress(sort: string, headerSort: string | null, key: HeaderSortColumn): Readonly<{ sort?: string; headerSort: string | null }> {
+  const target = HEADER_SORTS[key];
+  if (TRENDING_SORTS.some((option) => option.value === target)) return { sort: headerSort === null ? sortOfHeader(sort, key) : target, headerSort: null };
+  return { headerSort: headerSort === target ? null : target };
 }
 
 /** What a key press runs on Home. */

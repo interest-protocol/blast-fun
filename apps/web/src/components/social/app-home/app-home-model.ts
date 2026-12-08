@@ -71,8 +71,13 @@ export type AppHomePrefs = Readonly<{
   lane: AppHomeColumn;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
-  /** Trending's sort (`TRENDING_SORT`), on both boards. */
+  /** Trending's sort chip (`TRENDING_SORT`), on both boards and both views. */
   sort: string;
+  /**
+   * A List header's own sort (Holders, Trades, Net, Top 10, Dev) over the chip's, in the List only;
+   * null uses the chip. Kept apart so a header press never loses the chip Grid and the phone show.
+   */
+  headerSort: string | null;
   /** Trending's timeframe, on both boards. */
   trendingWindow: TrendingWindow;
   /** Trending's and Following's Filters (Trending's ranges; Following's Verified, the same switch on the phone). */
@@ -113,6 +118,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   lane: "new",
   phone: NO_CHOICES,
   sort: "trending",
+  headerSort: null,
   trendingWindow: "24h",
   tabFilters: NO_TAB_FILTERS,
 });
@@ -220,6 +226,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && SORT.test(prefs.sort) ? prefs.sort : "trending",
+    headerSort: typeof prefs.headerSort === "string" && SORT.test(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
   };
@@ -272,7 +279,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, phone,
-    sort: prefs.sort, trendingWindow: prefs.trendingWindow, tabFilters,
+    sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
   }));
 }
 

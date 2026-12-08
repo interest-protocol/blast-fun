@@ -264,12 +264,33 @@ function TrendingByline({ row }: Readonly<{ row: DesktopTrendingRow }>) {
   return (
     <span className={`k-row-sub ${styles.coinSub}`}>
       <span className={styles.identity}>{row.sub}</span>
+      <NarrowActivity row={row} />
       {creator}
       <span className={styles.inlineHolders}>
         {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
       </span>
       {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
       {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}
+    </span>
+  );
+}
+
+/**
+ * A rank-only row (details on the way) where the table hides Trades (740 px down) and Volume (640 px
+ * down): those figures ride its byline in the creator's place, so they are never lost and the row
+ * keeps its one-line height. Full rows show them nowhere else at those widths, as the kit does.
+ */
+function NarrowActivity({ row }: Readonly<{ row: DesktopTrendingRow }>) {
+  if (!row.detailsPending || (!row.volume && !row.trades)) return null;
+  return (
+    <span className={styles.narrowActivity}>
+      {row.volume ? <span className={styles.narrowVolume} title={row.volumeLabel}>
+        <span aria-hidden={row.volumeLabel ? "true" : undefined}>Vol {row.coin.activity?.volume.window} <LiveRollText text={row.volume} /></span>
+        {row.volumeLabel ? <span className="vh">{row.volumeLabel}</span> : null}
+      </span> : null}
+      {row.trades ? <span className={styles.narrowTrades} title={row.trades.say}>
+        <span aria-hidden="true">TX <LiveRollText text={row.trades.text} /></span><span className="vh">{row.trades.say}</span>
+      </span> : null}
     </span>
   );
 }

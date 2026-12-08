@@ -75,6 +75,10 @@
 /* One line, always there, so a long or empty activity line never changes the card's height. */
 .body > .activity.activity { display: block; block-size: 1rem; overflow: hidden; white-space: nowrap; }
 .body > .activity.activity > * { flex-wrap: nowrap; }
+/* With the First buy press, the line is not clipped (the press's 44 px hit area and focus ring reach past
+   it); its text figures clip instead, so the line still never grows. */
+.body > .activity.activity:has(button) { overflow: visible; }
+.body > .activity.activity:has(button) > * > :not(button) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .statGrid {
   display: grid;
