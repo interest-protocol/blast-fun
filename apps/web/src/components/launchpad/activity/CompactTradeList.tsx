@@ -159,6 +159,7 @@ export function CompactTradeList<Row extends { position: string }>({
     !visibleRows.some((row) => row.position === leaving.position)
     ? [...visibleRows, leaving]
     : visibleRows;
+  const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
     <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
@@ -182,8 +183,16 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={failure} emptyTitle={emptyTitle} />}
+    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
   </>;
+}
+
+/** The failure, kept while its read runs again: the pending box holds its code line, so the panel stays still. */
+function useHeldFailure(failure: TradeReadFailure | undefined, switching: boolean) {
+  const [held, setHeld] = useState<TradeReadFailure | null>(null);
+  if (failure && (!held || failure.error !== held.error)) setHeld(failure);
+  if (!failure && !switching && held) setHeld(null);
+  return failure ?? held ?? undefined;
 }
 
 export type TradeReadFailure = Readonly<{ retry: () => void; error: unknown }>;
@@ -210,17 +219,21 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   onShow: () => void;
   failure?: TradeReadFailure;
 }>) {
-  if (state === "switching") return <SmallTradesPending />;
+  if (state === "switching") return <SmallTradesPending>{failure ? tradeFailureCode(failure) : null}</SmallTradesPending>;
   if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={() => {
     // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
     filter.current?.focus();
     failure?.retry();
   }}>Try again</Button>}>
-    <DiagnosticCode generic={TRADES_UNAVAILABLE} message={publicErrorMessage(failure?.error, TRADES_UNAVAILABLE)} />
+    {failure ? tradeFailureCode(failure) : null}
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
   return <EmptyState compact title={emptyTitle} />;
+}
+
+function tradeFailureCode(failure: TradeReadFailure) {
+  return <DiagnosticCode generic={TRADES_UNAVAILABLE} message={publicErrorMessage(failure.error, TRADES_UNAVAILABLE)} />;
 }
 
 function filteredTrades<Row extends { position: string }>(
