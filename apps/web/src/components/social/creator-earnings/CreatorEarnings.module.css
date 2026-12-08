@@ -267,10 +267,7 @@
   max-width: min(18rem, calc(100vw - 1.5rem));
   padding: 0.875rem 1rem;
   border-radius: var(--r-sm);
-  background: var(--card);
   color: var(--ink);
-  box-shadow: var(--sh-pop);
-  border: 1px solid var(--hair);
   font-size: 0.8125rem;
   line-height: 1.5;
 }

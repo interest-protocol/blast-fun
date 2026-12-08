@@ -34,7 +34,7 @@ export type WalletDialogProps = Readonly<{
 }>;
 
 /**
- * The desktop wallet (Main.dc.html `#wal-sheet`): one solid dialog with Deposit, Withdraw and Bridge
+ * The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdraw and Bridge
  * tabs, opened from the footer's funds buttons. The panel under the tabs is the picked tab's.
  */
 export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, children }: WalletDialogProps) {

@@ -10,7 +10,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, dexTradeSidesLabel, homeVolume, isNewInWindow, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -119,7 +119,7 @@ export function trendingRow({ row, coin, rank, timeframe, figures, other, quickB
     c1,
     c2: trendingChange(row, other, OTHER_WINDOW[timeframe], nowMs),
     ...chartOf(coin, timeframe, c1, dayChange),
-    volume: homeVolume(figures.volume).text,
+    volume: figures.volume.text,
     volumeLabel: figures.volume.label,
     liquidity: coin.activity?.liquidity?.text ?? null,
     holders: figures.holders === null ? null : countText(figures.holders),

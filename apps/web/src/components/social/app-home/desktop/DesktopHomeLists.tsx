@@ -14,7 +14,7 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
@@ -34,7 +34,7 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -106,6 +106,7 @@ type CoinContext = DesktopListContext & Readonly<{
   arrival?: number;
   inactive?: boolean;
   observe?: Board["observe"];
+  standout?: Standouts;
 }>;
 
 function sellable(buy: RowBuy | null): boolean {
@@ -113,8 +114,8 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe }: CoinContext): ReactNode {
-  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe, standout }: CoinContext): ReactNode {
+  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
     busy: home.buys.busy.has(homeCoinKey(row)),
@@ -217,12 +218,18 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
-    return rows.map((row) => {
+    // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
+    // first `limit`, so an index into the lane is an index into `rows`.
+    const lane = shown[column] ?? rows;
+    const figures = lane.map(figuresOf);
+    const standout = laneStandouts(lane, figures);
+    return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
-        ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
+        ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
+        standout: standout[index],
       });
     });
   };

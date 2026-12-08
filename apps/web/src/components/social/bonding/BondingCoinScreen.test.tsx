@@ -281,7 +281,7 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   const overview = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
     .querySelector('[aria-label="Market overview"]')!.textContent!;
   seed(coin);
-  assert.equal(marketVolume(coin).text, "$52.3K+");
+  assert.equal(marketVolume(coin).text, "$52.3K");
   assert.ok(overview().includes(`Volume 24h${marketVolume(coin).text}`), overview());
   seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
   assert.doesNotMatch(overview(), /Volume 24h/);

@@ -2,7 +2,7 @@
 .trigger:focus-visible,.popup :focus-visible { outline:0.125rem solid var(--workspace-focus); outline-offset:0.125rem; }
 .trigger:active { background:var(--workspace-press); }
 .layer { z-index:1100; max-width:calc(100vw - 2rem); }
-.popup { composes:theme from "./WorkspaceTheme.module.css"; box-sizing:border-box; width:20rem; max-width:calc(100vw - 2rem); max-height:70dvh; overflow:auto; padding:var(--s4); border-radius:var(--r-sm); background:var(--card); color:var(--ink); border:1px solid var(--hair); box-shadow:var(--sh-pop); }
+.popup { composes:theme from "./WorkspaceTheme.module.css"; box-sizing:border-box; width:20rem; max-width:calc(100vw - 2rem); max-height:70dvh; overflow:auto; padding:var(--s4); border-radius:var(--r-sm); color:var(--ink); }
 .title { margin:0; font:600 0.9375rem/1.4 var(--font); }
 .people { display:grid; gap:1rem; padding:0; margin:1rem 0; list-style:none; }
 .people li { min-width:0; overflow-wrap:anywhere; }
