@@ -40,6 +40,7 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
+import { readWalletOnce } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -197,7 +198,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       if (signal?.aborted) return null;
       if (identityOnly) {
         const identity = walletIdentityQuery(accountId ?? "", api.getAccessToken);
-        return queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+        return readWalletOnce(() => queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }), signal);
       }
       const query = walletQuery(api.getAccessToken, listing);
       // A shared read started before this return can settle, but cannot supply this session's capabilities.
@@ -205,7 +206,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         await queries.fetchQuery(query).catch(() => null);
       }
       if (signal?.aborted) return null;
-      return queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+      return readWalletOnce(() => queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }), signal);
     },
     [accountId, api, identityOnly, queries, listing],
   );
@@ -219,7 +220,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         ? walletIdentityQuery(accountId ?? "", api.getAccessToken).queryKey
         : walletQuery(api.getAccessToken, listing).queryKey;
       if (answer === null) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load. Try again.", "service_unavailable") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load.", "service_unavailable") });
         return null;
       }
       let wallet = answer;
