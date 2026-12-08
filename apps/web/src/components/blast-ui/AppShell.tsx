@@ -174,9 +174,10 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/** The fallback header and the shell rail hand a focused control to the board's matching one. */
 function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
+  if (!(focused instanceof HTMLElement) || !(fallback.contains(focused) || focused.closest("[data-shell-rail]"))) return null;
   const name = focused.getAttribute("aria-label");
   const selector = focused.hasAttribute("data-header-launch")
     ? "[data-header-launch]"
@@ -507,7 +508,7 @@ function ShellFrame({
             <BrandMark />
             <RailLabel>Blast</RailLabel>
           </Link>
-          <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} href={LAUNCH_PATH} prefetch>
+          <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} data-header-launch="" href={LAUNCH_PATH} prefetch>
             <PlusIcon />
             <RailLabel>Launch</RailLabel>
           </Link>

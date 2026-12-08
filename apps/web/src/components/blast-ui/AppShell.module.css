@@ -282,6 +282,8 @@
  * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
  * pink so it calls for attention on every desktop page. The pink is a layer behind the row, so the
  * current and pending row fills cannot wash it out; its margin puts Home's row at 124px, as on Home.
+ * Its glow stays inside the rail's 8px side padding (the rail clips overflow). Home's rail
+ * (`DesktopRail.module.css`) draws the same tile.
  */
 .rail .railLaunch {
   isolation: isolate;
@@ -295,11 +297,17 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--action-fill);
-  box-shadow: var(--control-action-shadow);
-  transition: filter var(--t1) var(--ease-std);
+  box-shadow: var(--control-action-inset), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+  transition: filter var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
 .rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
-.rail .navItem.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
+/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a white ring marks it as the current place. */
+.rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
+.rail .railLaunch:has([data-pending])::before {
+  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+}
 
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
 /* The count sits on the bell's shoulder, wherever the row's edge is. */
