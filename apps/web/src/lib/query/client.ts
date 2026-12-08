@@ -88,8 +88,8 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 /**
  * One quiet retry of a transient failure, for a read a trader is waiting on to
  * act (the trade panel's wallet and balance): a first load that meets a cold
- * route or a dropped connection reads again at once instead of showing an
- * error. A refusal still shows at once.
+ * route or a dropped connection reads again after the jittered `retryDelay`
+ * (under a second) instead of showing an error. A refusal still shows at once.
  */
 export function retryOnce(failureCount: number, error: unknown): boolean {
   return failureCount < 1 && shouldRetry(failureCount, error);

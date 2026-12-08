@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeStructTag } from "@mysten/sui/utils";
+import { QueryObserver } from "@tanstack/react-query";
 
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { walletIdentityQuery } from "../queries.ts";
 import { walletCoinBalanceQuery } from "./use-wallet-coin-balance.ts";
-import { readWalletOnce } from "./wallet-read.ts";
+import { readWalletOnce, rereadCancelled } from "./wallet-read.ts";
 
 // The coin page's Buy panel on a first load (2026-12-08, MANIFEST on dev and JOEY on prod):
 // "Your wallet could not load", and one "Try again" fixed it.
@@ -72,4 +73,42 @@ test("a wallet read that keeps failing shows its error after one quiet retry, an
   const refused = stubFetch(t, [() => Response.json({ error: { code: "blast_wallet_missing" } }, { status: 404 })]);
   await assert.rejects(client.fetchQuery(walletCoinBalanceQuery(ADDRESS, USDC, token)));
   assert.equal(refused(), 1);
+});
+
+test("the trade panel's identity read survives the last screen showing it unmounting mid-read", async (t) => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    calls += 1;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 10);
+      init?.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("Aborted", "AbortError")); });
+    });
+    return Response.json(WALLET);
+  });
+  const client = createTestQueryClient({ queries: { retryDelay: 0 } });
+  const query = walletIdentityQuery("viewer", token);
+  // The trade signer's own subscription to the shared identity entry.
+  const unsubscribe = new QueryObserver(client, query).subscribe(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  const answer = readWalletOnce(() => client.fetchQuery(query));
+  // The signer unmounts while the read is out: the library cancels the fetch it was the last to watch.
+  unsubscribe();
+  assert.equal((await answer)?.address, ADDRESS);
+  assert.equal(calls, 2);
+});
+
+test("a read cancelled past the cap gives up instead of reading forever", async () => {
+  let calls = 0;
+  const client = createTestQueryClient();
+  const read = () => {
+    calls += 1;
+    const pending = client.fetchQuery({ queryKey: queryKeys.me.walletIdentity("viewer"), queryFn: () => new Promise(() => undefined) });
+    queueMicrotask(() => clearViewerQueries(client));
+    return pending;
+  };
+  assert.equal(await readWalletOnce(read), null);
+  assert.equal(calls, 4);
+  calls = 0;
+  await assert.rejects(rereadCancelled(read));
+  assert.equal(calls, 4);
 });

@@ -27,6 +27,7 @@ import type { SponsoredSigner } from "#web/components/social/sponsored-transacti
 import { useBalancesContext, type Balances } from "../coins/balances";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { refreshWalletCoinBalance, walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
+import { readWalletOnce } from "../coins/wallet-read";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { tradableCoinView } from "../coins/swap-model";
 import { allowlistLeafQuery, presaleViewerQuery, settingsQuery, walletIdentityQuery, walletIdentityScope } from "../queries";
@@ -207,7 +208,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
-  const readIdentity = useCallback(() => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)).catch(() => null),
+  const readIdentity = useCallback(() => readWalletOnce(() => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken))),
     [api, queries, walletScope]);
   const { sale, wallet, facts, walletCoinsState } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
   // Read only by the open dialog, so with none open the app shell has no clock redrawing it.

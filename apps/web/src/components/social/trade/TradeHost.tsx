@@ -22,6 +22,7 @@ import { requestTradeQuote } from "../trades/trades-client";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
 import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
+import { readWalletOnce } from "../coins/wallet-read";
 
 
 const loadTradeFlow = () => import("../trades/trade-flow");
@@ -128,7 +129,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const shell = latest.current;
-        const wallet = queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)).catch(() => null);
+        const wallet = readWalletOnce(() => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
         const outcome = Promise.all([loadTradeSend(), loadTradeFlow()]).then(([[{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
             api,

@@ -40,7 +40,7 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
-import { readWalletOnce } from "./wallet-read";
+import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -399,7 +399,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   };
 
   const listHoldings = useCallback(async (page: number, search: string, mode: string, signal: AbortSignal) => {
-    const result = await queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode }));
+    const result = await rereadCancelled(() => queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode })), signal);
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (result.coins === null || !result.listing) throw new Error("Your coins could not load. Try again.");
     return { coins: result.coins.map(coinView), total: result.listing.total, page: result.listing.page };
