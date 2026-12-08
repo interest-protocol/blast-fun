@@ -76,8 +76,8 @@ export type LiveCoin = Readonly<{
   /**
    * The stream has not yet settled on the chart's pool, so its first stats may yet arrive. It ends
    * on the pool's first answer other than connecting, recovering (the relay still fencing the pool)
-   * or paused (a tab opened in the background), or after JOIN_HOLD_MS, and never comes back: a
-   * later reconnect keeps what is shown rather than holding the slot again on every retry.
+   * or paused (a tab opened in the background), or JOIN_HOLD_MS after the tab is shown, and never
+   * comes back: a later reconnect keeps what is shown rather than holding the slot again on every retry.
    */
   joining: boolean;
 }>;
@@ -113,23 +113,30 @@ export function useLiveCoin(request: Readonly<{
     let stats: LiveCoinStats | null = null;
     let settled = false;
     // A pool that never settles (a relay that keeps failing its first snapshot, or never answers)
-    // stops holding after JOIN_HOLD_MS; a background tab waits until it is shown again.
-    let due = false;
+    // stops holding JOIN_HOLD_MS after the tab is shown: a coin opened in a background tab still
+    // keeps its place for its first stats.
+    let timer: number | undefined;
     const publish = () => setShown({ key, value: { stats, live: state === "live", joining: !settled } });
-    const timer = window.setTimeout(() => {
-      due = true;
-      if (state === "paused" || settled) return;
-      settled = true;
-      publish();
-    }, JOIN_HOLD_MS);
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // Only a hidden tab waits; a shown tab that went offline (also paused) stops holding.
+        if (settled || document.visibilityState === "hidden") return;
+        settled = true;
+        publish();
+      }, JOIN_HOLD_MS);
+    };
+    arm();
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
       // One pool's state: the other pool may recover or wait for a slot without the header saying so.
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
+        const shownAgain = state === "paused";
         state = next;
-        if (!JOINING_STATES.has(next) || (due && next !== "paused")) settled = true;
+        if (!JOINING_STATES.has(next)) settled = true;
+        else if (shownAgain && !settled) arm();
         publish();
       },
       stats: (frame) => {

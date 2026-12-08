@@ -109,3 +109,85 @@ test("a pool stuck before its first answer stops holding after a few seconds", a
   assert.equal(joining.at(-1), true);
   await waitFor(() => joining.at(-1) === false, "joining ends without a fence", 8_000);
 });
+
+test("a coin opened in a background tab keeps its place until shown, then for the hold limit", async (t) => {
+  const { window } = installTestDom();
+  let visibility = "hidden";
+  Object.defineProperty(window.document, "visibilityState", { configurable: true, get: () => visibility });
+  // The hold timers, fired by hand; every other timer runs as usual.
+  const holds: (() => void)[] = [];
+  const realSetTimeout = window.setTimeout.bind(window);
+  t.mock.method(window, "setTimeout", ((run: () => void, ms?: number) => {
+    if (ms !== 5_000) return realSetTimeout(run, ms);
+    holds.push(run);
+    return 0;
+  }) as typeof window.setTimeout);
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useLiveCoin } = await import("./live-coin.ts");
+  const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
+  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const live = installLiveSocket();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+    String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
+  const joining: boolean[] = [];
+  function Probe() {
+    joining.push(useLiveCoin({ coin: coin.coinType, pools: [coin.poolKey], expected: null, enabled: true }).joining);
+    return null;
+  }
+  const root = createRoot(window.document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    live.restore();
+  });
+  await act(async () => root.render(<Probe />));
+  await waitFor(() => holds.length === 1, "the first hold", 2_000);
+  // The hold runs out while hidden: still held, since the trader has not seen the page yet.
+  await act(async () => holds[0]!());
+  assert.equal(joining.at(-1), true, "a hidden tab keeps holding");
+  // Shown: the hold restarts rather than releasing at once, and ends when it runs out.
+  visibility = "visible";
+  await act(async () => window.document.dispatchEvent(new window.Event("visibilitychange")));
+  await waitFor(() => holds.length === 2, "the hold restarts once shown", 2_000);
+  assert.equal(joining.at(-1), true, "shown again, still held");
+  await act(async () => holds[1]!());
+  assert.equal(joining.at(-1), false, "released when the restarted hold runs out");
+});
+
+test("a shown tab that goes offline before the first answer still stops holding", async (t) => {
+  const { window } = installTestDom();
+  let online = true;
+  Object.defineProperty(window.navigator, "onLine", { configurable: true, get: () => online });
+  const holds: (() => void)[] = [];
+  const realSetTimeout = window.setTimeout.bind(window);
+  t.mock.method(window, "setTimeout", ((run: () => void, ms?: number) => {
+    if (ms !== 5_000) return realSetTimeout(run, ms);
+    holds.push(run);
+    return 0;
+  }) as typeof window.setTimeout);
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useLiveCoin } = await import("./live-coin.ts");
+  const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
+  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const live = installLiveSocket();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+    String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
+  const joining: boolean[] = [];
+  function Probe() {
+    joining.push(useLiveCoin({ coin: coin.coinType, pools: [coin.poolKey], expected: null, enabled: true }).joining);
+    return null;
+  }
+  const root = createRoot(window.document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    live.restore();
+  });
+  await act(async () => root.render(<Probe />));
+  await waitFor(() => holds.length === 1, "the first hold", 2_000);
+  // Offline while shown: the hub pauses the stream, but the trader is looking at the page.
+  online = false;
+  await act(async () => window.dispatchEvent(new window.Event("offline")));
+  await act(async () => holds[0]!());
+  assert.equal(joining.at(-1), false, "a shown tab stops holding even while paused offline");
+});
