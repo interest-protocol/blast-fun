@@ -64,7 +64,7 @@ export function HeaderExample({ buy = BOARD_BUY, signedOut = false, menuOpen = f
   const shown = live && tick ? LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]! : buy;
   return (
     <div className={styles.bar}>
-      <DesktopHeader buy={shown} homeHref="#home" launch={{ href: "#launch", hotkey: "L" }} onSignIn={() => undefined}
+      <DesktopHeader buy={shown} launch={{ href: "#launch", hotkey: "L" }} onSignIn={() => undefined}
         account={signedOut ? null : {
           menu: ACCOUNT_MENU,
           menuOpen: menu,

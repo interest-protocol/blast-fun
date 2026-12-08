@@ -22,7 +22,8 @@ function privateResponse(source: Response): Response {
 
 function privateJson(source: Response, body: unknown, status = source.status): Response {
   const headers = privateHeaders(source);
-  for (const name of ["content-encoding", "content-length", "etag", "last-modified"]) headers.delete(name);
+  // A composed body is new JSON: it carries neither upstream's type nor its cookies.
+  for (const name of ["content-encoding", "content-length", "content-type", "etag", "last-modified", "set-cookie"]) headers.delete(name);
   return Response.json(body, { status, headers });
 }
 
