@@ -33,15 +33,17 @@ async function harness() {
   const body = homeLanesSnapshotKey(namespace);
   const state = homeLanesStateKey(namespace);
   const publish = async (revision: number, digest: string, json: string) => {
+    // One script, as the publisher writes them: a poll never sees the new token with the old body.
     await redis.execute([
-      "HSET",
+      "EVAL",
+      "redis.call('HSET', KEYS[1], 'revision', ARGV[1], 'digest', ARGV[2]); redis.call('SET', KEYS[2], ARGV[3]); return 1",
+      "2",
       state,
-      "revision",
+      body,
       String(revision),
-      "digest",
       digest,
+      json,
     ]);
-    await redis.execute(["SET", body, json]);
   };
   const seen: number[] = [];
   const staleness: boolean[] = [];
