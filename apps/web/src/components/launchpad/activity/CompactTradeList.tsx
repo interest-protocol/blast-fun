@@ -159,10 +159,7 @@ export function CompactTradeList<Row extends { position: string }>({
     !visibleRows.some((row) => row.position === leaving.position)
     ? [...visibleRows, leaving]
     : visibleRows;
-  // The failure, kept while its read runs again: the pending box holds its code line, so the panel stays still.
-  const [lastFailure, setLastFailure] = useState<TradeReadFailure | null>(null);
-  if (failure && (!lastFailure || failure.error !== lastFailure.error)) setLastFailure(failure);
-  if (!failure && !switching && lastFailure) setLastFailure(null);
+  const lastFailure = useHeldFailure(failure, switching);
   const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
     <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
@@ -186,8 +183,16 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={failure ?? lastFailure ?? undefined} emptyTitle={emptyTitle} />}
+    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={lastFailure} emptyTitle={emptyTitle} />}
   </>;
+}
+
+/** The failure, kept while its read runs again: the pending box holds its code line, so the panel stays still. */
+function useHeldFailure(failure: TradeReadFailure | undefined, switching: boolean) {
+  const [held, setHeld] = useState<TradeReadFailure | null>(null);
+  if (failure && (!held || failure.error !== held.error)) setHeld(failure);
+  if (!failure && !switching && held) setHeld(null);
+  return failure ?? held ?? undefined;
 }
 
 export type TradeReadFailure = Readonly<{ retry: () => void; error: unknown }>;
