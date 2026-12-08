@@ -298,9 +298,11 @@
   border-radius: inherit;
   background: var(--action-fill);
   box-shadow: var(--control-action-inset), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
-  transition: filter var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
+  transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
 .rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
+/* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
+.rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
 /* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
 .rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
 /* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
@@ -717,7 +719,8 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-  .rail .railLaunch:hover::before { filter: brightness(1.08); }
+  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
+  .rail .railLaunch:hover::before { background: var(--action-press); }
   .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }

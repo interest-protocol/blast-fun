@@ -116,7 +116,8 @@
 }
 .rail .launch > svg { stroke-width: 2.4; }
 @media (hover: hover) {
-  .rail .launch:hover { filter: brightness(1.08); }
+  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
+  .rail .launch:hover { background: var(--action-press, #BF1463); }
 }
 
 /* The profile ball: the account ball's material at 28 px. */
