@@ -471,10 +471,23 @@ test("live figures: on the 24 h read, a DEX coin's 1 h move shows from the strea
   const streamed = stat({ atMs: at, changeBps: 545, windows: { "5m": flow("40.00", 20), "1h": flow("1234.00", 170), "24h": flow("99000.00", 545) } });
   const nowMs = NOW + 1_000;
   const hour = liveFigures(dex, { stat: streamed, window: "1h", nowMs });
-  assert.equal(windowMove(dex, hour, "1h", nowMs), 170, "the stream's 5 min of trades lies inside the hour");
+  assert.equal(windowMove(dex, hour, "1h", nowMs), 170);
   assert.equal(windowMove(dex, liveFigures(dex, { stat: streamed, window: "24h", nowMs }), "24h", nowMs), 545);
   // A frame whose trades may all have left the hour proves nothing for it.
   const old = NOW - 2 * 3_600_000;
   const stale = stat({ atMs: old, changeBps: 545, windows: { "5m": { volumeUsd: "40.00", changeBps: 20, atMs: old }, "1h": { volumeUsd: "1234.00", changeBps: 170, atMs: old } } });
   assert.equal(windowMove(dex, liveFigures(dex, { stat: stale, window: "1h", nowMs }), "1h", nowMs), null);
+  // A 5 min tally proves the hour while it ends more than 56 min ago (5 min plus the 60 s slack inside it); the hour's own tally only for 60 s.
+  // The move itself then comes from the read's 1 h open, as the day read sends it for tracked DEX coins (0.00001 to 0.00002).
+  const based = coin("d", { lifecycle: "migrated", venue: "cetus", last_trade_ms: null, change_24h_bps: 545, activity: day, live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 3_600_000 } });
+  const edge = nowMs - 56 * 60_000;
+  const tallied = (atMs: number, window: "5m" | "1h") => stat({ atMs, changeBps: 545, windows: { [window]: { volumeUsd: "40.00", changeBps: 170, atMs } } });
+  const moveAt = (each: ReturnType<typeof stat>) => windowMove(based, liveFigures(based, { stat: each, window: "1h", nowMs }), "1h", nowMs);
+  assert.equal(moveAt(tallied(nowMs - 20 * 60_000, "5m")), 10_000, "a 20 min old 5 min tally");
+  assert.equal(moveAt(tallied(edge + 1, "5m")), 10_000);
+  assert.equal(moveAt(tallied(edge, "5m")), null);
+  assert.equal(moveAt(tallied(nowMs - 59_000, "1h")), 170, "the stream's own hour, newer than the read's price");
+  assert.equal(moveAt(tallied(nowMs - 61_000, "1h")), null);
+  // A tally the frame carried over without dating it proves nothing.
+  assert.equal(moveAt(stat({ atMs: nowMs - 1_000, changeBps: 545, windows: { "5m": { volumeUsd: "40.00", changeBps: 170 } } })), null);
 });

@@ -523,7 +523,8 @@ function streamTradedIn(stat: LiveStat | undefined, window: HomeWindow, nowMs: n
     const flow = stat.windows[each];
     const tape = stat.tapeTrades?.[each];
     const counted = [
-      flow && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs ?? stat.atMs : null,
+      // A lane frame can carry an older window over without its own date, so only a dated tally counts.
+      flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs : null,
       tape && tape.buys + tape.sells > 0 ? tape.atMs : null,
     ];
     return counted.some((at) => at !== null && at - HOME_WINDOW_MS[each] > from);
