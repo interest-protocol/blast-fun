@@ -16,7 +16,7 @@ This runbook is for operators. Use it when `blast-keeper` ([worker contract](../
    ```
 
 2. Read the keeper's row: `SELECT fingerprint, attempts, latest_digest, error_class, next_check_at FROM blast_keeper_actions WHERE network = 'mainnet' AND kind = 'presale' AND object_id = '<id>' ORDER BY updated_at DESC;`. The row whose `fingerprint` matches the current `BLAST_DEPLOYMENT_FINGERPRINT` is the live one. If `latest_digest` is set, look it up on an explorer. **Do not send anything while that transaction may still land.**
-3. Find the cause in `error_class` and in `blast-keeper`'s logs for the sale. Gas problems mean funding the keeper key's address balance ([worker contract](../../deploy/workers.md)); a contract abort is in section 3. Often fixing the cause is enough, and the keeper closes the sale on its next pass. Use the manual path only when it cannot.
+3. Find the cause from `error_class` (section 3). The keeper's logs name only the error type, so dry-run the call yourself to see an abort. Often fixing the cause is enough, and the keeper closes the sale on its next pass. Use the manual path only when it cannot.
 
 ## 1. Settle (lifecycle `Open`, `now >= end_ms`)
 
@@ -107,18 +107,17 @@ It aborts with `EWrongPartner` for any partner but the sale's, and `ENoPartnerPa
 
 ## 3. When migration is blocked
 
-The keeper writes the cause to the row's `error_class` and retries with backoff. Its logs carry the full error.
+The keeper writes one of these to the row's `error_class` and retries with backoff.
 
 | `error_class` | What to do |
 | --- | --- |
-| `migration-paused` | The deployment's migration is paused on chain. Wait for the owner to unpause; nothing should migrate meanwhile. |
-| `venue-unavailable`, `unsupported-presale-venue` | The sale's recorded venue cannot be used by this deployment. Check `sale.migrationWitness` against the deployment's venues before migrating by hand. |
-| `venue-unrecorded` | The deployment identity lacks the venue's objects. Fix the deployment configuration, then restart the keeper. |
+| `keeper-action-unavailable` | The keeper could not prepare the call. Check by hand, in this order: the deployment's migration is paused on chain (wait for the owner); the sale's recorded venue is unavailable or unsupported (compare `sale.migrationWitness` with the deployment's venues); the Meme's or Quote's Coin Registry `Currency` is not shared yet (finalize its registration). |
+| `simulation-failed` | The dry run aborted. Dry-run the same migrate yourself (section 2) to read the abort. A Cetus `factory` abort means the Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing: ask Cetus to admit the pair, and the keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
+| `not-submitted` | Nothing was sent, usually gas or an open release gate. Fund the keeper key's address balance above gas budget plus any pool fee ([worker contract](../../deploy/workers.md)) and check its release gate. |
+| `failed`, `unknown` | Look up `latest_digest` on an explorer before doing anything. |
+| `awaiting-effects` | A transaction was sent and its effects are not read yet. Wait; do not send anything. |
 | `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The keeper reads it again on every attempt. |
 | `creation-fee-exceeds-cap` | Bluefin's fee is above `BLAST_WORKER_BLUEFIN_CREATION_FEE_CAP_MIST`. Raise the setting on the owner's decision and restart the keeper, or migrate by hand (section 2). |
-| `currency-unavailable` | The Meme's or Quote's Coin Registry `Currency` is not shared yet. Finalize its registration. |
-| A Cetus `factory` abort in the logs | The Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing. Ask Cetus to admit the pair; the keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
-| Gas | Fund the keeper key's address balance above gas budget plus any pool fee ([worker contract](../../deploy/workers.md)). |
 
 Watch `liquidity_deadline_ms`. Once it passes, anyone may cancel the sale. Participants are then refunded, and the pool is never created.
 

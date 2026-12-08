@@ -148,4 +148,6 @@ test('a path that is gone fails, so the check can see a dead path at all', () =>
   assert.ok(exists('scripts/docs-reachable.test.mjs'), 'and a real one passes');
   assert.deepEqual([...ignored(['node_modules/effect/AGENTS.md', 'apps/web/src/never-was.ts'])],
     ['node_modules/effect/AGENTS.md'], 'an installed path is allowed; a missing source file is not');
+  assert.ok(ignored(['apps/web/.next/server/x.js']).has('apps/web/.next/server/x.js'),
+    'a generated path Git ignores is allowed too');
 });

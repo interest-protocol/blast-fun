@@ -29,7 +29,7 @@ Changing the forwarding mode, the relayer, the hook, or any Sui CCTP id therefor
   - `blast`: Blast's relayer submits the Sui mint. This is the expected mode, because Circle's Forwarding Service does not list Sui.
   - `circle`: the burn carries Circle's forward request, and the relayer only observes.
 - `PRESALE_BRIDGE_RELAYER_ADDRESS` is the relayer worker's Sui address (`0x` + 64 hex). The quote returns it as `destination_caller`, so only the relayer can mint those burns.
-- The relayer worker is deployed with the same three settings.
+- A relayer, once one runs again, uses the same three settings.
 - The operator command has its credentials: `MISSION_CONTROL_OPERATOR_ALLOWED_ID`, `MISSION_CONTROL_OPERATOR_TOKEN_SHA256`, `BLAST_OPERATOR_ID`, `BLAST_OPERATOR_TOKEN`, and `DATABASE_URL`.
 
 Mainnet only: the bridge never uses Circle's sandbox or testnet.
@@ -167,8 +167,8 @@ Records are never changed or deleted. To turn the bridge off, record a deactivat
 - **Circle load.** Each instance caches each fee list and the allowance for 30 s, with one request in flight per key. A failed request is not retried for 5 s. After a 429, no request is sent for 5 minutes. Every such failure is `503 bridge_unavailable` with `Retry-After`.
 - **Transfers** (`presale_bridge_transfers`).
   - Registration is idempotent on `(source, tx_hash)`: 201 `{id}` when new, 200 `{id}` on a repeat. EVM hashes are stored in lowercase.
-  - The relayer worker validates the burn; the web route does not.
-  - The registered `sui_address`, `amount` and `presale_id` are unauthenticated hints. Anyone who sees a burn can register it first, and a repeat returns that first id. The worker (T-021) mints from the attested message, using its recipient and amount, and never fails a valid burn because a registration disagrees.
+  - The web route does not validate the burn; the relayer must.
+  - The registered `sui_address`, `amount` and `presale_id` are unauthenticated hints. Anyone who sees a burn can register it first, and a repeat returns that first id. A relayer mints from the attested message, using its recipient and amount, and never fails a valid burn because a registration disagrees.
   - Status only moves forward: `sent → attested → minted`. `failed` is reachable from `sent` or `attested`. A late attestation moves an `attestation_timeout` failure to `attested`, so `recordPoll` and the due index keep timed-out transfers on the poll schedule.
   - Timestamps never run backwards. Each transition stores `greatest(previous stamps, at ?? now())`, so a worker clock behind the database's, or an `at` read back in milliseconds from a microsecond stamp, is clamped and never fails the move. The table's CHECKs (`attested_at ≥ sent_at`, `minted_at ≥ attested_at`, `failed_at ≥` both) remain as the backstop. The worker (T-021) should normally omit `at` and let the database clock stamp each move.
-  - The worker uses `PostgresBridgeTransfers`, exported from `packages/core/src/modules/presale/bridge/repository.ts`: `markAttested`, `markMinted`, `markFailed`, and `recordPoll`. As `blast_watcher` it may update only the progress columns.
+  - A relayer uses `PostgresBridgeTransfers`, exported from `packages/core/src/modules/presale/bridge/repository.ts`: `markAttested`, `markMinted`, `markFailed`, and `recordPoll`. As `blast_watcher` it may update only the progress columns.

@@ -54,8 +54,8 @@ How long the browser waits after each code is in `live-socket-source.ts`.
   after the `hello` advertises them. Answer: `event: set` with
   `{"seq","ok":true,"held"}` or `{"seq","ok":false,"reason","retry_ms","held"}`,
   where `reason` is `rate`, `per_ip`, `churn` or `busy`. A refusal keeps the
-  socket open and `held` is what it streams now, except that a second `set`
-  past the rate within the same minute closes 1008.
+  socket open and `held` is what it streams now, except that the next `set` past the
+  rate, with no accepted `set` in between, closes 1008.
 
 Anything else, binary frames included, closes 1008.
 
