@@ -119,8 +119,13 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: n
   if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", screenStart)) return true;
   // The count starts at its first whole minute, so a zero says nothing unless that minute covers the hour's start.
   const coversHour = volumeWindowStartMs(hour.to_ms, "1h") <= start + DEX_COUNT_START_SLACK_MS;
-  return hour.count === 0 && isDexMarket(row) && coversHour && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
+  // A zero says nothing about swaps after its cut, so it lapses once a refresh is overdue (a row kept after a failed one).
+  const fresh = hour.to_ms >= end - DEX_COUNT_START_SLACK_MS && hour.to_ms >= (nowMs ?? 0) - HOUR_ZERO_FRESH_MS;
+  return hour.count === 0 && isDexMarket(row) && coversHour && fresh ? false : null;
 }
+
+/** How long a zero hour count stands on screen: one 30 s board refresh (`use-home-board.ts`) and a margin for a slow one. */
+const HOUR_ZERO_FRESH_MS = 45_000;
 
 function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle">): boolean {
   return isMigratorVenue(row.venue) || row.lifecycle === "migrated";

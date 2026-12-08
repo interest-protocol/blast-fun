@@ -263,7 +263,7 @@ export const homeCoinSchema = z.strictObject({
     .describe("Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown.")
     .optional(),
   dex_swaps: homeDexSwapsSchema.optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
-  dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one."),
+  dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a swap in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
