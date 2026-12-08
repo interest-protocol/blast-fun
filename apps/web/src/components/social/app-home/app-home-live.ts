@@ -78,6 +78,16 @@ const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as c
 const stage = (lifecycle: string | null | undefined) => LIFECYCLES.indexOf(lifecycle as (typeof LIFECYCLES)[number]);
 const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : a;
 
+/** Each window's newer count of the two, by when it was counted. */
+function newestTapeTrades(a: LiveStat["tapeTrades"], b: NonNullable<LiveStat["tapeTrades"]>): NonNullable<LiveStat["tapeTrades"]> {
+  const out: Partial<Record<HomeWindow, TapeTrades>> = { ...a };
+  for (const window of HOME_WINDOWS) {
+    const next = b[window];
+    if (next && next.atMs >= (out[window]?.atMs ?? 0)) out[window] = next;
+  }
+  return out;
+}
+
 function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame): LiveStat["tapeTrades"] {
   let updated: Partial<Record<HomeWindow, TapeTrades>> | undefined;
   for (const window of HOME_WINDOWS) {
@@ -253,7 +263,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
   let tapeTrades: Partial<Record<HomeWindow, TapeTrades>> | undefined;
   for (const window of marketLive ? HOME_WINDOWS : []) {
     const counted = stat.n?.[window];
-    if (counted) (tapeTrades ??= {})[window] = { buys: counted[0], sells: counted[1], atMs: stat.t };
+    if (counted && stat.nt !== undefined) (tapeTrades ??= {})[window] = { buys: counted[0], sells: counted[1], atMs: stat.nt };
   }
   const market = marketLive
     ? { atMs: stat.t, lifecycle: stat.l, marketCapUsd: stat.m, changeBps: stat.c, progressBps: stat.p }
@@ -324,7 +334,8 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       }),
       ...(day && { dayVolume: day }),
       ...(recent && { recentVolume: recent }),
-      ...(pool.tapeTrades && { tapeTrades: pool.tapeTrades }),
+      ...(pool.tapeTrades && { tapeTrades: newestTapeTrades(lane.tapeTrades, pool.tapeTrades) }),
+      ...(lane.dev === undefined && pool.dev !== undefined && { dev: pool.dev }),
     });
   }
   return stats;

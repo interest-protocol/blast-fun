@@ -179,12 +179,16 @@ test("trade counts and the dev wallet stream on the row and only reach clients t
   } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual(lane.n, { "5m": [3, 1], "24h": [40, 12] }, "a window without both sides stays out; 24h falls back to window_24h");
   assert.deepEqual(lane.dw, [1_250, true]);
-  const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, n: { "5m": [4, 1] } });
-  assert.deepEqual(next.n, { "5m": [4, 1], "24h": [40, 12] }, "a newer window wins, the others stay");
-  assert.deepEqual(next.dw, [1_250, true], "a frame without the dev keeps the last known");
-  const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, dw: lane.dw, i: 0 }] });
+  assert.equal(lane.nt, 10, "counts carry their own time");
+  const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, n: { "5m": [4, 1] }, nt: 11, dw: [null, false] });
+  assert.deepEqual([next.n, next.nt], [{ "5m": [4, 1] }, 11], "newer counts replace the set: a window they lack is not kept with a new time");
+  assert.deepEqual(next.dw, [1_250, false], "an unknown dev field keeps the last known");
+  const later = mergeHomeLaneStat(next, { ...stat(0), k: 11, t: 99 });
+  assert.deepEqual([later.n, later.nt], [next.n, 11], "a stat without counts moves on in time, its counts do not");
+  const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, nt: lane.nt, dw: lane.dw, i: 0 }] });
   for (const [format, bytes] of Object.entries(variants)) {
     const frame = parse(bytes[0]!);
     assert.deepEqual([frame.stat?.[0]?.n, frame.stat?.[0]?.dw], format === "rowStats" ? [lane.n, lane.dw] : [undefined, undefined], format);
+    assert.equal(frame.stat?.[0]?.nt, format === "rowStats" ? lane.nt : undefined, format);
   }
 });

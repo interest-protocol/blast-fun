@@ -61,7 +61,8 @@ const coveredUsd = z.string().max(80).regex(/^\d+(?:\.\d+)?$/);
 const volumeObservation = z.tuple([coveredUsd.nullable(), z.boolean(), ms, ms]);
 const bps = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const flow = z.tuple([usd.nullable(), bps.nullable()]);
-const tally = z.number().int().nonnegative().max(1_000_000_000);
+const TALLY_MAX = 1_000_000_000;
+const tally = z.number().int().nonnegative().max(TALLY_MAX);
 /** A window's committed [buys, sells]. */
 const trades = z.tuple([tally, tally]);
 const share = z.number().int().min(0).max(10_000);
@@ -97,6 +98,8 @@ export const homeLaneStatSchema = z.strictObject({
   rv: volumeObservation.optional(),
   /** Each window's committed [buys, sells], from the coin's `coin_stats`. */
   n: z.strictObject({ "5m": trades, "1h": trades, "6h": trades, "24h": trades }).partial().optional(),
+  /** When `n` was counted: a stat whose time moves on without new counts keeps this one. */
+  nt: ms.optional(),
   /** The creator wallet: [share of supply held (bps), sold any]; null when the indexer does not know. */
   dw: z.tuple([share.nullable(), z.boolean().nullable()]).optional(),
 });
@@ -302,7 +305,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
     const counted = (each?.buys == null || each.sells == null) && window === "24h" ? frame.window_24h : each;
-    if (counted?.buys != null && counted.sells != null) n[window] = [counted.buys, counted.sells];
+    if (counted?.buys != null && counted.sells != null) n[window] = [Math.min(counted.buys, TALLY_MAX), Math.min(counted.sells, TALLY_MAX)];
   }
   const dev = frame.health;
   const hasDev = dev?.dev_bps !== undefined || dev?.dev_sold !== undefined;
@@ -313,7 +316,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
     ...(frame.holders_since_checkpoint === undefined ? {} : { hs: frame.holders_since_checkpoint }),
     ...(dayUsd.success ? { dv: [dayUsd.data, volume?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
     ...(recentUsd.success ? { rv: [recentUsd.data, frame.volume_5m?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
-    ...(Object.keys(n).length ? { n } : {}),
+    ...(Object.keys(n).length ? { n, nt: frame.timestamp_ms } : {}),
     ...(hasDev ? { dw: [dev?.dev_bps ?? null, dev?.dev_sold ?? null] } : {}),
   };
 }
@@ -384,8 +387,8 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     m: next.m ?? current.m,
     w,
     ...lastTrade(current.a, next.a),
-    ...(current.n || next.n ? { n: { ...current.n, ...next.n } } : {}),
-    ...(next.dw ?? current.dw ? { dw: next.dw ?? current.dw } : {}),
+    ...(next.n ? { n: next.n, nt: next.nt } : current.n ? { n: current.n, nt: current.nt } : {}),
+    ...(next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
   };
 }
 
@@ -463,8 +466,8 @@ function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => Ho
 }
 
 function withoutRowStats(stat: HomeLaneStat): HomeLaneStat {
-  const { n, dw, ...compatible } = stat;
-  return n === undefined && dw === undefined ? stat : compatible;
+  const { n, nt, dw, ...compatible } = stat;
+  return n === undefined && nt === undefined && dw === undefined ? stat : compatible;
 }
 
 function withoutRecentVolume(stat: HomeLaneStat): HomeLaneStat {
@@ -479,8 +482,8 @@ function withoutHolderBaselineAndRecentVolume(stat: HomeLaneStat): HomeLaneStat 
 }
 
 function withoutLaneMetrics(stat: HomeLaneStat): HomeLaneStat {
-  const { ht, hk, hs, hb, dv, rv, n, dw, ...legacy } = stat;
-  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined && rv === undefined && n === undefined && dw === undefined ? stat : legacy;
+  const { ht, hk, hs, hb, dv, rv, n, nt, dw, ...legacy } = stat;
+  return ht === undefined && hk === undefined && hs === undefined && hb === undefined && dv === undefined && rv === undefined && n === undefined && nt === undefined && dw === undefined ? stat : legacy;
 }
 
 type WireLaneFrame = Omit<HomeLaneFrame, "order"> & Readonly<{ order?: HomeLaneOrder }>;
