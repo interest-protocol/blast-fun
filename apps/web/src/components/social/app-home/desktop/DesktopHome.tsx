@@ -125,9 +125,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [presses, setPresses] = useState(NO_PRESSES);
   const [menuOpen, setMenuOpen] = useState(false);
   // The open Filters belongs to the slot it opened in: a new tab, view or lane closes it, so a
-  // popover that unmounted while open never reopens by itself on the next visit.
+  // popover that unmounted while open never reopens by itself on a later visit.
   const filtersSlot = `${tab}:${home.view}:${home.lane}`;
   const [filtersOpenIn, setFiltersOpenIn] = useState<string | null>(null);
+  if (filtersOpenIn !== null && filtersOpenIn !== filtersSlot) setFiltersOpenIn(null);
   const filtersOpen = filtersOpenIn === filtersSlot;
   const setFiltersOpen = (open: boolean) => setFiltersOpenIn(open ? filtersSlot : null);
   const [orderOpen, setOrderOpen] = useState(false);
@@ -196,7 +197,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
    */
   const tabsRowFilters = () => {
     if (tab === "trending" || tab === "following") {
-      return <TabFilters filter={filters[tab]} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />;
+      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} tab={tab} timeframe={timeframe} />;
     }
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;

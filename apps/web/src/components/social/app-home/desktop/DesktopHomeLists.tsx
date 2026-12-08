@@ -361,9 +361,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
       quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
     };
   });
-  const wait = useTrendingWait(tableRows, view === "list" && page.loading);
+  const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && page.loading);
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
-    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait}
+    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
     onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
@@ -398,11 +398,14 @@ function trendingEmpty(filtered: boolean, failed: boolean): string {
  * The table's shape as the reader last saw it. While a new sort or timeframe loads with no rows,
  * the table waits in that shape, so its header and height hold still.
  */
-function useTrendingWait(rows: readonly DesktopTrendingRow[], loading: boolean): TrendingWait | undefined {
+function useTrendingWait(rows: readonly DesktopTrendingRow[], loading: boolean) {
   const [lastShape, setLastShape] = useState<TrendingWait | null>(null);
+  // Kept here, not in the table, so it outlives the table (grid view, "No match") in between.
+  const [height, setHeight] = useState(0);
   const shape = rows.length > 0 ? trendingShape(rows, true) : null;
   if (shape && JSON.stringify(shape) !== JSON.stringify(lastShape)) setLastShape(shape);
-  return rows.length === 0 && loading && lastShape ? lastShape : undefined;
+  const wait = rows.length === 0 && loading && lastShape ? { ...lastShape, height } : undefined;
+  return { wait, onBodyHeight: setHeight };
 }
 
 /** An empty Following list's one line: sign in, retry, no verified match, or follow someone. */

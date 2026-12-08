@@ -50,7 +50,7 @@ export function TabsRowExample(start: TabsRowStart) {
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
-        filters={<TabsRowFilters start={start} tab={tab} view={view} />}
+        filters={hasTabsRowFilters(tab, view) ? <TabsRowFilters start={start} tab={tab} view={view} /> : null}
         order={{
           changed,
           open: orderOpen,
@@ -70,9 +70,14 @@ export function TabsRowExample(start: TabsRowStart) {
   );
 }
 
+/** Whether the tabs row draws Filters; elsewhere its slot stays empty but keeps its room. */
+function hasTabsRowFilters(tab: DesktopHomeTab, view: DesktopView): boolean {
+  return tab === "trending" || tab === "following" || (tab === "launches" && view === "grid");
+}
+
 /**
  * The tabs row's Filters slot, as the screen fills it: Launches as a grid gets the chosen lane's
- * own filters; Trending and Following get theirs; anything else leaves the slot empty.
+ * own filters; Trending and Following get theirs.
  */
 function TabsRowFilters({ start, tab, view }: Readonly<{ start: TabsRowStart; tab: DesktopHomeTab; view: DesktopView }>) {
   const [ranges, setRanges] = useState<DesktopRangeValues>(start.ranges ?? {});
@@ -83,7 +88,6 @@ function TabsRowFilters({ start, tab, view }: Readonly<{ start: TabsRowStart; ta
   if (tab === "launches" && view === "grid") {
     return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
   }
-  if (tab !== "trending" && tab !== "following") return null;
   const trending = tab === "trending";
   const reset = () => {
     setRanges({});

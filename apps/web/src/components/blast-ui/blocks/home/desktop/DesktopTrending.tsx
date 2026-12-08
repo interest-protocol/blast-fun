@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
@@ -77,6 +77,8 @@ export type DesktopTrendingProps = Readonly<{
    * sort on it, over skeleton rows as many as the table just showed, so nothing on the page moves.
    */
   wait?: TrendingWait;
+  /** Hears the row body's height as it changes, for the next wait to hold. */
+  onBodyHeight?: (px: number) => void;
   onSort: (key: TrendingColumn) => void;
   onQuickBuy: QuickBuyPress;
 }>;
@@ -84,20 +86,30 @@ export type DesktopTrendingProps = Readonly<{
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
 
-export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onSort, onQuickBuy }: DesktopTrendingProps) {
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
   const shape = wait ?? trendingShape(shown, liquidity);
   const tableRef = useRef<HTMLDivElement>(null);
-  const bodyHeight = useRef(0);
-  // While a new sort loads, the skeleton stands in the body's last measured height, so a touch
-  // desktop's taller quick-buy rows do not collapse to skeleton height and pull the page up.
+  const skeletonRef = useRef<HTMLDivElement>(null);
+  const waiting = wait !== undefined;
+  const group = `${timeframe}:${motionVersion}`;
+  // The body reports its height whenever it changes (new rows, a breakpoint, a font), so a wait
+  // can stand at exactly that height even after this table was unmounted in between.
+  useEffect(() => {
+    const body = tableRef.current?.querySelector<HTMLElement>("[role=rowgroup]");
+    if (waiting || !body || !onBodyHeight) return;
+    const observer = new ResizeObserver(() => onBodyHeight(body.offsetHeight));
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [waiting, group, onBodyHeight]);
+  // While a new sort loads, the skeleton holds the body's last height, so a touch desktop's taller
+  // quick-buy rows do not collapse to skeleton height and pull the page up. Set through the CSSOM:
+  // the CSP drops a server-rendered style attribute.
+  const holdHeight = wait?.height ?? 0;
   useLayoutEffect(() => {
-    const table = tableRef.current;
-    const body = table?.querySelector<HTMLElement>(wait ? ".k-sk-list" : "[role=rowgroup]");
-    if (!table || !body) return;
-    if (wait) body.style.minBlockSize = bodyHeight.current > 0 ? `${bodyHeight.current}px` : "";
-    else bodyHeight.current = body.offsetHeight;
-  });
+    const skeleton = skeletonRef.current;
+    if (skeleton) skeleton.style.minBlockSize = holdHeight > 0 ? `${holdHeight}px` : "";
+  }, [waiting, holdHeight]);
   const { liquidity: showLiquidity, holders: showHolders, buy: hasBuy } = shape;
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: "" },
@@ -112,7 +124,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
   ];
   return (
     // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
-    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} ref={tableRef} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span role="columnheader">Coin</span>
@@ -120,7 +132,8 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>
-      {wait ? <SkeletonRows count={wait.rows} label={`Loading ${label}`} /> : <RankMotion group={`${timeframe}:${motionVersion}`} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
+      {wait ? <div aria-hidden="true" ref={skeletonRef} role="presentation"><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
+        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
