@@ -19,7 +19,6 @@
 
 :global([data-blast-ui]) .sellTrigger[data-compact] {
   flex: none;
-  block-size: var(--quick-trade-height, 2rem);
   min-inline-size: 2.625rem;
   padding-inline: .5rem;
   white-space: nowrap;
