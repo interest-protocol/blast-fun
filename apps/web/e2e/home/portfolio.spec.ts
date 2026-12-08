@@ -430,6 +430,12 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   await wallet.next(15_000);
   await assertEventually(async () => (await buy.getAttribute("aria-busy")) === "true", "the Buy is in flight");
   await steadyBuy(page, buy, "a busy Buy");
+  // Busy and unaffordable at once: the grey face still holds on press.
+  await setAmount("999999999");
+  await card.hover({ position: { x: 12, y: 12 } });
+  await assertEventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the busy Buy reads as unaffordable");
+  assert.equal(await buy.getAttribute("aria-busy"), "true");
+  await steadyBuy(page, buy, "a busy, unaffordable Buy");
   await wallet.reject();
   await assertEventually(async () => (await buy.getAttribute("aria-busy")) !== "true", "the Buy is free again");
 });

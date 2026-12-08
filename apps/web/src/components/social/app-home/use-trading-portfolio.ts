@@ -40,6 +40,8 @@ export function useHomeWalletIdentity(enabled = true) {
   // The account is ready and the signer read succeeded, yet the account does not list that signer.
   // Only that is fixed by a fresh sign-in; a failed read or an account error stays a reconnect.
   const unlisted = lookUpSigner && status === "ready" && identity.isSuccess && Boolean(signer) && !verified;
+  // What a fresh sign-in fixes and reading again does not: an unlisted signer, or a ready account with no wallet.
+  const signInFixes = unlisted || (active && status === "ready" && walletCount === 0);
   // A signer the account does not list, or a failed read: the trader's tap reads both again, so a
   // wallet linked since the last read, or a passing error, clears without a reload. Every reader of
   // the wallet sees the same reconnect (one mutation key per viewer), and only that reconnect counts
@@ -77,8 +79,8 @@ export function useHomeWalletIdentity(enabled = true) {
       reconnecting,
     }),
     reconnect: (onError?: () => void) => mutate(undefined, { onError }),
-    /** A reconnect ran and the account still does not list the signer: reading again will not fix it. */
-    reconnected: reconnected && !address && unlisted,
+    /** A reconnect ran and the account still has no wallet that signs here: reading again will not fix it. */
+    reconnected: reconnected && !address && signInFixes,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };

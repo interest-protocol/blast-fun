@@ -24,6 +24,14 @@ import { quickBuyPress, type HomeController } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
+/** How long a finished sign-out may take to render signed out before sign-in stops waiting for it. */
+const SIGN_IN_AFTER_SIGN_OUT_MS = 10_000;
+
+/** When a sign-in waiting on a sign-out started now stops waiting. Called from a click, never in render. */
+function signInDeadline(): number {
+  return Date.now() + SIGN_IN_AFTER_SIGN_OUT_MS;
+}
+
 type Runner = typeof QuickBuyRunner;
 const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
@@ -64,8 +72,11 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const router = useRouter();
   const showReceipt = useTradeReceiptToast();
   const [jobs, setJobs] = useState<readonly QuickBuyJob[]>([]);
-  /** Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a session. */
-  const signInNext = useRef(false);
+  /**
+   * Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a
+   * session. Holds a deadline, so a sign-out that never lands cannot pop sign-in on a later one.
+   */
+  const signInBy = useRef(0);
   const signedIn = useRef(viewer.signedIn);
   useLayoutEffect(() => {
     signedIn.current = viewer.signedIn;
@@ -107,6 +118,10 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   useEffect(() => {
     if (address) toast.dismiss("quick-buy-wallet");
   }, [address]);
+  // Signing out (from the menu, or a sign-out that threw after the session ended) retires them too.
+  useEffect(() => {
+    if (!viewer.signedIn) toast.dismiss("quick-buy-wallet");
+  }, [viewer.signedIn]);
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
@@ -115,14 +130,22 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   };
 
   /**
-   * The signer is not on this account even after a reconnect: a fresh sign-in pairs them again. Only
-   * for the viewer who saw the notice; sign-in opens only once sign-out has finished.
+   * No wallet on this account signs here even after a reconnect: a fresh sign-in pairs one again.
+   * Signs out only the viewer who saw the notice, and opens sign-in once the signed-out viewer has
+   * rendered. Already signed out (from the menu meanwhile), it just opens sign-in.
    */
   const signInAgain = async (isCurrentViewer: () => boolean) => {
+    if (!signedIn.current || !viewer.signOut) {
+      openSignIn();
+      return;
+    }
     if (!isCurrentViewer()) return;
+    // Armed before the call: a sign-out that throws after the session ended still opens sign-in.
+    signInBy.current = signInDeadline();
     try {
-      await viewer.signOut?.();
+      await viewer.signOut();
     } catch {
+      if (!signedIn.current) return; // The session ended anyway: the effect below opened sign-in.
       kitToast({
         tone: "err",
         text: <DiagnosticText message={diagnosticMessage("Sign-out didn’t finish. Try again.", { code: "sign_out_failed" })} />,
@@ -131,13 +154,15 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
       }, { id: "quick-buy-wallet", duration: Infinity });
       return;
     }
-    if (signedIn.current) signInNext.current = true;
-    else openSignIn();
+    if (signedIn.current) return;
+    signInBy.current = 0;
+    openSignIn();
   };
   useEffect(() => {
-    if (viewer.signedIn || !signInNext.current) return;
-    signInNext.current = false;
-    if (!run("openSignIn")) router.push(gate.signInHref);
+    if (viewer.signedIn || signInBy.current === 0) return;
+    const due = Date.now() <= signInBy.current;
+    signInBy.current = 0;
+    if (due && !run("openSignIn")) router.push(gate.signInHref);
   }, [viewer.signedIn, run, router, gate.signInHref]);
 
   const tap: QuickBuyTap = (buy, coin, source = "board") => {

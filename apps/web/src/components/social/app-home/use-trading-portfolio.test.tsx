@@ -125,6 +125,31 @@ test("a signer the account does not list: background rechecks keep it steady; th
   assert.equal(latest.seen?.reconnected, false);
 });
 
+test("a ready account with no wallets: the reconnect reads again, then asks to sign in again", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  const latest: { seen?: ReturnType<typeof useHomeWalletIdentity> } = {};
+  function Probe() {
+    const identity = useHomeWalletIdentity();
+    useEffect(() => { latest.seen = identity; });
+    return null;
+  }
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider callsign="kai" signedIn>
+    <SocialAccountContext value={{ status: "ready", account: { account_id: "acct", wallets: [] } as never, refresh() {} }}>
+      <Probe />
+    </SocialAccountContext>
+  </SocialViewerProvider>)));
+  assert.equal(latest.seen?.unavailable, true);
+  assert.equal(latest.seen?.reconnected, false, "the first tap reconnects");
+  await act(async () => latest.seen?.reconnect());
+  await waitFor(() => client.isMutating() === 0 && latest.seen?.reconnected === true, "the reconnect settles");
+  assert.equal(latest.seen?.address, undefined);
+});
+
 test("wallet readiness: what waits and what cannot trade", () => {
   const base = { active: true, address: undefined, sessionPending: false, status: "ready", walletCount: 2, signerPending: false, reconnecting: false } as const;
   const cases = [
