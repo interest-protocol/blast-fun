@@ -10,15 +10,15 @@
 .body { margin-top: 24px; min-width: 0; }
 
 /*
- * Launches: three lanes side by side when each gets 340 px, otherwise two, never one; one column
- * put Graduating under the whole New list in a 761-870 px window. The floor is the smaller of half
- * the row (two always fit) and the larger of 340 px and a third (no fourth). 340 brings the third
- * lane at a 1220 px window, where Jose asked for it; 300 squeezed all three to 308 px.
+ * Launches: three lanes side by side when each gets 21.25rem (340 px), otherwise two, never one; one
+ * column put Graduating under the whole New list in a 761-870 px window. The floor is the smaller of
+ * half the row (two always fit) and the larger of 21.25rem and a third (no fourth). That brings the
+ * third lane at a 1220 px window, where Jose asked for it; 300 px squeezed all three to 308 px.
  */
 .lanes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min((100% - 8px) / 2, max(340px, (100% - 16px) / 3)), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min((100% - 0.5rem) / 2, max(21.25rem, (100% - 1rem) / 3)), 1fr));
+  gap: 0.5rem;
 }
 .lane { min-width: 0; }
 /*
