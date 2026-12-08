@@ -42,6 +42,7 @@ import {
 } from "./display-price-feed.ts";
 import { projectDiscovery } from "../launchpad-discovery/live.ts";
 import type { HomeRankFeed } from "./home-rank-feed.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { HomeLanes, type HomeLaneFeed } from "./home-lanes.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeLaneFormat } from "@blast/core/modules/social/contracts/home-lanes.ts";
@@ -456,6 +457,8 @@ export class MarketStreamRelay {
   #lanesDirty = false;
   /** The lanes' membership stopped updating (`HomeLaneFeed`): lane tabs are told `stale`, scoped by `home_lanes`. */
   #lanesStale = false;
+  /** When a full topic table last left lane pools unheld was logged: at most once a minute. */
+  #laneSqueezeLoggedAt = 0;
 
   constructor(
     connect: () => RelaySocket,
@@ -733,6 +736,16 @@ export class MarketStreamRelay {
       else if (topic.stats) this.#lanes?.stats(topic.stats.frame);
     }
     this.#subscribeFresh(fresh);
+    this.#observeLaneSqueeze(wanted.length);
+  }
+
+  /** Lane rows left on the read's numbers because coin pages filled the topic table; one log line a minute. */
+  #observeLaneSqueeze(wanted: number): void {
+    const held = this.#lanePools.size;
+    const now = Date.now();
+    if (held >= wanted || now - this.#laneSqueezeLoggedAt < 60_000) return;
+    this.#laneSqueezeLoggedAt = now;
+    observeMetric("home_lanes.pools_unheld", { wanted, held, topics: this.#topics.size + this.#coinSwaps.size });
   }
 
   /** Frees the worst-ranked lane-only topic ranked below `index`; false when there is none. */

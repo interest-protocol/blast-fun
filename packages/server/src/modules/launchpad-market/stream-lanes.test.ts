@@ -494,11 +494,11 @@ test("a socket swapping pools on a full table keeps the topics within budget; la
   for (const tab of [lane, ...tabs]) tab.sub.stop();
 });
 
-test("lanes that want every pool take at most 96 of the 192 topics; coin pages keep the other 96", (t) => {
+test("every lane row streams: the lanes hold all 120 pools, and coin pages take topics back from the worst ranked", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, publish } = harness();
   assert.equal(MARKET_STREAM_BUDGET.maxTopics, 192);
-  assert.equal(HOME_LANE_MAX_POOLS, 96);
+  assert.equal(HOME_LANE_MAX_POOLS, 120);
   const lanes = join();
   hello(sockets[0]!);
   const held = () => {
@@ -510,34 +510,41 @@ test("lanes that want every pool take at most 96 of the 192 topics; coin pages k
     }
     return topics;
   };
-  // Each window ranks a different 20 of a lane's 80 coins: 240 pools wanted in all.
-  const many = (from: number) => {
-    const ns = Array.from({ length: 80 }, (_, n) => from + n);
+  // New and Graduating list the same 20 in every window; Graduated ranks a different 20 per window: 80.
+  const graduated = (() => {
     const top = (window: number) => Array.from({ length: 20 }, (_, i) => window * 20 + i);
-    return { coins: ns.map((n, i) => laneCoin(n, i)), order: { "5m": top(0), "1h": top(1), "6h": top(2), "24h": top(3) } };
-  };
-  publish({ kind: "home_lanes", revision: 1, clock_ms: 5_000, lanes: { new: many(1), graduating: many(1_001), graduated: many(2_001) } });
+    return { coins: Array.from({ length: 80 }, (_, n) => laneCoin(2_001 + n, n)), order: { "5m": top(0), "1h": top(1), "6h": top(2), "24h": top(3) } };
+  })();
+  const twenty = (from: number) => lane(Array.from({ length: 20 }, (_, n) => from + n));
+  const lanePools = [
+    ...Array.from({ length: 20 }, (_, n) => poolOf(1 + n)), ...Array.from({ length: 20 }, (_, n) => poolOf(1_001 + n)),
+    ...Array.from({ length: 80 }, (_, n) => poolOf(2_001 + n)),
+  ];
+  publish({ kind: "home_lanes", revision: 1, clock_ms: 5_000, lanes: { new: twenty(1), graduating: twenty(1_001), graduated } });
   lanes.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new", "graduating", "graduated"] });
-  assert.equal(held().size, HOME_LANE_MAX_POOLS, "the lanes stop at their cap");
-  // Four coin-page tabs at the per-socket ceiling (24 pools each) all fit beside them.
-  const pages = Array.from({ length: 4 }, (_, n) => {
+  assert.equal(held().size, 120);
+  for (const pool of lanePools) assert.ok(held().has(`pool:${pool}`), "every lane row's pool streams, the deepest Graduated rows included");
+  // Three coin-page tabs at the per-socket ceiling (24 pools each) fill the table beside them.
+  const pages = Array.from({ length: 3 }, (_, n) => {
     const tab = join();
     tab.sub.set({ pools: Array.from({ length: 24 }, (_, i) => poolOf(5_000 + n * 24 + i)), priceCoins: [], presale: null });
     return tab;
   });
-  assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics, "96 lane pools and 96 coin-page pools");
-  for (let i = 0; i < 96; i += 1) assert.ok(held().has(`pool:${poolOf(5_000 + i)}`), "every coin-page pool is held");
-  // A fifth coin page on a full table takes its pools from the lanes' worst ranked, not a refusal.
-  const fifth = join();
-  const fifthPools = Array.from({ length: 24 }, (_, i) => poolOf(6_000 + i));
-  fifth.sub.set({ pools: fifthPools, priceCoins: [], presale: null });
+  assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics, "120 lane pools and 72 coin-page pools");
+  for (const pool of lanePools) assert.ok(held().has(`pool:${pool}`));
+  // A fourth coin page on a full table takes its pools from the lanes' worst ranked, not a refusal.
+  const fourth = join();
+  const fourthPools = Array.from({ length: 24 }, (_, i) => poolOf(6_000 + i));
+  fourth.sub.set({ pools: fourthPools, priceCoins: [], presale: null });
   assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
-  for (const pool of fifthPools) assert.ok(held().has(`pool:${pool}`), "the coin page got every pool");
-  assert.ok(held().has(`pool:${poolOf(1)}`), "the best ranked lane pool stays");
+  for (const pool of fourthPools) assert.ok(held().has(`pool:${pool}`), "the coin page got every pool");
+  assert.ok(held().has(`pool:${poolOf(1)}`) && held().has(`pool:${poolOf(1_001)}`), "New and Graduating keep their pools");
+  assert.ok(held().has(`pool:${poolOf(2_001 + 20)}`), "Graduated's 1h leader keeps its pool");
   // When it leaves, the lanes take the room back.
-  fifth.sub.stop();
+  fourth.sub.stop();
   assert.equal(held().size, MARKET_STREAM_BUDGET.maxTopics);
-  assert.ok(!fifthPools.some((pool) => held().has(`pool:${pool}`)));
+  for (const pool of lanePools) assert.ok(held().has(`pool:${pool}`));
+  assert.ok(!fourthPools.some((pool) => held().has(`pool:${pool}`)));
   for (const tab of [lanes, ...pages]) tab.sub.stop();
 });
 
