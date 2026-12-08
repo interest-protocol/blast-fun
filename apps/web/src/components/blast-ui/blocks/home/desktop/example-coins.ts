@@ -65,7 +65,7 @@ export const QUICK_BUY_2_SUI: QuickBuySetting = { amount: "2", coin: "SUI", enou
 export const EDGE_COINS: readonly DesktopCoin[] = [
   coin("FRESH", "Fresh Launch", { progress: 0, age: "now", young: true }),
   coin("DORMANT", "Dormant", { progress: 38, priceUsd: "0.0000210", marketCap: "$21K", age: "3d" }),
-  coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true }),
+  coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" }, age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true }),
   coin("QUIET", "Quiet", { progress: 41, priceUsd: "0.0000410", marketCap: "$41K", change: { text: "0.0%", dir: "flat" }, age: "1d" }),
 ];
 
@@ -102,7 +102,7 @@ export const PICTURE_CARD_STATES: readonly DesktopCoin[] = [
   coin("SLIDE", "Slide", { progress: 21, priceUsd: "0.0000088", marketCap: "$8.8K", change: { text: "−41.5%", dir: "down" }, age: "3h", holders: 64, activity: vol("$2.1K"), spark: [1, 0.8, 0.85, 0.4, 0.2, 0] }),
   coin("NAP", "Long Nap", { progress: 8, priceUsd: "0.0000052", marketCap: "$5.2K", changeMissing: "no-trades", age: "2d", holders: 0, activity: vol("$0") }),
   coin("HOLD", "Bag Holder", { logo: "/blast-ui/coins/v1-ourblastbot.jpg", progress: 63, priceUsd: "0.0000251", marketCap: "$25.1K", change: { text: "+12.4%", dir: "up" }, age: "6h", holders: 211, activity: { ...vol("$6.3K"), tradeSides: { buys: "41", sells: "12", label: "41 buys and 12 sells in 24 hours" } }, spark: [0.2, 0, 0.4, 0.6, 0.55, 1], creator: { name: "bagqueen", avatar: null }, links: { x: "#x-hold", web: "#web-hold", telegram: "#tg-hold" } }),
-  coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h", holders: 12_400, activity: vol("$310K"), spark: [0, 0.5, 0.4, 1], creator: { name: "averyveryverylongcreatorhandle2026", avatar: null }, links: { x: "#x-long" } }),
+  coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" }, age: "12h", holders: 12_400, activity: vol("$310K"), spark: [0, 0.5, 0.4, 1], creator: { name: "averyveryverylongcreatorhandle2026", avatar: null }, links: { x: "#x-long" } }),
   coin("BROKE", "Broken Picture", { logo: "/worst-case-coin-404.png", progress: 35, priceUsd: "0.0000190", marketCap: "$19K", change: { text: "+4.1%", dir: "up" }, age: "1h", holders: 37, activity: vol(null) }),
   coin("FRESH", "Fresh Launch", { progress: 0, age: "now", young: true }),
 ];

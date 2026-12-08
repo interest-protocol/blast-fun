@@ -579,11 +579,17 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
-/** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
+/**
+ * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"); 10,000 % and over, in K or M,
+ * cut down and never up ("+12K%", "+9.9M%"). Its window is said around it.
+ */
 export function changeText(bps: number | null): string {
   if (bps === null) return NO_VALUE;
   const pct = Math.abs(bps) / 100;
-  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
+  const millions = pct / 1e6;
+  const digits = pct >= 1e6 ? `${millions < 10 ? Math.floor(millions * 10) / 10 : Math.floor(millions)}M`
+    : pct >= 1e4 ? `${Math.floor(pct / 1e3)}K`
+    : pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
   if (Number(digits) === 0) return `${digits}%`;
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }

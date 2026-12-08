@@ -347,6 +347,9 @@ test("change follows the picked window and names it; volume too", () => {
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
   assert.equal(changeText(3), "0.0%");
   assert.equal(changeText(123_456), "+1235%");
+  assert.equal(changeText(1_299_999), "+12K%", "a five-figure move in K, cut down");
+  assert.equal(changeText(-999_999_900), "\u22129.9M%", "a seven-figure move in M, never rounded up to 10M");
+  assert.equal(changeText(25_000_000_000), "+250M%");
 });
 
 test("a migrated row cannot use an expired hourly baseline for a new price", () => {

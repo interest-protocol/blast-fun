@@ -226,9 +226,10 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.m-qb svg{width:12px;height:12px}
 .m-qb::after{content:"";position:absolute;inset:-8px -6px}
 .k-qbuy.m-qb{min-width:48px}
-/* The row keeps the Quick buy pill's room, measured in the browser: its amount is at most four characters
-   ("999K", "9.99", and "<0.01" the widest at 68.6px on a 430px phone), plus the 10px inset, is 78.6px;
-   84px leaves a clear gap before the market cap at every width. */
+/* The row keeps the Quick buy pill's room, measured in the browser at 320 to 430px: its amount is at most
+   four characters, or "<0.01" (quick-buy-row-amount.ts). The widest pill is "999M" at 52.1px ("<0.01" 50.4,
+   "999K" 49.1, "9.9M" and "99.9" the 48px minimum); plus the 10px inset that is 62.1px, so 84px leaves a
+   clear gap before the market cap at every width. The pill's text is a fixed 13px, so its room stays in px. */
 .m-qbw>.k-row{padding-right:84px}
 /* Quick buy setting (Jose, 2026-11-27): a small pill above the tab bar shows what one tap buys; it opens the Quick buy sheet. */
 /* Icons with words (Jose, 2026-11-27): every label in the Quick buy sheet has its icon. */
@@ -916,7 +917,7 @@ i.hm-pop{font-style:normal}
 .lr-l1>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* How the row's first line narrows, in the order a trader can afford to lose things.
    The line carries a ticker, a verified tick and a HOT pill, with the money and the buy button
-   beside it. On a 375px phone it wants 111px and has 99, so something must give — and the ticker
+   beside it. On a 375px phone it wants 111px and has about 93, so something must give — and the ticker
    must never be it. The ticker was the only flexible item here (the badges are fixed-size), so it
    absorbed every shortfall alone and on a 320px screen reached zero width: a row showing HOT, a
    tick and a price, for a coin you could no longer name. The floor below stops that, and the
@@ -928,6 +929,7 @@ i.hm-pop{font-style:normal}
    only one with a free substitute — the row's own label still reads out "hot". 384px and not 400,
    because once the gap is trimmed the full line costs 107px and a 390px phone has
    109: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
+   Between 385 and 387px the flame stays and the ticker gives up to 3px, which its 2rem floor allows.
    The verified tick holds out longest, and below 360px it stops taking room without going quiet:
    `display:none` would drop it from the accessibility tree and silence "Team verified by Blast",
    so it is hidden the way `vh` hides text — still announced, no longer measured.

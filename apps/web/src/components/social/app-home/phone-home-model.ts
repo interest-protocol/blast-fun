@@ -127,8 +127,8 @@ const sixPlaces = (text: string) => text.replace(/(\.\d{6})\d+$/, "$1").replace(
  * The Quick buy presets (the phone sheet and the desktop popover): 25, 50, 75 and 100% of the pay coin held (Jose, 2026-11-28: trade
  * presets are shares of the balance), each with the amount it writes into the field. Blast pays the
  * fee, so 100% is the whole balance. The shares read as the wallet's own presets do (`presetText`: 3 places
- * for SUI, 2 for USDC, cut down, so a share never spends more than its percent), and 100% is the balance
- * cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
+ * for SUI, 2 for USDC, cut down, so a share never spends more than its percent; a share too small for
+ * those places keeps up to six), and 100% is the balance cut to the six places a bolt keeps. With no balance read yet, or nothing held, a preset has no amount and is not pickable; nor is a share that comes to
  * the same amount as the one before it (a wallet of a cent), so one tap never lights two chips.
  */
 export function quickPercentPresets(pay: QuickPay, held: string | undefined): readonly QuickPreset[] {

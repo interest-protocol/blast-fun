@@ -35,7 +35,7 @@ export const WORST_COINS: readonly DesktopCoin[] = [
   worst("w-fresh", "FRESH", "Fresh Launch", { progress: 0, age: "0s" }),
   // The longest ticker and name coin metadata allows, with every tag and link on.
   worst("w-long", "GIGACHADSUPERCYCLE2026", "Gigachad Super Cycle Twenty Twenty Six Edition", {
-    progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h",
+    progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" }, age: "12h",
     links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true,
   }),
   // One letter, and a logo URL that 404s: the tile must fall back to the letter.
@@ -61,7 +61,7 @@ export const WORST_COINS: readonly DesktopCoin[] = [
   }),
   // Both ends of the scale: a trillion-dollar cap, a seven-figure percent, a four-figure price.
   worst("w-huge", "ASTRO", "Astronomical", {
-    progress: 99.9, priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9,999,999%", dir: "up" }, age: "1,284h",
+    progress: 99.9, priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9.9M%", dir: "up" }, age: "1,284h",
     links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true,
   }),
   // A total loss: zero cap, the largest fall, no links.

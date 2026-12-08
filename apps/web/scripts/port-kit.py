@@ -7,7 +7,8 @@ src/components/blast-ui/kit/kit.css. `--check` writes nothing and fails when the
 The phone board's rules sit under max-width 760px and the desktop board's under `not all and (max-width:760px)`
 (every width the phone query misses, fractional ones included), each whole
 and in source order, so each width gets exactly its
-board's cascade. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
+board's cascade. The one exception is PHONE_BORROWS: the desktop wallet panels the phone's wallet sheet
+reuses also get their desktop rules on the phone. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
 [data-kit] only. The board’s palette roles resolve to Blast UI’s shared tokens in the app. Board-specific
 materials keep their light definitions and dark fallbacks. Font stacks use the app’s next/font variables."""
 import os, re, sys
@@ -157,10 +158,11 @@ def block(L): return '\n'.join(css for x in L for css in emit(x))
 # around them, so the phone also takes the desktop board's rules for the panel parts below. They lead the phone
 # block, so the phone board's own rules after them still win a tie, and each keeps only the selectors that name one
 # of these parts: a selector list that also styles desktop-only chrome is cut down, never borrowed whole.
+# A panel class the phone sheet shows unstyled belongs in this list; check a new panel at 390px.
 PHONE_BORROWS = (
     'k-amt k-amt-top k-amt-row k-amt-sub k-presets k-coin k-ok k-x sw-cb sw-flip sw-flipw '
     'ws-cl ws-cr ws-crn ws-crv ws-ic ws-bdg ws-tk ws-tkn ws-cp ws-addr ws-al ws-av ws-bar ws-bl ws-dn ws-dot '
-    'ws-dt ws-dtl ws-ex ws-go ws-k ws-line ws-lk ws-note ws-q ws-qr ws-rc ws-rcp ws-rcr ws-rcs ws-res ws-ring '
+    'ws-dt ws-dtl ws-ex ws-go ws-k ws-line ws-lk ws-note ws-pn ws-q ws-qr ws-rc ws-rcp ws-rcr ws-rcs ws-res ws-ring '
     'ws-rows ws-rt ws-rte ws-rtn ws-sl ws-st ws-steps ws-sth ws-sts ws-stt ws-sv ws-to'
 ).split()
 BORROWED = re.compile(r'\.(?:' + '|'.join(map(re.escape, PHONE_BORROWS)) + r')(?![\w-])')
