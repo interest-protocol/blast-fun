@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
-import { NO_FIGURE } from "../../../kit/Figures.tsx";
+import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -128,9 +128,9 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
-      <Figure say={row.price?.say} text={row.price?.text} />
-      <ChangeCell change={row.c1} className="tr-n" />
-      <ChangeCell change={row.c2} className="tr-n tr-c2" />
+      <Figure note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} say={row.price?.say} text={row.price?.text} />
+      <ChangeCell change={row.c1} className="tr-n" window="this window" />
+      <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
@@ -138,7 +138,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
       <Figure key={`volume-${timeframe}`} className="tr-vol" say={row.volumeLabel} text={row.volume}>
         {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
       </Figure>
-      <Figure className="tr-cap" text={coin.marketCap} />
+      <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
       </span> : null}
@@ -218,20 +218,25 @@ function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] 
   </span>;
 }
 
-/** The move over one window, "New" for a coin younger than it, or an empty cell when there is no move to show. */
-function ChangeCell({ change, className }: Readonly<{ change: TrendingChange | null; className: string }>) {
-  const shown = change === null || change.text === NO_FIGURE ? null : change;
+/**
+ * The move over one window, or the dash (or "New") with its reason when there is none to show. Change is a required
+ * comparison figure (design system, "Missing optional metrics"), so it keeps its place and explains a missing reading.
+ */
+function ChangeCell({ change, className, window }: Readonly<{ change: TrendingChange | null; className: string; window: string }>) {
   return (
     <span className={className} role="cell">
-      {shown === null ? null
-        : shown.note ? <span title={shown.note}><span aria-hidden="true">{shown.text}</span><span className="vh">{shown.say}</span></span>
-          : <Delta dir={shown.dir} label={shown.say} text={shown.text} />}
+      {change === null ? <NoFigure note={`No move read over ${window} yet`} />
+        : change.note ? <NoFigure note={change.note} text={change.text} />
+          : <Delta dir={change.dir} label={change.say} text={change.text} />}
     </span>
   );
 }
 
-/** A live figure cell: the digits that moved roll; the plain figure is what is spoken. */
-function Figure({ text, say, className, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; children?: ReactNode }>): ReactNode {
+/**
+ * A live figure cell: the digits that moved roll; the plain figure is what is spoken. A required figure passes `note`
+ * and shows the explained dash when missing; an optional one leaves its cell empty.
+ */
+function Figure({ text, say, className, note, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; children?: ReactNode }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">
       {text ? (
@@ -239,7 +244,7 @@ function Figure({ text, say, className, children }: Readonly<{ text: string | nu
           <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : null}
+      ) : note ? <NoFigure note={note} /> : null}
       {children}
     </span>
   );

@@ -8,8 +8,9 @@ import styles from "./Figures.module.css";
 /*
  * The one way Home shows a figure nobody can know yet.
  *
- * Surfaces that use it keep a data cell filled: an unknown figure is a dash, and the dash says
- * why it is there. Trending's table does not: a figure that does not exist leaves its cell empty.
+ * A required figure (price, market cap, change) keeps its place: when unknown it is a dash, and
+ * the dash says why. An optional figure (volume, holders, trades) that does not exist leaves its
+ * cell empty instead; see "Missing optional metrics" in the design system.
  */
 
 /** The glyph for a figure that is not known, as the board draws it (an em dash, not an en dash). */

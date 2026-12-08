@@ -198,8 +198,12 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   const liquidity = () => [...container.querySelectorAll('[role="cell"].tr-liq')].map((cell) => cell.textContent);
   assert.deepEqual(holders(), ["", "0 holders"]);
   assert.deepEqual(liquidity(), ["", "$0"]);
-  // Show nothing for nothing: the sparse row's missing figures leave their cells empty, never a dash.
-  assert.equal(container.querySelector('[data-tr]')?.textContent?.includes("\u2014"), false);
+  // Optional figures leave their cells empty; required ones (price, change, market cap) keep the explained dash.
+  const sparseRow = container.querySelector("[data-tr]")!;
+  for (const optional of [".tr-vol", ".tr-hold", ".tr-tx"]) {
+    assert.equal(sparseRow.querySelector(`[role="cell"]${optional}`)?.textContent, "", optional);
+  }
+  assert.ok(sparseRow.querySelector('[role="cell"].tr-c2')?.textContent?.includes("\u2014"), "a missing change explains its gap");
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
     assert.equal(row.querySelectorAll('[role="cell"]').length, columns);

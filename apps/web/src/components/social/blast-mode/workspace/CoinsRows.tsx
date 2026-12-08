@@ -21,6 +21,7 @@ import type {
 } from "@blast/core/web/contracts/home.ts";
 import {
   marketFacts,
+  volumeIsPartial,
   volumeLabel,
   volumeText,
   raiseFigures,
@@ -323,7 +324,7 @@ function RowMarket({ coin }: Readonly<{ coin: HomeCoin }>) {
   if (volume !== null)
     return <span className={styles.rowIdentity}>
       <span aria-hidden="true">{volume} vol</span>
-      <span className="sr-only">{volumeLabel(coin.activity.window, volume, coin.activity.scope)}</span>
+      <span className="sr-only">{volumeLabel(coin.activity.window, volume, coin.activity.scope, volumeIsPartial(coin.activity))}</span>
     </span>;
   if (coin.fdv_usd === null) return <span className={styles.rowIdentity}>No price yet</span>;
   return <span className={styles.rowIdentity}><InspectValue label="FDV in USD" value={coin.fdv_usd}>{`${marketFacts(coin, 0).fdv} FDV`}</InspectValue></span>;

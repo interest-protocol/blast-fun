@@ -48,6 +48,7 @@ import {
   sideLine,
   volumeText,
   usdVolumeText,
+  volumeFigure,
   tapeParts,
   usdText,
   pnlText,
@@ -439,4 +440,10 @@ test("trades above $1 pop, at most 3 a row and 12 a page, biggest first", () => 
   assert.ok(page.every(pop => Number(pop.cue.text.slice(2)) >= 20), "the page keeps the biggest of the burst");
   assert.ok([...Map.groupBy(page, pop => pop.coinKey).values()].every(pops => pops.length <= HOME_POPS_PER_ROW));
   assert.equal(addPops(page, [trade("coin0", "late", "9000")]), page, "a full page adds nothing and keeps its array, so the list does not re-render");
+});
+
+// Fails if a partial volume reads as a complete total: its figure is clean, its label says it is a priced subtotal.
+test("a partial volume says in its label that unpriced swaps are left out", () => {
+  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: false }).label, "1h volume: $1.2K (priced trades only, unpriced swaps left out)");
+  assert.equal(volumeFigure("1h", { usd: "1200", usd_complete: true }).label, "1h volume: $1.2K");
 });

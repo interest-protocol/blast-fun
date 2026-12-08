@@ -329,10 +329,20 @@ export function compactUsdText(usd: string): string {
   return dollars(Number(usd));
 }
 
-export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"]): string {
+/**
+ * The spoken and hover label of a volume. A partial sum shows a clean figure, so its label says it is the priced
+ * trades' subtotal and that unpriced swaps are left out (design system, "Missing optional metrics").
+ */
+export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"], partial = false): string {
   if (text === null) return `${window} volume unavailable`;
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
-  return `${window} volume: ${text}${coverage ? ` (${coverage})` : ""}`;
+  const detail = [partial ? "priced trades only, unpriced swaps left out" : null, coverage].filter(Boolean).join("; ");
+  return `${window} volume: ${text}${detail ? ` (${detail})` : ""}`;
+}
+
+/** Whether a window's volume is the priced part of a larger sum. */
+export function volumeIsPartial(activity: Pick<HomeActivity, "bought" | "sold" | "committed">): boolean {
+  return activityVolume(activity)?.usd_complete === false;
 }
 
 /** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, the priced part rounded down on a partial sum. */
@@ -351,7 +361,7 @@ export type MarketVolume = Readonly<{
 
 export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
-  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope) };
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope, amount?.usd_complete === false) };
 }
 
 export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
