@@ -58,6 +58,7 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
   const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
   assert.equal(junk.slippageBps, 100);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ headerSort: "newest" })).headerSort, null, "a chip word is never a header sort");
   assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
   assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");

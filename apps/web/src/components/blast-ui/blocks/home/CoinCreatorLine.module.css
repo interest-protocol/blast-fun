@@ -29,9 +29,11 @@
  * clips only sideways, so its focus ring and hit area are never cut. Its short wallet truncates inside it.
  */
 .wallet {
-  /* Above a card link's cover (`::after`), so the press copies instead of opening the coin. */
+  /* Above a card link's cover (`::after`), and pressable inside the desktop card body, which turns
+     pointer events off (kit `.gc-b`), so the press copies instead of opening the coin. */
   position: relative;
   z-index: 1;
+  pointer-events: auto;
   flex: 0 1 auto;
   min-inline-size: 0;
   margin-block: -0.1875rem;
