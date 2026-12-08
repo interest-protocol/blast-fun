@@ -111,9 +111,11 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const swap = useSwap({ guestPreview: true });
   const client = useAppQueryClient();
   const { refresh: traded } = useShellPortfolioContext();
+  // The Launches board, read when Launches is not open to lend it: for Swap's coin list, and for
+  // Posts, whose coins and ticker trades come from it (desktop Posts reads the same board).
   const launchRead = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
-    enabled: swap.host.request !== null && home.tab !== "launches" && board?.board == null,
+    enabled: (swap.host.request !== null || home.tab === "posts") && home.tab !== "launches" && board?.board == null,
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
   }, client);
