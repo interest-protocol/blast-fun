@@ -1,6 +1,6 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { HOME_WINDOW_MS, type HomeCoin, type HomeDexVolume, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
@@ -93,15 +93,6 @@ type VolumeRow = Readonly<{
 
 function pricedVolume(usd: string | null, complete: boolean): HomeDexVolume["venues"]["cetus"] {
   return { usd: complete ? usd ?? "0" : usd, usd_complete: complete };
-}
-
-/**
- * The window's first whole minute by the chain clock: the first minute that starts at or after `window`
- * before `toMs`, as blast-infra's minute windows count (`Minutes::since`), so a `coin_stats` frame's
- * `volume_24h` and this read sum the same minutes.
- */
-export function volumeWindowStartMs(toMs: number, window: HomeWindow): number {
-  return Math.ceil((toMs - HOME_WINDOW_MS[window]) / 60_000) * 60_000;
 }
 
 type DexCoin = Readonly<{ coin_type: string; tracked_pool_only: boolean }>;

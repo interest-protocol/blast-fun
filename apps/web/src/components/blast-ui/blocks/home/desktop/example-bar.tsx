@@ -17,6 +17,7 @@ import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./D
 import { DESKTOP_TAB_ORDER } from "./DesktopTabs.tsx";
 import styles from "./example-home.module.css";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
+import type { QuickPreset } from "../quick-preset.ts";
 
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
@@ -139,7 +140,11 @@ const BOARD_TODAY: DesktopMove = { amount: "$96.40", dir: "up" };
 const TODAY_MOVES = ["$96.40", "$101.18", "$98.75", "$104.02"];
 
 type Pay = "SUI" | "USDC";
-const PRESETS: Readonly<Record<Pay, readonly string[]>> = { SUI: ["1", "2", "5", "10"], USDC: ["5", "10", "25", "50"] };
+/** The board wallet's shares, as Home builds them: 25, 50, 75, 100% of 140.1 SUI and 1,930 USDC, each with the amount it sets. */
+const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
+  SUI: [{ label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "100%", amount: "140.1" }],
+  USDC: [{ label: "25%", amount: "482.5" }, { label: "50%", amount: "965" }, { label: "75%", amount: "1447.5" }, { label: "100%", amount: "1930" }],
+};
 type DockStart = Readonly<{
   /** The coins in the sheet (the board's seven by default). */
   held?: readonly Held[];

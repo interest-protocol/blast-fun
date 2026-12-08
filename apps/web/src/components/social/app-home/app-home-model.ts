@@ -1,5 +1,5 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_WINDOW_MS, HOME_WINDOWS, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -90,12 +90,6 @@ const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_
 
 // The board's own figures: a first tap small enough not to think about, in either coin.
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
-
-/** The quick-buy amount presets each board draws: the phone sheet's and the desktop popover's. */
-export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record<QuickPay, readonly string[]>>>> = Object.freeze({
-  phone: Object.freeze({ sui: ["5", "10", "25", "50"], usdc: ["10", "25", "50", "100"] }),
-  desktop: Object.freeze({ sui: ["1", "2", "5", "10"], usdc: ["5", "10", "25", "50"] }),
-});
 
 /** The ⚡ slippage menu, topped by the most a trade quote accepts (5%) (Jose, 2026-12-03). */
 export const SLIPPAGE_CHOICES = [50, 100, 300, SOCIAL_TRADE_MAX_SLIPPAGE_BPS] as const;
@@ -499,13 +493,36 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
       currentFlow, dayVolume, hasDexRead, sameWindow,
     });
   const tape = currentTapeTrades(row, live, window);
-  const traded = tape && tape.buys + tape.sells > 0;
+  const traded = (tape && tape.buys + tape.sells > 0) || streamTradedIn(live.stat, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   return {
     volume,
     ...dexSwapFigures(dexRead, rank, newerDexRank),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
+}
+
+/**
+ * Whether the stream proves a trade in `window` by the screen clock. A window's tally counted at T with
+ * a trade (volume, or buys and sells) proves one in [T − its length, T], which lies inside `window` while
+ * T − its length > now − `window` − 60 s (the slack the tape has). So the 5 min tally of a frame minutes
+ * old still proves the hour, whatever the read's clock: a DEX coin's swaps are not indexed, so on a read
+ * of another window (Trending's second column) this is its only proof.
+ */
+function streamTradedIn(stat: LiveStat | undefined, window: HomeWindow, nowMs: number): boolean {
+  if (!stat) return false;
+  const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
+  return HOME_WINDOWS.some((each) => {
+    if (HOME_WINDOW_MS[each] > HOME_WINDOW_MS[window]) return false;
+    const flow = stat.windows[each];
+    const tape = stat.tapeTrades?.[each];
+    const counted = [
+      // A lane frame can carry an older window over without its own date, so only a dated tally counts.
+      flow?.atMs != null && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs : null,
+      tape && tape.buys + tape.sells > 0 ? tape.atMs : null,
+    ];
+    return counted.some((at) => at !== null && at - HOME_WINDOW_MS[each] > from);
+  });
 }
 
 function dexSwapFigures(

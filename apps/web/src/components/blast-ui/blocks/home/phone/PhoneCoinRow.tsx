@@ -100,7 +100,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
   );
 }
 
-/** The graduated line row's link: plain tile, name, `TICKER · 👥 31 · Vol $87`, live figures. */
+/** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. */
 function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
@@ -110,10 +110,10 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
       <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
-          <span>{coin.name}</span>
+          <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
         </span>
-        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} standout={coin.standout} />
+        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />

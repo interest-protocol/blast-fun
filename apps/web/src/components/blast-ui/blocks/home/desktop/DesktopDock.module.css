@@ -10,6 +10,9 @@
 .amount.amount :global(.ps-coin) { width: 16px; height: 16px; }
 /* blast-ui.css rings a focused input; the kit field already rings itself on focus-within. */
 .amount.amount input:focus-visible { box-shadow: none; }
+/* Four shares in the popover's width: equal columns, so "100%" never runs past the edge. */
+.shares.shares.shares { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.shares.shares.shares > * { min-width: 0; justify-content: center; padding-inline: 0; }
 /* The kit's ChipGroup holds no label, so the Slippage label sits beside it and the chips join its row. */
 .inline { display: contents; }
 /* The board's range keeps the browser's own colours; app-wide input styles would repaint it. */

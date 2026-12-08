@@ -19,7 +19,7 @@ a{color:var(--c-muted,#98989F);text-decoration:none;-webkit-tap-highlight-color:
 button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button:not(.hp-open){-webkit-user-select:none;user-select:none}
 input{font:inherit}
-:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:2px}
+:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 sc-for,sc-if{display:contents}
 .disp{font-family:'Bricolage Grotesque','Geist',ui-sans-serif,system-ui,sans-serif}
 .mono{font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace}
@@ -68,7 +68,7 @@ sc-for,sc-if{display:contents}
    cut "+$1\u2026" says less than nothing. The total stays, the mark stays, today's move goes; the
    wallet sheet still has it. */
 @media (max-width:360px){.mp:has(>.mp-p)>.mp-d{display:none} }
-.mp:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.mp:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 [aria-current="page"] svg,[aria-current="page"] svg *{stroke-width:2.2}
 /* Tab switch: the new list settles in. */
 .swap{animation:swap .2s cubic-bezier(.23,1,.32,1)}
@@ -89,7 +89,7 @@ sc-for,sc-if{display:contents}
 .tab-ln{height:48px;display:flex;align-items:center;justify-content:center;outline:0;text-decoration:none}
 .tab-ln-c{width:46px;height:46px;border-radius:var(--rd-l);display:flex;align-items:center;justify-content:center;transform:translateY(-8px);color:var(--on-action,#FFFFFF);background:var(--action-fill,linear-gradient(180deg,#E3307F,#D1196B));box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 1px rgba(0,0,0,calc(.28*var(--c-sh,1))),0 0 0 4px var(--c-bg,#0B0B0F),0 10px 22px -8px rgba(227,48,127,.7);transition:transform .16s cubic-bezier(.23,1,.32,1)}
 .tab-ln:active>.tab-ln-c{transform:translateY(-8px) scale(.94)}
-.tab-ln:focus-visible>.tab-ln-c{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:3px}
+.tab-ln:focus-visible>.tab-ln-c{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.tab-ln-c{transition:none}.tab-ln:active>.tab-ln-c{transform:translateY(-8px)} }
 @media (prefers-reduced-motion:reduce){
 .press:active,.tab.press:active{transform:none;opacity:.7}
@@ -120,7 +120,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .hp.hp-x{scroll-margin:16px 0 160px;background:rgba(var(--c-fg-rgb,255,255,255),.03)}
 .hp-coin{position:relative;z-index:1;display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:10px 12px;border-radius:var(--rd-s);color:inherit;text-decoration:none;box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transition:background-color .16s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1);-webkit-tap-highlight-color:transparent}
 .hp-coin:active{transform:scale(.97);background:rgba(var(--c-fg-rgb,255,255,255),.04)}
-.hp-coin:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.hp-coin:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .hp-cn{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
 .hp-cn>b{font-size:15px;font-weight:600;line-height:20px}
 .hp-coin>.k-delta{flex:0 0 auto;font-size:14px;line-height:20px}
@@ -128,7 +128,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .hp-act{position:relative;min-width:44px;height:44px;margin:0;padding:0 10px;border:0;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;background:none;font:inherit;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);cursor:pointer;transition:color .16s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .hp-act>svg{flex:0 0 auto;width:18px;height:18px}
 .hp-act:active{transform:scale(.97)}
-.hp-act:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+.hp-act:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
 .hp-rk[aria-pressed="true"],.hp-act[data-on="true"]{color:var(--c-pink-text,#FF80B8)}
 .hp-rk>svg{transition:transform .2s cubic-bezier(.23,1,.32,1)}
 .hp-rk[aria-pressed="true"]>svg{transform:translate(1px,-2px)}
@@ -153,7 +153,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .np-dock{position:sticky;top:68px;z-index:5;height:0;display:flex;justify-content:center}
 .np{height:44px;margin-top:-8px;transition:transform .16s cubic-bezier(.23,1,.32,1);padding:0 14px 0 12px;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:var(--rd-m);font:inherit;font-size:13px;font-weight:600;line-height:18px;color:var(--c-ink,#F5F5F7);background:rgba(var(--c-glass-rgb,36,36,43),.86);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.1),0 8px 24px -8px rgba(0,0,0,calc(.8*var(--c-sh,1)));cursor:pointer;animation:np-in .24s cubic-bezier(.23,1,.32,1) backwards}
 .np svg{width:16px;height:16px;flex:0 0 auto;color:var(--c-pink-text,#FF80B8)}
-.np:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.np:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 @keyframes np-in{from{opacity:0;transform:translateY(-6px)} }
 @media (hover:hover) and (pointer:fine){.np:hover{background:rgba(var(--c-glass-rgb,44,44,52),.92)} }
 @media (prefers-reduced-transparency:reduce){.np{background:var(--c-fill-hi,#24242B);-webkit-backdrop-filter:none;backdrop-filter:none} }
@@ -178,7 +178,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .flt-ck:active>i{transform:scale(.92)}
 @media (prefers-reduced-motion:reduce){.flt-ck>i,.flt-ck>i>svg{transition:none}.flt-ck:active>i{transform:none;opacity:.7} }
 .flt-ck[aria-checked="true"]>i{background:var(--c-pink-ink,#FF4C98);box-shadow:none;color:#FFFFFF}
-.flt-ck:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px;border-radius:var(--rd-s)}
+.flt-ck:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px;border-radius:var(--rd-s)}
 .flt-ver .flt-s{display:block;font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
 /* Charts follow the trend (Jose, 2026-11-22): green when the line ends higher than it starts, red when lower.
    Three classes so it wins over the kit's white hover line. */
@@ -204,7 +204,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .hm-prod{flex:0 0 auto;min-height:44px;margin-left:-8px;padding:0 10px 0 8px;border-radius:var(--rd-m);display:inline-flex;align-items:center;gap:6px;color:var(--c-muted,#98989F);text-decoration:none;transition:background-color .16s ease,color .16s ease}
 @media (hover:hover) and (pointer:fine){.hm-prod:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06)} }
 .hm-prod:active{background:rgba(var(--c-fg-rgb,255,255,255),.09)}
-.hm-prod:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.hm-prod:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 /* Launch list rows, as desktop Home: ring round the icon, name over TICKER, then MC over the lane's second number.
    No chart on the phone. A tap on the row opens the coin; the bolt pill quick buys (Jose, 2026-11-27). */
 .lr-end{flex:0 0 auto;min-width:72px;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
@@ -222,10 +222,14 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.ct-bolt{position:relative}
 .k-qbuy.ct-bolt[aria-busy="true"]>span{visibility:hidden}
 .k-qbuy.ct-bolt>.k-spin{position:absolute;left:50%;top:50%;margin:-7px 0 0 -7px}
-.k-qbuy.m-qb{padding:0 10px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-16px;touch-action:manipulation;transform:none}
-.m-qb::after{content:"";position:absolute;inset:-6px -4px}
-.k-qbuy.m-qb{min-width:60px}
-.m-qbw>.k-row{padding-right:86px}
+.k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-14px;touch-action:manipulation;transform:none}
+.k-qbuy.m-qb svg{width:12px;height:12px}
+.m-qb::after{content:"";position:absolute;inset:-8px -6px}
+.k-qbuy.m-qb{min-width:48px}
+/* The row keeps the Quick buy pill's room, measured in the browser: its amount is at most four characters
+   ("999K", "9.99", and "<0.01" the widest at 68.6px on a 430px phone), plus the 10px inset, is 78.6px;
+   84px leaves a clear gap before the market cap at every width. */
+.m-qbw>.k-row{padding-right:84px}
 /* Quick buy setting (Jose, 2026-11-27): a small pill above the tab bar shows what one tap buys; it opens the Quick buy sheet. */
 /* Icons with words (Jose, 2026-11-27): every label in the Quick buy sheet has its icon. */
 .qb-ttl{display:flex;align-items:center;gap:8px}
@@ -245,7 +249,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
    while the last one lifts away, and the pill glows once: green, or gold above 100 SUI. No new buy, no motion. */
 .tk-hit{display:flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none;color:inherit;outline:0}
 .tk{position:relative;flex:0 1 auto;max-width:100%;min-width:0;height:36px;padding:0 14px 0 6px;border-radius:var(--rd-m);display:flex;align-items:center;overflow:hidden;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);background:rgba(var(--c-fg-rgb,255,255,255),.04);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06)}
-.tk-hit:focus-visible>.tk{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.tk-hit:focus-visible>.tk{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .tk-in{display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap}
 .tk-in>.k-tile{margin-left:2px}
 .tk-who{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:var(--c-ink-2,#D1D1D6)}
@@ -322,6 +326,9 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-bar{display:flex;gap:8px;margin:12px 0 8px}
 .tr-bar>.k-seg{min-width:0}
 .tr-tf{flex:4 1 0}
+/* Alone (no scope control), the timeframe hugs its words: a compact 28px switch that keeps a 44px touch, so the list starts higher. */
+.tr-tf:only-child{flex:0 0 auto;--h:28px}
+.tr-tf:only-child>button::after{content:"";position:absolute;inset:-8px 0}
 .tr-scp{flex:3 1 0}
 .tr-srt{display:flex;flex-wrap:wrap;gap:8px}
 .tr-mr{gap:10px;padding-block:8px}
@@ -411,7 +418,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .k-row-fig>b{font-size:15px;font-weight:600;line-height:20px}
 .k-row-fig>span{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
 a.k-row:active,button.k-row:active{transform:scale(.99)}
-.k-row:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-row:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-row[aria-selected="true"]{background-color:rgba(var(--c-fg-rgb,255,255,255),.06)}
 .k-row[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .k-row[aria-disabled="true"]:active{transform:none}
@@ -422,12 +429,12 @@ a.k-row:active,button.k-row:active{transform:scale(.99)}
 .k-card.m.list{padding:6px}
 .k-card.list .m-qbw+.m-qbw{margin-top:4px}
 a.k-card:active{transform:scale(.99)}
-a.k-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+a.k-card:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-more{width:100%;min-height:44px;margin-top:4px;border:0;border-radius:var(--rd-m);display:flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:13px;font-weight:600;line-height:18px;color:var(--c-muted,#98989F);background:transparent;cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s ease-out,color .15s ease-out}
 .k-more .k-chd{width:14px;height:14px;transition:transform .22s cubic-bezier(.23,1,.32,1)}
 .k-more .k-spin{display:none}
 .k-more:active{transform:scale(.99)}
-.k-more:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-more:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-more[aria-busy="true"]{cursor:progress}
 .k-more[aria-busy="true"] .k-chd{display:none}
 .k-more[aria-busy="true"] .k-spin{display:block}
@@ -492,7 +499,7 @@ a.k-row:focus-visible{box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255
 @media (hover:hover) and (pointer:fine){
 .k-sw:hover,:hover>.k-sw{background:var(--c-track-hi,#36363E)}
 }
-.k-sw:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-sw:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-sw:focus:not(:focus-visible){outline:none}
 .k-sw[aria-busy="true"],[aria-busy="true"]>.k-sw{cursor:progress}
 .k-sw[aria-busy="true"] .k-th::after,[aria-busy="true"]>.k-sw .k-th::after{opacity:1;animation:k-spin .8s linear infinite}
@@ -523,7 +530,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-seg>button[aria-selected="true"],.k-seg>button[aria-checked="true"]{color:var(--c-ink,#F5F5F7)}
 .k-seg>button:active{transform:scale(.97)}
 .k-seg:has(>button[aria-selected="true"]:active)>.k-thumb,.k-seg:has(>button[aria-checked="true"]:active)>.k-thumb{transform:translateX(calc(var(--i) * 100%)) scale(.97)}
-.k-seg>button:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-seg>button:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-seg>button:disabled,.k-seg>button[aria-disabled="true"]{opacity:.4;cursor:not-allowed;transform:none}
 .k-seg[aria-disabled="true"]{opacity:.45;pointer-events:none}
 .k-seg.sm{--h:28px;--r:3px}
@@ -537,12 +544,12 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-chip{position:relative;flex:0 0 auto;height:32px;margin:0;padding:0 12px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-family:'Geist',ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .k-chip>svg{flex:0 0 auto;width:15px;height:15px}
 .k-chip:active{transform:scale(.97)}
-.k-chip:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-chip:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-chip[aria-pressed="true"],.k-chip[aria-checked="true"]{color:var(--c-ink,#F5F5F7);background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04),0 4px 10px -4px rgba(0,0,0,calc(.6*var(--c-sh,1)))}
 .k-chip:disabled,.k-chip[aria-disabled="true"]{opacity:.4;cursor:not-allowed;transform:none}
 .k-preset{position:relative;min-width:0;height:32px;margin:0;padding:0 8px;border:0;border-radius:var(--rd-s);display:inline-flex;align-items:center;justify-content:center;font-family:'Geist',ui-sans-serif,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .k-preset:active{transform:scale(.97)}
-.k-preset:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-preset:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-preset[aria-pressed="true"]{color:var(--c-ink,#F5F5F7);background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04),0 4px 10px -4px rgba(0,0,0,calc(.6*var(--c-sh,1)))}
 .k-preset:disabled,.k-preset[aria-disabled="true"]{opacity:.4;cursor:not-allowed;transform:none}
 .in-glass>.k-chip,.in-glass>.k-preset,.k-chip.in-glass,.k-preset.in-glass{background:rgba(0,0,0,calc(.3*var(--c-well,1)));box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08)}
@@ -604,7 +611,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-btn:active{transform:scale(.97)}
 .k-btn:active::before{opacity:1}
 .k-btn:focus{outline:none}
-.k-btn:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-btn:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-btn[aria-expanded="true"]::before{opacity:1}
 .k-btn .k-spin,.k-ib .k-spin{display:none}
 .k-btn[aria-busy="true"]{cursor:progress}
@@ -642,7 +649,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-ib:active{transform:scale(.97)}
 .k-ib:active::before{opacity:1}
 .k-ib:focus{outline:none}
-.k-ib:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-ib:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-ib[aria-busy="true"] .k-spin{display:block;animation:k-spin .7s linear infinite}
 .k-ib[aria-busy="true"] .k-ico{display:none}
 .k-ib:is(:disabled,[aria-disabled="true"]){cursor:not-allowed;color:var(--c-muted,#98989F);opacity:.5}
@@ -707,7 +714,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 }
 .k-dock{min-height:48px;padding:6px;border-radius:var(--rd-l);display:flex;align-items:center;gap:8px}
 .k-dock.lg{min-height:60px}
-.k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.5*var(--c-scrim,1)));opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
+.k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.6*var(--c-scrim,1)));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 .k-sheet{position:absolute;z-index:60;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));max-height:calc(100% - 64px);padding:8px 20px 20px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain;overflow:auto;transform:none;visibility:visible;transition:transform .34s cubic-bezier(.32,.72,0,1),visibility 0s}
@@ -739,7 +746,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbuy[aria-busy="true"]{cursor:progress}
 .k-qbuy[aria-busy="true"]>.k-spin{display:block;animation:k-spin .8s linear infinite}
 .k-qbuy:disabled,.k-qbuy[aria-disabled="true"]{color:var(--c-ink-2,#D1D1D6);background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08);cursor:not-allowed}
-.k-toast-act:focus-visible,.k-qbuy:focus-visible,.k-scrim:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.k-toast-act:focus-visible,.k-qbuy:focus-visible,.k-scrim:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-toast-act:active,.k-qbuy:active{transform:scale(.97)}
 .k-qbuy:disabled:active,.k-qbuy[aria-busy="true"]:active{transform:none;background-color:transparent}
 .k-qbuy:disabled:active{background:var(--c-fill,#1D1D23)}
@@ -764,12 +771,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 }
 @media (prefers-reduced-transparency:reduce){
 .k-glass,.k-glass-thick{--layer-sheen:none;background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
-.k-scrim{background:rgba(0,0,0,calc(.7*var(--c-scrim,1)))}
+.k-scrim{background:rgba(0,0,0,calc(.7*var(--c-scrim,1)));-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 .k-glass.is-solid,.k-glass-thick.is-solid{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (prefers-contrast:more){
 .k-glass,.k-glass-thick{--layer-sheen:none;background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none;--layer-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4);box-shadow:var(--layer-shadow)}
-.k-scrim{background:rgba(0,0,0,calc(.75*var(--c-scrim,1)))}
+.k-scrim{background:rgba(0,0,0,calc(.75*var(--c-scrim,1)));-webkit-backdrop-filter:none;backdrop-filter:none}
 .k-grab{background:rgba(var(--c-fg-rgb,255,255,255),.6)}
 .k-toast-act{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}
 }
@@ -786,24 +793,11 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .lr-end,.k-row-fig{position:relative}
 /* Launches rows: the 24h line sits after the ticker, so the name keeps its width. */
 .k-row-sub:has(>.k-sep){display:flex;align-items:center;min-width:0}
-.k-row-sub>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .k-row-sub>.ps-ty{flex:0 0 auto}
-/* A graduated row's sub line now carries the coin's price after its ticker, which no row of its
-   kind showed before, and the line was measured at every phone width to see what it can hold.
-   At 430px it is 158px wide; a five-letter ticker, the separator and a price like $0.000148 take
-   120 of them, and the 44px sparkline with its margin wants 52 more. So the price takes the
-   sparkline's place on the phone, the day's shape being the % change standing beside it already.
-   At 360px the line is down to 112px, where 120 will not go, and there the ticker gives way
-   rather than the price: line one names the coin and the tile carries its mark, while a price cut
-   to "$0.0001\2026" cannot be read at all. Between the two the ticker keeps a floor, which is what
-   holds its letters when a wide price competes for the same room ($123,456.79 leaves it 33px
-   without the floor and 44px with it). The floor sits after the ported shrink rule above:
-   written before it, at the same specificity, it did nothing and the ticker still came out as
-   "A\2026". The separator carries its own margin because a flex row drops the spaces written
-   around a child in the markup. */
-.k-row-sub>.lr-tk{min-width:2.75rem}
+/* A phone row names its coin once, on line one; the ticker is read out there, not drawn again here.
+   The separator carries its own margin because a flex row drops the spaces written around a child. */
 .k-sep{flex:0 0 auto;margin:0 4px}
-@media (max-width:360px){.k-row-sub>.lr-tk,.k-row-sub>.k-sep{display:none} }
+@media (max-width:360px){.k-row-sub>.k-sep{display:none} }
 /* Last of all the price itself yields, and says so with an ellipsis. A figure wide enough to
    need this is one the line can only clip, and a price clipped without a mark reads as a real
    price: "$123,456.79" in 49px would show as "$123,456.7". On the rich row's sub line, which is
@@ -838,7 +832,7 @@ i.hm-pop{font-style:normal}
 .ps-ntf{position:absolute;z-index:1;top:50%;right:10px;min-width:92px;height:32px;margin-top:-16px;padding:0 10px;border:0;border-radius:var(--rd-m);font:inherit;font-size:13px;font-weight:600;line-height:18px;white-space:nowrap;color:var(--c-ink,#F5F5F7);background:var(--c-track,#2C2C33);touch-action:manipulation;cursor:pointer}
 .ps-ntf::after{content:"";position:absolute;inset:-6px -4px}
 .ps-ntf[aria-pressed="true"]{color:var(--c-pink-text,#FF80B8);background:rgba(255,76,152,.16)}
-.ps-ntf:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.ps-ntf:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 /* Floor 1: avatar and tile letters are 12 px at the least. Floor 2: on Launches the Quick buy pill's touch area stops short of the stage segment. */
 .k-tile.xs,.k-av.xs,.k-av.p{font-size:12px}
 [data-theme]{--ln-new:#6BB6FF;--ln-almost:#FF80B8;--ln-grad:#F4C063}
@@ -899,7 +893,9 @@ i.hm-pop{font-style:normal}
 .mn-lanes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0 12px}
 .mn-lthumb{position:absolute;top:4px;left:0;width:calc((100% - 16px) / 3);height:36px;border-radius:var(--rd-s);pointer-events:none;background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);transform:translateX(calc(var(--p) * (100% + 8px)))}
 .mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"],.mn-lanes>.k-chip:not([aria-checked="true"]):hover{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:7px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}
-.mn-lanes .ln-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--ln)}
+/* The word sits on the thumb's centre and the dot hangs to its left: two equal side columns, so the dot never pushes the word off centre. The dot's column never narrows below the dot. */
+.mn-lanes>.k-chip{display:grid;grid-template-columns:minmax(min-content,1fr) auto minmax(0,1fr);align-items:center;column-gap:6px}
+.mn-lanes .ln-dot{flex:0 0 auto;justify-self:end;width:8px;height:8px;border-radius:50%;background:var(--ln)}
 .mn-lanes .tdot{position:absolute;top:3px;right:3px;margin:0}
 @media (prefers-contrast:more){.mn-lthumb{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.75)} }
 /* The lanes are pages side by side: the list follows the finger and snaps to a lane. */
@@ -927,12 +923,11 @@ i.hm-pop{font-style:normal}
    ladder after it frees the room the floor needs.
    Keep the floor on this exact selector. As a bare `.lr-tk` it is (0,1,0), loses to the
    `.lr-l1>.lr-tk` rule above at (0,2,0) wherever it sits, and a dead rule reads like a live one.
-   First the gap tightens and the buy stops reserving more than it uses: the button is 60px wide at
-   right:10px, so 78px covers it even with a three-digit amount, where 86px was simply generous.
+   First the gap tightens; the buy keeps its 84px, the room its widest amount needs.
    Then the HOT pill goes, because it is the largest thing here (49px for three letters) and the
    only one with a free substitute — the row's own label still reads out "hot". 384px and not 400,
-   because once the gap and the reserve are trimmed the full line costs 107px and a 390px phone has
-   115: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
+   because once the gap is trimmed the full line costs 107px and a 390px phone has
+   109: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
    The verified tick holds out longest, and below 360px it stops taking room without going quiet:
    `display:none` would drop it from the accessibility tree and silence "Team verified by Blast",
    so it is hidden the way `vh` hides text — still announced, no longer measured.
@@ -942,7 +937,7 @@ i.hm-pop{font-style:normal}
    `port-kit.py --check` nor the typecheck can see it — check only regenerates and compares, so it
    compares the same wrong output twice. Diff the rule set against the previous kit.css instead. */
 .lr-l1>.lr-tk{min-width:2rem}
-@media (max-width:400px){.lr-l1{gap:4px}.m-qbw>.k-row{padding-right:78px} }
+@media (max-width:400px){.lr-l1{gap:4px} }
 /* On a narrow phone the four labels and the two buttons beside them want more room than the row
    has. A point off the label, and the row's own 8px gap in place of the strip's margin, and all four fit at 390 and 375
    with the 8px floor between them; below that the strip scrolls, as it already could. */
@@ -992,7 +987,7 @@ i.hm-pop{font-style:normal}
 .lg-cw{position:relative;min-width:0;padding:8px 8px 10px;border-radius:var(--rd-l);background:var(--c-card,#121217);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.07),0 1px 2px rgba(0,0,0,calc(.2*var(--c-sh,1))),0 10px 20px -14px rgba(0,0,0,calc(.6*var(--c-sh,1)));transition:transform .16s cubic-bezier(.23,1,.32,1)}
 .lg-cw:has(>.lg-card:active){transform:scale(.97)}
 .lg-card{position:relative;display:flex;flex-direction:column;gap:2px;border-radius:var(--rd-xs);color:var(--c-ink,#F5F5F7);text-decoration:none;-webkit-tap-highlight-color:transparent}
-.lg-card:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.lg-card:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .lg-img{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;margin-bottom:6px;border-radius:var(--rd-xs);overflow:hidden;font-size:48px;font-weight:700;line-height:1;color:var(--k-tile-fg);background:var(--k-tile-bg);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06)}
 .lg-img>.lg-l{margin-top:-24%}
 .lg-img>.k-spark{position:absolute;left:0;right:0;bottom:0;width:100%;height:33.4%}
@@ -1017,7 +1012,10 @@ i.hm-pop{font-style:normal}
 .lg-qb:active>span{transform:scale(.9)}
 .lg-qb>span>svg{width:16px;height:16px;color:var(--c-warn,#F4C063)}
 .lg-qb[aria-busy="true"]>span{opacity:.6}
-.lg-qb:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-4px;border-radius:var(--rd-s)}
+/* Over coin artwork the ring is two-tone and drawn around the glass, which can fill the whole button: a page-colour
+   band, then the ink ring, keeps 3:1 on dark and light art and leaves 1px before the Sell button. The transparent outline is the forced-colours fallback. */
+.lg-qb:focus-visible{outline:2px solid transparent;outline-offset:-4px;border-radius:var(--rd-s)}
+.lg-qb:focus-visible>span{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 0 0 1px var(--c-bg,#0A0A0D),0 0 0 3px var(--focus-color,var(--c-ink,#F5F5F7))}
 @media (prefers-reduced-motion:reduce){.vw-ic>svg,.lg-cw,.lg-qb>span{transition:none}.lg-cw:has(>.lg-card:active),.lg-qb:active>span{transform:none;opacity:.7} }
 /* Wallet sheet (2026-12-01): the header pill opens it; drag it down or tap outside to close. */
 button.mp{margin:0;border:0;font:inherit;cursor:pointer}
@@ -1041,9 +1039,12 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-sub{position:absolute;z-index:41;left:12px;right:12px;bottom:80px;padding:4px;border-radius:var(--rd-f)}
 .m-sub>.mn-lanes{padding:0}
 .m-sub .mn-lthumb{top:0;height:40px;border-radius:calc(var(--rd-f) - 4px)}
-.m-sub>.mn-lanes>.k-chip{height:40px;font-size:14px;position:relative}
+.m-sub>.mn-lanes>.k-chip{height:40px;padding:0 4px;font-size:14px;position:relative}
 .m-sub>.mn-lanes>.k-chip::after{content:"";position:absolute;inset:-4px 0}
-.m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:transparent;cursor:default}
+/* At 320px "Graduated" and its dot are wider than the chip's centred columns allow, so there the pair centres as one, edge to edge, and the dot stays on the thumb. */
+@media (max-width:359px){.m-sub>.mn-lanes>.k-chip{grid-template-columns:auto auto;justify-content:center;column-gap:4px;padding:0}}
+.m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
+@media (prefers-reduced-motion:reduce){.m-pm-scrim{animation-duration:.12s}}
 .m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:6px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
 .m-pm-i{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 6px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .m-pm-i>svg{flex:0 0 auto;color:var(--c-ink-3,#B4B4BB)}
@@ -1053,7 +1054,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-pm-i[data-low="true"] .n{color:var(--c-down,#FF6B7E)}
 .m-pm-i:active,.m-pm-i:focus-visible{background:rgba(var(--c-fg-rgb,255,255,255),.07)}
 @media (hover:hover) and (pointer:fine){.m-pm-i:hover{background:rgba(var(--c-fg-rgb,255,255,255),.07)} }
-.m-pm-i:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:-2px}
+.m-pm-i:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
 /* Kit menu rows on the phone (the header wallet and Sell menus, docked as sheets): the phone
    menu row's size and corner, as .m-pm-i; the desktop board draws the same classes at 40px. */
 .mm-sep{height:1px;margin:6px 8px;background:rgba(var(--c-fg-rgb,255,255,255),0.08)}
@@ -1061,7 +1062,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .mm-i>svg{flex:0 0 18px;width:18px;height:18px;color:var(--c-ink-2,#D1D1D6)}
 .mm-i .mm-end{margin-left:auto;width:14px;height:14px;flex-basis:14px;color:var(--c-muted,#98989F)}
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
-.mm-i:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:-2px}
+.mm-i:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
 button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
 /* The reader's own picture inside the phone tab bar's profile ball. It fills the ball and takes
    its shape; the glyph beside it in the markup shows for a reader with no picture, or when
@@ -1105,7 +1106,7 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 .rf-x{position:relative;flex:0 0 auto;width:36px;height:36px;padding:0;border:0;border-radius:var(--rd-m);display:inline-flex;align-items:center;justify-content:center;color:var(--c-ink,#F5F5F7);background:var(--c-fill,#1D1D23);cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .15s linear}
 .rf-x::after{content:"";position:absolute;inset:-4px}
 .rf-x:active{transform:scale(.94)}
-.rf-x:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
+.rf-x:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 .k-sheet .rf-rc>div{min-height:36px}
 .wl-tot{padding:12px 0 8px}
 @media (hover:hover) and (pointer:fine){.rf-x:hover{background:rgba(var(--c-fg-rgb,255,255,255),.14)}}
@@ -1132,7 +1133,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 #ws-sheet .ws-cht>.k-tile{--k-s:18px;--k-r:999px;font-size:10px}
 #ws-sheet .ws-cht>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ws-sheet .ws-cht[aria-checked="true"]{border-color:rgba(var(--c-fg-rgb,255,255,255),.28);background:rgba(var(--c-fg-rgb,255,255,255),.12);color:var(--c-ink,#F5F5F7)}
-#ws-sheet :is(.ws-cht,.ws-bk):focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:1px}
+#ws-sheet :is(.ws-cht,.ws-bk):focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:1px}
 #ws-sheet .ws-sr{flex:none}
 #ws-sheet .ws-chg+.ws-sr{margin-block-start:.625rem}
 @media (max-width:359px){#ws-sheet .ws-chg{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -1150,7 +1151,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 #ws-sheet .ws-cl:has(.ws-bdg){margin:0;padding:0;list-style:none}
 #ws-sheet .ws-cl:has(.ws-bdg) .ws-cr{width:100%;min-height:56px;padding:8px;display:flex;align-items:center;gap:12px;border:0;border-radius:var(--rd-s);background:transparent;text-align:left;color:inherit}
 #ws-sheet .ws-cl:has(.ws-bdg) .ws-cr[aria-current="true"]{background:rgba(var(--c-fg-rgb,255,255,255),.06)}
-#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr:focus-visible{outline:2px solid var(--c-ink,#F5F5F7);outline-offset:-2px}
+#ws-sheet .ws-cl:has(.ws-bdg) .ws-cr:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:-2px}
 #ws-sheet .ws-cl:has(.ws-bdg) .ws-crn{flex:1;min-width:0;display:flex;flex-direction:column}
 #ws-sheet .ws-cl:has(.ws-bdg) .ws-crn>b{overflow-wrap:anywhere;font-size:15px;line-height:20px}
 #ws-sheet .ws-cl:has(.ws-bdg) :is(.ws-crn,.ws-crv)>span{font-size:13px;line-height:18px;color:var(--c-muted,#98989F)}
@@ -1291,10 +1292,10 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <a href="{{r.href}}" class="{{r.cls}}" style="animation-delay: {{r.delay}}" onClick="{{r.go}}">
 <span class="lr-ring" aria-hidden="true"><span class="k-tile sm" style="--k-tile-bg: {{r.bg}}; --k-tile-fg: {{r.fg}}">{{r.letter}}</span><sc-if value="{{r.isPct}}" hint-placeholder-val="{{ true }}"><svg class="lr-rsvg" data-t="{{r.tier}}" style="--ring: {{r.ring}}" viewBox="0 0 40 40" width="40" height="40"><path class="tr" d="M20 1H26A13 13 0 0 1 39 14V26A13 13 0 0 1 26 39H14A13 13 0 0 1 1 26V14A13 13 0 0 1 14 1Z" pathLength="100"></path><path class="fl" d="M20 1H26A13 13 0 0 1 39 14V26A13 13 0 0 1 26 39H14A13 13 0 0 1 1 26V14A13 13 0 0 1 14 1Z" pathLength="100" stroke-dasharray="{{r.dash}}"></path></svg></sc-if><sc-if value="{{r.isMc}}" hint-placeholder-val="{{ false }}"><svg class="lr-rsvg grad" viewBox="0 0 40 40" width="40" height="40"><path class="fl" d="M20 1H26A13 13 0 0 1 39 14V26A13 13 0 0 1 26 39H14A13 13 0 0 1 1 26V14A13 13 0 0 1 14 1Z"></path></svg></sc-if></span>
 <span class="k-row-main">
-<span class="k-row-title k-name"><span>{{r.name}}</span>
+<span class="k-row-title k-name"><span>{{r.name}}<span class="vh">, {{r.t}}</span></span>
 <sc-if value="{{r.v}}" hint-placeholder-val="{{ false }}"><svg class="k-vb" role="img" aria-label="Team verified by Blast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11"></circle><path d="m7.4 12.3 3 3 6.2-6.3"></path></svg></sc-if>
 </span>
-<span class="k-row-sub"><sc-if value="{{r.hasTy}}" hint-placeholder-val="{{ false }}"><span class="ps-ty" style="--ty: {{r.tyC}}" role="img" aria-label="{{r.tyW}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="{{r.tyD}}"></path></svg></span><span class="ps-tip" aria-hidden="true">{{r.tyW}}</span></sc-if><span class="lr-tk">{{r.t}}</span><sc-if value="{{r.isBc}}" hint-placeholder-val="{{ true }}"><svg data-trend="{{r.trend}}" class="k-spark lr-sp" width="44" height="14" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg></sc-if></span>
+<span class="k-row-sub"><sc-if value="{{r.hasTy}}" hint-placeholder-val="{{ false }}"><span class="ps-ty" style="--ty: {{r.tyC}}" role="img" aria-label="{{r.tyW}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="{{r.tyD}}"></path></svg></span><span class="ps-tip" aria-hidden="true">{{r.tyW}}</span></sc-if><sc-if value="{{r.isBc}}" hint-placeholder-val="{{ true }}"><svg data-trend="{{r.trend}}" class="k-spark lr-sp" width="44" height="14" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="{{r.area}}" fill="url(#k-sf)"></path><path class="ln" d="{{r.line}}"></path></svg></sc-if></span>
 </span>
 <span class="num lr-end {{r.endC}}"><sc-if value="{{r.hasPop}}" hint-placeholder-val="{{ false }}"><i class="hm-pop" data-side="{{r.popSide}}" data-tier="{{r.popTier}}" aria-hidden="true">{{r.popText}}<sc-if value="{{r.popPs}}" hint-placeholder-val="{{ false }}"><img class="ps-coin" src="{{r.popIc}}" alt="">{{r.popQ}}</sc-if></i></sc-if><sc-if value="{{r.isBc}}" hint-placeholder-val="{{ true }}"><span class="lr-mc"><span class="vh">Market cap </span><span aria-hidden="true"><sc-for list="{{r.mcD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span><span class="vh">{{r.mc}}</span></span><sc-if value="{{r.isAge}}" hint-placeholder-val="{{ true }}"><span class="lr-ago">{{r.ago}}</span></sc-if><sc-if value="{{r.isGp}}" hint-placeholder-val="{{ false }}"><span class="lr-ago lr-gp" data-t="{{r.tier}}" style="--ring: {{r.ring}}" aria-hidden="true"><sc-for list="{{r.gpD}}" as="d" hint-placeholder-count="3"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span></sc-if><sc-if value="{{r.isChg}}" hint-placeholder-val="{{ false }}"><span class="k-delta" data-dir="{{r.dir}}" aria-hidden="true"><sc-for list="{{r.chgD}}" as="d" hint-placeholder-count="5"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span></sc-if></sc-if><sc-if value="{{r.isPs}}" hint-placeholder-val="{{ false }}"><span class="lr-mc ps-amt" aria-hidden="true"><img class="ps-coin" src="{{r.qIc}}" alt=""><span><sc-for list="{{r.amtD}}" as="d" hint-placeholder-count="4"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span></span><sc-if value="{{r.isLive}}" hint-placeholder-val="{{ false }}"><span class="lr-ago" aria-hidden="true"><span class="lr-gp" data-t="{{r.tier}}" style="--ring: {{r.ring}}"><sc-for list="{{r.gpD}}" as="d" hint-placeholder-count="3"><span class="{{d.cls}}">{{d.c}}</span></sc-for></span> · <span class="{{r.endsC}}">{{r.ends}}</span></span></sc-if><sc-if value="{{r.isUp}}" hint-placeholder-val="{{ false }}"><span class="lr-ago" aria-hidden="true">{{r.opens}}</span></sc-if></sc-if></span>
 <span class="vh">, {{r.detLabel}}{{r.agoSay}}</span>
@@ -1420,8 +1421,8 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <div class="flt-hd"><label class="k-flabel" for="qb-amt" style="color: var(--c-ink-3,#B4B4BB)">Amount</label><span class="num flt-val qb-bal"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"></path></svg><span class="vh">Balance </span>{{qbBal}}</span></div>
 <div class="qb-in"><input id="qb-amt" class="k-field num" ref="{{qbRef}}" onInput="{{onQbAmt}}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-invalid="{{qbLow}}" aria-describedby="qb-msg" style="font-size: 16px"><span class="qb-unit" aria-hidden="true"><img src="{{qbIcon}}" alt="" width="20" height="20" style="flex: 0 0 auto; width: 20px; height: 20px; object-fit: contain">{{qbCoin}}</span></div>
 </div>
-<div role="group" aria-label="Amount presets" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
-<sc-for list="{{qbPresets}}" as="p" hint-placeholder-count="4"><button type="button" class="k-preset num" aria-pressed="{{p.on}}" aria-label="{{p.aria}}" onClick="{{p.pick}}" style="gap: 5px">{{p.label}}<img src="{{qbIcon}}" alt="" width="14" height="14" style="flex: 0 0 auto; width: 14px; height: 14px; object-fit: contain"></button></sc-for>
+<div role="group" aria-label="Share of your {{qbCoin}} to spend" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{qbPresets}}" as="p" hint-placeholder-count="4"><button type="button" class="k-preset num" aria-pressed="{{p.on}}" aria-label="{{p.aria}}" onClick="{{p.pick}}">{{p.label}}</button></sc-for>
 </div>
 <p id="qb-msg" class="qb-msg" role="status" style="margin: 0; min-height: 18px; font-size: 13px; line-height: 18px; color: {{qbMsgColor}}"><sc-if value="{{qbHasMsg}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: 0 0 auto"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg></sc-if>{{qbMsg}}</p>
 <sc-if value="{{qbRc}}" hint-placeholder-val="{{ true }}"><div class="rf-rc qb-rc" role="group" aria-label="Each buy"><div class="rf-tot"><span>Each buy</span><b class="num">{{qbEach}}</b></div><div><span>Buys left</span><b class="num">{{qbLeft}}</b></div></div></sc-if>
@@ -2929,7 +2930,7 @@ class Component extends DCLogic {
     var lane = tab === 'launches' ? stage : null, qa = this.state.qbAmt, qc = this.state.qbCoin, bals = this.balances();
     var qbFmt = function (n, d) { return n.toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: 2 }); };
     var qbBal = bals[qc], qbN = parseFloat(qa), qbLow = qbN > qbBal, qbShow = qbN > 0 ? qbFmt(qbN) : '0';
-    var qbPre = qc === 'USDC' ? [10, 25, 50, 100] : [5, 10, 25, 50];
+    var qbPre = [25, 50, 75, 100].map(function (pc) { var a = Math.floor(qbBal * pc / 100 * 1e6) / 1e6; return { pc: pc, a: a }; });
     // Every bolt on Home buys the one Quick buy amount.
     var qb = function (r) {
       var cn = r.cname || r.name;
@@ -3036,7 +3037,7 @@ class Component extends DCLogic {
           self.qbSave(c);
         } };
       }),
-      qbPresets: qbPre.map(function (n) { return { label: String(n), aria: n + ' ' + qc, on: qbN === n ? 'true' : 'false', pick: function () { self.setQb(String(n)); } }; }),
+      qbPresets: qbPre.map(function (p) { return { label: p.pc + '%', aria: p.pc + '% of your ' + qc + ', ' + p.a + ' ' + qc, on: p.a > 0 && qbN === p.a ? 'true' : 'false', pick: function () { if (p.a > 0) { self.setQb(String(p.a)); } } }; }),
       qbRef: this.qbRef,
       onQbAmt: function (e) { var v = String(e.target.value).replace(/[^0-9.]/g, ''); if (v !== e.target.value) { e.target.value = v; } self.setQb(v); },
       openQb: function () { self.openQb(); }, closeQb: function () { self.closeQb(); },

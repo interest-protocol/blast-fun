@@ -56,7 +56,11 @@ function toShellNow(content: KitToastContent, id: string | number | undefined): 
 export function kitToast(content: KitToastContent, { id, duration, lg = window.matchMedia(PHONE).matches, position }: KitToastOptions = {}) {
   if (!kitDockMounted()) return toShellNow(content, id);
   // Back on Home, a toast for the same job replaces the copy that moved to the shell while the trader was away.
-  if (id !== undefined) toast.dismiss(shellIdOf(id));
+  if (id !== undefined) {
+    const shellId = shellIdOf(id);
+    // Only when one is up: a dismiss of an unknown id still joins sonner's dismissed set for the tab's life.
+    if (toast.getToasts().some((shown) => shown.id === shellId)) toast.dismiss(shellId);
+  }
   // A failure stays until dismissed (blast-ui "Say what is missing"); the board's toast has no swipe, so it gets a Dismiss pill unless it brings its own action.
   // A failure with a link closes on its timer: its only pill opens the link, and nothing else would close it.
   const failure = content.tone === "err";
