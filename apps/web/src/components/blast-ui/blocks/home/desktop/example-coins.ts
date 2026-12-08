@@ -87,3 +87,25 @@ export const NEW_GRID: readonly DesktopCoin[] = NEW_LANE.map((entry) => {
   const [creator, spark] = GRID_EXTRAS[entry.symbol]!;
   return { ...entry, creator: { name: creator, avatar: null }, spark };
 });
+
+const vol = (text: string | null, window = "24h") => ({ volume: { window, text, label: text ? `${window} volume: ${text}` : `${window} volume unavailable` } });
+
+/**
+ * The picture card's states, one card each: hot and bonding with a real picture, 90%+ (the gold
+ * bar), graduated, falling, no trades in the window (no change, no volume), a holder's card with
+ * Sell, a long name, a picture that 404s, and a coin that is not yet priced. `HOLD` is held.
+ */
+export const PICTURE_CARD_STATES: readonly DesktopCoin[] = [
+  coin("HELM", "Helmet", { logo: "/blast-ui/coins/v1-helmet.jpg", progress: 46, priceUsd: "0.0000412", marketCap: "$41.2K", change: { text: "+212%", dir: "up" }, changePeriod: "1 hour", age: "52m", holders: 318, hot: true, activity: vol("$18.4K", "1h"), spark: [0, 0.1, 0.35, 0.3, 0.7, 1] }),
+  coin("WHEEL", "Wheels", { logo: "/blast-ui/coins/v1-wheels.jpg", kind: "graduating", progress: 94, priceUsd: "0.0000688", marketCap: "$68.8K", change: { text: "+38.2%", dir: "up" }, age: "4h", holders: 1240, activity: vol("$96.1K"), spark: [0, 0.2, 0.5, 0.45, 0.9, 1] }),
+  { ...GRADUATED_LANE[1]!, logo: "/blast-ui/coins/v1-manifest.jpg", holders: 5820, activity: vol("$1.2M"), hot: true },
+  coin("SLIDE", "Slide", { progress: 21, priceUsd: "0.0000088", marketCap: "$8.8K", change: { text: "−41.5%", dir: "down" }, age: "3h", holders: 64, activity: vol("$2.1K"), spark: [1, 0.8, 0.85, 0.4, 0.2, 0] }),
+  coin("NAP", "Long Nap", { progress: 8, priceUsd: "0.0000052", marketCap: "$5.2K", changeMissing: "no-trades", age: "2d", holders: 0, activity: vol("$0") }),
+  coin("HOLD", "Bag Holder", { logo: "/blast-ui/coins/v1-ourblastbot.jpg", progress: 63, priceUsd: "0.0000251", marketCap: "$25.1K", change: { text: "+12.4%", dir: "up" }, age: "6h", holders: 211, activity: vol("$6.3K"), spark: [0.2, 0, 0.4, 0.6, 0.55, 1] }),
+  coin("SUPERLONGTICKER", "The Extremely Long Coin Name That Keeps Going", { progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" }, age: "12h", holders: 12_400, activity: vol("$310K"), spark: [0, 0.5, 0.4, 1] }),
+  coin("BROKE", "Broken Picture", { logo: "/worst-case-coin-404.png", progress: 35, priceUsd: "0.0000190", marketCap: "$19K", change: { text: "+4.1%", dir: "up" }, age: "1h", holders: 37, activity: vol(null) }),
+  coin("FRESH", "Fresh Launch", { progress: 0, age: "now", young: true }),
+];
+
+/** The held coins in `PICTURE_CARD_STATES`: their cards show Sell. */
+export const PICTURE_CARD_HELD: ReadonlySet<string> = new Set(["HOLD"]);

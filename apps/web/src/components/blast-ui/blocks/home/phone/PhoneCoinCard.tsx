@@ -5,15 +5,14 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
-import { RollText } from "../../../kit/Delta.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
-import { tileTone } from "../../../kit/Tile.tsx";
-import { HolderCount } from "../HolderCount.tsx";
+import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
+import { CardBonding, CardHeadline, changeTrend, CardSub, CardVolume, holderSell, shownChange, shownVolume } from "../CardFigures.tsx";
+import { holdersLabel } from "../holder-count-text.ts";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
-import { CoinActivity } from "../CoinActivity.tsx";
+import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -26,6 +25,8 @@ export type PhoneCoinCardProps = Readonly<{
   quickBuy: PhoneQuickBuy | null;
   /** Tapping the bolt. When `quickBuy.enough` is false the screen explains the shortfall. */
   onQuickBuy: (coin: PhoneCoin) => void;
+  /** The trader's quick sell for this coin; shown only while they hold it. */
+  quickSell?: QuickSellControl;
   busy?: boolean;
   /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
   pop?: TradePop | null;
@@ -36,47 +37,62 @@ export type PhoneCoinCardProps = Readonly<{
 }>;
 
 /**
- * A coin in Launches' two-column grid: the tinted square with the coin's letter and its line,
- * the name, ticker and creator, and the live market cap with the coin's age. The card is one
- * link; the bolt in its corner buys.
+ * A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and
+ * price line, the bonding bar, the name, `SYMBOL · holders · age`, the live market cap with its
+ * change, and the volume when there was any. The card is one link; quick buy and Sell ride the
+ * picture's corner, shown on hover or focus (always on touch screens).
  */
-export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
+export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin);
   const images = useCoinImages();
   const logo = coinLogoUrl(coin.logo, undefined, images.failed);
   useShake(wrap, bought);
-  const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
+  const bubble = pop ? popView(pop) : null;
   return (
-    <div className="lg-cw" ref={wrap}>
+    <div className={`lg-cw ${styles.card}`} ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
         <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
           {logo ? (
-            // Public metadata can use any HTTPS host; the square reserves the size.
+            // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
             // eslint-disable-next-line @next/next/no-img-element
             <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
               onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
               ref={(image) => settledImage(image, logo, images.fail)} />
           ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
-          {hasSpark(coin.spark) ? <Sparkline form="image" values={coin.spark} /> : null}
+          {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
           {coin.hot ? <HotTag form="image" /> : null}
+          {pop && bubble ? <i className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
         </span>
+        {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className="lg-nm k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <span className={`lg-sub ${styles.byline}`}>
-          <span className={styles.identity}>
-            {coin.symbol}
-            {coin.creator ? ` · @${coin.creator.name}` : null}
-          </span>
-          <HolderCount change={coin.holderChange} count={coin.holders} />
-        </span>
-        <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
-        <CoinActivity activity={coin.activity} />
+        <CardSub age={coin.age} holders={coin.holders} symbol={coin.symbol} />
+        <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
+        <CardVolume activity={coin.activity} />
+        <span className="vh">{spokenCard(coin)}</span>
       </Link>
+      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
+    </div>
+  );
+}
+
+/** Quick buy and (for a holder) Sell over the picture's corner, outside the link. */
+function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
+  coin: PhoneCoin;
+  quickBuy: PhoneQuickBuy | null;
+  sell?: QuickSellControl;
+  busy: boolean;
+  onQuickBuy: (coin: PhoneCoin) => void;
+}>) {
+  if (!quickBuy && !sell) return null;
+  const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
+  return (
+    <span className={styles.actions}>
       {quickBuy ? (
         <Button aria-busy={busy} aria-label={buyLabel} className={`lg-qb ${styles.buy}`} data-unavailable={!quickBuy.enough || undefined}
           onClick={() => {
@@ -86,29 +102,27 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
             <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
               <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />
             </svg>
+            <span className={styles.amount}>{quickBuy.amount}</span>
           </span>
         </Button>
       ) : null}
-    </div>
+      {sell ? <span className={styles.sell}><PortfolioSell compact name={coin.name} {...sell} /></span> : null}
+    </span>
   );
 }
 
-/** The market cap line: the trade bubble, the rolling figure and the age, one spoken sentence. */
-function CardMarketCap({ coin, before, pop }: Readonly<{ coin: PhoneCoin; before: string | undefined; pop?: TradePop | null }>) {
-  const bubble = pop ? popView(pop) : null;
-  const { marketCap, change, age } = coin;
-  return (
-    <span className="lg-mcl num">
-      {pop && bubble ? <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
-      {marketCap ? <b aria-hidden="true"><RollText before={before} text={marketCap} tick={coin.tick ?? 0} /></b> : <NoFigure {...missingMarketCap(coin)} />}
-      <span aria-hidden="true">{marketCap ? (age ? " MC · " : " MC") : null}{age ? <span>{age}</span> : null}</span>
-      <span className="vh">
-        {marketCap ? <>Market cap <span>{marketCap}</span></> : null}
-        {change ? <>{marketCap ? ", " : null}<span>{spokenChange(change)}</span></> : null}
-        {age ? <>{marketCap || change ? ", " : null}<span>{age}</span> old</> : null}
-      </span>
-    </span>
-  );
+/** What the link says after the name: the figures the card draws, in its order. */
+function spokenCard(coin: PhoneCoin): string {
+  const parts = [coin.symbol];
+  if (coin.holders != null && coin.holders > 0) parts.push(holdersLabel(coin.holders));
+  if (coin.age) parts.push(`${coin.age} old`);
+  if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
+  const moved = shownChange(coin.change);
+  if (moved) parts.push(`${spokenChange(moved)} in ${coin.changePeriod ?? "24 hours"}`);
+  if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
+  const volume = shownVolume(coin.activity);
+  if (volume) parts.push(volume.label);
+  return `, ${parts.join(", ")}`;
 }
 
 /** The user's own buy wobbles the card once; kit.css drops it under reduced motion. */

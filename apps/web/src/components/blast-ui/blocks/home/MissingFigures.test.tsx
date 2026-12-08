@@ -135,7 +135,7 @@ test("a coin too young for a 24-hour figure says New, not that nobody traded it"
   assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
 });
 
-test("desktop card reasons are reachable separately from the coin link", async (t) => {
+test("a desktop card explains a missing market cap apart from its link, and leaves out a missing change", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -149,10 +149,10 @@ test("desktop card reasons are reachable separately from the coin link", async (
   ));
   const link = container.querySelector("a.gc-a");
   const marketCap = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]');
-  const change = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No trades in the last 24 hours"]');
-  assert.ok(link && marketCap && change);
+  // The picture card shows nothing for nothing (Jose, 2026-12-08): no dash or 0% where no change was read.
+  assert.equal(container.querySelector('.gc-mc button[aria-label="No trades in the last 24 hours"]'), null);
+  assert.ok(link && marketCap);
   assert.equal(link.contains(marketCap), false);
-  assert.equal(link.contains(change), false);
 
   await act(async () => marketCap.focus());
   assert.equal(document.activeElement, marketCap);

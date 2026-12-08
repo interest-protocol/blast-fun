@@ -1,0 +1,102 @@
+/* The picture card's shared lines (phone and desktop grids). Sizes follow the kit's card text:
+   15 px name, 13 px lines, 12 px for the window and the bar's figure. */
+
+.bonding {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3.5ch;
+  align-items: center;
+  gap: .375rem;
+  margin-block: -.125rem .125rem;
+  padding-inline: .125rem;
+  color: var(--ring, var(--c-muted, #98989F));
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+
+.bonding > span { justify-self: end; }
+
+.track {
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: .1875rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--c-track, #2C2C33);
+}
+
+.track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
+.track::-webkit-progress-value { background: var(--ring, #98989F); border-radius: 999px; transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
+.track::-moz-progress-bar { background: var(--ring, #98989F); border-radius: 999px; }
+
+/* From 90% the bar turns gold: the graduation colour (trader-arcade LIVE-3). */
+.bonding[data-gold] { color: var(--c-warn, #F4C063); }
+.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 6px rgba(255, 200, 80, .55); }
+.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 6px rgba(255, 200, 80, .55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .track::-webkit-progress-value { transition: none; }
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  min-inline-size: 0;
+  padding-inline: .125rem;
+  overflow: hidden;
+  color: var(--c-muted, #98989F);
+  font-size: .8125rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+
+/* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
+.sub > * + *::before { content: "·"; margin-inline-end: .375rem; }
+
+.symbol { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.holders { display: inline-flex; align-items: center; gap: .1875rem; flex: none; }
+.holders::before { margin-inline-end: .1875rem; }
+.holders > svg { flex: none; }
+
+[data-blast-ui] .headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .375rem;
+  min-inline-size: 0;
+  margin-block-start: .125rem;
+  padding-inline: .125rem;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/* Market cap is a size, not a gain: ink, never green. */
+[data-blast-ui] .headline .marketCap { min-inline-size: 0; overflow: hidden; color: var(--c-ink, #F5F5F7); font-weight: 700; }
+
+.change {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .25rem;
+  flex: none;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.window { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 500; }
+
+.volume {
+  padding-inline: .125rem;
+  overflow: hidden;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+:global([data-blast-ui]) .change > :global(.k-delta) { font-weight: 600; }

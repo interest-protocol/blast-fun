@@ -1,4 +1,4 @@
-import { sparkPaths } from "./sparkline-data.ts";
+import { sparkPaths, type SparkTrend } from "./sparkline-data.ts";
 
 /**
  * Where the line sits, which sets its class and size:
@@ -28,14 +28,20 @@ export type SparklineProps = Readonly<{
   /** The prices or market caps over the window, oldest first; two or more. The last is the live figure. */
   values: readonly number[];
   form: SparkForm;
+  /**
+   * The colour from the change shown beside the line, when there is one: a card that reads +0.1%
+   * must not draw a red line (Jose's Home audit, 2026-12-08). Absent, the line's own ends decide.
+   */
+  trend?: SparkTrend;
 }>;
 
 /**
  * A coin's small price line (`k-spark`): muted at rest, green when it ended at or above where it
  * started and red below, with a soft fill under it. The fills are gradients from `KitDefs`.
  */
-export function Sparkline({ values, form }: SparklineProps) {
-  const { line, area, trend } = sparkPaths(values);
+export function Sparkline({ values, form, trend: shown }: SparklineProps) {
+  const { line, area, trend: drawn } = sparkPaths(values);
+  const trend = shown ?? drawn;
   const { className, width, height, hidden } = FORMS[form];
   return (
     <svg aria-hidden={hidden || undefined} className={className} data-trend={trend} height={height}
