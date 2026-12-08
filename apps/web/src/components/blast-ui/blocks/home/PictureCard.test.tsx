@@ -125,4 +125,17 @@ test("a confirmed 0.0% shows with its window, and a missing change keeps its exp
   assert.equal(young.container.querySelector("a button"), null, "the phone dash is not a button inside the link");
   assert.ok(young.container.querySelector('.lg-cw > div button[data-figure-explanation]'), "a tap on the phone dash opens its reason");
   await young.done();
+  // No market cap read yet, with a change: the dash explains itself outside the link; once the
+  // reading arrives the lines go back inside it.
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const unpriced = { ...slide, marketCap: null };
+  await act(async () => root.render(<PhoneCoinCard coin={unpriced} onQuickBuy={() => {}} quickBuy={null} />));
+  assert.ok(container.querySelector(".lg-cw > div button[data-figure-explanation]"), "the missing market cap explains itself on a tap");
+  await act(async () => root.render(<PhoneCoinCard coin={slide} onQuickBuy={() => {}} quickBuy={null} />));
+  assert.equal(container.querySelector("[data-figure-explanation]"), null);
+  assert.ok(container.querySelector("a.lg-card b"), "with both readings the headline is inside the link");
+  await act(async () => root.unmount());
+  container.remove();
 });

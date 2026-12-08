@@ -75,6 +75,14 @@
    own column (.125rem apart, in ink). */
 .explained { display: flex; flex-direction: column; gap: .125rem; margin-block-start: .125rem; color: var(--c-ink, #F5F5F7); }
 
+/* With its lines outside, the link still covers the whole card (as desktop's `gc-a` does): a tap
+   anywhere opens the coin and presses the card, and the reason button and the actions sit above
+   it. The focus ring goes round the whole card. */
+.card:has(> .explained) > :global(.lg-card) { position: static; }
+.card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.card:has(> .explained) > :global(.lg-card):focus-visible { outline: none; }
+.card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--c-pink-text, #FF80B8); outline-offset: .125rem; }
+
 /* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
    inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
    and on keyboard focus inside the card, by opacity alone, so nothing moves. Touch screens have no

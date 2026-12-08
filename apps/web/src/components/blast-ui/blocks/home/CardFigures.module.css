@@ -125,6 +125,12 @@
 
 /* A missing reading is muted on both grids, at the size of the figure it stands in for. */
 [data-blast-ui] .headline .missing { color: var(--c-muted, #98989F); }
+/* The kit's reason button resets its font; the missing change keeps the change's size. */
+[data-blast-ui] .headline .missing.change { font-size: .8125rem; font-weight: 600; }
+/* On touch, the reason button is wider than its glyph. */
+@media (hover: none) {
+  [data-blast-ui] .headline .missing::after { inset: -.25rem -.75rem; }
+}
 
 .window { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 500; }
 

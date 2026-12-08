@@ -68,8 +68,9 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
         {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
-      {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a link). */}
-      {explained ? <div className={styles.explained}>{figures}</div> : null}
+      {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
+          link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
+      {explained ? <div className={`${styles.explained}${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter}>{figures}</div> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
   );
@@ -139,7 +140,7 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(`by @${coin.creator.name}`);
-  // The activity line under it speaks its own figures.
+  // The activity line under it speaks its own figures (inside the link, or after it beside a missing reading's reason).
   return `, ${parts.join(", ")}`;
 }
 
