@@ -46,7 +46,6 @@
   "apps/web/src/components/social/coins/swap-gas.test.tsx",
   "apps/web/src/components/social/coins/swap-quote.test.tsx",
   "apps/web/src/components/social/coins/trade-title.test.tsx",
-  "apps/web/src/components/social/commit/CommitHost.test.tsx",
   "apps/web/src/components/social/commit/CommitPanel.payment.test.tsx",
   "apps/web/src/components/social/commit/CommitPanel.swap.test.tsx",
   "apps/web/src/components/social/commit/CommitPending.test.tsx",

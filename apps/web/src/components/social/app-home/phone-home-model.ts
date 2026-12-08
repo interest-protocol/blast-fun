@@ -161,6 +161,19 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
 export type RowBuy = Readonly<{ route: HomeBuyRoute; action: TradeAction; pay: QuickPay; amount: string; pill: PhoneQuickBuy }>;
 
 /**
+ * The grid cards' Sell needs the held coins: the full holdings read, as desktop Home loads it. It
+ * runs only while a trader has the Launches grid showing.
+ */
+export function gridHoldings(trading: boolean, home: Readonly<{ tab: string; view: string }>): boolean {
+  return trading && home.tab === "launches" && home.view === "grid";
+}
+
+/** A grid card offers Sell when its coin trades on the curve or a pool; the list rows keep their own. */
+export function gridSell(view: string, buy: RowBuy | null): boolean {
+  return view === "grid" && (buy?.route === "curve" || buy?.route === "swap");
+}
+
+/**
  * A row's ⚡: none while trading is off or the coin has nothing to buy now. `enough` is false only when the wallet's balance is known and short.
  */
 export function rowBuy(coin: AppHomeCoin, quick: QuickBuy, nowMs: number, trading: boolean, balances: Readonly<Record<QuickPay, string>> | null): RowBuy | null {

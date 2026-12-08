@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
+import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
+import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
+import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS } from "@blast/server/modules/social/home/x-followers.ts";
+
+const wallet = `0x${"a".repeat(64)}`;
+
+test("a creator keeps what the schema accepts and drops the rest, never the row", () => {
+  const creator = creatorOf({ coin_type: "0x1::a::A", creator: wallet, launches: 4, graduated: 1,
+    account_id: "acct", callsign: "degen", x_handle: "@blast_fun", avatar_url: "data:image/png;base64,xx" }, 9_100);
+  assert.deepEqual(creator, { address: wallet, callsign: "degen", x_handle: "blast_fun", avatar_url: null, x_followers: 9_100, launches: 4, graduated: 1 });
+  const unnamed = creatorOf({ coin_type: "0x1::a::A", creator: wallet, launches: 0, graduated: 0,
+    account_id: null, callsign: null, x_handle: "not a handle!", avatar_url: null }, null);
+  assert.equal(unnamed.x_handle, null);
+  // Older clients and the new fields: the row still parses with or without them.
+  const shape = appHomeCoinSchema.shape;
+  assert.ok(shape.creator.safeParse(creator).success && shape.creator.safeParse(undefined).success && shape.creator.safeParse(null).success);
+  assert.ok(shape.pro_traders.safeParse(7).success && !shape.pro_traders.safeParse(-1).success);
+});
+
+test("X followers: readers never wait, one batched request, daily refresh, a spend cap and a retry pause", async () => {
+  let nowMs = Date.UTC(2026, 11, 8, 12);
+  const calls: string[] = [];
+  let fail = false;
+  const cache = createXFollowerCache({
+    token: "t".repeat(40), dailyLookups: 4, now: () => nowMs,
+    fetch: async (url) => {
+      calls.push(url);
+      if (fail) return new Response("{}", { status: 429 });
+      // X leaves out an account it cannot show (here id 5).
+      const ids = new URL(url).searchParams.get("ids")!.split(",").filter((id) => id !== "5");
+      return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: Number(id) * 10 } })) });
+    },
+  });
+  assert.equal(cache.read(["1", "2", "bad", "2"]).size, 0, "first read answers from the empty cache");
+  await cache.settled();
+  assert.deepEqual([...cache.read(["1", "2"])], [["1", 10], ["2", 20]]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!, /ids=1,2&user\.fields=public_metrics$/);
+
+  // An id X does not return waits a day like any other, so it never burns the cap twice.
+  cache.read(["5"]);
+  await cache.settled();
+  cache.read(["5"]);
+  await cache.settled();
+  assert.equal(calls.length, 2, "an id X left out is not asked again the same day");
+
+  // A failed call costs nothing against the cap and its ids wait for the pause, then go again.
+  fail = true;
+  cache.read(["3"]);
+  await cache.settled();
+  assert.equal(calls.length, 3);
+  cache.read(["3"]);
+  await cache.settled();
+  assert.equal(calls.length, 3, "after a failure the next request waits");
+  fail = false;
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  cache.read(["4"]);
+  await cache.settled();
+  assert.equal(calls.length, 4);
+  assert.match(calls[3]!, /ids=3&/, "the refunded id goes first and fills the day's cap (4)");
+  assert.deepEqual([...cache.read(["3", "4"])], [["3", 30]], "the cap stops the fifth id");
+  await cache.settled();
+  assert.equal(calls.length, 4);
+
+  // A new UTC day resets the cap; stale counts still show while they refresh.
+  nowMs += X_FOLLOWERS_FRESH_MS;
+  assert.equal(cache.read(["1", "4"]).get("1"), 10);
+  await cache.settled();
+  assert.equal(calls.length, 5);
+  assert.deepEqual([...cache.read(["1", "4"])], [["1", 10], ["4", 40]]);
+  // An id asked for again while its request is in flight is sent once.
+  const sent: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const once = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    sent.push(...ids);
+    await gate;
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+  } });
+  once.read(["7"]);
+  once.read(["7"]);
+  release();
+  await once.settled();
+  assert.deepEqual(sent, ["7"]);
+  // A call that breaks after it may have reached X (a timeout) keeps its ids counted, but a retry of them is free.
+  const asked: string[] = [];
+  let timeouts = true;
+  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 1, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    asked.push(ids.join(","));
+    if (timeouts) throw new Error("timeout");
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 2 } })) });
+  } });
+  unsure.read(["8"]);
+  await unsure.settled();
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  unsure.read(["8"]);
+  await unsure.settled();
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  timeouts = false;
+  unsure.read(["8", "9"]);
+  await unsure.settled();
+  assert.deepEqual(asked, ["8", "8", "8"], "id 8 retries for free; id 9 waits, the day's one lookup is spent");
+  assert.equal(unsure.read(["8"]).get("8"), 2);
+  // The queue and the kept counts are bounded.
+  const bigAsk: string[][] = [];
+  const big = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 100_000, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    bigAsk.push(ids);
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+  } });
+  const many = Array.from({ length: X_FOLLOWERS_MAX_ENTRIES + 500 }, (_, index) => String(index + 1));
+  big.read(many.slice(0, X_FOLLOWERS_MAX_QUEUED + 5));
+  await big.settled();
+  assert.equal(bigAsk.flat().length, X_FOLLOWERS_MAX_QUEUED, "ids past the queue limit wait for a later read");
+  for (let start = X_FOLLOWERS_MAX_QUEUED; start < many.length; start += X_FOLLOWERS_MAX_QUEUED) {
+    big.read(many.slice(start, start + X_FOLLOWERS_MAX_QUEUED));
+    await big.settled();
+  }
+  assert.equal(big.read(["1"]).size, 0, "the oldest count is dropped past the entry limit");
+  assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
+});
+
+const acct = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+test("pro traders count accounts holding each coin from the fleet's daily set", async () => {
+  let shared: ProSet | null = null;
+  const store = { get: async () => shared, put: async (set: ProSet) => { shared = set; } };
+  let walletReads = 0;
+  let walletsFail = false;
+  const db = { read: async (sql: string) => {
+    if (sql.includes("coin_balances")) return { rows: [{ coin_type: "A", owner: "w1" }, { coin_type: "A", owner: "w2" }, { coin_type: "A", owner: "w3" }, { coin_type: "B", owner: "w3" }] };
+    walletReads += 1;
+    if (walletsFail) throw new Error("replica down");
+    return { rows: [{ account_id: acct(1), address: "w1" }, { account_id: acct(1), address: "w2" }, { account_id: acct(2), address: "w3" }] };
+  } } as never;
+
+  resetProTraders(store);
+  assert.equal(await readProTraders(db, ["A"], 0), null, "no set before the leaderboard is served");
+  await noteLeaderboard([], 0);
+  assert.equal(shared, null, "an answer with nobody in profit is not kept");
+
+  // One process takes the set; another (a fresh process on the same store) counts against it.
+  await noteLeaderboard([acct(1), acct(2)], 0);
+  resetProTraders(store);
+  await noteLeaderboard([acct(9)], PRO_SET_FRESH_MS - 1);
+  assert.deepEqual(shared!.accountIds, [acct(1), acct(2)], "a fresh set is not replaced");
+  walletsFail = true;
+  await assert.rejects(readProTraders(db, ["A"], 1));
+  walletsFail = false;
+  assert.deepEqual([...(await readProTraders(db, ["A", "B", "C"], 2))!], [["A", 2], ["B", 1]], "a failed wallet read is tried again");
+  await readProTraders(db, ["A"], 3);
+  assert.equal(walletReads, 2, "wallets are read once a minute, not per page");
+  await readProTraders(db, ["A"], 3 + PRO_SET_RECHECK_MS);
+  assert.equal(walletReads, 3, "a minute on, wallets are read again, so an account gone private stops counting");
+
+  // A day on, the next leaderboard serve replaces it; a set two days old is dropped.
+  await noteLeaderboard([acct(2)], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS);
+  assert.deepEqual(shared!.accountIds, [acct(2)]);
+  resetProTraders(store);
+  assert.equal(await readProTraders(db, ["A"], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS + PRO_SET_MAX_AGE_MS), null);
+
+  // A set taken while the store was down is published on the next serve once it is back.
+  let down = true;
+  let stored: ProSet | null = null;
+  const flaky = { get: async () => { if (down) throw new Error("down"); return stored; },
+    put: async (set: ProSet) => { if (down) throw new Error("down"); stored = set; } };
+  resetProTraders(flaky);
+  await noteLeaderboard([acct(3)], 0);
+  assert.equal(stored, null);
+  assert.ok(await readProTraders(db, ["A"], 1), "the process keeps its own set during the outage");
+  down = false;
+  await noteLeaderboard([acct(4)], 2);
+  assert.deepEqual(stored!.accountIds, [acct(3)], "the unpublished fresh set is published, not replaced");
+  // A republish never overwrites a set another process stored meanwhile.
+  const theirs: ProSet = { takenMs: 2, accountIds: [acct(6)] };
+  const race = { get: async () => null, put: async (set: ProSet, onlyIfAbsent?: boolean) => { if (!(onlyIfAbsent && stored)) stored = set; } };
+  resetProTraders(race);
+  stored = null;
+  await noteLeaderboard([acct(7)], 0);
+  stored = theirs;
+  await readProTraders(db, ["A"], PRO_SET_RECHECK_MS);
+  await noteLeaderboard([acct(8)], 1 + PRO_SET_RECHECK_MS);
+  assert.deepEqual(stored!.accountIds, [acct(6)], "the recovery write goes only into an empty key");
+  resetProTraders(flaky);
+  stored = null;
+  await noteLeaderboard([acct(3)], 0);
+  // The store loses its key: the held fresh set goes back out on the next serve.
+  stored = null;
+  await readProTraders(db, ["A"], 2 + PRO_SET_RECHECK_MS);
+  await noteLeaderboard([acct(5)], 3 + PRO_SET_RECHECK_MS);
+  assert.deepEqual(stored!.accountIds, [acct(3)], "a lost key is republished from the held set");
+  resetProTraders();
+});

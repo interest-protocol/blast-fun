@@ -95,6 +95,11 @@ test("the launch adapter preserves refusals and only an authenticated empty resu
   const bad = await readLatestLaunchDraft(new Request(resumeUrl), async () => Response.json({ drafts: [{ draft_id: "../settings" }] }));
   assert.equal(bad.status, 502);
   assert.deepEqual(await bad.json(), { error: { code: "invalid_response" } });
+  const html = await readLatestLaunchDraft(new Request(resumeUrl), async () =>
+    new Response("<html>", { headers: { "Content-Type": "text/html", "Set-Cookie": "blast_session=; Max-Age=0" } }));
+  assert.equal(html.status, 502);
+  assert.equal(html.headers.get("content-type"), "application/json");
+  assert.equal(html.headers.has("set-cookie"), false);
 });
 
 test("a failed or aborted legacy detail read never creates a fresh launch", async () => {

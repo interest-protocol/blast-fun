@@ -4,7 +4,7 @@ import { POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
 import { homeActivitySchema, homeCoinSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
-import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
@@ -119,6 +119,23 @@ export const appHomeLinksSchema = z.strictObject({
   website: z.xor([z.null(), httpsUrlSchema]),
 }).describe("The project's links as its creator published them (launch draft or sale metadata), else from its on-chain description; null when none.");
 
+/**
+ * Who launched the coin: the curve's creator wallet, and the Blast member it
+ * belongs to when that member shares publicly. `x_followers` is the linked X
+ * account's follower count, refreshed at most daily; null until read or with
+ * no X. `launches` and `graduated` count the wallet's other Blast launches.
+ */
+export const appHomeCreatorSchema = z.looseObject({
+  address: z.string().regex(/^0x[0-9a-f]{64}$/),
+  callsign: z.xor([z.null(), z.string().min(1).max(40)]),
+  x_handle: z.xor([z.null(), z.string().regex(/^[A-Za-z0-9_]{1,15}$/)]),
+  avatar_url: z.xor([z.null(), httpsUrlSchema]),
+  x_followers: z.xor([z.null(), z.number().int().min(0)]),
+  launches: z.number().int().min(0),
+  graduated: z.number().int().min(0),
+});
+export type AppHomeCreator = z.infer<typeof appHomeCreatorSchema>;
+
 /** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
 export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
 
@@ -133,6 +150,8 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   known_deployer: z.boolean(),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
+  creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),
+  pro_traders: z.number().int().min(0).optional().describe("Holders among the public leaderboard's top 1,000 traders in profit, from its daily set. Absent when the set is not loaded yet or on older servers."),
   pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });
 
@@ -149,4 +168,23 @@ export const appHomeSchema = z.strictObject({
 
 export type AppHomeLinks = HomeWire<z.infer<typeof appHomeLinksSchema>>;
 export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
+
+/**
+ * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
+ * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
+ * when a 24h read of its swaps counted none. Unknown is never quiet.
+ */
+export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps">, clockMs: number): boolean {
+  if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
+  // A curve's trade time is its newest non-tiny trade; with none, only a 24h read proves the day was quiet.
+  if (coin.venue === "blast_curve") return coin.last_trade_ms !== null || coin.activity.window === "24h";
+  return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
+}
+
+/** The coin without the 24h change when {@link quietForDay}. */
+export function withoutQuietChange<T extends Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps" | "change_24h_bps" | "change_24h_from_ms">>(coin: T, clockMs: number): T {
+  if (coin.change_24h_bps === null || !quietForDay(coin, clockMs)) return coin;
+  const { change_24h_from_ms, ...rest } = coin;
+  return { ...(change_24h_from_ms === undefined ? coin : rest), change_24h_bps: null } as T;
+}
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

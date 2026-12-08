@@ -415,7 +415,9 @@ prior styling frozen.
     waits for in its accessible name.
 21. No placeholder is rendered as data. A required value that is missing,
     loading or failed shows the muted dash `—` (`NO_VALUE`), never a zero, a
-    sample ticker ("Ticker") or filler text in data styling.
+    sample ticker ("Ticker") or filler text in data styling. Home's list rows
+    are the one exception: their figure column stays empty and the label says
+    why (see "Missing optional metrics").
 22. One Edit path: the stepper. Review and summary screens list terms without
     per-group Edit links; the person goes back through the stepper.
 23. One dash glyph: the em dash `—` (`NO_VALUE` in `@blast/core/web/format.ts`)
@@ -733,7 +735,13 @@ USD valuations, performance, ranks and market statistics. Do not replace them
 with “Unavailable”, a dash, or explanatory filler. (A required value that is
 missing shows the muted `—`; see acceptance rule 21.) Home’s market cap and change
 are required comparison figures in rows and grid cards. Keep their places and
-explain a missing reading. Preserve confirmed zero, exact-value inspection,
+explain a missing reading: a grid card shows the muted `—` with its reason; a
+list row leaves the reserved column empty and speaks the reason in its label,
+because a dash in a list's number column reads as a broken board (Home audit,
+2026-12-08). A list row's gray detail line also omits zero counts (0 holders,
+0 DEX, 0 sells, `$0`), and its spoken label omits the same zeros; a buys and
+sells pair is spoken whole when either side is above zero. Preserve
+confirmed zero elsewhere, exact-value inspection,
 private-value masks, loading skeletons and actionable errors with retries. A
 displayed partial valuation must identify itself as a priced subtotal and
 disclose excluded assets. Required transaction terms, pricing prerequisites and

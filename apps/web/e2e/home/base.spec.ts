@@ -704,10 +704,34 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: a curve buy shows the signed transaction on the selected explorer`, async (t) => {
-    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision" });
+    const walletIdentity = Promise.withResolvers<void>();
+    t.after(() => walletIdentity.resolve());
+    const home = await openHome(t, { frame, signedIn: true, explorer: "suivision", holdWalletIdentity: walletIdentity.promise });
     await showRow(home.page, frame, "MOON");
     await home.row("MOON").waitFor();
     await home.live();
+    const buy = home.buyButton("MOON");
+    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "Quick Buy explains why it is waiting for the signing wallet");
+    const description = await buy.evaluate((element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent);
+    assert.equal(description, "Loading your Blast wallet");
+    if (frame === "phone") await buy.tap();
+    else {
+      await home.row("MOON").hover();
+      await buy.click();
+    }
+    await waitForToast(home.page, /Loading your Blast wallet/);
+    if (frame === "phone") {
+      await home.page.getByRole("button", { name: "Show as grid" }).click();
+      await home.row("MOON").and(home.page.locator(".lg-cw")).waitFor();
+      assert.ok(await buy.getAttribute("aria-describedby"));
+      await home.page.locator("[data-sonner-toast]").filter({ hasText: /Loading your Blast wallet/ }).waitFor({ state: "hidden" });
+      await buy.tap();
+      await waitForToast(home.page, /Loading your Blast wallet/);
+    }
+    assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
+    assert.deepEqual(home.wallet.requests(), []);
+    assert.deepEqual(await stub.trades(), []);
+    walletIdentity.resolve();
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();

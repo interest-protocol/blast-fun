@@ -28,6 +28,12 @@ body {
   line-height: 1.5;
 }
 
+/* A Blast UI page reads in Geist end to end: text portalled outside its [data-blast-ui] root (a
+   popup, a toast, a tooltip) would otherwise fall back to Mission Control's pixel font. */
+body:has([data-blast-ui]) {
+  font-family: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
 /* Next's development issue badge is not part of the Mission Control fiction. */
 script[data-nextjs-dev-overlay] {
   display: none !important;
@@ -55,7 +61,10 @@ small {
   font-size: inherit;
 }
 
-button {
+/* Zero specificity, so the Blast UI reset (`:where([data-blast-ui]) button`) and every component
+   rule win whatever order the bundler emits the root stylesheets in. When it emitted blast-ui.css
+   first, this 2.8rem minimum stretched kit controls and pulled segment thumbs off their labels. */
+:where(button) {
   min-width: 2.8rem;
   min-height: 2.8rem;
   padding: 0;

@@ -5,6 +5,8 @@ import test from "node:test";
 import { appHomeFilterParams } from "@blast/core/modules/social/contracts/app-home-filters.ts";
 import { livePoolKey } from "@blast/server/modules/social/home/coins.ts";
 import { appHomeColumns, linksOf } from "@blast/server/modules/social/home/app-home.ts";
+import { scopedHomeCoinsSql } from "@blast/server/modules/social/home/sql.ts";
+import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
 import { parseFollowingRequest } from "@blast/server/modules/social/home/following.ts";
@@ -60,6 +62,23 @@ test("Graduating has no floor: with every curve under 40 % it lists the fullest 
   }, "1h");
   assert.deepEqual(names(columns.graduating), ["fullest"]);
   assert.deepEqual(names(columns.new), ["youngest", "older"]);
+});
+
+test("Graduating on a 24h read: a curve under 40 % with no trade that day is out and the next one fills its row", () => {
+  const day = bounds.clockMs - 86_400_000;
+  const columns = appHomeColumns({
+    new: base([]),
+    graduating: base([
+      curve("quiet", 3_500, 1, { lastTradeMs: day - 1 }),
+      curve("past-cut", 4_500, 2),
+      curve("trading", 3_000, 3, { lastTradeMs: day + 1 }),
+      curve("never", 2_000, 4),
+    ]),
+    all: base([]),
+  }, "24h");
+  assert.deepEqual(names(columns.graduating), ["past-cut", "trading"]);
+  assert.deepEqual(names(appHomeColumns({ new: base([]), graduating: base([curve("quiet", 3_500, 1, { lastTradeMs: day - 1 })]), all: base([]) }, "1h").graduating), ["quiet"],
+    "a shorter window's last trade cannot tell a day");
 });
 
 test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {
@@ -168,4 +187,14 @@ test("Launches filter keys are canonical and reject unsuitable lane parameters",
     "window=24h&graduated_min_holders=1.5", "window=24h&new_min_cap=1&new_min_cap=2", "window=24h&new_max_cap=invalid"]) {
     assert.throws(() => parseAppHomeRequest(new URLSearchParams(bad)), { code: "invalid_parameter" }, bad);
   }
+});
+
+test("Graduating's base puts curves past the cut or traded that day first, and only when asked to", () => {
+  const keep = { fromMs: 1, toMs: 2, marketCheckpoint: 3, kinds: ["trade_buy"] };
+  const kept = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40, keep } }, new Params());
+  assert.match(kept, /lp\.quote_reserve >= 0\.4 \* lp\.graduation_target OR EXISTS \(SELECT 1 FROM chain_read_v1\.activity a/);
+  assert.match(kept, /ORDER BY c\.recently_traded DESC,c\.filled DESC/);
+  assert.match(kept, /LIMIT 40/);
+  const plain = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
+  assert.doesNotMatch(plain, /quote_reserve >= 0\.4/);
 });

@@ -116,6 +116,10 @@ export type RuntimeConfig = Readonly<{
   /** Existing SocialData key, usable for new fee assignments only when explicitly enabled. */
   launchCreatorXSocialDataKey: string | null;
   launchCreatorXLookupConcurrency: number;
+  /** `X_API_BEARER_TOKEN`: X's app-only token; null keeps Home creators' X follower counts off. */
+  xApiBearerToken: string | null;
+  /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 1,000: X users this process may look up per day ($0.01 each). */
+  homeXFollowerDailyLookups: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
   cardImages: CardImageSettings;
@@ -187,6 +191,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       ? environment.SOCIAL_DATA_API_KEY?.trim() || null
       : null,
     launchCreatorXLookupConcurrency: concurrencyFromEnvironment(environment, "LAUNCH_CREATOR_X_LOOKUP_CONCURRENCY", 4, 16),
+    xApiBearerToken: optionalSecret(environment, "X_API_BEARER_TOKEN"),
+    homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 1_000, 0, 10_000),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
     defillama: defillamaSettings(environment, deployment),

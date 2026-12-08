@@ -338,14 +338,6 @@ export function CoinVerifiedMark({ size = "md", decorative = false, community = 
   );
 }
 
-export function CoinLegacyMark() {
-  return (
-    <span aria-label="Legacy · Blast V1" className="coinLegacy" role="img" title="Legacy · Blast V1">
-      <span aria-hidden="true">V1</span>
-    </span>
-  );
-}
-
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="8" r="3.2" />
