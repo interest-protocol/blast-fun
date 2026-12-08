@@ -43,10 +43,10 @@ export const HOME_LANE_FLUSH_MS = 200;
 export const HOME_LANE_MAX_COINS = APP_HOME_COLUMN_ROWS * HOME_WINDOWS.length;
 /**
  * The most pools the three lanes hold on one hints process: every coin they can list, so every row
- * streams. New and Graduating hold 20 each; Graduated's union across windows holds
- * `HOME_LANE_MAX_COINS`. The relay's upstream connection takes `MARKET_STREAM_BUDGET.maxTopics` (192)
- * topics in all, and coin pages come first: a coin-page tab that needs a topic frees the lanes' worst
- * ranked one, whose row then moves with the lanes' read (`k` 0, about 10 s fresh) until a topic frees.
+ * streams. New and Graduating hold 20 each; Graduated's union across windows holds at most
+ * `HOME_LANE_MAX_COINS`. Today the publisher reads the 24h window only (`APP_HOME_LAUNCHES_WINDOW`), so
+ * the lanes list about 60; the bound still covers a publisher that reads every window. The lanes hold them on their own upstream connection (`LaneUpstream`), apart
+ * from the coin pages' one, so it fits the reader's per-connection topic limit with room to spare.
  */
 export const HOME_LANE_MAX_POOLS = 2 * APP_HOME_COLUMN_ROWS + HOME_LANE_MAX_COINS;
 /** The redis value is bounded: 3 lanes of `HOME_LANE_MAX_COINS` slim coins fit with room. */
