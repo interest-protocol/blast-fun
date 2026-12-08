@@ -146,7 +146,7 @@ function Line({ age = null, buy, className }: Readonly<{ age?: string | null; bu
   const sell = buy.verb === "sold";
   const token = <>
     <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
-    <b>{buy.coin.symbol}</b>
+    <b className={styles.symbol}>{buy.coin.symbol}</b>
   </>;
   return (
     <span aria-hidden="true" className={className}>

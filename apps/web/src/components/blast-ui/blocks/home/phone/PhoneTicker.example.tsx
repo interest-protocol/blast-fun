@@ -45,7 +45,7 @@ const examples: KitExample[] = [
     title: "Ticker, the last trade after its timer (shows its age)",
     frame: "phone",
     height: 60,
-    render: () => <PhoneTicker buy={{ ...RHO, id: "kept", atMs: 0 }} fresh={false} nowMs={3 * 60_000} />,
+    render: () => <PhoneTicker buy={{ ...RHO, id: "kept", atMs: 0, details: "Cetus · 12:04 UTC", fee: "Trade fee 0.04 SUI" }} fresh={false} nowMs={3 * 60_000} />,
   },
   { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
   {

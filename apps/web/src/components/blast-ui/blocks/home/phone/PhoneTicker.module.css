@@ -3,6 +3,14 @@
   padding: 0 1rem;
 }
 
+/* A long line shrinks the handle and the coin symbol together (kit.css lets the handle shrink), so
+   each keeps a few letters and an ellipsis instead of one vanishing. */
+[data-blast-ui] .symbol {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The kept trade's age: quiet, so a fresh trade stays the loud thing. */
 [data-blast-ui] .age {
   flex: none;
