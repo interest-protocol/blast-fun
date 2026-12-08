@@ -1,6 +1,9 @@
 [data-blast-ui] .trigger.trigger {
-  flex-shrink: 1;
-  max-inline-size: clamp(7rem, 17vw, 11rem);
+  --control-height: var(--header-action-height, 2.25rem);
+  inline-size: 100%;
+  block-size: var(--control-height);
+  min-inline-size: 0;
+  transform: none;
 }
 .trigger [data-ui-chevron] { transition: transform var(--t1) var(--ease-std); }
 @media (prefers-reduced-motion: reduce) { .trigger [data-ui-chevron] { transition: none; } }
@@ -25,13 +28,11 @@
 
 @media (max-width: 760px) {
   [data-blast-ui] .trigger.trigger {
-    --control-height: 2.75rem;
+    --control-height: var(--header-action-height, 2.75rem);
     --control-pad-start: 0.375rem;
     --control-pad-end: 0.375rem;
     --control-gap: 0.25rem;
     --control-chevron: 0.75rem;
-    min-inline-size: 4.25rem;
-    max-inline-size: 8rem;
     font-size: 0.75rem;
   }
 
@@ -39,4 +40,13 @@
     inline-size: 100%;
     max-block-size: calc(100dvh - 1rem - env(safe-area-inset-bottom, 0px));
   }
+}
+
+.switchStatus {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
 }

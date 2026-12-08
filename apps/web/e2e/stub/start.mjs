@@ -88,6 +88,7 @@ if (args["replace-next"]) await stop(args["replace-next"], `http://127.0.0.1:${a
 
 launch(`stub-${args.port}`, "bun", [join(here, "server.ts")], {
   STUB_PORT: args.port, STUB_SECRET: hints, STUB_SITE_ORIGIN: siteOrigin, STUB_MODE: args.mode,
+  ...(process.env.E2E_HEADER_SIGN_IN === "1" ? { E2E_HEADER_SIGN_IN: "1" } : {}),
 }, repo);
 
 if (args.next) {
@@ -104,6 +105,8 @@ if (args.next) {
     NEXT_TELEMETRY_DISABLED: "1",
     BLAST_SOCIAL_ENABLED: "true",
     BLAST_TRADING_ENABLED: "true",
+    // Mount the sign-in sheet so these specs can use its local Sui wallet flow.
+    ...(process.env.E2E_HEADER_SIGN_IN === "1" ? { E2E_HEADER_SIGN_IN: "1", PRIVY_APP_ID: "local-e2e-header" } : {}),
     BLAST_LIVE_SCREEN_ENABLED: "true",
     BLAST_REDIS_NAMESPACE: "stub",
     // Curve trades run only against the deployment the app expects: the stub node serves the mainnet manifest.
