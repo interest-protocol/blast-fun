@@ -135,6 +135,29 @@ test("a return to Home brings older Trending rows up to the newer server read, n
   assert.deepEqual(reads, []);
 });
 
+test("a newly served Trending document with an older source cut keeps both browser lists current", () => {
+  const query = trendingSeedQuery("24h", "trending");
+  const { client } = browser();
+  const keys = [HOME_PAGE_DEFAULT, shownRows("trending", 0)].map((limit) =>
+    discoverQuery(trendingQuery("24h", "trending", limit), true).queryKey);
+  const sourcePage = (index: number, clock: number, checkpoint: number): HomeCoinsPage => ({
+    ...page([coin(index)]),
+    clock_ms: clock,
+    as_of: { timestamp_ms: clock, checkpoint, lag_ms: 0 },
+  });
+  const current = sourcePage(8, AT + 4_000, 8);
+  for (const key of keys) client.setQueryData(key, current, { updatedAt: AT + 5_000 });
+
+  for (const behind of [sourcePage(4, AT + 3_000, 8), sourcePage(4, AT + 4_500, 7)]) {
+    const seed = seedState({ trending: { query, page: behind }, posts: null }, AT + 6_000);
+    followSeeds(client, seed, AT + 6_000, AT + 6_010);
+    for (const key of keys) {
+      assert.deepEqual(client.getQueryData(key), current);
+      assert.equal(client.getQueryState(key)?.dataUpdatedAt, AT + 5_000);
+    }
+  }
+});
+
 test("a return to Home keeps a reader's loaded Posts pages and place", async () => {
   const { client, reads } = browser();
   const reading = { pages: [{ page: posts("a"), answered: 0 }, { page: posts("b"), answered: 0 }, { page: posts("c"), answered: 0 }], pageParams: [null, "b", "c"] };

@@ -43,8 +43,18 @@ export function startBackend() {
     devHomeSource
       ? {
           ...PRIVATE_HANDLERS,
-          "app.home": withDevHomeSnapshot(redis, config.namespace, "launches", SOCIAL_HOME_HANDLERS["app.home"]),
-          "social.home": withDevHomeSnapshot(redis, config.namespace, "trending", SOCIAL_HOME_HANDLERS["social.home"]),
+          "app.home": withDevHomeSnapshot(
+            redis,
+            config.namespace,
+            "launches",
+            SOCIAL_HOME_HANDLERS["app.home"],
+          ),
+          "social.home": withDevHomeSnapshot(
+            redis,
+            config.namespace,
+            "trending",
+            SOCIAL_HOME_HANDLERS["social.home"],
+          ),
         }
       : PRIVATE_HANDLERS,
   );

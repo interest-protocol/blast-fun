@@ -12,7 +12,10 @@ import {
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { SOCIAL_HOME_ROUTE, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
-import { HOME_TRENDING_SEED_QUERY, isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import {
+  HOME_TRENDING_SEED_QUERY,
+  isLiveTrendingSeed,
+} from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import {
   APP_GRADUATING_BASE,
@@ -37,9 +40,10 @@ export function withDevHomeSnapshot(
   board: "launches" | "trending",
   fallback: PrivateHandler,
 ): PrivateHandler {
-  const [name, key, matches] = board === "launches"
-    ? [APP_HOME_ROUTE, devHomeBoardKey(namespace), isLiveLaunchesBoard] as const
-    : [SOCIAL_HOME_ROUTE, devTrendingSeedKey(namespace), isLiveTrendingSeed] as const;
+  const [name, key, matches] =
+    board === "launches"
+      ? ([APP_HOME_ROUTE, devHomeBoardKey(namespace), isLiveLaunchesBoard] as const)
+      : ([SOCIAL_HOME_ROUTE, devTrendingSeedKey(namespace), isLiveTrendingSeed] as const);
   const liveBoard = sharedSocialRouteKit().route(
     { name, auth: "none", bucket: "social_read", cache: "private" },
     async (ctx) => {
@@ -47,7 +51,11 @@ export function withDevHomeSnapshot(
         throw new SocialRouteError("service_unavailable");
       }
       const value = await redis.execute(["GETRANGE", key, "0", String(DEV_HOME_BOARD_MAX_BYTES)]);
-      if (typeof value !== "string" || !value || Buffer.byteLength(value) > DEV_HOME_BOARD_MAX_BYTES) {
+      if (
+        typeof value !== "string" ||
+        !value ||
+        Buffer.byteLength(value) > DEV_HOME_BOARD_MAX_BYTES
+      ) {
         throw new SocialRouteError("service_unavailable");
       }
       return new Response(ctx.request.method === "HEAD" ? null : value, {
@@ -139,7 +147,12 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         pool,
         async (tx) => {
           const replica = tx.forModule("social");
-          const base = await readHomeDiscoverBase(replica, window, HOME_TRENDING_SEED_QUERY.stage, read);
+          const base = await readHomeDiscoverBase(
+            replica,
+            window,
+            HOME_TRENDING_SEED_QUERY.stage,
+            read,
+          );
           const source = await readDiscoverRankSource(replica, read, 1, window, base);
           return { source, base };
         },
@@ -149,8 +162,11 @@ export function openDevHomePublisherSource(url: URL | undefined) {
           signal,
         },
       );
-      if (window !== HOME_TRENDING_SEED_QUERY.window || performance.now() < nextTrendingSeedAt ||
-        performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
+      if (
+        window !== HOME_TRENDING_SEED_QUERY.window ||
+        performance.now() < nextTrendingSeedAt ||
+        performance.now() - started > MAX_RANK_BEFORE_SEED_MS
+      ) {
         return source;
       }
 
@@ -160,8 +176,13 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       const seedSignal = AbortSignal.any([signal, AbortSignal.timeout(TRENDING_SEED_BUDGET_MS)]);
       const trendingSeed = await withTransaction(
         pool,
-        (tx) => readHomeDiscover(tx.forModule("social"), HOME_TRENDING_SEED_QUERY,
-          { ...read, signal: seedSignal }, async () => base),
+        (tx) =>
+          readHomeDiscover(
+            tx.forModule("social"),
+            HOME_TRENDING_SEED_QUERY,
+            { ...read, signal: seedSignal },
+            async () => base,
+          ),
         {
           isolationLevel: "REPEATABLE READ",
           label: "social.home.dev_trending_seed",
