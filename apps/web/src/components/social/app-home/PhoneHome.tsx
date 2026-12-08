@@ -46,7 +46,7 @@ import { appHomeQuery } from "./app-home-client";
 import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, QUICK_PRESETS, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
@@ -163,7 +163,7 @@ function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
     setOpen(true);
   });
   const wallet = tradingPortfolio ? shellWallet(tradingPortfolio) ?? null : null;
-  const view = quickBuySheetView(draft, pay, wallet, atoms, QUICK_PRESETS.phone[pay]);
+  const view = quickBuySheetView(draft, pay, wallet, atoms);
   const coin = pay === "sui" ? "SUI" : "USDC";
   const onAmount = (typed: string) => {
     const amount = quickAmountOf(typed).replace(/[^0-9.]/g, "");
@@ -188,7 +188,6 @@ function QuickBuySheet({ home }: Readonly<{ home: HomeController }>) {
       if (!next) setDraft(home.quick.amount);
     }}
     open={open}
-    presets={QUICK_PRESETS.phone[pay]}
     receipt={amountsHidden ? null : view.receipt}
   />;
 }

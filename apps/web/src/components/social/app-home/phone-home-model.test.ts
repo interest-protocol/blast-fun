@@ -136,13 +136,17 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   assert.deepEqual([unknown.low, unknown.receipt, unknown.balances.SUI], [false, null, null], "no wallet read yet: no red line, no receipt");
 });
 
-test("quick buy sheet: a preset the wallet cannot cover is switched off, and only then", () => {
-  const wallet = { sui: { units: 5, usd: 18 }, usdc: { units: 0.09, usd: 0.09 } };
-  const atoms = { sui: "5000000000", usdc: "90000" };
-  const presets = ["1", "5", "10", "50"];
-  assert.deepEqual(quickBuySheetView("1", "sui", wallet, atoms, presets).over, ["10", "50"], "5 SUI held covers 1 and 5");
-  assert.deepEqual(quickBuySheetView("1", "usdc", wallet, atoms, presets).over, presets, "9 cents covers nothing");
-  assert.deepEqual(quickBuySheetView("1", "sui", wallet, null, presets).over, [], "no balance read yet switches nothing off");
+test("quick buy sheet: presets are 25, 50, 75 and 100% of the balance, each the amount it fills in", () => {
+  const wallet = { sui: { units: 140.1, usd: 507.162 }, usdc: { units: 0.09, usd: 0.09 } };
+  const presets = (pay: "sui" | "usdc", atoms: Readonly<{ sui: string; usdc: string }> | null) => quickBuySheetView("1", pay, wallet, atoms).presets;
+  assert.deepEqual(presets("sui", { sui: "140100000000", usdc: "90000" }), [
+    { label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "100%", amount: "140.1" },
+  ]);
+  assert.deepEqual(presets("usdc", { sui: "0", usdc: "90000" }).map((preset) => preset.amount), ["0.02", "0.04", "0.06", "0.09"], "cents, as the bolt spends them");
+  assert.equal(presets("sui", { sui: "1234567891", usdc: "0" }).at(-1)!.amount, "1.234567", "100% is the whole balance, cut to the six places a bolt keeps");
+  assert.deepEqual(presets("sui", { sui: "0", usdc: "0" }).map((preset) => preset.amount), [null, null, null, null], "nothing held: nothing to pick");
+  assert.deepEqual(presets("sui", null).map((preset) => preset.label), ["25%", "50%", "75%", "100%"], "no balance read yet: the shares show, none pickable");
+  assert.equal(presets("sui", null).every((preset) => preset.amount === null), true);
 });
 
 test("the phone grid loads holdings and offers Sell only on the Launches grid for a tradable coin", () => {

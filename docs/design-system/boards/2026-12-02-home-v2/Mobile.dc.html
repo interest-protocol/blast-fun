@@ -222,10 +222,11 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.ct-bolt{position:relative}
 .k-qbuy.ct-bolt[aria-busy="true"]>span{visibility:hidden}
 .k-qbuy.ct-bolt>.k-spin{position:absolute;left:50%;top:50%;margin:-7px 0 0 -7px}
-.k-qbuy.m-qb{padding:0 10px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-16px;touch-action:manipulation;transform:none}
-.m-qb::after{content:"";position:absolute;inset:-6px -4px}
-.k-qbuy.m-qb{min-width:60px}
-.m-qbw>.k-row{padding-right:86px}
+.k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-14px;touch-action:manipulation;transform:none}
+.k-qbuy.m-qb svg{width:12px;height:12px}
+.m-qb::after{content:"";position:absolute;inset:-8px -6px}
+.k-qbuy.m-qb{min-width:48px}
+.m-qbw>.k-row{padding-right:72px}
 /* Quick buy setting (Jose, 2026-11-27): a small pill above the tab bar shows what one tap buys; it opens the Quick buy sheet. */
 /* Icons with words (Jose, 2026-11-27): every label in the Quick buy sheet has its icon. */
 .qb-ttl{display:flex;align-items:center;gap:8px}
@@ -322,6 +323,9 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-bar{display:flex;gap:8px;margin:12px 0 8px}
 .tr-bar>.k-seg{min-width:0}
 .tr-tf{flex:4 1 0}
+/* Alone (no scope control), the timeframe hugs its words: a compact 34px switch that keeps a 44px touch, so the list starts higher. */
+.tr-tf:only-child{flex:0 0 auto;--h:28px}
+.tr-tf:only-child>button::after{content:"";position:absolute;inset:-8px 0}
 .tr-scp{flex:3 1 0}
 .tr-srt{display:flex;flex-wrap:wrap;gap:8px}
 .tr-mr{gap:10px;padding-block:8px}
@@ -703,7 +707,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-glass-thick{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035) 36%,rgba(255,255,255,.05)),rgba(var(--c-glass-rgb,22,22,28),.78);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.07),0 28px 64px -24px rgba(0,0,0,calc(.85*var(--c-sh,1))),0 2px 6px rgba(0,0,0,calc(.3*var(--c-sh,1)));color:var(--c-ink,#F5F5F7)}
 .k-dock{min-height:48px;padding:6px;border-radius:var(--rd-l);display:flex;align-items:center;gap:8px}
 .k-dock.lg{min-height:60px}
-.k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.5*var(--c-scrim,1)));opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
+.k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.6*var(--c-scrim,1)));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
 .k-sheet{position:absolute;z-index:60;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));max-height:calc(100% - 64px);padding:8px 20px 20px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain;overflow:auto;transform:none;visibility:visible;transition:transform .34s cubic-bezier(.32,.72,0,1),visibility 0s}
@@ -758,12 +762,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 }
 @media (prefers-reduced-transparency:reduce){
 .k-glass,.k-glass-thick{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
-.k-scrim{background:rgba(0,0,0,calc(.7*var(--c-scrim,1)))}
+.k-scrim{background:rgba(0,0,0,calc(.7*var(--c-scrim,1)));-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 .k-glass.is-solid,.k-glass-thick.is-solid{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (prefers-contrast:more){
 .k-glass,.k-glass-thick{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}
-.k-scrim{background:rgba(0,0,0,calc(.75*var(--c-scrim,1)))}
+.k-scrim{background:rgba(0,0,0,calc(.75*var(--c-scrim,1)));-webkit-backdrop-filter:none;backdrop-filter:none}
 .k-grab{background:rgba(var(--c-fg-rgb,255,255,255),.6)}
 .k-toast-act{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}
 }
@@ -893,7 +897,9 @@ i.hm-pop{font-style:normal}
 .mn-lanes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0 12px}
 .mn-lthumb{position:absolute;top:4px;left:0;width:calc((100% - 16px) / 3);height:36px;border-radius:var(--rd-s);pointer-events:none;background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);transform:translateX(calc(var(--p) * (100% + 8px)))}
 .mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"],.mn-lanes>.k-chip:not([aria-checked="true"]):hover{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:7px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}
-.mn-lanes .ln-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--ln)}
+/* The word sits on the thumb's centre and the dot hangs to its left: two equal side columns, so the dot never pushes the word off centre. */
+.mn-lanes>.k-chip{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:6px}
+.mn-lanes .ln-dot{flex:0 0 auto;justify-self:end;width:8px;height:8px;border-radius:50%;background:var(--ln)}
 .mn-lanes .tdot{position:absolute;top:3px;right:3px;margin:0}
 @media (prefers-contrast:more){.mn-lthumb{box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.75)} }
 /* The lanes are pages side by side: the list follows the finger and snaps to a lane. */
@@ -1035,9 +1041,10 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-sub{position:absolute;z-index:41;left:12px;right:12px;bottom:80px;padding:4px;border-radius:var(--rd-f)}
 .m-sub>.mn-lanes{padding:0}
 .m-sub .mn-lthumb{top:0;height:40px;border-radius:calc(var(--rd-f) - 4px)}
-.m-sub>.mn-lanes>.k-chip{height:40px;font-size:14px;position:relative}
+.m-sub>.mn-lanes>.k-chip{height:40px;padding:0 4px;font-size:14px;position:relative}
 .m-sub>.mn-lanes>.k-chip::after{content:"";position:absolute;inset:-4px 0}
-.m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:transparent;cursor:default}
+.m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
+@media (prefers-reduced-motion:reduce){.m-pm-scrim{animation-duration:.12s}}
 .m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:6px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
 .m-pm-i{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 6px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .m-pm-i>svg{flex:0 0 auto;color:var(--c-ink-3,#B4B4BB)}

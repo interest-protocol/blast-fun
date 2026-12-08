@@ -25,6 +25,12 @@
   height: 14px;
 }
 
+/* The phone row's pill is on the row's meta ramp (13px figures), so its coin is 12px. */
+.in[data-row] > .coin {
+  width: 12px;
+  height: 12px;
+}
+
 :global([data-blast-ui]) .button.button[data-unavailable="true"] {
   color: var(--c-muted, #98989f);
   background: var(--c-fill, #1d1d23);

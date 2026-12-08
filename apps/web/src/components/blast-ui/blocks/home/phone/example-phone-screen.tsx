@@ -133,10 +133,15 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
 
 /** The board's sample wallet and SUI price. */
 const WALLET = { SUI: 140.1, USDC: 1930.12 } as const;
-/** A wallet the bigger presets are over, so the sheet can be seen switching them off. */
+/** A thin wallet, so the presets can be seen as shares of a small balance (a USDC share under a cent is not pickable). */
 const THIN_WALLET = { SUI: 7.5, USDC: 0.09 } as const;
 const PRICE = { SUI: 3.62, USDC: 1 } as const;
-const PRESETS = { SUI: ["5", "10", "25", "50"], USDC: ["10", "25", "50", "100"] } as const;
+const DECIMALS = { SUI: 9, USDC: 6 } as const;
+/** The sheet's presets as Home builds them: 25, 50, 75, 100% of the balance, each with the amount it fills in. */
+const sharesOf = (held: number, coin: "SUI" | "USDC") => [25, 50, 75, 100].map((share) => {
+  const amount = Math.floor((held * share) / 100 * 10 ** Math.min(6, DECIMALS[coin])) / 10 ** Math.min(6, DECIMALS[coin]);
+  return { label: `${share}%`, amount: amount > 0 ? String(amount) : null };
+});
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** The Quick buy sheet over the screen, with the board's wallet: each coin keeps its own amount. */
@@ -158,8 +163,7 @@ function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: R
       onCoin={setCoin}
       onOpenChange={onOpenChange}
       open={open}
-      over={PRESETS[coin].filter((preset) => Number(preset) > wallet[coin])}
-      presets={PRESETS[coin]}
+      presets={sharesOf(wallet[coin], coin)}
       receipt={good && !low ? { each: `$${units(n * PRICE[coin])}`, left: String(Math.floor(wallet[coin] / n)) } : null}
     />
   );

@@ -15,12 +15,14 @@ import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
+import type { QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { isQuickAmount, LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { PRESETS, presetText } from "./wallet/wallet-model";
 import { portfolioMove } from "./desktop/desktop-home-model";
 import type { HomeTickerTrade } from "./use-home-board";
 
@@ -115,16 +117,20 @@ function heldText(atoms: string, pay: QuickPay): string {
   return value > 0 && value < 0.01 ? "under 0.01" : units(value);
 }
 
+/** A decimal cut (never rounded up) to six places, without trailing zeros: `1.2345678` reads `1.234567`. */
+const sixPlaces = (text: string) => text.replace(/(\.\d{6})\d+$/, "$1").replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+
 /**
- * The presets the wallet cannot cover. Each is still shown, so the amounts stay in the same places,
- * but it is not pickable: tapping one only ever filled the field with an amount no bolt could spend.
- * With no balance read yet, nothing is switched off.
+ * The Quick buy presets (the phone sheet and the desktop popover): 25, 50, 75 and 100% of the pay coin held (Jose, 2026-11-28: trade
+ * presets are shares of the balance), each with the amount it writes into the field. Blast pays the
+ * fee, so 100% is the whole balance. An amount is cut to the six places a bolt keeps; with no balance
+ * read yet, or nothing held, a preset has no amount and is not pickable.
  */
-function overPresets(presets: readonly string[], pay: QuickPay, held: string | undefined): readonly string[] {
-  if (held === undefined) return [];
-  return presets.filter((preset) => {
-    const want = payAtoms(preset, pay);
-    return want !== null && BigInt(held) < want;
+export function quickPercentPresets(pay: QuickPay, held: string | undefined): readonly QuickPreset[] {
+  const max = held === undefined ? 0n : BigInt(held);
+  return PRESETS.map((share) => {
+    const text = max > 0n ? sixPlaces(presetText({ key: pay, decimals: PAY_DECIMALS[pay] }, max, share)) : null;
+    return { label: `${share}%`, amount: text !== null && isQuickAmount(text) ? text : null };
   });
 }
 
@@ -134,8 +140,8 @@ function overPresets(presets: readonly string[], pay: QuickPay, held: string | u
  * wallet's own SUI price, and how many buys the balance covers) once the amount is good and the
  * wallet known.
  */
-export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null, presets: readonly string[] = []):
-Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> {
+export function quickBuySheetView(typed: string, pay: QuickPay, wallet: Readonly<{ sui: WalletCoin; usdc: WalletCoin }> | null, atoms: Readonly<Record<QuickPay, string>> | null):
+Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets"> {
   const amount = Number(typed);
   const want = payAtoms(typed, pay);
   const held = atoms?.[pay];
@@ -146,7 +152,7 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "over"> 
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
     balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
-    over: overPresets(presets, pay, held),
+    presets: quickPercentPresets(pay, held),
     low,
     note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
     receipt: good && !low && mine ? {

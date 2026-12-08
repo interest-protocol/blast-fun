@@ -81,11 +81,6 @@ const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_
 // The board's own figures: a first tap small enough not to think about, in either coin.
 export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
 
-/** The quick-buy amount presets each board draws: the phone sheet's and the desktop popover's. */
-export const QUICK_PRESETS: Readonly<Record<"phone" | "desktop", Readonly<Record<QuickPay, readonly string[]>>>> = Object.freeze({
-  phone: Object.freeze({ sui: ["5", "10", "25", "50"], usdc: ["10", "25", "50", "100"] }),
-  desktop: Object.freeze({ sui: ["1", "2", "5", "10"], usdc: ["5", "10", "25", "50"] }),
-});
 
 /** The ⚡ slippage menu, topped by the most a trade quote accepts (5%) (Jose, 2026-12-03). */
 export const SLIPPAGE_CHOICES = [50, 100, 300, SOCIAL_TRADE_MAX_SLIPPAGE_BPS] as const;
