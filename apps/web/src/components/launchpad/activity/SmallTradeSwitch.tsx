@@ -65,5 +65,5 @@ export function SmallTradesPending({ title = HIDDEN, lead, children }: Readonly<
   </>} action={<span className={`${styles.smallTradeActions} ${styles.tradeLoading}`} aria-hidden="true">
     {lead ? <span className={styles.buttonSkeleton}>{lead}</span> : null}
     <span className={styles.buttonSkeleton}>{SHOW}</span>
-  </span>}>{children ? <span className={`${styles.titleSkeleton} ${styles.tradeLoading}`} aria-hidden="true">{children}</span> : null}</EmptyState>;
+  </span>}>{children ? <span className={styles.heldBody} aria-hidden="true">{children}</span> : null}</EmptyState>;
 }

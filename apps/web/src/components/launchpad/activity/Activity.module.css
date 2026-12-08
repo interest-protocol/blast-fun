@@ -248,6 +248,9 @@
   .buttonSkeleton { min-height: 44px; }
 }
 
+/* A pending box's body: the settled box's words, kept for their height. Hidden outright, since a body sets its own colour. */
+.heldBody { visibility: hidden; }
+
 /* A pending title: the real words, unseen, so it wraps to the lines the settled title takes. */
 .titleSkeleton {
   border-radius: 0.25rem;

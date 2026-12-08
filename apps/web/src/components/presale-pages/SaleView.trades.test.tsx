@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { type TestContext } from "node:test";
 
 import type { HomeThreadPage } from "@blast/core/web/contracts/home.ts";
@@ -405,7 +406,7 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   assert.ok(sale.filter(), "the switch stays while the read runs again");
   assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
   assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
-  assert.match(sale.container.querySelector('[role="tabpanel"] [role="status"] [aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+  assert.match(sale.container.querySelector('[role="tabpanel"] [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
     "the pending box keeps the failure's code line, unseen, so the panel holds its height");
   release();
   await sale.settle();
@@ -428,6 +429,10 @@ test("an automatic re-read after a failed first read keeps the switch", async (t
   // Wait for the re-read's own view: the failure view also shows the switch.
   await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
   assert.ok(sale.filter(), "the switch stays while the read runs again");
+  assert.match(sale.container.querySelector('[role="tabpanel"] [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+    "the pending box keeps the failure's code line, hidden, so the panel holds its height");
+  assert.match(readFileSync(new URL("../launchpad/activity/Activity.module.css", import.meta.url), "utf8"), /\.heldBody \{ visibility: hidden; \}/,
+    "the held line is hidden outright: .err-code sets its own colour, so a transparent colour would not hide it");
   release();
   await sale.settle();
 });
