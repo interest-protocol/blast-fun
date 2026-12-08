@@ -47,7 +47,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Inline Sell is a desktop hover action. Portfolio remains available on touch screens. */
+/* A row's inline Sell is a desktop hover action; Portfolio remains available on touch screens.
+   The grid's picture card keeps Sell on touch, at a 44 px target (Jose, 2026-12-08). */
 @media (hover: none) and (pointer: coarse) {
-  :global([data-blast-ui]) .sellTrigger[data-compact] { display: none; }
+  :global([data-blast-ui]) .sellTrigger[data-compact]:not([data-card]) { display: none; }
+  :global([data-blast-ui]) .sellTrigger[data-card] { min-inline-size: 44px; min-block-size: 44px; }
+  /* A phone has no hover title, so a card's Sell that cannot run right now is hidden there. */
+  :global([data-blast-ui]) .sellTrigger[data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"]) { display: none; }
 }

@@ -9,9 +9,10 @@ import {
   type AppHomeCoin,
   type AppHomeLinks,
   httpsUrlSchema,
+  withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
@@ -48,7 +49,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no floor: the column answers "closest to
+ * the fullest curves its base holds (no progress floor, but on a 24h read one under the cut with no trade that day is out: the column answers "closest to
  * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
@@ -85,8 +86,13 @@ export function appHomeColumns(
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
   // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
+  // A curve under the cut is only "closest to graduating" while it still trades (ours). Only a 24h read can tell:
+  // a candidate's last trade is its window's, so a shorter window keeps every curve.
+  const dayAgo = bases.graduating.bounds.clockMs - HOME_WINDOW_MS["24h"];
+  const trading = (candidate: Candidate) => window !== "24h" || (candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS
+    || (candidate.lastTradeMs != null && candidate.lastTradeMs > dayAgo);
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)));
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && trading(candidate));
   // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
   for (const candidate of graduating) {
     if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
@@ -352,12 +358,12 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       const matchedTrade = column === "graduated" ? lastTrades?.get(coin.coin_type) : undefined;
       const shortVolume = recentVolume?.get(coin.coin_type);
-      return [{ ...row,
+      return [withoutQuietChange({ ...row,
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
-      }];
+      }, oldest.bounds.clockMs)];
     })];
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };

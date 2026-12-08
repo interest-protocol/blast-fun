@@ -74,10 +74,12 @@ test("confirmed contributions toast once with or without a receipt sheet", async
     globalThis.__contributionExecution = () => { calls++; return pending.promise; };
     const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
     await act(async () => { setInputValue(amount, "1000"); amount.dispatchEvent(testEvent("input")); });
+    // The Blast button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
+    // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
       const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [data-ui-variant="primary"]');
-      return button && !button.disabled && button;
-    }, "an enabled buy button");
+      return button && !button.disabled && button.textContent!.startsWith("Blast ") && button;
+    }, "an enabled Blast button");
     await act(async () => { buy.click(); buy.click(); });
     await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");
     assert.equal(calls, 1, "two presses in one tick sign once");

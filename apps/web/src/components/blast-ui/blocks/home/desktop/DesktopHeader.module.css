@@ -33,11 +33,6 @@
 .account > :only-child { grid-column: 2; }
 .account > .signIn:only-child { grid-column: 1 / -1; justify-self: end; }
 
-[data-blast-ui] .launch {
-  inline-size: 7.5rem;
-  transform: none;
-}
-
 [data-blast-ui] .ball { transform: none; }
 
 @media (max-width: 62rem) {

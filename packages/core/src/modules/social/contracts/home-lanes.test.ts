@@ -192,3 +192,10 @@ test("trade counts and the dev wallet stream on the row and only reach clients t
     assert.equal(frame.stat?.[0]?.nt, format === "rowStats" ? lane.nt : undefined, format);
   }
 });
+
+test("the row's flame reaches only clients that accept row stats", () => {
+  const variants = encodeHomeLaneVariants("new", 1, { add: [{ ...coin(0), f: 1 }] });
+  for (const [format, bytes] of Object.entries(variants)) {
+    assert.equal(parse(bytes[0]!).add?.[0]?.f, format === "rowStats" ? 1 : undefined, format);
+  }
+});

@@ -32,7 +32,7 @@ function recordHeader() {
     return area ? { x: area.x, y: area.y, width: area.width, height: area.height } : null;
   };
   function sample() {
-    const launch = box('[data-header-launch], #launch-b, a.tab-ln, [data-shell-topbar] a[href="/launch"], [data-shell-tabbar] a[href="/launch"]');
+    const launch = box('[data-header-launch], a.tab-ln, [data-shell-tabbar] a[href="/launch"]');
     const signIn = Array.from(document.querySelectorAll("header button, header a"))
       .some((node) => node.textContent?.trim() === "Sign in" && node.getBoundingClientRect().width > 0);
     if (launch || signIn || frames.length > 0) {
@@ -160,14 +160,13 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  assert.equal(launch.height, 36);
+  // Launch is the rail's pink 48px tile under the helmet; the header row holds the wallet and the account.
+  assert.equal(launch.height, 48);
+  assert.equal(launch.width, 48);
   assert.equal(wallet.height, 36);
   assert.equal(profile.height, 36);
   assert.equal(profile.width, 36);
-  assert.equal(launch.y, wallet.y);
-  assert.equal(launch.y, profile.y);
-  assert.equal(wallet.x - launch.x - launch.width, 8, "Launch and wallet have an 8px gap");
-  assert.equal(profile.x - wallet.x - wallet.width, 8, "Wallet and profile have an 8px gap");
+  assert.equal(wallet.y, profile.y);
 }
 
 async function holdRequest(page: Page, path: string, method: string) {
@@ -346,13 +345,19 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true, reducedMotion: true });
   await page.evaluate(recordHeader);
   const settled = await settledFrame(page);
+  // Hover and keyboard focus open the rail, so the Launch tile only widens: it keeps its place and height.
   const launch = page.locator("[data-header-launch]:visible");
+  const heldInPlace = (actual: Box | null, description: string) => {
+    assert.ok(actual && settled.launch, description + ": both boxes must exist");
+    for (const key of ["x", "y", "height"] as const) assert.ok(Math.abs(actual[key] - settled.launch[key]) <= 1, `${description} ${key}: ${actual[key]} vs ${settled.launch[key]}`);
+    assert.ok(actual.width >= settled.launch.width - 1, description + " width");
+  };
   await launch.hover();
   await nextPaint(page);
-  assertBox(await launch.boundingBox(), settled.launch, "Launch on hover");
+  heldInPlace(await launch.boundingBox(), "Launch on hover");
   await page.keyboard.press("Tab");
   await launch.focus();
-  assertBox(await launch.boundingBox(), settled.launch, "Launch on keyboard focus");
+  heldInPlace(await launch.boundingBox(), "Launch on keyboard focus");
 
   const wallet = page.locator("button[data-header-wallet]:visible");
   await wallet.press("Enter");

@@ -4,7 +4,7 @@ import { httpsUrlSchema, type AppHomeCreator } from "@blast/core/modules/social/
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 
 import { optionalSource } from "../optional-source.ts";
-import { xFollowersOf } from "./x-followers.ts";
+import { xFollowersEnabled, xFollowersOf } from "./x-followers.ts";
 
 export type CreatorRow = Readonly<{
   coin_type: string;
@@ -101,7 +101,7 @@ export async function readAppHomeCreators(
   const { rows } = await db.replica.read<CreatorRow>(CREATORS_SQL, [[...new Set(coinTypes)]]);
   const accounts = [...new Set(rows.flatMap((row) => (row.account_id ? [row.account_id] : [])))];
   const { primary } = db;
-  const xIds = accounts.length === 0 || !primary ? [] : await optionalSource("app_home_creator_x_ids",
+  const xIds = accounts.length === 0 || !primary || !xFollowersEnabled() ? [] : await optionalSource("app_home_creator_x_ids",
     async () => (await primary.read<{ account_id: string; x_subject: string | null }>(X_IDS_SQL, [accounts])).rows, []);
   const xIdOf = new Map(xIds.flatMap((row) => (row.x_subject ? [[row.account_id, row.x_subject] as const] : [])));
   const followers = xFollowersOf([...xIdOf.values()]);

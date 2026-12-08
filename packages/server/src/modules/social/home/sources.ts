@@ -106,8 +106,9 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * columns as `homeCoinSources`, plus `recently_traded`.
  *
  * `progress` changes the limit alone, never the set: the app Home's
- * Graduating column passes it with `tradedIn` false, so the order is the fill
- * alone, and takes twice its 20 rows, so the market-cap dust test and New's
+ * Graduating column passes it with `tradedIn` true for the curves past the cut
+ * or traded in the last day, so those take the places first, fullest first,
+ * and takes twice its 20 rows, so the market-cap dust test and New's
  * claim can drop some and still leave 20. No progress floor belongs here —
  * the column answers "closest to graduating", and a floor shows nothing at
  * all whenever no curve has reached it.

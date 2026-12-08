@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -67,7 +67,7 @@ test("view: the latest five-minute volume is dated, discloses partial coverage a
   assert.ok(stat);
   assert.deepEqual(stat.recentVolume, figures.recentVolume);
   const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
-  assert.equal(view(NOW)?.text, "$14+");
+  assert.equal(view(NOW)?.text, "$14", "no trailing +: the label says the coverage is partial");
   assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
   assert.equal(view(NOW + 60_000), undefined);
   assert.equal(view(NOW - 60_000), undefined);
@@ -139,7 +139,7 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
   assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
-  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1"), null, "sort sees the same absence");
+  assert.equal(trendingFigure(claimed, "24h", figures, figures, "c1", NOW), null, "sort sees the same absence");
 });
 
 test("the selected DEX window governs activity after a rollover and stale counts cannot confirm a move", () => {
@@ -224,7 +224,7 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(trackedRow.trades?.text, "7");
   assert.equal(presaleRow.trades, null, "commitments are not trades");
   const figures = liveFigures(presale);
-  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx"), null, "sort uses the same trade count as the table");
+  assert.equal(trendingFigure(presale, "24h", figures, figures, "tx", NOW), null, "sort uses the same trade count as the table");
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {
@@ -234,4 +234,74 @@ test("Home uses the curated Blast art for the exact coin type", () => {
     const row = coin("a", { coin_type: type, icon_url: metadata, symbol: "BLAST" });
     assert.equal(homeCoinView(row, liveFigures(row), { column: "graduated", hot: false, nowMs: NOW }).logo, art);
   }
+});
+
+test("view: a lane-only row's undated window cannot let a day-old trade vouch for SUI's move", () => {
+  // `laneRowOf` builds the row the live lane adds before the read has it: its activity window is undated.
+  const undated = { scope: "pool", window: "24h", from_ms: 0, to_ms: 0, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] };
+  const still = coin("g", { activity: undated, volume_usd: "0.00", last_trade_ms: NOW - 3 * 86_400_000, change_24h_bps: -164 });
+  const figures = liveFigures(still, { window: "24h" });
+  assert.equal(windowHasTrades(still, figures, "24h"), null, "no clock: say nothing rather than measure from 1970");
+  const view = homeCoinView(still, figures, { column: "graduating", hot: false, nowMs: NOW });
+  assert.equal(view.change, null, "a curve that sat still all day shows no change, not SUI's −1.6%");
+  const traded = coin("h", { activity: undated, volume_usd: "0.00", last_trade_ms: NOW - 3_600_000, change_24h_bps: -164 });
+  assert.deepEqual(homeCoinView(traded, liveFigures(traded, { window: "24h" }), { column: "graduating", hot: false, nowMs: NOW }).change,
+    { text: "−1.6%", dir: "down" }, "a trade inside the day, dated by the screen's clock, still shows its move");
+});
+
+test("view: a 1h change keeps the day's line when the hour holds too few points, drawn neutral", () => {
+  // The read's day line: 48 points, one every 30 minutes, falling all day.
+  const spark = Array.from({ length: 48 }, (_, n) => [NOW - (47 - n) * 1_800_000, (0.00003 - n * 0.0000002).toFixed(8)]);
+  const row = coin("hour", { spark, mobile_market: { change_1h_bps: 250 } });
+  const ctx = { column: "graduated", hot: false, nowMs: NOW } as const;
+  const hour = homeCoinView(row, liveFigures(row, { window: "1h" }), ctx);
+  assert.deepEqual(hour.change, { text: "+2.5%", dir: "up" });
+  assert.equal(hour.spark?.length, 48);
+  assert.equal(hour.sparkPeriod, "24h");
+  assert.equal(hour.sparkTrend, "flat", "a day line beside a 1h change takes neither the change's colour nor its own");
+  // A live tick adds a point but never flips the line to a stub of the hour's few read points.
+  const tick = { coin_type: row.coin_type, usd_price: "0.000021", as_of_ms: NOW + 60_000 };
+  const live = homeCoinView(row, liveFigures(row, { window: "1h", price: tick }), ctx);
+  assert.equal(live.sparkPeriod, "24h");
+  assert.equal(live.spark?.length, 49);
+  const day = homeCoinView(row, liveFigures(row), ctx);
+  assert.equal(day.sparkPeriod, "24h");
+  assert.equal(day.sparkTrend, "up");
+});
+
+test("view: a 1h line drawn from the hour's own points takes the 1h change's colour", () => {
+  const spark = Array.from({ length: 6 }, (_, n) => [NOW - (5 - n) * 600_000, "0.00002"]);
+  const row = coin("dense", { spark, mobile_market: { change_1h_bps: -300 } });
+  const view = homeCoinView(row, liveFigures(row, { window: "1h" }), { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.sparkPeriod, "1h");
+  assert.equal(view.sparkTrend, "down");
+});
+
+test("view: a live price newer than the read moves the line's window with it", () => {
+  // Read points every 5 minutes up to NOW - 30 minutes; a live price at NOW.
+  const spark = Array.from({ length: 13 }, (_, n) => [NOW - 30 * 60_000 - (12 - n) * 300_000, "0.00002"]);
+  const row = coin("anchor", { spark, price_as_of_ms: NOW - 30 * 60_000, mobile_market: { change_1h_bps: 120 },
+    live_inputs: { circulating_supply: "1000000000000000000", baselines_until_ms: NOW + 60_000 } });
+  const tick = { coin_type: row.coin_type, usd_price: "0.000021", as_of_ms: NOW };
+  const view = homeCoinView(row, liveFigures(row, { window: "1h", price: tick }), { column: "graduated", hot: false, nowMs: NOW });
+  // Inside NOW - 1h: the read's points from NOW - 60m to NOW - 30m (7), then the live price.
+  assert.equal(view.sparkPeriod, "1h");
+  assert.equal(view.spark?.length, 8);
+});
+
+test("view: Home shows a partly priced volume without its +, and the label still says partial", () => {
+  const base = coin("part");
+  const row = coin("part", { dex_volume: { usd: "5849.2", usd_complete: false }, activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000 } });
+  const figures = liveFigures(row, { window: "1h" });
+  assert.equal(figures.volume.text, "$5.8K+", "the shared figure keeps its + for the coin pages");
+  const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.activity?.volume.text, "$5.8K");
+  assert.match(view.activity?.volume.label ?? "", /partial/);
+});
+
+test("view: a rank-only row shows a partly priced volume without its +, as the full row will", () => {
+  const ranked = { window: "1h", coin_type: "0xr::c::C", symbol: "R", name: "r coin", icon_url: null, presale_id: null, lifecycle: "migrated",
+    metrics: { volume_usd: "5849.2", volume_complete: false, trades: null, trade_sides: null, volume_5m: null } };
+  const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
+  assert.equal(view.activity?.volume.text, "$5.8K");
 });

@@ -49,21 +49,29 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
   --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
 ```
 
-### PR and merge queue checks
+### Branches and checks
 
-PRs targeting `main` run lint, workspace types, changed-line React diagnostics,
-backend formatting, dependency regressions and fast transport contracts. The
-required merge queue then runs the full unit, synthetic partner and database
-integration suites, production builds and import checks on the combined revision
-before it can merge. Expensive suites run once in the queue, not again on every
-PR update. A passing PR gate means the change is ready for full queue validation;
-it does not mean every integration test has already passed.
+Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
+through one long-lived release PR; `main` requires the merge queue.
 
-Keep running affected tests locally before requesting review. A full-suite
-failure removes the PR from the queue for correction. Manual backend runs remain
-complete, and PRs targeting other branches retain full checks because those
-branches may not require this merge queue. Both required job names and queue
-triggers must remain intact; this split depends on `main` requiring the queue.
+| Where | What CI runs |
+| --- | --- |
+| Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
+| PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
+| PR to `main` ("Contributor gate") | lint, workspace types, changed-line React diagnostics and the React complexity ledger, backend formatting, dependency regressions and fast transport contracts |
+| `main` merge queue | lint, workspace types, unit and synthetic partner tests, backend formatting, dependency regressions, Bun and transport contracts, the backend integration suites listed for a PR to `dev`, production builds and import checks, on the combined revision |
+
+No CI job runs the rest of the database integration suites (most of
+`apps/web`, `packages/core` and `apps/workers`): only `npm run gate` and
+`npm run test:integration` do, locally. Run the affected workspace's
+`npm run test:integration` before requesting review when a change touches them.
+The real Rust reader suite has its own gate; see
+[backend real-reader verification](apps/backend-api/real-reader-verification.md).
+
+A failure in the queue removes the release PR for correction. Both
+required job names and queue triggers must remain intact; the PR-to-`main` split
+depends on `main` requiring the queue. A manual run of the backend workflow
+(`workflow_dispatch`) also runs the backend types and unit tests.
 
 ## Rehearse database migrations
 

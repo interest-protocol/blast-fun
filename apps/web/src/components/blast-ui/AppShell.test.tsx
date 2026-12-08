@@ -37,7 +37,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, the pink Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -45,7 +45,7 @@ test("the rail is the helmet, then Home, Swap, Portfolio, Search and More, then 
   assert.equal(brand.getAttribute("aria-label"), "Blast home");
   assert.equal(brand.getAttribute("href"), "/");
   assert.equal(brand.textContent, "Blast");
-  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Home", "Swap", "Portfolio", "Search", "More"]);
+  assert.deepEqual(places.map((item) => item.getAttribute("aria-label")), ["Launch", "Home", "Swap", "Portfolio", "Search", "More"]);
   // The open rail's names are decorative: each control keeps its own accessible name, and no tooltip is left.
   assert.ok(places.every((item) => item.classList.contains("navItem") && item.querySelector("svg") && item.querySelector('.navLabel[aria-hidden="true"]')?.textContent === item.getAttribute("aria-label")));
   assert.equal(rail.querySelector("[data-base-ui-tooltip-trigger], [data-popup-open]"), null);
@@ -84,15 +84,17 @@ test("the phone tab bar floats on the kit's thick glass; the flush desktop rail 
   assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
 });
 
-test("the account bar puts the bell, then the wallet pill, Launch and the account", () => {
+test("the account bar puts the bell, then the wallet pill and the account; Launch heads the rail", () => {
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
   assert.ok(!rail.includes("data-nav-bal"));
+  // Launch is the rail's pink tile, straight under the helmet and above Home (Jose, 2026-12-08).
+  assert.match(rail, /aria-label="Blast home"[\s\S]*?<\/a><a(?=[^>]*aria-label="Launch")(?=[^>]*class="navItem railLaunch")(?=[^>]*href="\/launch")[^>]*><svg[\s\S]*?>Launch<\/span><\/a><a(?=[^>]*aria-label="Home")/);
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);
   assert.match(bar, /data-nav-bal=""><span class="balanceExact">\$4,760\.34<\/span>/);
-  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf(">Launch<") && bar.indexOf(">Launch<") < bar.indexOf("Account menu"));
-  assert.match(bar, /<a(?=[^>]*class="button launchAction")(?=[^>]*data-ui-variant="primary")(?=[^>]*href="\/launch")[^>]*><svg[^>]*>.*?<\/svg>Launch<\/a>/s);
+  assert.ok(bar.indexOf("Notifications") < bar.indexOf("data-nav-bal") && bar.indexOf("data-nav-bal") < bar.indexOf("Account menu"));
+  assert.doesNotMatch(bar, /href="\/launch"/, "the top bar no longer carries Launch");
   assert.doesNotMatch(bar, /Fund|class="button deposit"/);
   assert.match(bar, /<button(?=[^>]*aria-label="Portfolio value, \$4,760\.34)(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-disclosure="")[^>]*class="button accountBalance"/);
   for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
@@ -195,7 +197,7 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
       assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
       assert.equal([...bar.matchAll(/<button/g)].length, 2, "Home's top bar renders Search and Notifications (its dock has Audio)");
-      assert.match(bar, />Launch<\/a>/);
+      assert.doesNotMatch(bar, />Launch</, "Launch stays in the rail while the account loads");
     }
   }
 });
