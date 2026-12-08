@@ -47,7 +47,7 @@ import { readPriceHistories } from "@blast/server/modules/social/prices/history.
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
 import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -977,8 +977,8 @@ export async function assembleCoins(
       : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
-      // Optional: a failed hour count drops the field (the hour then says nothing), never the page.
-      ? optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds)), undefined)
+      // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
+      ? withinBudget("home_dex_swaps_1h", optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1030,6 +1030,13 @@ export async function assembleCoins(
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)) };
   });
 }
+
+/**
+ * Ours, not the database's: how long a page waits for the optional hour count, which runs beside its other reads. The
+ * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
+ * column then shows nothing for those coins) rather than holding Trending back.
+ */
+const HOUR_COUNT_BUDGET_MS = 250;
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
