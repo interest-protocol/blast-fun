@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
@@ -23,6 +25,22 @@ export type AppHomeScreenProps = Readonly<{
   trading: boolean;
 }>;
 
+function HomeReceiptDock() {
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const outlet = dock.current;
+    if (!outlet || CSS.supports("selector(:has(*))")) return;
+    const sync = () => {
+      outlet.toggleAttribute("data-top-receipt", Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(outlet, { childList: true, subtree: true });
+    sync();
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={dock}><KitToaster /></div>;
+}
+
 /**
  * Home. A phone gets the phone Home (`PhoneHome`: the board's phone screen); a wider screen gets the
  * desktop Home (`DesktopHome`: the board's desktop page, with its own rail, header and dock). Before
@@ -38,12 +56,12 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   const home = useHomeController(prefs, update);
   const unreadPosts = useUnreadPosts(home.tab === "posts");
   return <>
+    <HomeReceiptDock />
     <div className={styles.phoneTree}>
       {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
     </div>
     <div className={styles.wideTree}>
       {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} trading={trading} unreadPosts={unreadPosts} />}
     </div>
-    <KitToaster />
   </>;
 }

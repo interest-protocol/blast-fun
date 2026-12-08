@@ -620,8 +620,11 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   assert.equal(body.side, "buy");
   assert.equal(body.out_coin, COINS.AUG!.coinType);
   await noOtherDialog(home.page);
-  await home.wallet.next(15_000);
+  const request = await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
+  await home.wallet.approve();
+  const receipt = await expectTradeReceipt(home.page, /Bought AUG/, request);
+  assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 
 test("phone: the wallet sheet shows balances and 24-hour performance without a profile link", async (t) => {

@@ -88,8 +88,7 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 /**
  * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
  * then the quick-buy amount, the pay coin with your balances, Swap, Sound and links. Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys dialog
- * shows here at once. Buy toasts are the kit's `KitToaster`, whose offset lifts them over the dock;
- * the board's own toast region is left out.
+ * shows here at once. The kit's bottom notices clear the dock.
  */
 export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, sound, hotkeys, links, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
