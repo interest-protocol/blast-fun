@@ -9,7 +9,7 @@ import {
 import { stripPrivateHeaders } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
 import { DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
-import { isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { HOME_TRENDING_SEED_VOLUME_PARAM, isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { relayConfig, type RelayConfig, type RelayUpstream } from "@blast/server/private/relay-config.ts";
 
@@ -126,8 +126,9 @@ export function privateBackendRelay(
         timeoutMs: number,
         signal = request.signal,
         signingNamespace = namespace,
+        outgoingUrl = source,
       ) => callBackend({
-        url: new URL(source.pathname + source.search, destination.origin),
+        url: new URL(outgoingUrl.pathname + outgoingUrl.search, destination.origin),
         method: request.method,
         headers: outgoing,
         body,
@@ -147,8 +148,10 @@ export function privateBackendRelay(
       const boardType = purpose === "ssr-read" && devHomeBoard && publishedHomeBoard(source);
       if (boardType) {
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
+        const publisherUrl = new URL(source);
+        if (boardType === "trending") publisherUrl.searchParams.set(HOME_TRENDING_SEED_VOLUME_PARAM, "1");
         const board = await readDevHomeBoard(boardType, request.signal, (signal) =>
-          call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace));
+          call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, publisherUrl));
         if (board) return board;
       }
       return await call(target, headers, (contract.workBudgetMs ?? 30_000) + 5_000);
