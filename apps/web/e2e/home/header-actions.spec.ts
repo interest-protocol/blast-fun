@@ -1,0 +1,581 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { socialMeResponseSchema } from "@blast/core/modules/social/contracts/me.ts";
+import type { Locator, Page, Route } from "playwright-core";
+
+import { openHome, VIEWER } from "../lib/home.ts";
+import { viewerAccount } from "../stub/social.ts";
+import { ALTERNATE_ADDRESS, ALTERNATE_COOKIE, ALTERNATE_NAME, ALTERNATE_TOKEN, HEADER_AVATAR } from "../stub/header-account.ts";
+
+type Box = { x: number; y: number; width: number; height: number };
+type Frame = {
+  launch: Box | null;
+  wallet: Box | null;
+  profile: Box | null;
+  photo: string | null;
+  signIn: boolean;
+  state: string | null;
+  viewport: number;
+  content: number;
+};
+
+function recordHeader() {
+  const frames: Frame[] = [];
+  Object.defineProperty(window, "__headerFrames", { configurable: true, value: frames });
+  const visible = (selectors: string) => Array.from(document.querySelectorAll(selectors)).find((node) => {
+    const rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+  const box = (selectors: string) => {
+    const area = visible(selectors)?.getBoundingClientRect();
+    return area ? { x: area.x, y: area.y, width: area.width, height: area.height } : null;
+  };
+  function sample() {
+    const launch = box('[data-header-launch], #launch-b, a.tab-ln, [data-shell-topbar] a[href="/launch"], [data-shell-tabbar] a[href="/launch"]');
+    const signIn = Array.from(document.querySelectorAll("header button, header a"))
+      .some((node) => node.textContent?.trim() === "Sign in" && node.getBoundingClientRect().width > 0);
+    if (launch || signIn || frames.length > 0) {
+      frames.push({
+        launch,
+        wallet: box("[data-header-wallet]"),
+        profile: box("[data-header-profile]"),
+        photo: visible("[data-header-profile] img")?.getAttribute("src") ?? null,
+        signIn,
+        state: visible("[data-header-account]")?.getAttribute("data-header-account") ?? null,
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+      });
+    }
+    requestAnimationFrame(sample);
+  }
+  requestAnimationFrame(sample);
+}
+
+async function framesOf(page: Page): Promise<Frame[]> {
+  return page.evaluate(() => Reflect.get(window, "__headerFrames") ?? []);
+}
+
+function assertBox(actual: Box | null, expected: Box | null, description: string) {
+  assert.ok(actual && expected, `${description}: both boxes must exist`);
+  for (const key of ["x", "y", "width", "height"] as const) {
+    assert.ok(Math.abs(actual[key] - expected[key]) <= 1, `${description} ${key}: ${actual[key]} vs ${expected[key]}`);
+  }
+}
+
+function assertStable(frames: Frame[], settled: Frame, { signedInReload = false } = {}) {
+  assert.ok(frames.length > 1, "captured intermediate frames");
+  for (const frame of frames) {
+    assertBox(frame.launch, settled.launch, `Launch (${frame.state})`);
+    assert.ok(frame.content <= frame.viewport + 1, "the viewport does not overflow");
+    if (frame.state === "loading" || frame.state === "signed-in") {
+      assertBox(frame.wallet, settled.wallet, `Wallet (${frame.state})`);
+      assertBox(frame.profile, settled.profile, `Profile (${frame.state})`);
+    }
+    if (signedInReload) assert.equal(frame.signIn, false, "Sign in flashed during a signed-in reload");
+  }
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(frame + ": Home keeps Launch visible while its streamed board is still hidden", async (t) => {
+    const { page, context } = await openHome(t, { frame });
+    await context.addInitScript(() => {
+      const supported = CSS.supports.bind(CSS);
+      CSS.supports = (feature: string, value?: string) =>
+        value === undefined ? feature !== "selector(:has(*))" && supported(feature) : supported(feature, value);
+    });
+    await page.reload({ waitUntil: "load" });
+    await page.locator('[data-home-board="ready"]').waitFor({ state: "attached" });
+    const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
+    const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
+    await boardLaunch.waitFor();
+    const settled = await boardLaunch.boundingBox();
+    const states = await page.evaluate(async (selector) => {
+      const board = document.querySelector(selector);
+      const launch = board?.querySelector("[data-header-launch]");
+      if (!board || !launch) throw new Error("Missing the Home board or its Launch control");
+      const sample = async (target: Element, placeholder: Node, stage: () => void) => {
+        stage();
+        try {
+          await new Promise<void>((resolve) => queueMicrotask(resolve));
+          const visible = (query: string) => Array.from(document.querySelectorAll(query))
+            .filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible");
+          const boxes = visible("[data-header-launch]").map((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          });
+          return { boxes, accounts: visible("[data-header-account]").length, legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
+        } finally {
+          placeholder.parentNode?.replaceChild(target, placeholder);
+        }
+      };
+      const payload = document.createElement("div");
+      payload.hidden = true;
+      const hidden = await sample(board, payload, () => {
+        board.before(payload);
+        payload.append(board);
+      });
+      const placeholder = document.createComment("The rest of the board is still streaming");
+      const partial = await sample(launch, placeholder, () => launch.replaceWith(placeholder));
+      return { hidden, partial };
+    }, boardSelector);
+    for (const [phase, state] of Object.entries(states)) {
+      assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
+      assert.equal(state.accounts, 1, "only one account group is visible");
+      assert.equal(state.boxes.length, 1, "only one Launch is visible");
+      assertBox(state.boxes[0], settled, "Launch while Home streams (" + phase + ")");
+    }
+  });
+}
+
+const signedIn = '[data-header-account="signed-in"]:visible';
+const loading = '[data-header-account="loading"]:visible';
+const signIn = '[data-header-sign-in]:visible';
+const account = 'button[data-header-profile]:visible';
+const profilePhoto = (page: Page) => page.locator(`[data-header-profile]:visible img[src="${HEADER_AVATAR}"]`).first();
+
+async function escapeTo(page: Page, opener: Locator) {
+  await page.keyboard.press("Escape");
+  await opener.and(page.locator(":focus-visible")).waitFor();
+}
+
+async function nextPaint(page: Page) {
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+async function settledFrame(page: Page) {
+  await page.locator(signedIn).waitFor({ timeout: 30_000 });
+  await nextPaint(page);
+  const settled = (await framesOf(page)).at(-1);
+  assert.ok(settled);
+  return settled;
+}
+
+async function holdRequest(page: Page, path: string, method: string) {
+  const waiting = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  let held = false;
+  const pause = async (route: Route) => {
+    if (held || route.request().method() !== method) return route.fallback();
+    held = true;
+    waiting.resolve();
+    await finish.promise;
+    await route.fallback();
+  };
+  await page.route(path, pause);
+  return {
+    waiting: () => assertRequest(waiting.promise, method, path),
+    allow: async () => {
+      finish.resolve();
+      await page.unroute(path, pause);
+    },
+  };
+}
+
+async function assertRequest(request: Promise<void>, method: string, path: string) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([request, new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error(`No ${method} ${path} request`)), 15_000);
+    })]);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  for (const path of ["/", "/launch"]) {
+    test(`${frame} ${path}: the header holds its slots through wallet session reloads`, async (t) => {
+      const { context, page } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
+      await context.addInitScript(recordHeader);
+      await page.evaluate(recordHeader);
+      const settled = await settledFrame(page);
+      if (frame === "desktop") {
+        assert.equal(settled.launch?.height, 36);
+        assert.equal(settled.wallet?.height, 36);
+        assert.equal(settled.profile?.height, 36);
+        assert.equal(settled.profile?.width, 36);
+        assert.equal(settled.launch?.y, settled.wallet?.y);
+        assert.equal(settled.launch?.y, settled.profile?.y);
+      } else {
+        for (const control of [settled.launch, settled.wallet, settled.profile]) {
+          assert.ok(control && control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
+        }
+      }
+
+      const cdp = await context.newCDPSession(page);
+      try {
+        for (const bypassCache of [false, true]) {
+          const me = await holdRequest(page, "**/api/social/me", "GET");
+          try {
+            if (bypassCache) {
+              await cdp.send("Network.enable");
+              await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+              await cdp.send("Network.emulateNetworkConditions", {
+                offline: false, latency: 110, downloadThroughput: 750_000, uploadThroughput: 250_000,
+              });
+            }
+            await cdp.send("Page.reload", { ignoreCache: bypassCache });
+            await page.locator(loading).waitFor();
+            await me.waiting();
+            if (process.env.E2E_HEADER_SIGN_IN === "1") {
+              await profilePhoto(page).waitFor();
+              assert.equal(await page.locator(signIn).count(), 0, "the verified profile paints before the browser account read");
+              const trigger = page.locator(account);
+              if (frame === "phone" && path === "/") assert.equal(await trigger.isDisabled(), true);
+              else assert.equal(await trigger.count(), 0);
+            }
+            await nextPaint(page);
+          } finally {
+            await me.allow();
+          }
+          await settledFrame(page);
+          const frames = await framesOf(page);
+          assert.ok(frames.some((sample) => sample.state === "loading"));
+          assertStable(frames, settled, { signedInReload: true });
+        }
+      } finally {
+        await cdp.detach();
+      }
+    });
+  }
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame} Home: first sign-in keeps the header stable and paints the profile with the verified wallet`, {
+    skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+  }, async (t) => {
+    const hasCard = frame === "phone";
+    const { context, page, wallet } = await openHome(t, { frame, reducedMotion: true });
+    const guest = page.locator(signIn);
+    await guest.waitFor();
+    assert.equal((await context.cookies()).some((cookie) => cookie.name === "__Host-blast_wallet"), false);
+    await page.evaluate(recordHeader);
+    await nextPaint(page);
+    const original = (await framesOf(page)).at(-1);
+    assert.ok(original?.signIn && !original.wallet, "starts as a visitor with no active wallet");
+
+    await guest.click();
+    const sheet = page.getByRole("dialog", { name: "Join Blast" });
+    wallet.autoApprovePersonalMessages = false;
+    await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).press("Enter");
+    assert.equal((await wallet.next()).kind, "signPersonalMessage");
+
+    const portrait = new URL("/e2e-profile-photo.png", page.url());
+    portrait.protocol = "https:";
+    const releasePhoto = Promise.withResolvers<void>();
+    await page.route(portrait.href, async (route) => {
+      await releasePhoto.promise;
+      await route.fulfill({ contentType: "image/png", body: Buffer.from(HEADER_AVATAR.split(",")[1]!, "base64") });
+    });
+    await page.route("**/api/social/me", (route) => route.fulfill({
+      json: { account: {
+        ...viewerAccount(),
+        ...(hasCard ? {} : { callsign: "new_trader", onboarding: { shown: false, completed: false } }),
+        avatar_url: portrait.href,
+      } },
+    }), { times: 1 });
+    const me = await holdRequest(page, "**/api/social/me", "GET");
+    try {
+      await wallet.approve();
+      await me.waiting();
+      await page.locator('[data-header-account="guest-pending"]:visible').waitFor();
+      assert.equal(await guest.isEnabled(), false);
+      assert.equal(await page.locator("[data-header-profile]:visible img").count(), 0, "private identity is absent while the read is pending");
+      await nextPaint(page);
+    } finally {
+      await me.allow();
+    }
+
+    const profile = page.locator(account);
+    const face = hasCard ? profile.locator("[data-card-edition]") : profile;
+    const photo = face.locator(`img[src="${portrait.href}"]`);
+    const settled = await settledFrame(page);
+    try {
+      await photo.and(page.locator("[data-photo-pending]")).waitFor();
+      await photo.locator("xpath=preceding-sibling::span[@aria-hidden]").waitFor();
+      assert.equal(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth), 0);
+    } finally {
+      releasePhoto.resolve();
+    }
+    await photo.and(page.locator(":not([data-photo-pending])")).waitFor();
+    assert.ok(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth > 0));
+    await nextPaint(page);
+    const frames = await framesOf(page);
+    assertBox(settled.launch, original.launch, "Launch after first sign-in");
+    assertStable(frames, settled);
+    const first = frames.find((sample) => sample.state === "signed-in");
+    assert.ok(first?.wallet && first.profile, "both signed-in controls appear together");
+    assert.equal(first.signIn, false);
+    assert.equal(first.photo, portrait.href, "the first signed-in frame uses the verified photograph source");
+    assert.ok(frames.every((sample) => sample.state !== "guest-pending" || sample.signIn));
+  });
+}
+
+test("Launch: an account read failure leaves the header aligned and retryable", async (t) => {
+  const { context, page } = await openHome(t, { frame: "desktop", path: "/launch", signedIn: true, reducedMotion: true });
+  await context.addInitScript(recordHeader);
+  await page.evaluate(recordHeader);
+  const settled = await settledFrame(page);
+  await page.route("**/api/social/me", (route) => route.fulfill({
+    status: 503,
+    json: { error: { code: "service_unavailable" } },
+  }), { times: 1 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const retry = page.getByRole("button", { name: "Retry loading account" });
+  await retry.waitFor();
+  const failure = page.locator('[data-header-wallet][role="status"]').filter({ hasText: "Account unavailable" });
+  await failure.getByText(/Code: service_unavailable/).waitFor();
+  await nextPaint(page);
+  assertStable(await framesOf(page), settled, { signedInReload: true });
+  await retry.click();
+  await page.getByRole("button", { name: "Account menu" }).waitFor();
+  await nextPaint(page);
+  assertStable(await framesOf(page), settled, { signedInReload: true });
+});
+
+test("Home: keyboard menus restore focus and a long wallet label stays in its slot", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/", signedIn: true, reducedMotion: true });
+  await page.evaluate(recordHeader);
+  const settled = await settledFrame(page);
+  const launch = page.locator("[data-header-launch]:visible");
+  await launch.hover();
+  await nextPaint(page);
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on hover");
+  await page.keyboard.press("Tab");
+  await launch.focus();
+  assertBox(await launch.boundingBox(), settled.launch, "Launch on keyboard focus");
+
+  const wallet = page.locator("button[data-header-wallet]:visible");
+  await wallet.press("Enter");
+  await page.getByRole("menu", { name: "Wallets", exact: true }).waitFor();
+  await escapeTo(page, wallet);
+  const profile = page.locator(account);
+  await profile.press("Enter");
+  await page.getByRole("menu", { name: "Account", exact: true }).waitFor();
+  await escapeTo(page, profile);
+
+  const label = wallet.locator("[data-ui-label] > span").first();
+  await label.evaluate((node) => { node.textContent = "longwalletlabel".repeat(12) + ".sui"; });
+  assertBox(await wallet.boundingBox(), settled.wallet, "Wallet with an unbroken label");
+  assert.ok(await label.evaluate((node) => node.scrollWidth > node.clientWidth));
+});
+
+for (const { path, frame } of [
+  { path: "/", frame: "desktop" },
+  { path: "/launch", frame: "desktop" },
+  { path: "/launch", frame: "phone" },
+  { path: "/", frame: "phone" },
+] as const) {
+  test(`${frame} ${path}: the header holds its position for wallet sign-out and sign-in`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+    // Mobile Home signs out through Settings. Its header still owns sign-in.
+    const canLogOutHere = path === "/launch" || frame === "desktop";
+    const { context, page, wallet } = await openHome(t, { frame, path, signedIn: true, reducedMotion: true });
+    await context.addInitScript(recordHeader);
+    await page.evaluate(recordHeader);
+    const original = await settledFrame(page);
+    if (canLogOutHere) {
+      const logOut = async () => {
+        await page.locator(account).click();
+        await page.getByRole("menuitem", { name: "Log out" }).click();
+      };
+      const sessionPath = "**/api/social/sign-in/session";
+      if (path === "/launch" && frame === "desktop") {
+        await page.route(sessionPath, (route) => route.fulfill({ status: 500, json: { error: { code: "service_unavailable" } } }), { times: 1 });
+        await logOut();
+        await page.getByText(/Sign-out did not finish/i).waitFor();
+        await settledFrame(page);
+      }
+      const logout = await holdRequest(page, sessionPath, "DELETE");
+      try {
+        await logOut();
+        await logout.waiting();
+        await page.locator(loading).waitFor();
+        assert.equal(await profilePhoto(page).count(), 0, "the profile preview clears as sign-out begins");
+        await nextPaint(page);
+      } finally {
+        await logout.allow();
+      }
+    } else {
+      await page.goto("/settings", { waitUntil: "domcontentloaded" });
+      await page.locator("#settings-account > summary").click();
+      const logOut = page.getByRole("button", { name: /^Log out @/ });
+      await logOut.click();
+      await logOut.waitFor({ state: "hidden" });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+    }
+    await page.locator(signIn).waitFor();
+    assert.equal(await page.locator("[data-header-wallet]:visible").count(), 0, "the signed-out header has no fake wallet");
+
+    await page.locator(signIn).click();
+    const sheet = page.getByRole("dialog", { name: "Join Blast" });
+    wallet.autoApprovePersonalMessages = false;
+    await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).press("Enter");
+    assert.equal((await wallet.next()).kind, "signPersonalMessage");
+    const proof = await holdRequest(page, "**/api/social/sign-in/session", "POST");
+    const me = await holdRequest(page, "**/api/social/me", "GET");
+    try {
+      await wallet.approve();
+      await proof.waiting();
+      await page.locator(signIn).waitFor();
+      await nextPaint(page);
+    } finally {
+      await proof.allow();
+    }
+    try {
+      await me.waiting();
+      await page.locator('[data-header-account="guest-pending"]:visible').waitFor();
+      await page.locator(signIn).waitFor();
+      await nextPaint(page);
+    } finally {
+      await me.allow();
+    }
+    await settledFrame(page);
+    const frames = await framesOf(page);
+    assert.ok(frames.some((sample) => sample.state === "guest" && sample.signIn));
+    assertStable(frames, original);
+  });
+}
+
+for (const frame of ["desktop", "phone"] as const) {
+  for (const path of ["/", "/launch"]) {
+    test(`${frame} ${path}: cancel a pending wallet sign-in without changing the guest header`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+      const { context, page, wallet } = await openHome(t, { frame, path, reducedMotion: true });
+      await page.evaluate(recordHeader);
+      const guest = page.locator(signIn);
+      await guest.waitFor();
+      await nextPaint(page);
+      const settled = (await framesOf(page)).at(-1);
+      assert.ok(settled?.signIn);
+      await guest.click();
+      const sheet = page.getByRole("dialog", { name: "Join Blast" });
+      wallet.autoApprovePersonalMessages = false;
+      await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).press("Enter");
+      assert.equal((await wallet.next()).kind, "signPersonalMessage");
+      await nextPaint(page);
+      if (frame === "desktop") await page.keyboard.press("Escape");
+      else await sheet.getByRole("button", { name: "Close", exact: true }).click();
+      await sheet.waitFor({ state: "hidden" });
+      await wallet.reject();
+      await guest.waitFor();
+      assert.equal((await context.cookies()).some((cookie) => cookie.name === "__Host-blast_wallet"), false);
+      await nextPaint(page);
+      const frames = (await framesOf(page)).filter((sample) => sample.state === "guest");
+      assert.ok(frames.every((sample) => sample.signIn && !sample.wallet));
+      assertStable(frames, settled);
+    });
+  }
+}
+
+const token = `Bearer ${ALTERNATE_TOKEN}`;
+const alternateCallsign = "alt_trader";
+
+for (const frame of ["desktop", "phone"] as const) {
+  for (const path of ["/", "/launch"]) {
+    test(`${frame} ${path}: switch wallets in both directions and retain the selection after failure`, { skip: process.env.E2E_HEADER_SIGN_IN !== "1" }, async (t) => {
+      const { page, context, wallet } = await openHome(t, {
+        frame, path, signedIn: true, reducedMotion: true,
+        cookies: { "privy-session": "e2e", [ALTERNATE_COOKIE]: "1", blast_active_account: "wallet" },
+      });
+      const directAddress = wallet.address;
+      const direct = viewerAccount();
+      const alternate = socialMeResponseSchema.parse({ account: {
+        ...direct, account_id: "00000000-0000-4000-8000-000000000022",
+        callsign: alternateCallsign, display_name: "Alternate account",
+        wallets: [{ ...direct.wallets[0], address: ALTERNATE_ADDRESS, kind: "embedded" }],
+      } });
+      await page.route("**/api/social/me", async (route) => {
+        if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+        await route.fulfill({ json: alternate });
+      });
+      const identity = "**/api/social/me/wallet?identity=1";
+      const OK = { address: ALTERNATE_ADDRESS, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() };
+      await page.route(identity, async (route) => {
+        if ((await route.request().allHeaders()).authorization !== token) return route.fallback();
+        await route.fulfill({ json: OK });
+      });
+      await context.addInitScript(recordHeader);
+      await page.evaluate(recordHeader);
+      const initial = await settledFrame(page);
+      const walletTrigger = page.locator("button[data-header-wallet]:visible");
+      const profile = page.locator(account);
+      const chooser = path === "/" ? walletTrigger : profile;
+      async function openChoices() {
+        await chooser.click();
+        if (path === "/launch") await page.getByRole("menuitem", { name: "Accounts", exact: true }).click();
+      }
+      async function verifySelection(target: "privy" | "wallet") {
+        const callsign = target === "privy" ? alternateCallsign : VIEWER.callsign;
+        if (path === "/launch") {
+          await profile.click();
+          await page.getByRole("menuitem", { name: `View @${callsign} profile` }).waitFor();
+          await page.keyboard.press("Escape");
+          return;
+        }
+        const address = target === "privy" ? ALTERNATE_ADDRESS : directAddress;
+        await walletTrigger.and(page.locator(`[title="${address}"]`)).waitFor();
+        if (target === "privy") {
+          await walletTrigger.and(page.getByRole("button", { name: `Wallets, active: ${ALTERNATE_NAME}` })).waitFor();
+          await nextPaint(page);
+          assertStable(await framesOf(page), initial, { signedInReload: true });
+        }
+        await profile.click();
+        await page.locator(`a[href="/@${callsign}"]:visible`).first().waitFor();
+        await page.keyboard.press("Escape");
+      }
+      async function switchWallet(target: "privy" | "wallet", result: "fail" | "success") {
+        await openChoices();
+        const previousLabel = await walletTrigger.getAttribute("aria-label");
+        const before = await settledFrame(page);
+        const waiting = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        let held = false;
+        const pause = async (route: Route) => {
+          const bearer = (await route.request().allHeaders()).authorization;
+          if (held || (bearer === token) !== (target === "privy")) return route.fallback();
+          held = true;
+          waiting.resolve();
+          await release.promise;
+          if (result === "fail") {
+            return route.fulfill({ status: 503, json: { error: { code: "service_unavailable" } } });
+          }
+          return route.fallback();
+        };
+        await page.route(identity, pause);
+        try {
+          const row = page.getByRole("menuitemradio").and(page.locator(`[title="${target === "privy" ? ALTERNATE_ADDRESS : directAddress}"]`));
+          await row.click();
+          await assertRequest(waiting.promise, "GET", target);
+          await nextPaint(page);
+          assertBox(await walletTrigger.boundingBox(), before.wallet, "Wallet verifying");
+          assertBox(await profile.boundingBox(), before.profile, "Profile verifying");
+          assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
+          assert.equal(await page.locator(signIn).count(), 0);
+          await page.getByLabel("Switching wallets", { exact: true }).or(page.getByText("Switching wallets", { exact: true })).first().waitFor({ state: "attached" });
+          assertStable(await framesOf(page), initial, { signedInReload: true });
+          if (result === "fail") {
+            release.resolve();
+            await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();
+            assert.equal(await walletTrigger.getAttribute("aria-label"), previousLabel);
+            assertStable(await framesOf(page), initial, { signedInReload: true });
+            await page.keyboard.press("Escape");
+            if (path === "/launch") await page.keyboard.press("Escape");
+          } else {
+            const reload = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
+            release.resolve();
+            await reload;
+            await settledFrame(page);
+            assertStable(await framesOf(page), initial, { signedInReload: true });
+            await verifySelection(target);
+          }
+        } finally {
+          release.resolve();
+          await page.unroute(identity, pause);
+        }
+      }
+      await switchWallet("privy", "fail");
+      await switchWallet("privy", "success");
+      await switchWallet("wallet", "success");
+    });
+  }
+}

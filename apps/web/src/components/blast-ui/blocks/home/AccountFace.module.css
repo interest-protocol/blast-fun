@@ -1,4 +1,19 @@
+.frame {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+}
+
+.placeholder {
+  position: absolute;
+  inset: 12%;
+  pointer-events: none;
+}
+
 [data-blast-ui] .photo:global(.acc-face) {
+  position: relative;
   box-sizing: border-box;
   padding: 1px;
   object-fit: contain;

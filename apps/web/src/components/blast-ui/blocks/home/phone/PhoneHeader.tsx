@@ -4,6 +4,8 @@ import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import type { ReactNode } from "react";
+import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
+import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
@@ -29,6 +31,8 @@ export type PhoneHeaderProps = Readonly<{
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   walletSwitcher?: ReactNode;
+  accountState?: HeaderAccountState;
+  switchingWallet?: boolean;
   /** Whether the wallet sheet the pill opens is open. */
   walletOpen?: boolean;
   onWallet?: () => void;
@@ -49,25 +53,30 @@ function walletLabel(wallet: PhoneWallet): string {
  * The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with
  * today's move (or Sign in), and the bell on its glass dock.
  */
-export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, walletSwitcher, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
     <header className={`bar ${styles.bar}`}>
       <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
         <HelmetLogo />
       </Link>
       <span className={styles.spacer} />
-      {walletSwitcher}
-      {wallet ? (
-        <Button aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
-          <span className="mp-v">{wallet.value}</span>
-          {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
-        </Button>
-      ) : (
-        // No signed-out header on the board: Sign in takes the wallet pill's place and size.
-        <Button className="mp press" onClick={onSignIn}>
-          <span className="mp-v">Sign in</span>
-        </Button>
-      )}
+      <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
+        {accountState === "loading" ? (
+          <><span data-header-wallet=""><HeaderWalletSkeleton /></span><HeaderWalletSkeleton /></>
+        ) : wallet ? (
+          <>
+            {walletSwitcher}
+            <Button disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
+              <span className="mp-v">{wallet.value}</span>
+              {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
+            </Button>
+          </>
+        ) : (
+          <Button className={`mp press ${styles.signIn}`} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
+            <span className="mp-v">Sign in</span>
+          </Button>
+        )}
+      </div>
       <Glass className={styles.dock} dock="md">
         <IconButtonLink aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} hit href={notificationsHref} size="sm">
           <BellIcon />

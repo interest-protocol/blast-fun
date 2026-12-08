@@ -16,8 +16,9 @@ const did = "did:privy:pilot";
 const walletToken = "w".repeat(43);
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const verificationKey = keys.publicKey.export({ format: "pem", type: "spki" }).toString();
+const avatarUrl = "https://blast.fun/profile.png";
 const account: SocialAccount = {
-  account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: null,
+  account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: avatarUrl,
   x_handle: null, verified: false, onboarding: { shown: true, completed: true }, privacy: "private",
   sharing_since_ms: null, 
 };
@@ -68,6 +69,7 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.signedIn, true);
   assert.equal(result?.session.viewer?.accountId, account.account_id);
   assert.equal(result?.session.viewerLoading, false);
+  assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
   assert.deepEqual(f.calls, [`privy:${did}`]);
   assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [] } });
   assert.doesNotMatch(JSON.stringify(result?.session), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
@@ -88,6 +90,7 @@ test("an older backend or unusable proof still supplies the shell session", asyn
     const result = await readHeaderSession(request, async () => Response.json({ account: { ...account, wallets: [] }, privy }), true);
     assert.equal(result?.session.viewer?.accountId, account.account_id);
     assert.equal(result?.accountSeed, undefined);
+    assert.equal(result?.profileSeed, undefined);
   }
 });
 
@@ -97,6 +100,7 @@ test("SSR reads the selected Slush profile when both sessions remain signed in",
   const slush = await f.read(`${both}; blast_active_account=wallet`);
   assert.equal(slush?.session.viewer?.accountId, walletAccount.account_id);
   assert.equal(slush?.accountSeed, undefined);
+  assert.deepEqual(slush?.profileSeed, { sessionIdentity: "wallet", avatarUrl });
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
   assert.equal((await f.read(`${both}; blast_active_account=privy`))?.session.viewer?.accountId, account.account_id);
   assert.equal(await f.read("blast_active_account=wallet"), null);
@@ -108,6 +112,7 @@ test("SSR validates direct wallet sessions on a hard refresh and keeps answers r
   const wallet = await f.read(`__Host-blast_wallet=${walletToken}`);
   assert.equal(wallet?.session.viewer?.accountId, walletAccount.account_id);
   assert.equal(wallet?.session.signedIn, true);
+  assert.equal(wallet?.profileSeed, undefined, "an unselected wallet can coexist with a browser-only Privy session");
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
   assert.equal((await f.read(`privy-token=${await token()}`))?.session.viewer?.accountId, account.account_id);
   const refused = await f.read(`__Host-blast_wallet=${"r".repeat(43)}`, false);

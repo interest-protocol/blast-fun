@@ -17,7 +17,8 @@
 
 /* Match the size of the other navigation icons. */
 [data-blast-ui] .face {
-  width: 1.5rem;
+  --header-action-height: 1.5rem;
+  width: var(--header-action-height);
   height: 1.5rem;
   border-radius: 50%;
   display: flex;

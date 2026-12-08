@@ -18,6 +18,9 @@ function withDevPages(phase: string): readonly string[] {
 const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
   reactCompiler: true,
+  ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
+    turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
+  } : {}),
   async redirects() {
     return [
       { source: "/mission", destination: "/", permanent: true },
