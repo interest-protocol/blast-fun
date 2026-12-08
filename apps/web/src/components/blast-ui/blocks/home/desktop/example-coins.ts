@@ -92,7 +92,7 @@ const vol = (text: string | null, window = "24h") => ({ volume: { window, text, 
 
 /**
  * The picture card's states, one card each: hot and bonding with a real picture, 90%+ (the gold
- * bar), graduated, falling, no trades in the window (no change, no volume), a holder's card with
+ * bar), graduated, falling, no trades in the window (an explained change dash, no volume), a holder's card with
  * Sell, a long name, a picture that 404s, and a coin that is not yet priced. `HOLD` is held.
  */
 export const PICTURE_CARD_STATES: readonly DesktopCoin[] = [

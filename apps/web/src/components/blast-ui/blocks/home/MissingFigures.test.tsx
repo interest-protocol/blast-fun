@@ -135,7 +135,7 @@ test("a coin too young for a 24-hour figure says New, not that nobody traded it"
   assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
 });
 
-test("a desktop card explains a missing market cap apart from its link, and draws no dash for a coin with nothing yet", async (t) => {
+test("a desktop card explains a missing market cap apart from its link, and keeps explained dashes for a coin with nothing yet", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);

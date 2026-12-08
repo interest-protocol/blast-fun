@@ -123,6 +123,9 @@
   font-weight: 600;
 }
 
+/* A missing reading is muted on both grids, at the size of the figure it stands in for. */
+[data-blast-ui] .headline .missing { color: var(--c-muted, #98989F); }
+
 .window { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 500; }
 
 .volume {

@@ -120,4 +120,8 @@ test("a confirmed 0.0% shows with its window, and a missing change keeps its exp
   const missing = await draw(<ul><DesktopCoinCard coin={{ ...slide, change: null, young: false, changeMissing: "no-baseline" }} onQuickBuy={() => {}} quickBuy={null} /></ul>);
   assert.ok(missing.container.querySelector('.gc-mc button[aria-label*="Price comparison"]'), "the missing change explains itself");
   await missing.done();
+  const young = await draw(<PhoneCoinCard coin={{ ...slide, change: null, young: true }} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.match(young.text, /New/, "a young coin's change reads New");
+  assert.equal(young.container.querySelector("a button"), null, "the phone dash is not a button inside the link");
+  await young.done();
 });

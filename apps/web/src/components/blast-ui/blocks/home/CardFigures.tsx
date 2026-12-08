@@ -102,13 +102,13 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
     <span className={clsx("num", styles.headline, className)}>
       {marketCap
         ? <b aria-hidden="true" className={styles.marketCap}><RollText before={before.marketCap} text={marketCap} tick={tick} /></b>
-        : <NoFigure explain={explain} {...missing} />}
+        : <NoFigure className={styles.missing} explain={explain} {...missing} />}
       {change ? (
         <span aria-hidden="true" className={styles.change}>
           <Delta before={before.change} digits dir={change.dir} text={change.text} tick={tick} />
           <span className={styles.window}>{shortPeriod(period)}</span>
         </span>
-      ) : <NoFigure explain={explain} {...missingChange} />}
+      ) : <NoFigure className={clsx(styles.missing, styles.change)} explain={explain} {...missingChange} />}
     </span>
   );
 }
