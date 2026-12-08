@@ -30,7 +30,7 @@
   -webkit-touch-callout: none;
 }
 .picker :is([aria-disabled="true"], [data-disabled]) { cursor: default; opacity: .5; }
-:global([data-blast-ui]) .picker :is([aria-disabled="true"], [data-disabled]):is(:hover, :active) { background: none; }
+:global([data-blast-ui]) .picker :is([aria-disabled="true"], [data-disabled]):not([aria-checked="true"]):is(:hover, :active) { background: none; }
 /* A wallet row has two lines (name over address), so it grows past `.mm-i`'s 40px. */
 :global([data-blast-ui]) .choice.choice { block-size: auto; min-block-size: 3.25rem; padding-block: .5rem; }
 /* The wallet you are on: a tonal fill beside its check. */

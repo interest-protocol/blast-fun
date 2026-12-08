@@ -29,6 +29,7 @@ import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator, Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { ERROR_LIFE_MS } from "#web/components/blast-ui/kit/kit-toast-config.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -151,7 +152,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   // Home mounts the kit toaster; the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string, code: string): void {
     const detail = diagnosticMessage(message, { code });
-    if (home) kitToast({ tone: "err", text: <DiagnosticText message={detail} />, wrapText: true }, { id: switchNotice.id });
+    if (home) kitToast({ tone: "err", text: <DiagnosticText message={detail} />, wrapText: true }, { id: switchNotice.id, duration: ERROR_LIFE_MS });
     else shellToast(message, { ...switchNotice, titleContent: <DiagnosticText message={detail} /> });
   }
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);

@@ -24,6 +24,7 @@ import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { ERROR_LIFE_MS } from "#web/components/blast-ui/kit/kit-toast-config.ts";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
@@ -131,7 +132,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     setMenuOpen(false);
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
+      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { duration: ERROR_LIFE_MS });
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };

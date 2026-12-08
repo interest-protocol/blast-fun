@@ -38,7 +38,7 @@
 }
 .sheet::-webkit-scrollbar { display: none; }
 /* The dialog itself takes focus only when nothing inside it should: no ring. */
-[data-blast-ui] .sheet.sheet:focus-visible { box-shadow: var(--sh-pop); }
+[data-blast-ui] .sheet.sheet:not(.kit):focus-visible { box-shadow: var(--sh-pop); }
 .sheet > * { flex-shrink: 0; }
 /* Home's kit surface: kit.css paints the fill and shadow; the corners are the kit's, and the sticky CTA fades into the raised fill. */
 .sheet.kit { border-radius: var(--rd-l, 0.75rem); }
@@ -93,6 +93,16 @@
 .sheet:not(.hasCta, .hasDock) {
   background-image:
     linear-gradient(transparent, var(--card) 70%),
+    radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
+  background-position: bottom;
+  background-size: 100% 2.5rem, 100% 1rem;
+  background-repeat: no-repeat;
+  background-attachment: local, scroll;
+}
+/* The kit surface paints its fill with the `background` shorthand, which clears the cue: set it again over the raised fill. */
+[data-blast-ui] .sheet.kit:not(.hasCta, .hasDock) {
+  background-image:
+    linear-gradient(transparent, var(--raised) 70%),
     radial-gradient(farthest-side at 50% 100%, color-mix(in srgb, var(--ink) 22%, transparent), transparent);
   background-position: bottom;
   background-size: 100% 2.5rem, 100% 1rem;
