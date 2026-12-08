@@ -10,6 +10,17 @@
   mask-image: none;
 }
 
+/* A lane row's overlay shown without hover (keyboard focus, an open Sell menu) still covers the price under
+   Quick buy and Sell, with the board's fade: the row's focus fill while focus is inside, else the panel colour. */
+:global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: var(--c-card, #121217); }
+@media not (prefers-contrast: more) {
+  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px);
+    mask-image: linear-gradient(90deg, transparent, #000 16px);
+  }
+}
+:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { background: var(--c-fill, #1D1D23); }
+
 :global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),
 :global([data-blast-ui]) .card:has([aria-expanded="true"]) {
   opacity: 1;
