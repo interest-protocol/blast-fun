@@ -23,7 +23,7 @@ import type { PersonTrade } from "#web/components/charts/kline/people-bubbles.ts
 import { ActivityAmount, CompactTradeList, CompactTradeRow, TradeListSkeleton, useTradeInspector, useTradeVisibility, type TradeRowState } from "#web/components/launchpad/activity/CompactTradeList.tsx";
 import { WalletAddress } from "#web/components/launchpad/activity/WalletAddress.tsx";
 import { createRecentTradeTape } from "#web/components/launchpad/activity/trade-tape.ts";
-import { isHomeTradeUnderDollar, tradeFloor } from "#web/components/launchpad/activity/small-trades.ts";
+import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor } from "#web/components/launchpad/activity/small-trades.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { fetchHomeThread } from "#web/components/social/coin-home/home-client.ts";
 import { actorName } from "#web/components/social/coin-home/home-model.ts";
@@ -41,6 +41,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 
 const LIMIT = 10;
+const NO_TRADES = "No trades in the last 24 hours";
 
 function tradeRows(page: HomeThreadPage) {
   return page.participants.flatMap(({ actor, events }) =>
@@ -58,6 +59,8 @@ type TradeRead = Readonly<{
   venue?: string;
   /** Whether the window holds any trade at all, dust included: the totals are never filtered. */
   traded: boolean;
+  /** The read listed every event of the window (`listsWholeWindow`). */
+  complete: boolean;
 }>;
 
 function streamedRow(frame: PresaleMarketTrade, sale: SocialPresaleDetail["presale"]): TradeRead["rows"][number] {
@@ -149,7 +152,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
       const visibleHint = target && target.atMs > hiddenAt.current ? target : undefined;
       const traded = page.totals.buyers + page.totals.sellers > 0;
       const venue = rows[0]?.position === target?.trade?.cursor ? target?.trade?.venue : undefined;
-      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded, venue };
+      return { rows, clockMs: page.clock_ms, checkpoint: page.as_of.checkpoint, receivedAt: tradeArrival(previous, rows, visibleHint), traded, complete: listsWholeWindow(page), venue };
     },
     structuralSharing(oldData, newData) {
       const previous = oldData as TradeRead | undefined;
@@ -206,6 +209,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
         streamed: latest,
         venue: newer ? frame.venue : previous?.venue,
         traded: true,
+        complete: previous?.complete ?? false,
       };
     });
   });
@@ -320,15 +324,26 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   if (!read) return null;
   const { isPending, isPlaceholderData: switching, refetch } = read;
   if (isPending) return <TradeListSkeleton count={LIMIT} />;
-  if (!data) return <EmptyState action={<Button onClick={() => void refetch()} size="sm">Try again</Button>} role="alert" title="Trades couldn’t load" />;
-  // Filtered, a window that traded still shows the switch, so its small trades are one tap away; so does a
-  // switch whose read is still on its way, so focus stays on it.
-  if (!rows.length && !switching && (!visibility.hideSmallTrades || !data.traded)) return <EmptyState title="No trades in the last 24 hours" />;
+  const retry = () => void refetch();
+  const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
+  if (view === "failed") return <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Trades couldn’t load" />;
+  if (view === "quiet") return <EmptyState title={NO_TRADES} />;
 
-  return <CompactTradeList visibility={visibility} traded={data.traded} switching={switching} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+  return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
+    onRetry={view === "retry" ? retry : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
   </CompactTradeList>;
 });
+
+/**
+ * What the Trades tab shows: the bare failure or quiet window, or the list with its switch. The switch stays once
+ * the trader turned it off (it starts on), so focus stays on it through that read, a failed one included; with it
+ * on, a window that traded keeps it, so its small trades are one tap away.
+ */
+function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "failed" | "quiet" | "retry" | "list" {
+  if (!data) return hideSmallTrades ? "failed" : "retry";
+  return !listed && !switching && hideSmallTrades && !data.traded ? "quiet" : "list";
+}
 
 const SaleTradeRow = memo(function SaleTradeRow({ row: { actor, event }, sale, explorer, ...state }: TradeRowState & Readonly<{
   row: TradeRead["rows"][number];

@@ -31,10 +31,10 @@ import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { NoDollarTrades, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
-import { isHomeTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
+import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
+import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
 import { SMALL_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
-import { SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KindGlyph, QuoteMark } from "#web/components/social/coin-home/glyphs.tsx";
 import type {
@@ -309,20 +309,21 @@ function useCoinViews({ visible, focus, tab, key, reads, asset, setup, onSetupCh
     [asset, reads, minTradeUsd],
   );
   // Switching the filter keeps the shown page until the other read answers.
-  const [shownActivity, setShownActivity] = useState<Readonly<{ asset: CoinAsset; page: HomeThreadPage | null }> | null>(null);
+  const [shownActivity, setShownActivity] = useState<Readonly<{ asset: CoinAsset; page: HomeThreadPage | null; minTradeUsd: number | null }> | null>(null);
   const activityRead = useCoinRead(
     visible,
     `${key}:${minTradeUsd ?? "all"}`,
     loadActivity,
-    (page) => setShownActivity({ asset, page }),
+    (page) => setShownActivity({ asset, page, minTradeUsd }),
   );
   // Only for the same asset: one that just learned its presale still shows its skeleton.
-  const switching = activityRead.status === "pending" && shownActivity?.asset === asset;
+  const rereading = activityRead.status === "pending" && shownActivity?.asset === asset;
   const activity: ActivityRead = {
     ...activityRead,
-    ...(switching ? { status: "ready", value: shownActivity.page } : {}),
+    ...(rereading ? { status: "ready", value: shownActivity.page } : {}),
     filter: [hideSmallTrades, setHideSmallTrades],
-    switching,
+    // Only the switch's own change: the same setting read again (a retry, the tab coming back) keeps its page as it is.
+    switching: rereading && shownActivity.minTradeUsd !== minTradeUsd,
   };
   const selectedRead = presentationTab === "activity" ? activity : history;
   const navigation = useCoinNavigation({
@@ -394,7 +395,7 @@ const noVersion = () => 0;
 type RecentTrade = Readonly<{ participant: HomeParticipant; event: HomeEvent }>;
 /**
  * With its "Hide trades under $1" switch: on, the read leaves those trades out. `switching`: the page shown is the
- * other setting's, until this setting's read answers.
+ * switch's other setting's, until this setting's read answers.
  */
 type ActivityRead = ReadResult<HomeThreadPage | null> & Readonly<{ filter: SmallTradeFilter; switching: boolean }>;
 
@@ -448,13 +449,14 @@ function Activity({ page, coin, filter, switching }: Readonly<{ page: HomeThread
         empty={<NoTrades traded={traded} />}
         filter={filter}
         switching={switching}
-        filteredOut={!followingOnly && trades.length === 0 && traded}
+        traded={traded}
+        allSmall={!followingOnly && trades.length === 0 && traded && listsWholeWindow(page)}
       />
     </>
   );
 }
 
-function RecentTrades({ events, coin, nowMs, noteId, empty, filter: [hideSmallTrades, setHideSmallTrades], switching, filteredOut }: Readonly<{
+function RecentTrades({ events, coin, nowMs, noteId, empty, filter: [hideSmallTrades, setHideSmallTrades], switching, traded, allSmall }: Readonly<{
   events: readonly RecentTrade[];
   coin: CoinRecord | null;
   nowMs: number;
@@ -463,21 +465,24 @@ function RecentTrades({ events, coin, nowMs, noteId, empty, filter: [hideSmallTr
   filter: SmallTradeFilter;
   /** The page is the switch's old setting, until the new one's read answers. */
   switching: boolean;
-  /** The window traded, but the page lists no trade: the read may have left every one out as under $1. */
-  filteredOut: boolean;
+  /** The window traded (the totals count every trade but tiny ones, whoever made it). */
+  traded: boolean;
+  /** The page lists the whole window and no trade: with the switch on, every trade is under $1. */
+  allSmall: boolean;
 }>) {
   const [limit, setLimit] = useState(12);
   const filterSwitch = useRef<HTMLButtonElement>(null);
-  // Filtered, a window that traded still shows the switch, so its small trades are one tap away; so does a switch
-  // whose read is on its way, so focus stays on it.
-  if (events.length === 0 && !switching && !(hideSmallTrades && filteredOut)) return empty;
+  // The switch stays while it can change the list: on in a window that traded, off (the trader turned it off), or
+  // reading its other setting, so its small trades are one tap away and focus stays on it.
+  if (events.length === 0 && !switching && hideSmallTrades && !traded) return empty;
   const floor = tradeFloor(hideSmallTrades);
   const visibleEvents = events.filter(({ event }) => !isHomeTradeUnderDollar(event.quote, floor));
   return (
     <>
       <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={setHideSmallTrades} />
       {visibleEvents.length === 0 ? (
-        <NoListedTrades switching={switching} filtered={hideSmallTrades && filteredOut} filter={filterSwitch} onShow={() => setHideSmallTrades(false)} />
+        <NoListedTrades state={listedState({ switching, hideSmallTrades, allSmall: allSmall || events.length > 0 })} empty={empty}
+          filter={filterSwitch} onShow={() => setHideSmallTrades(false)} />
       ) : (
         <div>
           <div className={styles.tradeTableHead} aria-hidden="true"><span>Trader</span><span>Side</span><span>Value</span><span>Age</span></div>
@@ -493,16 +498,35 @@ function RecentTrades({ events, coin, nowMs, noteId, empty, filter: [hideSmallTr
   );
 }
 
-/** Nothing listed: hold the place while the other setting reads; else, filtered, offer the small trades without promising any. */
-function NoListedTrades({ switching, filtered, filter, onShow }: Readonly<{
-  switching: boolean;
-  filtered: boolean;
+type ListedState = "switching" | "empty" | "onlySmall" | "hidden";
+
+/** `allSmall`: the trades the switch hides are known to be every one there is. */
+function listedState({ switching, hideSmallTrades, allSmall }: Readonly<{ switching: boolean; hideSmallTrades: boolean; allSmall: boolean }>): ListedState {
+  if (switching) return "switching";
+  if (!hideSmallTrades) return "empty";
+  return allSmall ? "onlySmall" : "hidden";
+}
+
+/** Nothing listed: hold the place while the other setting reads; else say what the switch does, with the ways to more trades. */
+function NoListedTrades({ state, empty, filter, onShow }: Readonly<{
+  state: ListedState;
+  empty: ReactNode;
   filter: RefObject<HTMLButtonElement | null>;
   onShow: () => void;
 }>) {
-  if (switching) return <SkeletonRows label="Reading trades" count={3}><SkeletonText>Trader, side, value and age</SkeletonText></SkeletonRows>;
-  if (filtered) return <NoDollarTrades filter={filter} onShow={onShow} />;
-  return <PanelEmptyState title="No trades match this filter" />;
+  if (state === "switching") return <SmallTradesPending />;
+  if (state === "empty") return empty;
+  const Shown = state === "onlySmall" ? OnlySmallTrades : SmallTradesHidden;
+  return <Shown filter={filter} onShow={onShow} extra={<ShowAllTrades />} />;
+}
+
+/** Following only: the way back to everyone's trades. */
+function ShowAllTrades() {
+  const followingOnly = useContext(FollowingOnlyContext);
+  const clearFollowingOnly = useContext(ClearFollowingOnlyContext);
+  return followingOnly && clearFollowingOnly
+    ? <Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all trades</Button>
+    : null;
 }
 
 /** One line per trade: who, which side (in words, colour repeats it), what it was worth, and when. The coin quantity is in the amount's inspector. */

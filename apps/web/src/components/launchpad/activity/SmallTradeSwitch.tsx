@@ -1,7 +1,8 @@
-import type { Ref, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./Activity.module.css";
 
 export function SmallTradeSwitch({ checked, onCheckedChange, ref }: Readonly<{
@@ -15,29 +16,42 @@ export function SmallTradeSwitch({ checked, onCheckedChange, ref }: Readonly<{
   </label>;
 }
 
+type ShowSmallTradesProps = Readonly<{
+  /** The switch: the button leaves with this state, so focus moves there, never to the page body. */
+  filter: RefObject<HTMLButtonElement | null>;
+  onShow: () => void;
+  /** Another way out of the empty list, beside "Show small trades". */
+  extra?: ReactNode;
+}>;
+
 /**
- * The switch hides every trade in the window, and the rows show it: say so, and show them in one tap.
+ * The switch hides every trade in the window, and the window is known to have traded: every trade in it is
+ * under $1 (tiny ones never count), so say so, and show them in one tap.
  */
-export function OnlySmallTrades(props: Readonly<{ filter: RefObject<HTMLButtonElement | null>; onShow: () => void }>) {
+export function OnlySmallTrades(props: ShowSmallTradesProps) {
   return <ShowSmallTrades {...props} title="These trades are all under $1" />;
 }
 
-/**
- * The window traded, but the read left out every trade under $1, so nothing here proves the switch will reveal one:
- * this promises nothing beyond the filter.
- */
-export function NoDollarTrades(props: Readonly<{ filter: RefObject<HTMLButtonElement | null>; onShow: () => void }>) {
-  return <ShowSmallTrades {...props} title="No trades of $1 or more" />;
+/** The switch is on and nothing is listed, with no proof of what it hides: say what it does, and lift it in one tap. */
+export function SmallTradesHidden(props: ShowSmallTradesProps) {
+  return <ShowSmallTrades {...props} title="Trades under $1 are hidden" />;
 }
 
-/** The button leaves with this state, so focus moves to the switch it just turned off (`filter`), never to the page body. */
-function ShowSmallTrades({ filter, onShow, title }: Readonly<{
-  filter: RefObject<HTMLButtonElement | null>;
-  onShow: () => void;
-  title: string;
-}>) {
-  return <EmptyState compact role="status" title={title} action={<Button size="sm" onClick={() => {
-    filter.current?.focus();
-    onShow();
-  }}>Show small trades</Button>} />;
+function ShowSmallTrades({ filter, onShow, extra, title }: ShowSmallTradesProps & Readonly<{ title: string }>) {
+  return <EmptyState compact role="status" title={title} action={<>
+    <Button size="sm" onClick={() => {
+      filter.current?.focus();
+      onShow();
+    }}>Show small trades</Button>
+    {extra}
+  </>} />;
+}
+
+/**
+ * The switch's other setting is still reading and nothing is listed: the same box as the state it replaces, a
+ * skeleton title over a busy button, so nothing moves when the answer lands.
+ */
+export function SmallTradesPending() {
+  return <EmptyState compact title={<SkeletonText>Trades under $1 are hidden</SkeletonText>}
+    action={<Button size="sm" loading loadingLabel="Reading trades">Show small trades</Button>} />;
 }

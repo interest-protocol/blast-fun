@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { nativeCoinChartReader } from "./coin-reads";
 import { JSDOM } from "jsdom";
-import { act, useSyncExternalStore, type ComponentProps } from "react";
+import { act, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -25,6 +25,7 @@ import {
 
 import { createWorkspaceStore } from "../model";
 import { CoinPanel, type CoinPanelProps } from "./CoinPanel";
+import { ClearFollowingOnlyContext, FollowingOnlyContext } from "./panel-context";
 import { closeRequests } from "./trade-model";
 import { WorkspaceLiveProvider } from "../live-clock";
 import { handClock } from "../../../../../../test/fixtures/workspace/live-clock";
@@ -1536,15 +1537,16 @@ test("with trades under $1 hidden, a burst of dust cannot empty Trades: the read
     assert.equal(rows().length, 12, "the dust shows");
     assert.ok(!rows().some((row) => row.textContent?.includes("0x7e01")), "the tiny trade does not");
 
-    // A window of only dust still offers the switch. The read left the dust out, so the list promises nothing.
+    // A window of only dust still offers the switch. The read listed the whole window and no trade, and the totals
+    // count trades: every one is under $1.
     realInWindow = false;
     await act(async () => root.unmount());
     root = createRoot(document.getElementById("mount")!);
     await act(async () => root.render(<Subject />));
     const panel = () => document.querySelector('[role="tabpanel"]')!.textContent!;
     assert.equal(rows().length, 0);
-    assert.match(panel(), /No trades of \$1 or more/);
-    assert.doesNotMatch(panel(), /all under \$1|No recorded trades/);
+    assert.match(panel(), /These trades are all under \$1/);
+    assert.doesNotMatch(panel(), /No recorded trades/);
     assert.ok(filter());
     const show = [...document.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] button')].find((button) => button.textContent === "Show small trades");
     assert.ok(show);
@@ -1554,12 +1556,97 @@ test("with trades under $1 hidden, a burst of dust cannot empty Trades: the read
     assert.ok(filter(), "the switch stays while every trade is read");
     assert.equal(filter()!.getAttribute("aria-checked"), "false");
     assert.equal(document.activeElement, filter(), "focus stays on the switch, not the page body");
-    assert.doesNotMatch(panel(), /No trades|No recorded trades/, "the held list claims nothing");
+    assert.doesNotMatch(panel(), /No trades|No recorded trades|all under/, "the held list claims nothing");
+    assert.ok(document.querySelector('[role="tabpanel"] button[aria-busy="true"]'), "it holds the empty state's place, its button busy");
     await act(async () => answerAll!());
     assert.equal(rows().length, 12, "the dust shows once the read answers");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
+  }
+});
+
+/** A coin panel on Trades whose activity reads answer `page` (`held`: the read waits until released). */
+async function mountTrades(page: (minTradeUsd: number | null) => unknown, wrap: (panel: ReactNode) => ReactNode = (panel) => panel) {
+  const dom = new JSDOM('<div data-blast-ui><div id="mount"></div></div>', { url: "https://blast.test" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, self: dom.window, IS_REACT_ACT_ENVIRONMENT: true });
+  const store = createWorkspaceStore();
+  store.add({ panel_id: "A", ...asset, presale_id: "0xsale" });
+  const held = { reads: 0, hold: false, release: () => {} };
+  const reads: CoinPanelProps["reads"] = {
+    coin: async () => ({ coin_type: asset.coin_type, symbol: "KSTL", name: "Kestrel", decimals: 9, price_usd: null, presale_id: "0xsale", lifecycle: "migrated" }),
+    chart: async () => null,
+    holders: async () => null,
+    activity: async (_asset, _signal, minTradeUsd) => {
+      held.reads++;
+      if (held.hold) await new Promise<void>((resolve) => (held.release = resolve));
+      return page(minTradeUsd) as Awaited<ReturnType<CoinPanelProps["reads"]["activity"]>>;
+    },
+  };
+  function Subject({ visible }: Readonly<{ visible: boolean }>) {
+    const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+    const current = snapshot.panels.A!;
+    return wrap(<CoinPanel panel_id="A" asset={current} coin_setup={current.coin} onSetupChange={(coin) => store.patchPanel("A", { coin })} effective_visibility={visible} actions={{ trade: null, authenticated: false, actor_key: "guest", confirmation: { status: "ready", enabled: false }, signIn() {} }} reads={reads} />);
+  }
+  const root = createRoot(document.getElementById("mount")!);
+  await act(async () => root.render(<Subject visible />));
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.textContent === "Trades")!.click());
+  return {
+    held,
+    show: (visible: boolean) => act(async () => root.render(<Subject visible={visible} />)),
+    panel: () => document.querySelector('[role="tabpanel"]')?.textContent ?? "",
+    filter: () => document.querySelector<HTMLButtonElement>('[role="tabpanel"] button[role="switch"]'),
+    button: (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="tabpanel"] button')].find((button) => button.textContent === name),
+    async close() {
+      await act(async () => root.unmount());
+      dom.window.close();
+    },
+  };
+}
+
+/** A window's activity page: no listed participant, and `traders` people in its totals. */
+function emptyActivity(traders: number) {
+  return {
+    presale_id: "0xsale", coin_type: null, next_cursor: null, window: "24h", clock_ms: 1790337660000,
+    as_of: { checkpoint: 1, timestamp_ms: 1790337600000, lag_ms: 0 },
+    participants: [],
+    totals: { scope: "pool", window: "24h", from_ms: 0, to_ms: 1790337660000, participants: traders, events: traders, buyers: traders, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: traders ? 1790337600000 : null },
+  };
+}
+
+test("a quiet coin read again on the same setting keeps its empty state: no switch, no placeholder", async () => {
+  const trades = await mountTrades(() => emptyActivity(0));
+  try {
+    assert.match(trades.panel(), /No recorded trades in this period/);
+    assert.equal(trades.filter(), null);
+    await trades.show(false);
+    trades.held.hold = true;
+    const before = trades.held.reads;
+    await trades.show(true);
+    assert.equal(trades.held.reads, before + 1, "the panel coming back reads again");
+    assert.match(trades.panel(), /No recorded trades in this period/, "the shown answer stays while it reads");
+    assert.equal(trades.filter(), null, "the same setting read again is no switch change");
+    await act(async () => trades.held.release());
+  } finally {
+    await trades.close();
+  }
+});
+
+test("following only, with the switch on in a window that traded: the switch and both ways out stay", async () => {
+  let cleared = 0;
+  const trades = await mountTrades(() => emptyActivity(3), (panel) => (
+    <FollowingOnlyContext value><ClearFollowingOnlyContext value={() => cleared++}>{panel}</ClearFollowingOnlyContext></FollowingOnlyContext>
+  ));
+  try {
+    assert.ok(trades.filter(), "the switch stays reachable");
+    assert.match(trades.panel(), /Trades under \$1 are hidden/, "nothing is known about followed traders' small trades, so nothing is claimed");
+    assert.ok(trades.button("Show small trades"));
+    const all = trades.button("Show all trades");
+    assert.ok(all);
+    await act(async () => all.click());
+    assert.equal(cleared, 1);
+  } finally {
+    await trades.close();
   }
 });
 
