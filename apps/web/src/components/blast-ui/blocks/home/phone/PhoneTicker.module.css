@@ -42,7 +42,7 @@
   gap: 0.25rem;
   padding: 0.75rem;
   inline-size: min(14rem, calc(100vw - 2rem));
-  border-radius: var(--r-xs);
+  border-radius: var(--r-xs, 0.5rem);
   font-size: 0.875rem;
   line-height: 1.25rem;
   overflow-wrap: anywhere;

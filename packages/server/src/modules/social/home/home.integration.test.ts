@@ -44,7 +44,7 @@ import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/soci
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
-import { createHomeLanesPublisher } from "./lanes-publisher.ts";
+import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
@@ -392,11 +392,13 @@ test("live Launches preserves the 24h board order and expires stale source data"
     await withFixture(async ({ readLaneSource }) => {
       const read = await readLaneSource("24h");
       const key = homeLanesSnapshotKey(namespace);
+      const boardKey = devHomeBoardKey(namespace);
       const windows: string[] = [];
       let source = read;
       let wall = read.clock_ms;
       const publisher = createHomeLanesPublisher({
         redis, namespace, visible: () => true, now: () => wall,
+        publishDevBoard: true,
         read: async (window) => {
           windows.push(window);
           return source;
@@ -408,6 +410,8 @@ test("live Launches preserves the 24h board order and expires stale source data"
         const wire = await redis.execute(["GET", key]);
         assert.equal(typeof wire, "string");
         const snapshot = homeLanesSnapshotSchema.parse(JSON.parse(String(wire)));
+        const board = await redis.execute(["GET", boardKey]);
+        assert.deepEqual(appHomeSchema.parse(JSON.parse(String(board))), appHomeSchema.parse(read));
         assert.equal(snapshot.clock_ms, read.clock_ms);
         assert.ok(Object.values(read.columns).some((lane) => lane.length > 0));
         const orbit = snapshot.lanes.graduated.coins.find((coin) => coin.sym === "ORBIT");
@@ -424,16 +428,22 @@ test("live Launches preserves the 24h board order and expires stale source data"
         }
         const originalTtl = Number(await redis.execute(["PTTL", key]));
         assert.ok(originalTtl > 0);
+        const boardTtl = Number(await redis.execute(["PTTL", boardKey]));
+        assert.ok(boardTtl > 0);
 
         source = { ...read, as_of: { ...read.as_of, checkpoint: read.as_of.checkpoint - 1 } };
         assert.equal(await publisher.tick(), "regressed");
         assert.ok(Number(await redis.execute(["PTTL", key])) <= originalTtl);
+        assert.equal(await redis.execute(["GET", boardKey]), board);
+        assert.ok(Number(await redis.execute(["PTTL", boardKey])) <= boardTtl);
 
         source = read;
         wall = read.as_of.timestamp_ms + SOCIAL_FEED_DELAYED_LAG_MS + 1;
         assert.equal(await publisher.tick(), "delayed");
         assert.equal(await redis.execute(["GET", key]), wire);
+        assert.equal(await redis.execute(["GET", boardKey]), board);
         assert.ok(Number(await redis.execute(["PTTL", key])) <= originalTtl);
+        assert.ok(Number(await redis.execute(["PTTL", boardKey])) <= boardTtl);
       } finally {
         await publisher.stop();
       }
