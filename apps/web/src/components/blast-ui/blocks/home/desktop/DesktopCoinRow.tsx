@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { hasSpark, shownTrend } from "../../../kit/sparkline-data.ts";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
@@ -118,7 +118,7 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
         </span>
         <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="ps-tk"><span>{coin.symbol}</span></span>} />
       </span>
-      {hasSpark(coin.spark) ? <Sparkline form="row" trend={shownTrend(coin.change?.dir)} values={coin.spark} /> : null}
+      {hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span className="num lr-end">
         {coin.marketCap ? (
           <span className="lr-mc">

@@ -50,6 +50,8 @@ export type HomeCoinView = Readonly<{
   spark?: readonly number[];
   /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
   sparkPeriod?: HomeWindow | "Live";
+  /** The line's colour: the change beside it when the line covers the same window, else its own shape. */
+  sparkTrend?: "up" | "down";
   tick?: number;
   activity?: CoinActivityView;
 }>;
@@ -155,19 +157,29 @@ export type HomeCoinViewContext = Readonly<{
 
 /**
  * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
- * 24h line. The read's points cover the day; a shorter window keeps the points inside it, and when
- * too few remain the screen's own observed trail stands in, else there is no line.
+ * 24h line. The read's points cover the day (about every 30 minutes); a shorter window keeps the
+ * points inside it. When too few remain, the whole day's line stands in with its own period, then
+ * the screen's observed trail, else there is no line.
  */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const from = last ? last[0] - WINDOW_MS[window] : 0;
-  const history = row.spark.filter(([at]) => at >= from).map(([, price]) => Number(price));
   const price = Number(figures.priceUsd);
-  if (last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0) history.push(price);
-  if (hasSpark(history)) return { spark: history, sparkPeriod: window };
+  const fresh = last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
+  const inWindow = line(row.spark.filter(([at]) => at >= from));
+  if (hasSpark(inWindow)) return { spark: inWindow, sparkPeriod: window };
+  const day = line(row.spark);
+  if (window !== "24h" && hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
+}
+
+/** Colours the line by the change beside it only when both cover the same window. */
+function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
+  const dir = changeView(changeBps)?.dir;
+  return spark.sparkPeriod === window && (dir === "up" || dir === "down") ? { ...spark, sparkTrend: dir } : spark;
 }
 
 export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
@@ -178,7 +190,7 @@ export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquid
 function poolLiquidityView(row: AppHomeCoin) {
   const liquidity = currentPoolLiquidity(row);
   if (!liquidity) return undefined;
-  const text = readableUsd(liquidity.usd);
+  const text = readableUsdWhole(liquidity.usd);
   if (text === "—") return undefined;
   const venue = liquidity.pool_key.startsWith("cetus:") ? "Cetus" : "Bluefin";
   return { text, label: `${venue} pool liquidity: ${text}` };
@@ -249,7 +261,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
       },
     },
-    ...coinSpark(row, figures, trail),
+    ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
   };
 }

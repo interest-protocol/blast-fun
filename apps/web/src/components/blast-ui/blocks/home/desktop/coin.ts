@@ -41,6 +41,8 @@ export type DesktopCoin = Readonly<{
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
   sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
+  /** The line's colour: the change beside it when the line covers the same window, else its own shape. */
+  sparkTrend?: "up" | "down";
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
@@ -117,9 +119,10 @@ export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
   return { note: `No market cap read for ${coin.name} yet` };
 }
 
-/** As `missingChange`, for a coin with no price on the read. */
-export function missingPrice(coin: Pick<DesktopCoin, "name">) {
-  return { note: `No price read for ${coin.name} yet` };
+/** Every activity figure the row's gray line shows, in its words. */
+function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
+  const { volume, recentVolume, dexSwaps, tradeSides, liquidity } = activity;
+  return [volume.label, recentVolume?.label, dexSwaps?.label, tradeSides?.label, liquidity?.label].filter((label): label is string => Boolean(label));
 }
 
 /** A lane row link's spoken summary (rich or line row), in the board's order. */
@@ -129,11 +132,11 @@ export function rowLabel(coin: DesktopCoin, showAge: boolean): string {
     parts.push(`price ${readableUsdPrice(coin.priceUsd)}`);
   }
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
+  if (coin.holders) parts.push(holdersLabel(coin.holders));
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (showAge && coin.age) parts.push(`${coin.age} old`);
   if (coin.progress !== null) parts.push(`Bonding ${bondingPercent(coin.progress)}%`);
   if (coin.hot) parts.push("hot");
-  if (coin.activity) parts.push(coin.activity.volume.label, ...(coin.activity.dexSwaps ? [coin.activity.dexSwaps.label] : []));
+  if (coin.activity) parts.push(...activityWords(coin.activity));
   return parts.join(", ");
 }

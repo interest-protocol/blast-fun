@@ -8,7 +8,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { hasSpark, shownTrend } from "../../../kit/sparkline-data.ts";
+import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
@@ -51,7 +51,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     enter === undefined ? "" : `k-new ${styles.enter}`,
     arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
   ].filter(Boolean).join(" ");
-  const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={shownTrend(coin.change?.dir)} values={coin.spark} /> : null;
+  const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
   const link = { coin, className: row, enter, pop, chart };
 
   return (

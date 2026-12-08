@@ -248,3 +248,26 @@ test("view: a lane-only row's undated window cannot let a day-old trade vouch fo
   assert.deepEqual(homeCoinView(traded, liveFigures(traded, { window: "24h" }), { column: "graduating", hot: false, nowMs: NOW }).change,
     { text: "−1.6%", dir: "down" }, "a trade inside the day, dated by the screen's clock, still shows its move");
 });
+
+test("view: a 1h change keeps the day's line when the hour holds too few points, coloured by its own shape", () => {
+  // The read's day line: 48 points, one every 30 minutes, falling all day.
+  const spark = Array.from({ length: 48 }, (_, n) => [NOW - (47 - n) * 1_800_000, (0.00003 - n * 0.0000002).toFixed(8)]);
+  const row = coin("hour", { spark, mobile_market: { change_1h_bps: 250 } });
+  const ctx = { column: "graduated", hot: false, nowMs: NOW } as const;
+  const hour = homeCoinView(row, liveFigures(row, { window: "1h" }), ctx);
+  assert.deepEqual(hour.change, { text: "+2.5%", dir: "up" });
+  assert.equal(hour.spark?.length, 48);
+  assert.equal(hour.sparkPeriod, "24h");
+  assert.equal(hour.sparkTrend, undefined);
+  const day = homeCoinView(row, liveFigures(row), ctx);
+  assert.equal(day.sparkPeriod, "24h");
+  assert.equal(day.sparkTrend, "up");
+});
+
+test("view: a 1h line drawn from the hour's own points takes the 1h change's colour", () => {
+  const spark = Array.from({ length: 6 }, (_, n) => [NOW - (5 - n) * 600_000, "0.00002"]);
+  const row = coin("dense", { spark, mobile_market: { change_1h_bps: -300 } });
+  const view = homeCoinView(row, liveFigures(row, { window: "1h" }), { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.sparkPeriod, "1h");
+  assert.equal(view.sparkTrend, "down");
+});

@@ -143,11 +143,24 @@ test("a list row keeps every real figure in its gray line and drops zeros", asyn
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 31, age: "3h", activity }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const meta = container.querySelector(".k-row-main .k-row-sub")!;
   const text = (meta.textContent ?? "").replace(/\s+/g, " ");
-  for (const shown of ["3h", "31", "Vol $87", "5m $12", "4 DEX", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  for (const shown of ["3h", "31", "Vol 24h $87", "5m $12", "4 DEX", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
   assert.ok(!container.querySelector(".lr2-px"), "no price on the row");
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 0, activity: { volume: { window: "24h", text: null, label: "24h volume unavailable" } } }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const quiet = (container.querySelector(".k-row-main")?.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(!/\b0 holders?\b|Vol —|—/.test(quiet), `zero holders and an unknown volume are left out, got "${quiet}"`);
+  const zeros = {
+    volume: { window: "24h", text: "$0", label: "24h volume: $0" },
+    dexSwaps: { text: "0", label: "0 swaps" },
+    tradeSides: { buys: "3", sells: "0", label: "3 buys and 0 sells" },
+    liquidity: { text: "$0", label: "Pool liquidity: $0" },
+  } as const;
+  await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, activity: zeros }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  // What the eye reads: the spoken labels (`.vh`) keep the whole fact, "3 buys and 0 sells".
+  const seen = container.querySelector(".k-row-main .k-row-sub")!.cloneNode(true) as Element;
+  for (const spoken of seen.querySelectorAll(".vh")) spoken.remove();
+  const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
+  assert.ok(!/\$0|\b0 (DEX|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
 test("desktop card reasons are reachable separately from the coin link", async (t) => {

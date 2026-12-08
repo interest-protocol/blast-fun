@@ -7,6 +7,7 @@ import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { SiteAnalytics } from "#web/components/analytics/SiteAnalytics.tsx";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
+import { geist } from "#web/components/blast-ui/fonts.ts";
 import "@fontsource/vt323/400.css";
 import "./globals.css";
 import "#web/components/blast-ui/blast-ui.css";
@@ -55,7 +56,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await connection();
   const { social } = await requestLaunchFlags();
   return (
-    <html lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
+    <html className={geist.variable} lang="en" data-scroll-behavior="smooth" data-social-home={social || undefined}>
       <body>
         <GateAwareFetch />
         <DisclosureMotion />
