@@ -11,20 +11,20 @@ const { CompactTradeList, CompactTradeRow, useTradeVisibility } = await import("
 
 type Row = Readonly<{ position: string; usd: string }>;
 
-function Trades({ rows }: Readonly<{ rows: readonly Row[] }>) {
+function Trades({ rows, availableRows }: Readonly<{ rows: readonly Row[]; availableRows?: readonly Row[] }>) {
   const filter = useState(true);
-  const visibility = useTradeVisibility(rows, undefined, (row: Row, floor: Exact) => compareExact(exactDecimal(row.usd)!, floor) < 0, filter);
+  const visibility = useTradeVisibility(rows, availableRows, (row: Row, floor: Exact) => compareExact(exactDecimal(row.usd)!, floor) < 0, filter);
   return <CompactTradeList visibility={visibility}>{(row, state) => (
     <CompactTradeRow key={row.position} side="buy" trader="trader" profile={null} timestampMs={0} tokens={row.usd} quote={null} digest={null} explorer={null} {...state} />
   )}</CompactTradeList>;
 }
 
-async function render(t: test.TestContext, rows: readonly Row[]) {
+async function render(t: test.TestContext, rows: readonly Row[], availableRows?: readonly Row[]) {
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  await act(async () => root.render(<Trades rows={rows} />));
+  await act(async () => root.render(<Trades rows={rows} availableRows={availableRows} />));
   return container;
 }
 
@@ -46,4 +46,15 @@ test("tiny trades the list never shows leave the plain empty state, with nothing
   const container = await render(t, [{ position: "1", usd: "0.000001" }]);
   assert.match(container.textContent ?? "", /No trades match this filter/);
   assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Show small trades"), false);
+});
+
+test("small trades further back in the read still count: the list offers them, not an empty filter", async (t) => {
+  // The newest row is tiny (never shown); an older $0.21 buy sits in the rest of the read.
+  const tiny = { position: "2", usd: "0.000001" };
+  const container = await render(t, [tiny], [tiny, { position: "1", usd: "0.21" }]);
+  assert.match(container.textContent ?? "", /These trades are all under \$1/);
+  const show = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show small trades");
+  assert.ok(show);
+  await act(async () => show.click());
+  assert.equal(container.querySelectorAll("li").length, 1);
 });

@@ -30,7 +30,7 @@ import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
+import { OnlySmallTrades, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
 import { isHomeTradeUnderDollar, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
 import { SMALL_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -458,15 +458,16 @@ function RecentTrades({ events, coin, nowMs, noteId, empty, filter: [hideSmallTr
   onlySmall: boolean;
 }>) {
   const [limit, setLimit] = useState(12);
+  const filterSwitch = useRef<HTMLButtonElement>(null);
   // Filtered, a window of only small trades still shows the switch, so they are one tap away.
   if (events.length === 0 && !(hideSmallTrades && onlySmall)) return empty;
   const floor = tradeFloor(hideSmallTrades);
   const visibleEvents = events.filter(({ event }) => !isHomeTradeUnderDollar(event.quote, floor));
   return (
     <>
-      <SmallTradeSwitch checked={hideSmallTrades} onCheckedChange={setHideSmallTrades} />
+      <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={setHideSmallTrades} />
       {visibleEvents.length === 0 ? (
-        <PanelEmptyState title="No trades match this filter" />
+        hideSmallTrades ? <OnlySmallTrades filter={filterSwitch} onShow={() => setHideSmallTrades(false)} /> : <PanelEmptyState title="No trades match this filter" />
       ) : (
         <div>
           <div className={styles.tradeTableHead} aria-hidden="true"><span>Trader</span><span>Side</span><span>Value</span><span>Age</span></div>

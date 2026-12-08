@@ -7,7 +7,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { Button, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -21,7 +21,7 @@ import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
-import { SmallTradeSwitch } from "./SmallTradeSwitch";
+import { OnlySmallTrades, SmallTradeSwitch } from "./SmallTradeSwitch";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "./TraderWallet";
@@ -86,12 +86,14 @@ export type TradeRowState = Readonly<{
 /**
  * `isUnder(row, floor)`: the row is a trade proven under `floor` dollars. Tiny trades never show; with
  * the "Hide trades under $1" switch on (its state owned by whoever reads the rows), dust does not either.
+ * `traded`: the read says the window has trades its rows left out (a server that drops dust with the switch on).
  */
 export function useTradeVisibility<Row extends { position: string }>(
   rows: readonly Row[],
   availableRows: readonly Row[] | undefined,
   isUnder: (row: Row, floor: Exact) => boolean,
   [hideSmallTrades, setHideSmallTrades]: readonly [boolean, (hide: boolean) => void],
+  traded = false,
 ) {
   const [heldRows, setHeldRows] = useState<readonly Row[] | null>(null);
   const floor = tradeFloor(hideSmallTrades);
@@ -103,7 +105,8 @@ export function useTradeVisibility<Row extends { position: string }>(
   return {
     rows: visibleRows,
     /** The switch hides every loaded trade: the list has trades, all of them under $1. */
-    onlySmall: hideSmallTrades && visibleRows.length === 0 && (availableRows ?? rows).some((row) => !isUnder(row, tradeFloor(false))),
+    onlySmall: hideSmallTrades && visibleRows.length === 0 &&
+      (traded || filteredTrades(rows, availableRows, (row) => isUnder(row, tradeFloor(false))).length > 0),
     held: heldRows !== null,
     holdRows,
     hideSmallTrades,
@@ -169,11 +172,7 @@ export function CompactTradeList<Row extends { position: string }>({
         </div>
       </TradeInspectContext>
     ) : onlySmall
-      ? <EmptyState compact title="These trades are all under $1" action={<Button size="sm" onClick={() => {
-        // The button leaves with the empty state; focus stays on the filter it just turned off.
-        filterSwitch.current?.focus();
-        changeFilter(false);
-      }}>Show small trades</Button>} />
+      ? <OnlySmallTrades filter={filterSwitch} onShow={() => changeFilter(false)} />
       : <EmptyState compact title="No trades match this filter" />}
   </>;
 }

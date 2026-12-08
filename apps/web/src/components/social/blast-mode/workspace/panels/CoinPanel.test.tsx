@@ -1542,7 +1542,8 @@ test("with trades under $1 hidden, a burst of dust cannot empty Trades: the read
     root = createRoot(document.getElementById("mount")!);
     await act(async () => root.render(<Subject />));
     assert.equal(rows().length, 0);
-    assert.match(document.querySelector('[role="tabpanel"]')!.textContent!, /No trades match this filter/);
+    assert.match(document.querySelector('[role="tabpanel"]')!.textContent!, /These trades are all under \$1/);
+    assert.ok([...document.querySelectorAll('[role="tabpanel"] button')].some((button) => button.textContent === "Show small trades"));
     assert.doesNotMatch(document.querySelector('[role="tabpanel"]')!.textContent!, /No recorded trades/);
     assert.ok(filter());
   } finally {

@@ -217,7 +217,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.equal(reads.at(-1), `${filteredPath}&at=104`, "the history read asks for trades of a dollar or more, pinned to the newest one shown");
-    assert.match(panel() ?? "", /No trades match this filter/, "a window of only small trades keeps the switch");
+    assert.match(panel() ?? "", /These trades are all under \$1/, "a window of only small trades keeps the switch and says why");
     // A burst of dust neither takes the list nor costs a read.
     const readsBeforeDust = reads.length;
     now += 6_000;
@@ -228,7 +228,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.equal(reads.length, readsBeforeDust, "a dust trade's hint asks for no read");
-    assert.match(panel() ?? "", /No trades match this filter/);
+    assert.match(panel() ?? "", /These trades are all under \$1/);
     const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
     assert.ok(filter);
     await act(async () => filter.click());
