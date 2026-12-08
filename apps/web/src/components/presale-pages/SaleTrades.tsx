@@ -252,8 +252,10 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
     };
   }, [client, coinType, key, presaleId, refetch]);
 
-  // `failed`: this read has failed before, so its controls are already on screen and a re-read waits under them.
-  const failed = errorUpdateCount > 0;
+  // `failed`: this read failed since the page opened, so its controls are already on screen and a re-read waits
+  // under them. Failures cached from an earlier visit do not count: a return still opens on the full skeleton.
+  const [errorsAtOpen] = useState(errorUpdateCount);
+  const failed = errorUpdateCount > errorsAtOpen;
   return useMemo(() => ({ data, error, failed, isPending, isPlaceholderData, refetch, key }), [data, error, failed, isPending, isPlaceholderData, refetch, key]);
 }
 
