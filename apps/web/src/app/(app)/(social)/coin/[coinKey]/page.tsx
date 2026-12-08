@@ -27,6 +27,7 @@ import { coinTradeActions } from "#web/components/launchpad/trade/coin-trade-slo
 import { CoinThesesSlot } from "#web/components/launchpad/theses/CoinThesesSlot.tsx";
 import { serverTradeAvailability, serverOpeningAvailability } from "#web/components/launchpad/trade/server-availability.ts";
 import { webConfig } from "#web/lib/server-config.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { refreshIntervalMs } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { parseCoinRouteKey, readCoinRoute } from "#web/modules/launchpad-coin/read.ts";
@@ -120,9 +121,30 @@ async function readEntryChart(
   return { controls: wide.initialControls, snapshot: wider };
 }
 
+function observeDevCoinEntry(
+  headers: Pick<Headers, "get">,
+  timing: Readonly<{ canonicalWaitMs: number; setupMs: number; quoteMs: number; shellReadWaitMs: number; quoteSeeded: boolean }>,
+  chart: ReturnType<typeof chartWithAllInterval>,
+  chartRead: Promise<{ entry: Awaited<ReturnType<typeof readEntryChart>> | undefined; chartMs: number }> | undefined,
+) {
+  if (headers.get("host") !== "dev.blast.fun" || !webConfig().canonicalDev) return;
+
+  const request = headers.get("rsc") === "1" ? "rsc" : "document";
+  void (chartRead ?? Promise.resolve(null)).then((history) => {
+    const entry = history?.entry;
+    observeMetric("launchpad.coin_entry", {
+      ...timing, request, chartMs: history?.chartMs ?? null,
+      chartSeeded: entry?.snapshot.pools.some(([, { section }]) => section.state === "available" || section.state === "empty") ?? false,
+      chartWidened: entry !== undefined && typeof chart !== "string" && entry.controls.range !== chart.initialControls.range,
+    });
+  });
+}
+
 // Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
 export default async function CoinPage({ params, searchParams }: { params: Params; searchParams?: SearchParams }) {
+  const started = performance.now();
   const resolved = await resolveCoinPage(params);
+  const canonicalWaitMs = Math.round(performance.now() - started);
   if (resolved.kind === "not-found") notFound();
   if (resolved.kind === "presale") {
     const query = new URLSearchParams();
@@ -133,7 +155,7 @@ export default async function CoinPage({ params, searchParams }: { params: Param
     redirect(presalePath(resolved.presaleId) + suffix);
   }
   if (resolved.kind === "generic") return renderGenericCoin(resolved, searchParams);
-  return renderLaunchCoin((await params).coinKey, resolved.launchId, resolved.transfer, searchParams);
+  return renderLaunchCoin((await params).coinKey, resolved.launchId, resolved.transfer, searchParams, { started, canonicalWaitMs });
 }
 
 async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string; symbol: string }>, searchParams?: SearchParams) {
@@ -167,7 +189,8 @@ async function renderLaunchCoin(
   coinKey: string,
   launchId: string,
   { read, browserMarket, explorer, details, verifiedTeam }: CoinPageTransfer,
-  searchParams?: SearchParams,
+  searchParams: SearchParams | undefined,
+  timing: Readonly<{ started: number; canonicalWaitMs: number }>,
 ) {
   if (read.kind === "not-found") notFound();
   const { page } = read;
@@ -211,14 +234,27 @@ async function renderLaunchCoin(
     chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, savedControls);
   const chart = chartFor(chartQuery);
   // A quiet chart may check one wider range while the rest of the screen streams.
-  const initialChart = market && typeof chart !== "string"
+  const chartStarted = performance.now();
+  const chartRead = market && typeof chart !== "string"
     ? readEntryChart(chart, chartFor, chartQuery, market).catch(() => undefined)
+        .then((entry) => ({ entry, chartMs: Math.round(performance.now() - chartStarted) }))
     : undefined;
+  const initialChart = chartRead?.then(({ entry }) => entry);
   const initialActivity = market
     ? readActivityPage(launchId, listStart(launchId, anchor), market).catch(() => undefined)
     : undefined;
   // Keep the shared USD rate seeded for the price headline and chart; each market slot streams on its own.
+  const quoteStarted = performance.now();
   const quoteRate = market ? await initialQuoteRate(identity.quoteType, new Headers(requestHeaders)) : null;
+  if (market) {
+    observeDevCoinEntry(requestHeaders, {
+      canonicalWaitMs: timing.canonicalWaitMs,
+      setupMs: Math.round(chartStarted - timing.started) - timing.canonicalWaitMs,
+      quoteMs: Math.round(performance.now() - quoteStarted),
+      shellReadWaitMs: Math.round(performance.now() - timing.started),
+      quoteSeeded: quoteRate !== null,
+    }, chart, chartRead);
+  }
   const slots = coinTerminalSlots(page, actions, browserMarket, {
     chartControls: typeof chart === "string" ? requestedControls : chart.initialControls, initialChart, initialActivity, activity: { explorer, anchor }, theses: THESES, quoteLabel: "", compact: true,
   });
