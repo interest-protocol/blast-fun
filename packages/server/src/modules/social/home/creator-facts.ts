@@ -25,7 +25,7 @@ export type CreatorRow = Readonly<{
 const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
     CASE WHEN a.profile_id IS NULL THEN a.x_subject ELSE p.x_subject END AS x_subject
   FROM social_accounts a LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
-  WHERE a.account_id = ANY($1::uuid[])`;
+  WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL`;
 
 /** At most this many of a creator's launches are counted (ours: a bound on one wallet's work). */
 export const CREATOR_LAUNCHES_SCAN = 1_000;

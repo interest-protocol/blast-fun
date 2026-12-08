@@ -5,7 +5,7 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { configuredRedis } from "@blast/core/lib/redis.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
+import { namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 
 /**
@@ -44,8 +44,8 @@ type ProState = {
   /** The last set read or written, and when this process last asked the store. */
   held: ProSet | null;
   checkedMs: number;
-  /** The held set's wallets (address → account), resolved once per set. */
-  wallets?: Readonly<{ takenMs: number; value: Promise<ReadonlyMap<string, string>> }>;
+  /** The held set's public wallets (address → account), read again at most every `PRO_SET_RECHECK_MS`. */
+  wallets?: Readonly<{ takenMs: number; readMs: number; value: Promise<ReadonlyMap<string, string>> }>;
 };
 
 function redisStore(): ProSetStore {
@@ -118,7 +118,8 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
   }
 }
 
-const PRO_WALLETS_SQL = addressesOfAccountsSql("$1::uuid[]");
+/** The set's wallets whose owner is public and sharing now, so an account that goes private stops counting within a minute. */
+const PRO_WALLETS_SQL = namedWalletsSql("named_owner.account_id = ANY($1::uuid[])");
 const PRO_HOLDINGS_SQL = `SELECT cb.coin_type, cb.owner FROM chain_read_v1.coin_balances cb
   WHERE cb.coin_type = ANY($1::text[]) AND cb.owner = ANY($2::text[]) AND cb.balance > 0`;
 assertChainReadThroughViews(PRO_HOLDINGS_SQL);
@@ -133,10 +134,10 @@ export async function readProTraders(db: ReadableDatabase, coinTypes: readonly s
   if (!set) return null;
   if (coinTypes.length === 0) return new Map();
   const held = state();
-  if (held.wallets?.takenMs !== set.takenMs) {
+  if (held.wallets?.takenMs !== set.takenMs || nowMs - held.wallets.readMs >= PRO_SET_RECHECK_MS) {
     const value = db.read<{ account_id: string; address: string }>(PRO_WALLETS_SQL, [set.accountIds])
       .then(({ rows }) => new Map(rows.map((row) => [row.address, String(row.account_id)])));
-    held.wallets = { takenMs: set.takenMs, value };
+    held.wallets = { takenMs: set.takenMs, readMs: nowMs, value };
     // A failed wallet read is not kept: the next page tries again.
     value.catch(() => { if (held.wallets?.value === value) held.wallets = undefined; });
   }

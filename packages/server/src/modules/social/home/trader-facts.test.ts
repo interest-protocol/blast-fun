@@ -72,6 +72,21 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   await cache.settled();
   assert.equal(calls.length, 5);
   assert.deepEqual([...cache.read(["1", "4"])], [["1", 10], ["4", 40]]);
+  // An id asked for again while its request is in flight is sent once.
+  const sent: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const once = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => nowMs, fetch: async (url) => {
+    const ids = new URL(url).searchParams.get("ids")!.split(",");
+    sent.push(...ids);
+    await gate;
+    return Response.json({ data: ids.map((id) => ({ id, public_metrics: { followers_count: 1 } })) });
+  } });
+  once.read(["7"]);
+  once.read(["7"]);
+  release();
+  await once.settled();
+  assert.deepEqual(sent, ["7"]);
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 
@@ -104,7 +119,9 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   walletsFail = false;
   assert.deepEqual([...(await readProTraders(db, ["A", "B", "C"], 2))!], [["A", 2], ["B", 1]], "a failed wallet read is tried again");
   await readProTraders(db, ["A"], 3);
-  assert.equal(walletReads, 2, "wallets resolve once per set");
+  assert.equal(walletReads, 2, "wallets are read once a minute, not per page");
+  await readProTraders(db, ["A"], 3 + PRO_SET_RECHECK_MS);
+  assert.equal(walletReads, 3, "a minute on, wallets are read again, so an account gone private stops counting");
 
   // A day on, the next leaderboard serve replaces it; a set two days old is dropped.
   await noteLeaderboard([acct(2)], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS);

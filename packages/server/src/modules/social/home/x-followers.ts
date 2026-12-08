@@ -77,13 +77,23 @@ export function createXFollowerCache(options: Readonly<{
     }
   }
 
+  /** An id queued again while its request was in flight is fresh by now: drop it, so it is not sent twice. */
+  function dropFresh(): void {
+    for (const id of queued) {
+      const entry = entries.get(id);
+      if (entry && now() - entry.readMs < X_FOLLOWERS_FRESH_MS) queued.delete(id);
+    }
+  }
+
   async function refresh(): Promise<void> {
     while (queued.size > 0 && now() >= retryAfterMs) {
       const today = new Date(now()).toISOString().slice(0, 10);
       if (today !== day) { day = today; spent = 0; }
       const room = Math.min(X_USERS_PER_REQUEST, options.dailyLookups - spent);
       if (room <= 0) return;
+      dropFresh();
       const ids = [...queued].slice(0, room);
+      if (ids.length === 0) return;
       for (const id of ids) queued.delete(id);
       spent += ids.length;
       if (!(await send(ids))) {
