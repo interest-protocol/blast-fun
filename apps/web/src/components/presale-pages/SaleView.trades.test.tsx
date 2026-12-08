@@ -422,6 +422,8 @@ test("an automatic re-read after a failed first read keeps the switch", async (t
   fail = false;
   // A freshness hint (or a focus refetch) reads again without the trader touching anything.
   await act(async () => { void sale.client.refetchQueries(); });
+  // Wait for the re-read's own view: the failure view also shows the switch.
+  await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
   assert.ok(sale.filter(), "the switch stays while the read runs again");
   release();
   await sale.settle();
