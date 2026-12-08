@@ -6,7 +6,7 @@ import { socialHomePath, withHomeDiscoverDetails, HOME_DEFAULT_QUERY } from "@bl
 
 const fixture = "blast.test.appHomeRequest";
 type Mode = "missing" | "legacy" | "fail" | "hang";
-const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, mode: "missing" as Mode };
+const state = { requests: [] as string[], metrics: [] as unknown[], cookie: undefined as string | undefined, legacyBoard: false, publisher: false, mode: "missing" as Mode };
 
 function localModule(source: string) {
   return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(source)}` };
@@ -30,7 +30,7 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
         return localModule("export async function connection() {}");
       }
       if (specifier === "#web/lib/server-config.ts" && context.parentURL?.endsWith("/social-reads.ts")) {
-        return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard }; }`);
+        return localModule(`export function webConfig() { return { legacyDevHomeBoard: ${at}.legacyBoard, relay: { devHomeBoard: ${at}.publisher } }; }`);
       }
       if (specifier === "#web/lib/launch-flags.server.ts") {
         return localModule("export async function requestLaunchFlags() { return { trading: true }; }");
@@ -67,8 +67,14 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     state.legacyBoard = true;
     await Home();
     assert.deepEqual(state.requests.splice(0), ["/api/app/home?window=24h"], "Dev's current backend supports the base board");
-    state.legacyBoard = false;
+    state.publisher = true;
+    await Home();
+    assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h"], "Dev can try the publisher and go directly to the supported fallback");
     state.mode = "missing";
+    await Home();
+    assert.deepEqual(state.requests.splice(0), [newest], "the publisher's request shape comes first while configured");
+    state.publisher = false;
+    state.legacyBoard = false;
 
     state.cookie = saved({ window: "5m", view: "grid" });
     const grid = await Home();
