@@ -52,6 +52,8 @@ function setup() {
   const timers: { run: () => void; ms: number; at: number }[] = [];
   let now = 0;
   let visible = true;
+  let online = true;
+  const network = new Set<() => void>();
   const visibility = new Set<() => void>();
   const onVisibilityChange = (listener: () => void) => {
     visibility.add(listener);
@@ -63,6 +65,11 @@ function setup() {
     schedule,
     defer: queueMicrotask, random: () => 0, visible: () => visible,
     onVisibilityChange,
+    online: () => online,
+    onNetworkChange: (listener: () => void) => {
+      network.add(listener);
+      return () => { network.delete(listener); };
+    },
   });
   const fire = (ms: number) => { const timer = timers.find((entry) => entry.ms === ms)!; assert.ok(timer, `a ${ms} ms timer is pending`); timers.splice(timers.indexOf(timer), 1); timer.run(); };
   /** Moves the fake clock on, running each timer that falls due, in order. */
@@ -81,7 +88,11 @@ function setup() {
     visible = value;
     for (const listener of [...visibility]) listener();
   };
-  return { hub, sources, timers, fire, advance, setVisible, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
+  const setOnline = (value: boolean) => {
+    online = value;
+    for (const listener of network) listener();
+  };
+  return { hub, sources, timers, fire, advance, setVisible, setOnline, onVisibilityChange, schedule, visible: () => visible, now: () => now, source: () => sources.at(-1)!, listening: () => visibility.size > 0 };
 }
 
 function watcher(pools: string[] = [CURVE]) {
@@ -755,7 +766,7 @@ test("hint clients wait for the market hello across a pool change and a long hid
   hints.onclose = () => { disconnected++; };
   s.setVisible(false);
   s.fire(HIDDEN_GRACE_MS);
-  assert.equal(disconnected, 1, "the paused stream's hint clients reconnect and catch up");
+  assert.equal(disconnected, 0, "the hint client waits on the same carrier for its new handshake");
   const returning = marketHintTransport("/hints", fallback.create, queueMicrotask);
   await settle();
   s.setVisible(true);
@@ -1440,8 +1451,10 @@ test("a hello without set: true redials for a changed set (an older relay)", asy
 test("a reconnect sends the last applied trade and delivers snapshot recovery in order without repeating it", async () => {
   const s = setup();
   const watched = watcher();
+  const observed: MarketTrade[] = [];
+  s.hub.observe(SUI, { live: () => {}, trade: (frame) => observed.push(frame) });
   const resumes: (true | undefined)[] = [];
-  const sub = s.hub.subscribe({ ...watched, expected, listener: {
+  const sub = s.hub.subscribe({ ...watched, coin: SUI, expected, listener: {
     ...watched.listener,
     fence: (_pool, _checkpoint, detail) => resumes.push(detail.tapeResumed),
   } });
@@ -1458,6 +1471,7 @@ test("a reconnect sends the last applied trade and delivers snapshot recovery in
   s.source().emit("market", trade(13));
   s.source().emit("market", trade(14));
   assert.deepEqual(watched.trades.map((fill) => fill.checkpoint), [11, 12, 13, 14]);
+  assert.deepEqual(observed.map((fill) => [fill.checkpoint, !!fill.historical]), [[11, false], [12, true], [13, true], [14, false]]);
   assert.deepEqual(resumes, [undefined, true]);
   s.source().emit("error");
   s.advance(RECONNECT_MIN_MS * 2);
@@ -1604,4 +1618,86 @@ test("Discover leaves the existing socket usable when the gateway is older", asy
   assert.deepEqual(source.sets(), []);
   assert.equal(states.at(-1), "unavailable");
   assert.equal(chart.states.at(-1), "live");
+});
+
+test("network restoration opens one socket without waiting out an offline failure loop", () => {
+  const s = setup();
+  const chart = watcher();
+  s.hub.subscribe({ pools: chart.pools, expected, listener: chart.listener });
+  s.source().hello();
+  s.source().fence(10);
+  s.source().emit("market", trade(11));
+  const old = s.source();
+  s.setOnline(false);
+  old.emit("error");
+  s.advance(69_000);
+  assert.equal(s.sources.length, 1, "no ticket attempts while offline");
+  s.setOnline(true);
+  s.setOnline(true);
+  assert.equal(s.sources.length, 2);
+  assert.notEqual(chart.states.at(-1), "live", "network access does not fence the pool");
+  assert.equal(new URL(s.source().url, "https://blast.test").searchParams.get("resume"), CURVE + "~11:1:0:2");
+  s.source().hello();
+  s.source().fence(12);
+  assert.equal(chart.states.at(-1), "live");
+});
+
+test("an auxiliary subscription needs its admitted topic and its own reader baseline", async () => {
+  const sale = `0x${"77".repeat(32)}`;
+  const s = setup();
+  const prices = watcher([]);
+  const presale = watcher([]);
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: prices.listener });
+  s.hub.subscribe({ pools: [], presale: sale, expected: null, listener: presale.listener });
+  await settle();
+  const socket = s.source();
+  socket.hello();
+  assert.notEqual(prices.states.at(-1), "live", "a hello has no usable price");
+  if (socket.sets().length) socket.answer();
+  assert.notEqual(presale.states.at(-1), "live", "admission alone has no sale fence");
+  const price = { coin_type: SUI, as_of_ms: NOW, usd_price: "2" };
+  socket.emit("prices", { checkpoint: 20, prices: [price] });
+  socket.emit("hint", { type: "pong", presale_checkpoint: 20 });
+  assert.deepEqual([prices.states.at(-1), presale.states.at(-1)], ["live", "live"]);
+  socket.emit("status", { state: "recovering" });
+  assert.equal(presale.states.at(-1), "recovering");
+  socket.emit("prices", { checkpoint: 21, prices: [{ ...price, as_of_ms: NOW + 1 }] });
+  assert.equal(prices.states.at(-1), "live", "the separate display-price reader is healthy");
+  socket.emit("status", { state: "fresh" });
+  assert.notEqual(presale.states.at(-1), "live", "the old sale fence expired");
+  socket.emit("hint", { type: "pong", presale_checkpoint: 21 });
+  assert.equal(presale.states.at(-1), "live");
+  socket.emit("price_status", { ready: [] });
+  assert.equal(prices.states.at(-1), "recovering");
+  assert.equal(presale.states.at(-1), "live");
+  socket.emit("price_status", { ready: [SUI] });
+  assert.equal(prices.states.at(-1), "live");
+});
+
+test("a sale admitted while the reader lags can take the next trade when the same reader advances", async () => {
+  const s = setup();
+  const sale = `0x${"77".repeat(32)}`;
+  s.hub.subscribe({ pools: [CURVE], expected, listener: watcher().listener });
+  const socket = s.source();
+  socket.hello();
+  socket.emit("status", { state: "stale" });
+  const states: MarketStreamState[] = [];
+  const fences: (number | null)[] = [];
+  const trades: string[] = [];
+  s.hub.subscribe({ pools: [], presale: sale, expected, listener: {
+    state: (state) => states.push(state),
+    presaleReady: (checkpoint) => fences.push(checkpoint),
+    presale: (frame) => trades.push(frame.cursor),
+  } });
+  await settle();
+  socket.answer();
+  socket.emit("hint", { type: "pong", presale_checkpoint: 20 });
+  assert.notEqual(states.at(-1), "live");
+  assert.ok(!fences.includes(20));
+  socket.emit("status", { state: "fresh" });
+  assert.equal(states.at(-1), "live");
+  assert.equal(fences.at(-1), 20);
+  socket.emit("presale", { type: "presale_pool_swap", presale_id: sale, cursor: "21:0:0:0",
+    timestamp_ms: NOW, coin_atoms: "10", quote_atoms: "2", pool_key: VENUE, side: "buy" });
+  assert.deepEqual(trades, ["21:0:0:0"]);
 });

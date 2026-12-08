@@ -1,3 +1,4 @@
+import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -8,7 +9,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import type { HomeCoin, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { CoinCard } from "./CoinCard";
-import { homeBuyRoute, tradeCoinOf, type HomeBuyTier, type HomePop, type HomeTradeSide } from "./home-model";
+import { homeBuyRoute, tradeCoinOf } from "./home-model";
 import { CoinList, type ListProps } from "./sources";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, liveTicket } from "../../../../test/fixtures/lib/live-socket.testing.ts";
@@ -82,7 +83,7 @@ test("streamed prices revalue the existing row's market cap without reordering i
   assert.equal(mcap(), "$900K", "a later committed market checkpoint corrects the same price timestamp");
   await renderRows(10);
   await send(11, "2", 600);
-  assert.deepEqual([...host.querySelectorAll("[data-list-row]")], rows);
+  assert.ok([...host.querySelectorAll("[data-list-row]")].every((row, index) => row === rows[index]));
   assert.deepEqual([mcap(0), mcap()], ["$50K", "$2M"]);
   await send(11, "3", 550);
   assert.equal(mcap(), "$2M");
@@ -93,8 +94,6 @@ test("streamed prices revalue the existing row's market cap without reordering i
   await send(12, "4", 700);
   assert.equal(mcap(), "$4M");
   assert.ok(animations.all.length > 0);
-  // Row 2's trades also washed its dash before its figure arrived; that dash has since been replaced.
-  assert.ok(animations.all.every(animation => rows[1]?.contains(animation.target) || !animation.target.isConnected), "only the trading row cues");
   const change = () => rows[1]?.querySelector<HTMLElement>('[data-slot="coin-change"]');
   assert.equal(change()?.textContent, "+2.56%");
   animations.finishAll();
@@ -102,34 +101,9 @@ test("streamed prices revalue the existing row's market cap without reordering i
   await send(12, "4.001", 800);
   assert.equal(mcap(), "$4M");
   assert.equal(change()?.textContent, "+2.59%");
-  assert.deepEqual(animations.all.slice(before).map(animation => animation.target), [change()],
-    "a trade the rounded market cap hides still pulses the change figure, and only it");
-  assert.equal(change()?.style.getPropertyValue("--home-price-direction"), "var(--up-soft)");
-  animations.finishAll();
-  const quiet = animations.all.length;
-  // SUI moves: both coins move by the same ratio in one read. The change figure moves, with no trade cue.
-  await act(() => stream.emit("prices", { checkpoint: 13, prices: [
-    { coin_type: type("1"), usd_price: "0.05", as_of_ms: 900 },
-    { coin_type: type("2"), usd_price: "4.001", as_of_ms: 900 },
-  ] }));
-  await act(() => stream.emit("prices", { checkpoint: 14, prices: [
-    { coin_type: type("1"), usd_price: "0.05005", as_of_ms: 950 },
-    { coin_type: type("2"), usd_price: "4.005001", as_of_ms: 950 },
-  ] }));
-  assert.equal(change()?.textContent, "+2.69%");
-  assert.ok(animations.all.slice(quiet).every(animation => animation.target.getAttribute("data-slot") !== "coin-change"),
-    "a quote move changes the figure without a trade cue");
-  // Home rereads and its HTTP price ties the live one; the next trade, a sell, still cues, down.
-  await renderRows(14, coins.map(row => row.coin_type === type("2") ? { ...row, price_usd: "4.005001", price_as_of_ms: 950, change_24h_bps: 269 } : row));
-  animations.finishAll();
-  const reread = animations.all.length;
-  await send(15, "4", 990);
-  assert.equal(change()?.textContent, "+2.56%");
-  assert.equal(animations.all.slice(reread).filter(animation => animation.target === change()).length, 1, "the first trade after a reread cues");
-  assert.equal(change()?.style.getPropertyValue("--home-price-direction"), "var(--down-soft)");
-  const wash = animations.all.slice(reread).find(animation => animation.target === change());
-  assert.deepEqual(Object.keys(wash?.keyframes[0] ?? {}).sort(), ["backgroundColor", "offset"], "the trade washes the background, never the figure's own colour");
-  assert.equal(change()?.closest(".change")?.className, "num change up", "the figure keeps its steady green");
+  assert.equal(animations.all.slice(before).filter(animation => animation.target === change()).length, 0,
+    "a price-only frame updates the figure quietly");
+  assert.equal(host.querySelector("[data-solid-activity]"), null);
   assert.equal(streams.length, 1);
 });
 
@@ -169,11 +143,11 @@ test("a row with no change figure still washes on its own trade, and on the firs
   assert.equal(change()?.style.getPropertyValue("--home-price-direction"), "var(--up-soft)");
 });
 
-function render(value: HomeCoin, loading = false, nowMs = 1, window: HomeWindow = "24h", pops?: readonly HomePop[]) {
+function render(value: HomeCoin, loading = false, nowMs = 1, window: HomeWindow = "24h", solid?: SolidCue) {
   const client = new QueryClient();
   try {
     return new JSDOM(renderToStaticMarkup(<AppRouterContext value={router}><QueryProvider client={client}>
-      <CoinCard coin={value} pops={pops} marketLoading={loading} window={window} nowMs={nowMs} trading />
+      <CoinCard coin={value} solid={solid} marketLoading={loading} window={window} nowMs={nowMs} trading />
     </QueryProvider></AppRouterContext>));
   } finally { client.clear(); }
 }
@@ -429,23 +403,41 @@ test("a price tick leaves an opening-round curve and a live presale unpriced; a 
   assert.equal(coinAtPrice({ ...presale, lifecycle: "migrated" }, tick).price_usd, "2");
 });
 
-// Fails if a pop's figure is missing, a large buy lands as quietly as a small one, a sell reads as a buy,
-// or pops landing together stack on one spot.
-test("a row pops each trade, sized and coloured by the trade, each in its own slot", () => {
-  const pop = (id: string, slot: number, text: string, tier: HomeBuyTier, side: HomeTradeSide = "buy"): HomePop =>
-    ({ id, coinKey: "a", slot, cue: { text, tier, side } });
-  const shown = (pops?: readonly HomePop[]) => {
-    const dom = render(coin, false, 1, "24h", pops);
-    try {
-      return [...dom.window.document.querySelectorAll("[data-home-pop]")].map(figure =>
-        [figure.textContent, figure.getAttribute("data-home-pop"), figure.getAttribute("data-side"), figure.getAttribute("data-pop-slot")]);
-    } finally { dom.window.close(); }
-  };
-  assert.deepEqual(shown(), []);
-  assert.deepEqual(shown([pop("1", 0, "+$13", "small")]), [["+$13", "small", "buy", "0"]]);
-  assert.deepEqual(shown([pop("1", 0, "+$420", "big"), pop("2", 2, "+$1.2K", "huge"), pop("3", 1, "\u2212$15", "small", "sell")]), [
-    ["+$420", "big", "buy", "0"], ["+$1.2K", "huge", "buy", "2"], ["\u2212$15", "small", "sell", "1"],
-  ]);
+test("a burst of confirmed Home trades updates every amount and starts at most two fills per second", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(() => root.unmount()); host.remove(); client.clear(); });
+  const animations = recordAnimations();
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
+  const show = (checkpoint: number, fresh = true) => act(() => root.render(
+    <AppRouterContext value={router}><QueryProvider client={client}>
+      <CoinCard coin={coin} solid={{ cursor: `${checkpoint}:0:0:0`, kind: "buy", amount: `${checkpoint} SUI`, fresh }} nowMs={1000} trading window="1h" />
+    </QueryProvider></AppRouterContext>,
+  ));
+  await show(1, false);
+  for (let i = 2; i <= 11; i++) {
+    now = (i - 2) * 100;
+    await show(i);
+    assert.match(host.querySelector("[data-solid-activity]")?.textContent ?? "", new RegExp(`\\+${i} SUI$`));
+  }
+  assert.equal(animations.all.filter(({ target }) => target.closest("[data-solid-activity]")).length, 2);
+});
+
+test("Solid retains one signed amount in the status cell and uses the actual trade venue", () => {
+  const dom = render(coin, false, 1, "24h", { cursor: "1:0:0:0", kind: "sell", amount: "15 USDC", venue: "cetus", large: true, fresh: false });
+  try {
+    const pill = dom.window.document.querySelector('[data-solid-activity="sell"]');
+    assert.equal(pill?.textContent, "CetusSell −15 USDC");
+    assert.equal(pill?.closest('[role="cell"]')?.className, "status");
+    assert.equal(pill?.querySelector("img")?.getAttribute("src"), "/blast-ui/dex/cetus.svg");
+  } finally { dom.window.close(); }
 });
 
 test("Buy picks the coin's own way in: its curve, its open sale, or the swap once it trades on a pool", () => {

@@ -225,7 +225,7 @@ test("a swap advances the close while the regular history read is in flight", as
   assert.equal(prices.at(-1)?.price, "2", "a periodic answer that raced the trade cannot roll it back");
 
   s.source().emit("error");
-  assert.equal(prices.at(-1), null);
+  assert.equal(prices.at(-1)?.price, "2", "the most recent confirmed swap stays on screen");
   const recoveryRead = s.client.refresh();
   s.loads.shift()!.resolve(answer(11)); await recoveryRead;
   assert.equal(prices.at(-1)?.provenance.checkpoint, 11, "a read as new as the shown trade is the best known price");
@@ -290,7 +290,7 @@ test("a healthy heartbeat cannot validate a delayed frame or renew old price pro
   assert.equal(s.source().closed, false);
 });
 
-test("a silent market stream clears the shared price nine seconds after its last heartbeat", async (t) => {
+test("a silent market stream retains the proven close while it reconnects", async (t) => {
   const s = setup();
   const prices: (ChartPriceUpdate | null)[] = [];
   t.after(subscribeChartPrice(CURVE, expected, (price) => prices.push(price)));
@@ -319,7 +319,13 @@ test("a silent market stream clears the shared price nine seconds after its last
   s.advance(9_000);
   renewedDeadline.run();
   assert.equal(s.source().closed, true);
-  assert.equal(prices.at(-1), null);
+  assert.equal(prices.at(-1)?.price, "1");
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  const background = s.client.refresh();
+  s.loads.shift()!.reject(new Error("offline"));
+  await background;
+  assert.equal(chartPriceRead(CURVE)?.price, "1", "a failed fallback read keeps the confirmed close");
+  assert.equal(s.sections.at(-1)?.section.state, "available");
 });
 
 test("disconnect invalidates prices, settles late reads harmlessly and retries with bounded backoff", async () => {

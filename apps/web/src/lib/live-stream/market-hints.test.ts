@@ -172,9 +172,12 @@ test("a market drop and reconnect opens no activity-only socket: the hints wait 
   const hints = marketHintTransport("/hints", fallback.create, queueMicrotask);
   let lost = 0;
   hints.onclose = () => { lost++; };
+  const heldFrames: string[] = [];
+  hints.onmessage = ({ data }) => heldFrames.push(String(data));
   await Promise.resolve();
   carrier.disconnected();
-  assert.equal(lost, 1, "the client learns the stream dropped");
+  assert.deepEqual(heldFrames, [HELLO, PONG, '{"type":"reader_lost"}']);
+  assert.equal(lost, 0, "the carrier owns redial and keeps this listener attached");
   const recovery = marketHintTransport("/hints", fallback.create, queueMicrotask);
   const frames: string[] = [];
   recovery.onmessage = ({ data }) => frames.push(String(data));
@@ -185,7 +188,9 @@ test("a market drop and reconnect opens no activity-only socket: the hints wait 
   carrier.frame(ACTIVITY);
   assert.deepEqual(frames, [HELLO, PONG, ACTIVITY], "the recovered stream carries the hints");
   assert.equal(fallback.opened(), 0, "no activity-only socket at any point");
-  assert.equal(lost, 1);
+  assert.deepEqual(heldFrames.slice(-3), [HELLO, PONG, ACTIVITY], "the first new event reaches the original listener before any delay");
+  assert.equal(lost, 0);
+  hints.close();
   recovery.close();
   carrier.stop();
 });

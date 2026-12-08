@@ -39,10 +39,10 @@ export type LiveSourceDependencies = Readonly<{
 }>;
 
 /** Per tab: shared by every source the tab opens. `offUntil`: no ticket is asked for before this. */
-export type LiveSourceState = { failures: number; offUntil: number; notBefore: number };
+export type LiveSourceState = { failures: number; failedUntil: number; offUntil: number; notBefore: number };
 
 export function liveSourceState(): LiveSourceState {
-  return { failures: 0, offUntil: 0, notBefore: 0 };
+  return { failures: 0, failedUntil: 0, offUntil: 0, notBefore: 0 };
 }
 
 type Listener = (event: { data?: string }) => void;
@@ -82,18 +82,21 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
   const emit = (type: string, event: { data?: string }) => {
     for (const listener of [...listeners.get(type) ?? []]) listener(event);
   };
+  const retryAt = () => Math.max(state.offUntil, state.failedUntil);
   const refuse = () => {
-    if (!closed) emit("refused", { data: String(Math.max(0, state.offUntil - deps.now())) });
+    if (!closed) emit("refused", { data: String(Math.max(0, retryAt() - deps.now())) });
   };
   const fail = (refusedForAddress = false) => {
     if (refusedForAddress || ++state.failures >= LIVE_MAX_FAILURES) {
       state.failures = 0;
-      state.offUntil = deps.now() + spreadWait(LIVE_BACKOFF_MS, deps.random);
+      const until = deps.now() + spreadWait(LIVE_BACKOFF_MS, deps.random);
+      if (refusedForAddress) state.offUntil = until;
+      else state.failedUntil = until;
     }
   };
   const open = async () => {
     cancelWait = null;
-    if (deps.now() < state.offUntil) {
+    if (deps.now() < retryAt()) {
       // The caller adds its listeners after this source returns.
       await Promise.resolve();
       return refuse();
@@ -224,6 +227,23 @@ export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promi
 }
 
 let tabState: LiveSourceState | null = null;
+
+/** A real browser network transition releases transient failures; server refusals keep their deadline. */
+export function onBrowserNetworkChange(listener: () => void): () => void {
+  const changed = () => {
+    if (navigator.onLine && tabState) {
+      tabState.failures = 0;
+      tabState.failedUntil = 0;
+    }
+    listener();
+  };
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
+}
 
 /** A source on the browser's socket. Every source in the tab shares one failure count and wait. */
 export function browserLiveSource(path: string, onSocket?: (socket: ReturnType<typeof browserSocket>) => void): MarketEventSource {

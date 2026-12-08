@@ -188,7 +188,6 @@ test("compact style controls keep one chart and the trade cue above it", async (
         controls={controls}
         request={chartRequest(controls, 1_790_337_660_000)}
         hidden={hidden}
-        updates={null}
         pending={false}
         onControls={() => {}}
         onToggle={() => {}}
@@ -247,7 +246,6 @@ test("one click on an interval button changes the candles; Live has none", async
         controls={controls}
         request={chartRequest(controls, 1_790_341_260_000)}
         hidden={[]}
-        updates={null}
         pending={false}
         onControls={(next) => picked.push(next)}
         onToggle={() => {}}
@@ -290,7 +288,6 @@ test("opening the chart's picker focuses its card, not its first field (focusing
           controls={controls}
           request={chartRequest(controls, 1_790_341_260_000)}
           hidden={[]}
-          updates={null}
           pending={false}
           onControls={() => {}}
           onToggle={() => {}}
@@ -331,7 +328,7 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
     usePublishWalletTrades(noRows, row);
     return null;
   }
-  const render = (updates: string | null, trade: { cursor: string; timestampMs: number; side: "buy"; price: string; quoteAmount: bigint; memeAmount: bigint } | null = null, history: ActivityRow | null = null, graduated?: "traded" | "quiet") => {
+  const render = (trade: { cursor: string; timestampMs: number; side: "buy"; price: string; quoteAmount: bigint; memeAmount: bigint } | null = null, history: ActivityRow | null = null, graduated?: "traded" | "quiet") => {
     const migration = graduated ? {
       cursor: "1:0:0:0", timestampMs: now - (graduated === "quiet" ? 315_000 : 65_000) + 550,
       curvePoolKey: poolKey, venuePoolKey: `cetus:0x${"c3".repeat(32)}`,
@@ -351,7 +348,6 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
       controls={controls}
       request={chartRequest(controls, start)}
       hidden={[]}
-      updates={updates}
       pending={false}
       onControls={() => {}}
       onToggle={() => {}}
@@ -364,20 +360,17 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
   assert.ok(container.querySelector('button[aria-label="Chart range: Live, last 5 minutes"]'));
   assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "Live draws candles too, on every screen");
 
-  await render("Trade updates delayed.");
-  // A refused or dropped socket says so in the chart's head, beside the title, not under the plot.
-  assert.equal(container.querySelector("[data-stream-notice]")?.textContent, "Trade updates delayed.");
-  assert.equal(container.querySelector("[data-stream-notice]")?.previousElementSibling?.tagName, "H2");
-  assert.doesNotMatch(container.textContent ?? "", /Quiet in this range/);
+  assert.equal(container.querySelector("[data-stream-notice]"), null);
+  assert.doesNotMatch(container.textContent ?? "", /Trade updates delayed|Quiet in this range/);
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
-  await render(null, buy);
+  await render(buy);
   assert.match(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent ?? "", /^Buy/);
-  await render(null, buy, { position: "2:0:2:0", checkpoint: 2, timestampMs: now, digest: "newer", kind: "curve_sell",
+  await render(buy, { position: "2:0:2:0", checkpoint: 2, timestampMs: now, digest: "newer", kind: "curve_sell",
     source: "user", actor: null, lifecycle: null, amounts: { quote: 100_000_000n, meme: 1_000_000_000n } });
   assert.equal(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent, "Sell · 0.1\u00a0SUI", "newer history wins the cue");
 
-  await render(null, null, null, "traded");
+  await render(null, null, "traded");
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1, "a graduated coin is one chart");
 });
 

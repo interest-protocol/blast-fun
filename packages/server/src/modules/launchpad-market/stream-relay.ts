@@ -505,7 +505,10 @@ export class MarketStreamRelay {
       client.prices?.stop();
       client.prices = undefined;
     } else if (client.prices) client.prices.update(coins);
-    else client.prices = this.#prices.subscribe(coins, (frame) => this.#send(client, event("prices", frame)));
+    else client.prices = this.#prices.subscribe(coins,
+      (frame) => this.#send(client, event("prices", frame)),
+      (ready) => this.#send(client, event("price_status", { ready })),
+    );
   }
 
   #joinPresale(client: Client, presale: string | null): void {
@@ -583,7 +586,8 @@ export class MarketStreamRelay {
     const missed = this.#missed(topic, topic.resuming ? undefined : cursor);
     if (missed) {
       // The ring holds every frame after the browser's cursor: keep its state, send only what it missed.
-      this.#send(client, event("status", { ...topic.fence, cursor: missed.from, resumed: true }));
+      const replayThrough = missed.frames.at(-1)?.cursor ?? missed.from;
+      this.#send(client, event("status", { ...topic.fence, cursor: missed.from, resumed: true, replay_through: replayThrough }));
       for (const frame of missed.frames) this.#send(client, frame.bytes);
     } else if (topic.resuming && cursor) client.resume.set(pool, cursor);
     else this.#sendTapeFence(client, pool, topic, cursor);
@@ -795,7 +799,7 @@ export class MarketStreamRelay {
     )
       throw new Fatal();
     this.#ready = true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, ...(frame.discovery === true ? { discovery: true } : {}) };
+    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}) };
     this.#hint(this.#hello);
     this.#readyAt = Date.now();
     const fenced = [...this.#topics].filter(([, topic]) => topic.resuming && topic.cursor);
@@ -967,7 +971,7 @@ export class MarketStreamRelay {
       if (frame.type === "trade") {
         const trade = object(frame.trade);
         topic.trades = [object(withoutLabels(trade)), ...(topic.trades ?? [])].slice(0, 50);
-        if (topic.cueClients.size) {
+        if (topic.cueClients.size && frame.replayed !== true) {
           this.#tradeCue(pool, topic.cueClients, trade);
         }
       }
@@ -984,6 +988,8 @@ export class MarketStreamRelay {
       cursor: trade.cursor,
       side: trade.side,
       timestamp_ms: trade.timestamp_ms,
+      pool_key: pool,
+      quote_type: trade.quote,
       quote_atoms: trade.quote_amount,
       usd: trade.volume_usd,
     });

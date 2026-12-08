@@ -66,7 +66,6 @@ function render(state: ChartState, hidden: readonly ChartSourceName[] = [], sour
       request={chartRequest(controls, T0 + 12 * MINUTE)}
       hidden={hidden}
       pending={false}
-      updates={null}
       onControls={() => {}}
       onToggle={() => {}}
       onRefresh={() => {}}
@@ -175,7 +174,6 @@ test("the newest-candles note shows only when the page was capped at 2,000 candl
           request={chartRequest(controls, now)}
           hidden={[]}
           pending={false}
-          updates={null}
           onControls={() => {}}
           onToggle={() => {}}
           onRefresh={() => {}}

@@ -266,7 +266,7 @@ test("the browser factory closes the socket while hidden and removes visibility 
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   try {
     Object.defineProperty(globalThis, "document", { value: document, configurable: true });
-    Object.defineProperty(globalThis, "window", { value: { setTimeout, clearTimeout }, configurable: true });
+    Object.defineProperty(globalThis, "window", { value: Object.assign(new EventTarget(), { setTimeout, clearTimeout }), configurable: true });
     Object.defineProperty(globalThis, "WebSocket", { value: WebSocket, configurable: true });
     Object.defineProperty(globalThis, "fetch", { value: async () => Response.json({ url: "wss://live.blast.test/v1/socket", ticket: `t.${"a".repeat(43)}` }), configurable: true });
     const hints = tabActivityHints()!;

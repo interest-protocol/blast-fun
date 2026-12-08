@@ -21,12 +21,13 @@ import { useWatchStar } from "../watchlist/Watchlist";
 import { PresaleMark } from "../post/PostMedia";
 import styles from "./CoinHome.module.css";
 import { homeAnalytics } from "./home-analytics";
-import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomePop, type HomeSaleCells, type HomeStatus } from "./home-model";
+import { homeBuyRoute, homeCoinHref, homeCoinKey, homeSaleCells, homeStatus, marketVolume, quoteHasMark, shareText, tradeCoinOf, type HomeBuyRoute, type HomeSaleCells, type HomeStatus } from "./home-model";
 import { readableUsd } from "#web/lib/market-format.ts";
 import type { HomeTrade } from "./use-home-prices";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { QuoteMark } from "./glyphs";
+import { SolidActivity, type SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 
 export type CoinCardProps = Readonly<{
   coin: HomeCoin;
@@ -34,8 +35,7 @@ export type CoinCardProps = Readonly<{
   livePrice?: DisplayPrice;
   /** This coin's latest own trade on the stream, apart from SUI moves. */
   trade?: HomeTrade | null;
-  /** Trades popping on this coin right now. */
-  pops?: readonly HomePop[];
+  solid?: SolidCue;
   window: HomeWindow;
   nowMs: number;
   /** The trading flag: without it no trade control is drawn. */
@@ -58,7 +58,7 @@ function marketTiming(coin: HomeCoin, marketCap: string | null | undefined, load
  * cell, "—" where a figure is unknown, so the columns line up. The ticker
  * link covers the row; Buy has its own target above the link.
  */
-export function CoinCard({ coin, window, nowMs, trading, watchlist = false, marketLoading = false, livePrice, trade = null, pops }: CoinCardProps) {
+export function CoinCard({ coin, window, nowMs, trading, watchlist = false, marketLoading = false, livePrice, trade = null, solid }: CoinCardProps) {
   const marketCoin = useMemo(() => coinAtPrice(coin, livePrice), [coin, livePrice]);
   const valuationAt = livePrice && !coin.live_inputs ? coin.price_as_of_ms : marketCoin.price_as_of_ms;
   const id = useId();
@@ -71,7 +71,7 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
   return (
     <li className={styles.item} {...marketTiming(coin, marketCoin.mobile_market?.market_cap_usd, marketLoading)} data-lifecycle={coin.lifecycle} data-list-row={homeCoinKey(coin)} role="none">
       <div aria-labelledby={id} className={clsx(styles.row, styles.cols, styles.coinRow)} data-surface="" role="row">
-        <CoinIdentity coin={coin} pops={pops} id={id} nowMs={nowMs} venue={status.venue || filling ? null : coin.venue} />
+        <CoinIdentity coin={coin} id={id} nowMs={nowMs} venue={status.venue || filling ? null : coin.venue} />
         {sale ? <SaleRaised cells={sale} symbol={coin.quote.symbol} /> : <MarketCap amount={marketCoin.mobile_market?.market_cap_usd ?? null} at={valuationAt} loading={marketLoading} nowMs={nowMs} />}
         {/* A sale has no price to move: its cell stays empty rather than a dash. */}
         {sale ? <span className={clsx("num", styles.change)} role="cell" /> : <PriceChange coin={marketCoin} trade={trade} window={window} />}
@@ -80,7 +80,7 @@ export function CoinCard({ coin, window, nowMs, trading, watchlist = false, mark
           <span className="sr-only">{volumeLabel}</span>
         </span>
         {sale ? <SaleBackers count={sale.kind === "raise" ? sale.backers : 0} /> : <HoldersCell coin={coin} />}
-        <StatusCell status={status} />
+        <StatusCell status={status} solid={solid} />
         <span className={styles.rowActions} role="cell">
           {route ? <RowBuy coin={coin} route={route} /> : null}
           {watchlist ? <RemoveSavedCoin coin={coin} /> : null}
@@ -168,7 +168,7 @@ function HoldersCell({ coin }: Readonly<{ coin: HomeCoin }>) {
 }
 
 /** The identity: the coin icon, linked symbol, name, age and the venue's logo (its name for assistive technology and on hover) when the Status cell does not name it. */
-function CoinIdentity({ coin, id, nowMs, pops, venue }: Readonly<{ coin: HomeCoin; id: string; nowMs: number; pops?: readonly HomePop[]; venue: string | null }>) {
+function CoinIdentity({ coin, id, nowMs, venue }: Readonly<{ coin: HomeCoin; id: string; nowMs: number; venue: string | null }>) {
   // A sale's venue is where it will list: its logo waits until the coin trades there.
   const shownVenue = venue && (coin.presale_id === null || coin.lifecycle === "migrated") ? venue : null;
   const href = homeCoinHref(coin) ?? coinPagePath(coin.coin_type);
@@ -178,9 +178,6 @@ function CoinIdentity({ coin, id, nowMs, pops, venue }: Readonly<{ coin: HomeCoi
     <span className={styles.ident} role="cell">
       <PresaleMark coinType={coin.coin_type} presaleId={homeCoinKey(coin)} size={44} src={coin.icon_url} />
       <span className={styles.identText}>
-        {pops?.length ? <span aria-hidden="true" className={styles.popAnchor}>
-          {pops.map(pop => <span key={pop.id} className={clsx("num", styles.pop)} data-home-pop={pop.cue.tier} data-side={pop.cue.side} data-pop-slot={pop.slot}>{pop.cue.text}</span>)}
-        </span> : null}
         <span className="coinNamed">
           <Link aria-label={distinct ? `Open ${coin.name} (${coin.symbol})` : `Open ${coin.symbol}`} className={styles.symbol} href={href} id={id} prefetch={false}>
             <NavPending label={`Opening ${coin.symbol}`}>{coin.symbol}</NavPending>
@@ -251,11 +248,14 @@ function changeText(bps: number): string {
 }
 
 /** Where the coin is in its life, in one line: a filling curve or an open sale draws its bar; a coin with no Blast history, its venue. */
-function StatusCell({ status }: Readonly<{ status: HomeStatus }>) {
+function StatusCell({ status, solid }: Readonly<{ status: HomeStatus; solid?: SolidCue }>) {
   return <span className={styles.status} role="cell">
-    {status.venue ? <DexIdentity venue={status.venue} /> : <>
-      {status.fill === undefined ? null : <progress aria-hidden="true" className={styles.fill} max={100} value={status.fill} />}
-      {status.label ? <><span aria-hidden="true" className={styles.statusText}>{status.text}</span><span className="sr-only">{status.label}</span></> : <span className={styles.statusText}>{status.text}</span>}
-    </>}
+    <span className={styles.statusLabel}>
+      {status.venue ? <DexIdentity venue={status.venue} /> : <>
+        {status.fill === undefined ? null : <progress aria-hidden="true" className={styles.fill} max={100} value={status.fill} />}
+        {status.label ? <><span aria-hidden="true" className={styles.statusText}>{status.text}</span><span className="sr-only">{status.label}</span></> : <span className={styles.statusText}>{status.text}</span>}
+      </>}
+    </span>
+    <SolidActivity limitRestarts cue={solid ?? null} />
   </span>;
 }

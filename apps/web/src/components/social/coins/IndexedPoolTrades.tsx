@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useQueries, type QueryClient } from "@tanstack/react-query";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -74,7 +74,7 @@ function useLiveTrades(client: QueryClient, poolKeys: readonly VenuePoolKey[], e
   };
 }
 
-export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: readonly VenuePoolKey[]; units: ActivityUnits }>) {
+export function IndexedPoolTrades({ poolKeys, units, onLatest }: Readonly<{ poolKeys: readonly VenuePoolKey[]; units: ActivityUnits; onLatest?: (row: ActivityRow) => void }>) {
   const { explorer } = useDevicePrefs();
   const [heldRows, setHeldRows] = useState<readonly ActivityRow[] | null>(null);
   const client = useAppQueryClient();
@@ -104,6 +104,9 @@ export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: read
     },
   }, client);
   const rows = heldRows ?? (query.data ? withLiveRows(query.data.rows, streamed) : undefined);
+  const historyHead = query.data?.rows[0];
+  const publish = useEffectEvent((row: ActivityRow) => onLatest?.(row));
+  useEffect(() => { if (historyHead) publish(historyHead); }, [historyHead]);
   if (query.isPending) return <TradeListSkeleton />;
   if (!rows || (query.isError && !rows.length)) {
     return <EmptyState title={UNAVAILABLE} role="alert" action={<Button size="sm" onClick={() => void query.refetch()}>Try again</Button>}>
@@ -111,7 +114,7 @@ export function IndexedPoolTrades({ poolKeys, units }: Readonly<{ poolKeys: read
     </EmptyState>;
   }
   return <>
-    {query.data?.stale || query.isError ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
+    {query.data?.stale ? <p className={styles.note} role="status">Trade updates delayed.</p> : null}
     {rows.length
       ? <TradeList rows={rows.slice(0, RECENT_TRADES_LIMIT)} availableRows={rows}
         units={units} explorer={explorer} next={null} hold={(held) => setHeldRows(held ? rows : null)} />

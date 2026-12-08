@@ -56,7 +56,7 @@ import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/pro
 import { DEPLOYMENT_NETWORKS } from "@blast/core/web/launchpad-read.ts";
 import { MARKET_STREAM_BUDGET, MARKET_STREAM_PATH } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { HELLO_DEADLINE_MS, type MarketEventSource } from "#web/components/launchpad/market-stream-hub.ts";
-import { browserLiveSource } from "#web/lib/live-stream/live-socket-source.ts";
+import { browserLiveSource, onBrowserNetworkChange } from "#web/lib/live-stream/live-socket-source.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { hintOf, type Hint } from "@blast/core/modules/live/hint-frames.ts";
 
@@ -101,6 +101,8 @@ export type ActivityHintsDependencies = Readonly<{
   spreadMs?: number;
   visible: () => boolean;
   /** Installed while subscribed; the browser's visibility owns connection lifetime. */
+  online?: () => boolean;
+  onNetworkChange?: (listener: () => void) => () => void;
   onVisibilityChange?: (listener: () => void) => () => void;
   /** Reports whether surfaces still need hints, including while the transport is suspended or retrying. */
   setDemand?: (needed: boolean) => void;
@@ -121,26 +123,40 @@ function hintKey(frame: Readonly<Record<string, unknown>>): string | null {
 }
 
 /** What of a hint selects reads. */
-type Selected = Pick<FreshnessHint, "presaleId" | "lifecycle" | "coinType" | "catchUp" | "reconnect" | "trade">;
+type Selected = Pick<FreshnessHint, "presaleId" | "lifecycle" | "coinType" | "catchUp" | "reconnect" | "trade" | "commitment">;
+
+function selectedCommitment(hint: Extract<Hint, { type: "activity" }>): Selected {
+  const { activity_id, presale_id, quote_atoms, quote_type, timestamp_ms } = hint;
+  if (!presale_id) return {};
+  if (!quote_atoms || !quote_type || !timestamp_ms) return { presaleId: presale_id };
+  return { presaleId: presale_id, commitment: {
+    presaleId: presale_id, cursor: activity_id, quoteAtoms: quote_atoms, quoteType: quote_type, timestampMs: timestamp_ms,
+  } };
+}
+
+function selectedActivity(hint: Extract<Hint, { type: "activity" }>): Selected {
+  const checkpoint = Number(hint.activity_id.split(":", 1)[0]);
+  if (!hint.kind || !Number.isSafeInteger(checkpoint)) return {};
+  if (hint.kind === "presale_commit") return selectedCommitment(hint);
+  return { trade: {
+    presaleId: hint.presale_id,
+    coinType: hint.coin_type,
+    checkpoint,
+    cursor: hint.activity_id,
+    kind: hint.kind,
+    ...(hint.actor ? { actor: hint.actor } : {}),
+    ...(hint.quote_atoms ? { quoteAtoms: hint.quote_atoms } : {}),
+    ...(hint.quote_type ? { quoteType: hint.quote_type } : {}),
+    ...(hint.usd ? { usd: hint.usd } : {}),
+    ...(hint.timestamp_ms ? { timestampMs: hint.timestamp_ms } : {}),
+    ...(hint.venue ? { venue: hint.venue } : {}),
+  } };
+}
 
 function selectedBy(hint: Hint | null): Selected {
   switch (hint?.type) {
-    case "activity": {
-      const checkpoint = Number(hint.activity_id.split(":", 1)[0]);
-      if (!hint.kind || !Number.isSafeInteger(checkpoint)) return {};
-      return { trade: {
-        presaleId: hint.presale_id,
-        coinType: hint.coin_type,
-        checkpoint,
-        cursor: hint.activity_id,
-        kind: hint.kind,
-        ...(hint.actor ? { actor: hint.actor } : {}),
-        // Home's buy cue (cue only, never data), as `hintOf` bounded them.
-        ...(hint.quote_atoms ? { quoteAtoms: hint.quote_atoms } : {}),
-        ...(hint.quote_type ? { quoteType: hint.quote_type } : {}),
-        ...(hint.usd ? { usd: hint.usd } : {}),
-      } };
-    }
+    case "activity":
+      return selectedActivity(hint);
     case "presale_lifecycle":
       return { presaleId: hint.presale_id, lifecycle: hint.state };
     case "metadata":
@@ -178,6 +194,7 @@ export class ActivityHints {
   /** A socket was live since the first surface subscribed: the next live one is a reconnect. */
   #connected = false;
   #retry: unknown = null;
+  #offNetwork: (() => void) | null = null;
   #offVisibility: (() => void) | null = null;
   #catchUp = false;
   /** The engine refused (not mainnet, no topic) or the browser did: no reconnect until the surfaces start over. */
@@ -217,6 +234,13 @@ export class ActivityHints {
       this.#refused = false;
       this.#deps.setDemand?.(true);
       this.#catchUp = this.#deps.onVisibilityChange !== undefined && !this.#deps.visible();
+      this.#offNetwork = this.#deps.onNetworkChange?.(() => {
+        if (this.#deps.online?.() === false) this.#suspend();
+        else if (!this.#socket && this.#deps.visible()) {
+          this.#suspend();
+          this.#connect();
+        }
+      }) ?? null;
       this.#offVisibility = this.#deps.onVisibilityChange?.(() => this.#visibilityChanged()) ?? null;
       this.#connect();
     }
@@ -244,7 +268,7 @@ export class ActivityHints {
 
   #connect(): void {
     this.#retry = null;
-    if (this.#surfaces.size === 0 || this.#refused || this.#socket !== null || !this.#deps.visible()) return;
+    if (this.#surfaces.size === 0 || this.#refused || this.#socket !== null || !this.#deps.visible() || this.#deps.online?.() === false) return;
     let socket: HintSocket;
     try {
       socket = this.#deps.createSocket(this.#deps.url);
@@ -284,6 +308,10 @@ export class ActivityHints {
     if (typeof frame !== "object" || frame === null || Array.isArray(frame)) return;
     const message = frame as Readonly<Record<string, unknown>>;
     switch (message.type) {
+      case "reader_lost":
+        this.#phase = "hello";
+        this.#connectionChanged();
+        return;
       case "hello":
         return this.#hello(socket, message);
       case "pong":
@@ -341,13 +369,16 @@ export class ActivityHints {
     this.#metric({ event: "hint", kind: String(frame.type) });
     // A malformed hint is still a look; only a well-formed one selects reads.
     const selected = selectedBy(hintOf(frame));
-    if (this.#deps.visible() && this.#hintListeners.size > 0) {
+    if (this.#phase === "live" && this.#deps.visible() && this.#hintListeners.size > 0) {
       const hint: FreshnessHint = Object.freeze({ atMs: this.#deps.now(), cause: "hint", ...selected });
       for (const listener of this.#hintListeners) {
         try { listener(hint); } catch { /* A cue's failure never costs a surface its look. */ }
       }
     }
-    this.#look("hint", selected);
+    // Before admission a scoped read may reconcile, but it cannot turn a recovered row into a fresh arrival.
+    this.#look("hint", this.#phase === "live" ? selected : {
+      ...selected, commitment: undefined, trade: selected.trade && { ...selected.trade, timestampMs: undefined },
+    });
   }
 
   /** Tells every surface to look, through its coalescer. */
@@ -362,7 +393,7 @@ export class ActivityHints {
   /** At most one look per `HINT_GAP_MS`: now if the gap passed, else once at its end. */
   #offer(surface: Surface, hint: FreshnessHint): void {
     // A phase change must reach the query cache even inside an activity burst.
-    if (surface.name === "queries" && hint.presaleId) return this.#tell(surface, hint);
+    if (surface.name === "queries" && hint.lifecycle) return this.#tell(surface, hint);
     // So must a coin's identity change reach every surface: a coalesced look would carry
     // the burst's first hint, and the coin page acts on its own coin's hint alone.
     if (hint.coinType) return this.#tell(surface, hint);
@@ -439,6 +470,8 @@ export class ActivityHints {
   /** The last surface left: no socket, no timer, nothing remembered. */
   #shut(): void {
     this.#deps.setDemand?.(false);
+    this.#offNetwork?.();
+    this.#offNetwork = null;
     this.#offVisibility?.();
     this.#offVisibility = null;
     this.#suspend();
@@ -481,6 +514,13 @@ export function socketHintStream(source: MarketEventSource, schedule: (run: () =
   const socket: HintSocket = { send: () => undefined, close: () => { if (!ended) stop(false); }, onmessage: null, onclose: null };
   expect(HELLO_DEADLINE_MS);
   source.addEventListener("heartbeat", () => expect(MARKET_STREAM_BUDGET.heartbeatTimeoutMs));
+  source.addEventListener("status", ({ data }) => {
+    if (ended || !data) return;
+    try {
+      const status = JSON.parse(data);
+      if (status.state === "recovering" && !status.pool_key) socket.onmessage?.({ data: '{"type":"reader_lost"}' });
+    } catch { /* Only relay reader loss affects the hint handshake. */ }
+  });
   source.addEventListener("hint", (event) => {
     expect(MARKET_STREAM_BUDGET.heartbeatTimeoutMs);
     socket.onmessage?.({ data: event.data });
@@ -508,6 +548,8 @@ function tabClient(createSocket: ActivityHintsDependencies["createSocket"]): Act
     random: Math.random,
     spreadMs: HINT_SPREAD_MS,
     setDemand: setHintDemand,
+    online: () => navigator.onLine,
+    onNetworkChange: onBrowserNetworkChange,
     visible: () => document.visibilityState !== "hidden",
     onVisibilityChange: (listener) => {
       document.addEventListener("visibilitychange", listener);
