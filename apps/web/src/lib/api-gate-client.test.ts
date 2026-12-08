@@ -9,7 +9,7 @@ import { socialPresaleListPageSchema } from "@blast/core/web/contracts/presale-s
 import { fetchSettings } from "../components/social/settings/settings-client.ts";
 
 /**
- * WP3: the browser's side of the API gate (docs/security/bot-protection.md).
+ * WP3: the browser's side of the API gate (see the header of api-gate-client.ts).
  * A `gate_required` 401 triggers one shared `GET /api/gate` and one retry;
  * `credentials: "omit"` on our own API becomes `same-origin`.
  */

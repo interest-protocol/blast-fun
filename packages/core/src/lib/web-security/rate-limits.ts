@@ -41,7 +41,7 @@ export type RateBucket =
 /**
  * Buckets for routes outside the presale and social kits (WP3, bot
  * protection): the gate's re-issue endpoint, the team password, and reads
- * that had no limit. docs/security/bot-protection.md lists each one.
+ * that had no limit. Each bucket's limit is in `DEFAULT_RATE_POLICIES`.
  */
 export const WEB_ROUTE_RATE_BUCKETS = [
   "defillama_read",

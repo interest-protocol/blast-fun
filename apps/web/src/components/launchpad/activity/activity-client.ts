@@ -9,7 +9,7 @@ import type { FlowOutcome, PageOutcome } from "./activity-model";
 /**
  * The Activity destination's reads in the browser, blast-infra's `/v1`
  * answers relayed by this app's `/api/launchpad/market` routes, through the
- * validated client (`browser-activity.ts`):
+ * validated client (this file):
  * the launch's classified activity (the venue pool's swaps after migration
  * included) and the curve summary's windowed flow. A starting, unreachable, lagging-beyond-use or
  * refusing engine is a failed read with its reason, never an empty list.

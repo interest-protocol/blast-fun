@@ -4,10 +4,6 @@ This runbook covers the daily metrics and contract discovery publication
 pipeline. Production metrics need a verified backfill. The current-state TVL
 adapter has a separate
 [upstream TVL PR](https://github.com/DefiLlama/DefiLlama-Adapters/pull/22078).
-The verified upstream requirements, pinned source revisions and accounting evidence are in
-[the research report](../research/2026-10-23-defillama-requirements.md).
-The resolved migration and vault attribution is documented in the
-[follow-up research](../research/2026-10-23-defillama-migration-vault-attribution.md).
 The expanded feed uses methodology `blast-defi-v4`. Backfill it from the verified
 deployment floor before switching consumers to the new feed.
 

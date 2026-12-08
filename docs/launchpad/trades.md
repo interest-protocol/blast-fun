@@ -98,7 +98,7 @@ to Blast APIs or Sui.
 ## Verified Buy outcomes
 
 Each completed Buy is reported to the verified-outcome route
-(`POST /api/launchpad/outcomes`, [telemetry.md](telemetry.md)), which
+(`POST /api/launchpad/outcomes`, `packages/server/src/modules/launchpad-telemetry/outcomes.ts`), which
 verifies it on the configured node and records at most one `buy` outcome per
 completed `Bought`, attributed to the event's sender wallet. The browser never
 asserts who bought. The new-visitor-to-Buy numerator comes from these

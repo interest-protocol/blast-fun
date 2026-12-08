@@ -96,7 +96,8 @@ For changes to grants or ownership, also run the
 | [`@blast/core`](packages/core/package.json) | Shared protocol, persistence and route contracts |
 | [`@blast/server`](packages/server/README.md) | Server workflows, provider integrations and persistence operations |
 
-Each workspace's `package.json` lists its commands. See the
+Each workspace's `package.json` lists its commands. Runbooks, contracts and
+product rules are indexed in [docs](docs/README.md). See the
 [contribution guidance](AGENTS.md) for platform and architecture boundaries and
 the [security policy](SECURITY.md) for reporting vulnerabilities.
 

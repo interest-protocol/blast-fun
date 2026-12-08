@@ -18,9 +18,9 @@ import {
 } from "../../lib/web-security/rate-limits.ts";
 
 /**
- * Rate limits for routes outside the presale and social kits (WP3,
- * docs/security/bot-protection.md): a few lines around a handler that count
- * the attested client address in one or more buckets before it runs.
+ * Rate limits for routes outside the presale and social kits (WP3): a few
+ * lines around a handler that count the attested client address in one or
+ * more buckets before it runs.
  *
  * Two stores:
  *

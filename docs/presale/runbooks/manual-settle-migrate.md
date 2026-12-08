@@ -1,24 +1,12 @@
 # Runbook: manual settle and migrate, and the cancel after the deadline
 
-This runbook is for operators. Use it when the lifecycle relayer ([../lifecycle.md](../lifecycle.md)) cannot settle or migrate a sale. Signs you need it:
-
-- `lifecycle_overdue:<id>`: settle is more than 60 s late;
-- `migrate_blocked:<id>` that does not clear;
-- `deadline_near:<id>`: 24 h left before anyone may cancel the funded sale.
+This runbook is for operators. Use it when `blast-keeper` ([worker contract](../../deploy/workers.md)) cannot settle or migrate a sale. Signs you need it: the sale's `blast_keeper_actions` row (step 0.2) keeps an `error_class` and a growing `attempts` count, or a funded sale nears its `liquidity_deadline_ms` unmigrated.
 
 `settle`, `migrate` and `cancel_unlaunched` are permissionless. Any funded wallet can send them; no capability is needed. Network: mainnet. Never use a worker key for a manual call. Sign with an operator wallet that holds only gas.
 
 ## 0. Look first
 
-1. Read the record:
-
-   ```sql
-   SELECT state, settled_by, migrated_by, settle_digest, migrate_digest, migrate_attempts,
-          blocked_abort, blocked_location, blocked_code, error_class, next_check_at
-   FROM presale_lifecycle_records WHERE network = 'mainnet' AND presale_id = '<id>';
-   ```
-
-2. Read the chain. The chain decides, not the record:
+1. Read the chain. The chain decides, not a database row:
 
    ```ts
    import { PresaleClient } from "@interest-protocol/blast-sdk/presale";
@@ -27,17 +15,8 @@ This runbook is for operators. Use it when the lifecycle relayer ([../lifecycle.
    // sale.lifecycle, sale.endMs, sale.totalCommitments, sale.raiseTarget, sale.liquidityDeadlineMs, sale.migrationWitness
    ```
 
-3. If `settle_digest` or `migrate_digest` is set, look it up on an explorer. **Do not send anything while that transaction may still land.** The relayer's own ledger row (`mission_control_worker_submissions`, `resolved_at IS NULL`) means the same.
-4. Find the cause in the record's `error_class` and `blocked_abort`:
-   - `insufficient-gas`: fund the lifecycle key ([relayer-keys.md](relayer-keys.md)). This is also `blocked_abort` when the gas budget is too small for a migration.
-   - `insufficient-gas` with the sale settled: the key's address balance holds the gas budget but not the Bluefin fee as well. Fund it ([relayer-keys.md](relayer-keys.md)).
-   - `provider-unavailable`: fix the node.
-   - `execution-failed`: a settle simulated but failed on chain. The relayer backs off and settles alone. Look up `settle_digest`.
-   - `blocked_abort`: see section 3.
-
-   A blocked pass is not in the record. Examples are an unreachable node at the identity check, another chain, or an open mainnet release gate. Its reason is in `mission_control_worker_jobs.blocked_reasons` for the job `presale-lifecycle-relay`, and in the role's `worker.config_blocked` log lines, for example `deployment-unavailable` or `release-gate-open`. During such a pass `lifecycle_overdue` still fires, and `job_stalled` follows after 5 minutes.
-
-   Often fixing the cause is enough, and the relayer closes the sale on its next pass. Use the manual path only when the relayer cannot.
+2. Read the keeper's row: `SELECT fingerprint, attempts, latest_digest, error_class, next_check_at FROM blast_keeper_actions WHERE network = 'mainnet' AND kind = 'presale' AND object_id = '<id>' ORDER BY updated_at DESC;`. The row whose `fingerprint` matches the current `BLAST_DEPLOYMENT_FINGERPRINT` is the live one. If `latest_digest` is set, look it up on an explorer. **Do not send anything while that transaction may still land.**
+3. Find the cause from `error_class` (section 3). The keeper's logs name only the error type, so dry-run the call yourself to see an abort. Often fixing the cause is enough, and the keeper closes the sale on its next pass. Use the manual path only when it cannot.
 
 ## 1. Settle (lifecycle `Open`, `now >= end_ms`)
 
@@ -55,7 +34,7 @@ tx.add(calls.settle({ ...types, presale }));
 // then the venue's migrate (section 2), added to the same `tx`
 ```
 
-With the raise missed, or with the migration known to be blocked, send `settle` alone: `new PresaleTransactions(identity.presale).settle({ ...types, presale })`. A missed raise is then `Cancelled`, and participants are refunded through claims, which the relayer delivers ([../delivery.md](../delivery.md); by hand: [manual-claim.md](manual-claim.md)). A met raise is `Funded`; migrate next.
+With the raise missed, or with the migration known to be blocked, send `settle` alone: `new PresaleTransactions(identity.presale).settle({ ...types, presale })`. A missed raise is then `Cancelled`, and participants are refunded through claims, which buyers make in the app (by hand: [manual-claim.md](manual-claim.md)). A met raise is `Funded`; migrate next.
 
 Always dry-run first (`client.core.simulateTransaction`), then sign and execute.
 
@@ -74,6 +53,21 @@ tx.add(calls.migrateCetus({
   burnManager: { ...cetus.burnManager, mutable: true },
 }));
 ```
+
+**Aftermath DAO venue.** Neither build here fits a sale whose venue is the Aftermath DAO presale venue. Pick the build the way the keeper's `preparePresale` does (`apps/workers/src/modules/blast-keeper/jobs.ts`):
+
+- **The one reserved sale `kares.ts` names** (`karesReady(sale, pool_creation_id)` is true; the keeper's `kares-migrate`). Build `karesMigration` from `apps/workers/src/modules/blast-keeper/kares.ts` (`settle` true only while the sale is still `Open`), dry-run it, and pass its events to `karesPoolSimulated` from the same file. Send it only when that returns true: it checks every payout byte for byte and the pool's `Migrated` event. If it returns false, do not send; ask the owner. Never use this build for any other sale: its objects are fixed.
+- **Any other sale on that venue** (the keeper's `presale-vendor-migrate`). Read the sale's pool-creation reservation (`pool_creation_id`) and check that its sale token type and package witness match the sale; the keeper refuses on a mismatch. Then build, as `keeperTransaction` in `apps/workers/src/modules/blast-keeper/transactions.ts` does:
+
+  ```ts
+  const tx = new PresaleTransactions(presaleDeployment(deployment)).migrate({
+    saleTokenType, quoteType, presale,
+    venue: "aftermathDao", lpType: reservation.lpType, poolCreation,
+    settle: sale.lifecycle === "Open", // settle and migrate together, as in section 1
+  });
+  ```
+
+  This call builds its own transaction, so do not add a separate `settle` from section 1. Dry-run it and send it alone.
 
 **Bluefin.** Pay exactly Bluefin's current SUI pool-creation fee (`config::get_pool_creation_fee_amount<SUI>`). Read it just before you build. Bluefin aborts on any other amount.
 
@@ -104,11 +98,11 @@ tx.add(calls.migrateBluefin({
 }));
 ```
 
-From a web checkout only, `apps/workers/src/modules/presale/lifecycle/chain.ts` has the same reads as the relayer: `readBluefinFee` and `readRegistryCurrency`. They need the checkout's TypeScript import hooks (`node --import ./scripts/test-tsx-hooks.mjs`), so an operator script outside the repository should use the steps above.
+From a web checkout only, `apps/workers/src/modules/blast-keeper/chain.ts` has the same reads as the keeper: `readBluefinFee` and `readRegistryCurrency`. They need the checkout's TypeScript import hooks (`node --import ./scripts/test-tsx-hooks.mjs`), so an operator script outside the repository should use the steps above.
 
 For `migrate` alone, `PresaleTransactions.migrateCetus(…)` and `PresaleTransactions.migrateBluefin({ …, creationFee: fee })` build the same calls.
 
-**A partnered sale** (`sale.partnerId` is set, generation 2): its migration holds Blast's raise fee until `blast_presale::pay_protocol_fees_with_partner` pays the partner its cut and Blast the rest. Pay it in the same PTB, right after the venue's migrate, as the relayer does. The partner is the shared `blast_partners::Partner` at `sale.partnerId`; read its initial shared version from the chain (`client.core.getObject`), never from anywhere else:
+**A partnered sale** (`sale.partnerId` is set, generation 2): its migration holds Blast's raise fee until `blast_presale::pay_protocol_fees_with_partner` pays the partner its cut and Blast the rest. Pay it in the same PTB, right after the venue's migrate, as the keeper does. The partner is the shared `blast_partners::Partner` at `sale.partnerId`; read its initial shared version from the chain (`client.core.getObject`), never from anywhere else:
 
 ```ts
 tx.add(calls.payProtocolFeesWithPartner({ ...types, presale, partner: { objectId: sale.partnerId, initialSharedVersion: partnerVersion, mutable: false } }));
@@ -116,31 +110,32 @@ tx.add(calls.payProtocolFeesWithPartner({ ...types, presale, partner: { objectId
 
 `PresaleTransactions.migrateCetus`, `migrateBluefin`, `migrateAftermath` and `settleAndMigrateAftermath` take the same `partner` and append it for you.
 
-### Paying a partner after migration (`partner_unpaid:<id>`)
+### Paying a partner after migration
 
-`partner_unpaid:<id>` means the sale migrated with its partner still unpaid (`unpaidProtocolQuote` is set): someone migrated it without the payout, or the relayer's payout failed in simulation (for example a deny-listed partner recipient) and it migrated without it rather than risk the liquidity deadline. Anyone may pay it, once. Check `client.core.getObject` of the sale still shows `unpaid_protocol_quote` set, then, after a dry run:
+A sale can migrate with its partner still unpaid (`unpaidProtocolQuote` is set), for example when someone migrated it without the payout. `blast-keeper` pays it as its own action (`kind = 'presale-partner'` in `blast_keeper_actions`) and retries on failure. Pay by hand only when that row is stuck, for example on a deny-listed partner recipient. Anyone may pay it, once. Check `client.core.getObject` of the sale still shows `unpaid_protocol_quote` set, then, after a dry run:
 
 ```ts
 new PresaleTransactions(identity.presale).payProtocolFeesWithPartner({ ...types, presale, partner: { objectId: sale.partnerId, initialSharedVersion: partnerVersion, mutable: false } })
 ```
 
-It aborts with `EWrongPartner` for any partner but the sale's, and `ENoPartnerPayout` once paid. The relayer does not pay it on its own after migration yet; the alert is raised once.
+It aborts with `EWrongPartner` for any partner but the sale's, and `ENoPartnerPayout` once paid.
 
 ## 3. When migration is blocked
 
-`blocked_abort` names the cause: an SDK name for a presale-package abort, or `external_abort` with `blocked_location` and `blocked_code` for a venue abort.
+The keeper writes one of these to the row's `error_class` and retries with backoff.
 
-| Cause | What to do |
+| `error_class` | What to do |
 | --- | --- |
-| Cetus `factory` abort (`external_abort`, `<cetus>::factory`): the Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing | Ask Cetus to admit the pair. The relayer's backoff then migrates it. Nothing else can migrate a Cetus sale. |
-| Bluefin fee mismatch, or `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The relayer reads it again on every attempt. |
-| `bluefin-fee-above-cap` | Bluefin's fee is above `PRESALE_LIFECYCLE_MAX_POOL_FEE_MIST`. Either raise the setting on the owner's decision and restart the role, or migrate by hand (section 2). |
-| `insufficient-gas` | Fund the key's address balance above gas budget plus fee (`send_funds`), or raise the gas budget. See the sizing in [../lifecycle.md](../lifecycle.md). |
-| `combined-execution-failed` | The combined PTB simulated but failed on chain. The sale was settled alone, and `migrate` retries with backoff. Look up `migrate_digest` for the reason. |
-| `currency-unavailable` | The Meme's or Quote's Coin Registry `Currency` is not shared yet. Finalize its registration. |
-| `venue-unrecorded` | The identity lacks the venue's objects. Fix `PRESALE_DEPLOYMENT_MANIFEST`, then restart. |
+| `keeper-action-unavailable` | The keeper could not prepare the call, or a node read failed. Check the node, then check by hand, in this order: the deployment's migration is paused on chain (wait for the owner); the sale's recorded venue is unavailable or unsupported (compare `sale.migrationWitness` with the deployment's venues); the Meme's or Quote's Coin Registry `Currency` is not shared yet (finalize its registration). |
+| `simulation-failed` | The dry run aborted. Dry-run the same migrate yourself (section 2) to read the abort. A Cetus `factory` abort means the Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing: ask Cetus to admit the pair, and the keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
+| `not-submitted` | Nothing was sent, and the row does not say why. Either an earlier keeper transaction is still unresolved (wait); the key's balance covers the gas budget but not gas plus the Bluefin fee (fund it, [worker contract](../../deploy/workers.md)); or the dry run was refused before signing: it timed out, used more than the gas budget, or (a sale with its own admission check) its events did not match what the keeper expects. Dry-run the migrate (section 2): if it succeeds but `attempts` keeps growing while the key is funded and idle, waiting will not fix it, so migrate by hand before `liquidity_deadline_ms`. |
+| No `error_class`, `attempts` not growing, sale still due | The key's address balance is below the gas budget, so the keeper does not try. Fund it. |
+| `failed`, `unknown` | Look up `latest_digest` on an explorer before doing anything. |
+| `awaiting-effects` | A transaction was sent and its effects are not read yet. Wait; do not send anything. |
+| `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The keeper reads it again on every attempt. |
+| `creation-fee-exceeds-cap` | Bluefin's fee is above `BLAST_WORKER_BLUEFIN_CREATION_FEE_CAP_MIST`. Raise the setting on the owner's decision and restart the keeper, or migrate by hand (section 2). |
 
-Keep `deadline_near` in view. Once `liquidity_deadline_ms` passes, anyone may cancel the sale. Participants are then refunded, and the pool is never created.
+Watch `liquidity_deadline_ms`. Once it passes, anyone may cancel the sale. Participants are then refunded, and the pool is never created.
 
 ## 4. After the deadline: anyone may cancel
 
@@ -150,8 +145,8 @@ From `liquidity_deadline_ms`, a sale still `Funded` can be cancelled by **anyone
 new PresaleTransactions(identity.presale).cancelUnlaunched({ ...types, presale })
 ```
 
-This is the participants' refund exit. **The relayer never calls it**, and no worker key may sign it (the lifecycle guards refuse it). An operator calls it only on the owner's decision. Before the deadline it aborts (`ELiquidityDeadlineNotReached`). After it lands, participants claim their refunds, and the relayer records the sale `cancelled` with `cancel_reason = 'liquidity_deadline'`.
+This is the participants' refund exit. `blast-keeper` sends it on its own once the deadline passes; send it by hand only when the keeper cannot. Before the deadline it aborts (`ELiquidityDeadlineNotReached`). After it lands, participants claim their refunds.
 
 ## 5. Afterwards
 
-The relayer records whatever the chain shows on its next visit, with `settled_by` or `migrated_by` set to `external` for your transaction, and clears the sale's alerts. Write the digest, the operator and the reason in the incident log.
+The keeper reads the chain on its next visit and stops retrying the sale. Write the digest, the operator and the reason in the incident log.

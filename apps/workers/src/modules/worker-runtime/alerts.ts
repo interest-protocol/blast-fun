@@ -112,7 +112,7 @@ function guidance(key: string, details: AlertDetails, role: string): Guidance {
       return [
         "Buyback keeps failing its minimum output",
         `Vault ${details.vaultId ?? key.split(":")[1]} refused its buyback ${details.consecutive ?? "repeatedly"} times in a row: the pool returned less Meme than the reference price allows. Someone may be moving the pool around the buyback, or the reference is off.`,
-        "Compare the pool's recent swaps with its 30-minute candles in blast-infra. If the pool is being manipulated, pause the operator (revoke a buyback release-gate check, docs/launchpad/runbooks/buyback-key.md); never raise the slippage to force it through.",
+        "Compare the pool's recent swaps with its 30-minute candles in blast-infra. If the pool is being manipulated, pause the operator (revoke a buyback release-gate check, docs/deploy/workers.md#release-gates); never raise the slippage to force it through.",
         "Warning",
       ];
     case "reward_published":

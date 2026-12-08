@@ -1,6 +1,8 @@
 # Bridge activation (5 October checklist)
 
-The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `apps/web/src/modules/presale/bridge/` (activation and routes), `apps/workers/src/modules/presale/bridge/` (the relayer) and `packages/core/src/modules/presale/bridge/` (T-020).
+The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `packages/server/src/modules/presale/bridge/` (activation and routes) and `packages/core/src/modules/presale/bridge/`.
+
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode, and do not make `blast`-mode test burns, until a relayer exists again. If the newest row of `presale_bridge_activations` is a complete `blast` activation, record a deactivation, whatever `status` says: `status` judges that row against this process's own environment. For burns already made, follow [bridge-stuck-transfers.md](bridge-stuck-transfers.md).
 
 ## What "off" means
 
@@ -27,7 +29,7 @@ Changing the forwarding mode, the relayer, the hook, or any Sui CCTP id therefor
   - `blast`: Blast's relayer submits the Sui mint. This is the expected mode, because Circle's Forwarding Service does not list Sui.
   - `circle`: the burn carries Circle's forward request, and the relayer only observes.
 - `PRESALE_BRIDGE_RELAYER_ADDRESS` is the relayer worker's Sui address (`0x` + 64 hex). The quote returns it as `destination_caller`, so only the relayer can mint those burns.
-- The relayer worker is deployed with the same three settings.
+- A relayer, once one runs again, uses the same three settings.
 - The operator command has its credentials: `MISSION_CONTROL_OPERATOR_ALLOWED_ID`, `MISSION_CONTROL_OPERATOR_TOKEN_SHA256`, `BLAST_OPERATOR_ID`, `BLAST_OPERATOR_TOKEN`, and `DATABASE_URL`.
 
 Mainnet only: the bridge never uses Circle's sandbox or testnet.
@@ -90,10 +92,6 @@ npm run presale:bridge-activation -w @blast/web -- register-test <source> <tx_ha
 - This uses the public registration's validation and table: an EVM hash is `0x` + 64 hex (stored lowercase), and a Solana signature is base58.
 - It works while the bridge is off, and it is idempotent on `(source, tx_hash)`.
 - It prints the transfer id. Follow the transfer with `GET /api/presale/bridge/transfers/{id}`, which answers once the bridge has been activated, or with the transfer row.
-
-**Dependency on T-021.** The bridge relayer worker processes every registered transfer, whatever the gate state. That is how the test burns are minted before activation, and how burns in flight finish after a deactivation.
-
-The relayer (`bridge-relay` in the `presale-bridge` process) mints through the Sui CCTP version that `PRESALE_BRIDGE_CCTP_VERSION` selects (`SUI_CCTP_RECEIVE_BUILDERS` in `bridge/sui-cctp.ts`). Only V1, Sui's published CCTP, is written. A test burn mints only through a version whose builder exists, and whose message version matches the burn. A V2 burn needs the V2 builder, which activation completes. Stuck transfers: [bridge-stuck-transfers.md](bridge-stuck-transfers.md).
 
 ## Record it
 
@@ -169,8 +167,8 @@ Records are never changed or deleted. To turn the bridge off, record a deactivat
 - **Circle load.** Each instance caches each fee list and the allowance for 30 s, with one request in flight per key. A failed request is not retried for 5 s. After a 429, no request is sent for 5 minutes. Every such failure is `503 bridge_unavailable` with `Retry-After`.
 - **Transfers** (`presale_bridge_transfers`).
   - Registration is idempotent on `(source, tx_hash)`: 201 `{id}` when new, 200 `{id}` on a repeat. EVM hashes are stored in lowercase.
-  - The relayer worker validates the burn; the web route does not.
-  - The registered `sui_address`, `amount` and `presale_id` are unauthenticated hints. Anyone who sees a burn can register it first, and a repeat returns that first id. The worker (T-021) mints from the attested message, using its recipient and amount, and never fails a valid burn because a registration disagrees.
+  - The web route does not validate the burn; the relayer must.
+  - The registered `sui_address`, `amount` and `presale_id` are unauthenticated hints. Anyone who sees a burn can register it first, and a repeat returns that first id. A relayer mints from the attested message, using its recipient and amount, and never fails a valid burn because a registration disagrees.
   - Status only moves forward: `sent → attested → minted`. `failed` is reachable from `sent` or `attested`. A late attestation moves an `attestation_timeout` failure to `attested`, so `recordPoll` and the due index keep timed-out transfers on the poll schedule.
   - Timestamps never run backwards. Each transition stores `greatest(previous stamps, at ?? now())`, so a worker clock behind the database's, or an `at` read back in milliseconds from a microsecond stamp, is clamped and never fails the move. The table's CHECKs (`attested_at ≥ sent_at`, `minted_at ≥ attested_at`, `failed_at ≥` both) remain as the backstop. The worker (T-021) should normally omit `at` and let the database clock stamp each move.
-  - The worker uses `PostgresBridgeTransfers`, exported from `packages/core/src/modules/presale/bridge/repository.ts`: `markAttested`, `markMinted`, `markFailed`, and `recordPoll`. As `blast_watcher` it may update only the progress columns.
+  - A relayer uses `PostgresBridgeTransfers`, exported from `packages/core/src/modules/presale/bridge/repository.ts`: `markAttested`, `markMinted`, `markFailed`, and `recordPoll`. As `blast_watcher` it may update only the progress columns.

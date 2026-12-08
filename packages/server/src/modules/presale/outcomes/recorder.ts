@@ -113,7 +113,7 @@ async function embeddedWalletOf(
 
 /**
  * Records verified presale commit outcomes, as the launchpad does
- * (`docs/launchpad/telemetry.md`): the configured node verifies the sale's
+ * (`@blast/server/modules/launchpad-telemetry/outcomes.ts`): the configured node verifies the sale's
  * `Committed` event; the outcome is its native sender's, with the chain's
  * checkpoint, time and position, whoever reports it; and the reporter's
  * Privy account is linked only when its embedded wallet is that sender (that

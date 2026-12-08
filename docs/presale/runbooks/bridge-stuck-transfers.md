@@ -1,5 +1,9 @@
 # Runbook: bridge transfers that do not reach `minted`
 
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (`apps/workers/src/processes.ts`), and its code is not in this repository.
+> It was deleted from `interest-protocol/blast-v2` in PR #727, where `git log` finds `apps/workers/src/modules/presale/bridge/relayer.ts`.
+> The steps below describe that relayer. Until one runs again, a `blast`-mode burn mints only when an operator submits its receive with the key of `PRESALE_BRIDGE_RELAYER_ADDRESS`: keep that key and escalate to the owner.
+
 This runbook is for operators on call for the presale's USDC bridge. It covers:
 
 - a relayer outage;
@@ -11,7 +15,7 @@ This runbook is for operators on call for the presale's USDC bridge. It covers:
 - a burn that was never registered;
 - the bridge alerts.
 
-The relayer is the `bridge-relay` job of the `presale-bridge` worker process (T-021). Its code is in `apps/workers/src/modules/presale/bridge/relayer.ts`. The process host is in [../worker.md](../worker.md), and activation is in [bridge-activation.md](bridge-activation.md).
+The relayer is the `bridge-relay` job of the `presale-bridge` worker process (T-021). Its code was `apps/workers/src/modules/presale/bridge/relayer.ts` in `blast-v2` (see the note above). The worker contract is in [workers.md](../../deploy/workers.md), and activation is in [bridge-activation.md](bridge-activation.md).
 
 ## Who gets the money (invariant, spec A-008)
 
@@ -99,7 +103,7 @@ Write the source, window and row count into the incident record.
 | `bridge_parked:<transfer id>` | Low severity. A registration Circle never showed was parked, 24 h into its observation window. It is sent once per parking; the details carry `source` and `txHash`. | Usually junk. If it is a real burn, for example one stuck in a mempool or behind an Iris outage, see [an `attestation_timeout`](#an-attestation_timeout). |
 | `circle_rate_limited` | Circle answered 429. Every Circle call is paused for 5 minutes. The pause survives a restart, because it is read back from this alert's row, which is stamped with the database's clock. The alert clears on the first answer after the pause. | Check what else calls Circle from the same egress, such as the web quote. The relayer itself makes at most 10 calls per second. |
 | `job_stalled:bridge-relay` | The job was blocked or failed for more than 5 minutes. | Read `reasons` (next table). |
-| `relayer_low:presale-bridge` | The bridge key cannot keep paying gas. | Fund it ([relayer-keys.md](relayer-keys.md)). |
+| `relayer_low:presale-bridge` | The bridge key cannot keep paying gas. | Fund it ([workers.md](../../deploy/workers.md)). |
 
 ## Find why a transfer waits
 
@@ -150,7 +154,7 @@ Once the switch names that version and its builder exists, the next pass mints i
 
 In `blast` mode the quote pins `destinationCaller` to the relayer's address. Only that address can receive those burns, so while the relayer is down they wait. Nothing is lost: every burn stays registered, and Circle keeps its attestation.
 
-1. **Restore the process** with the **same key** (`PRESALE_BRIDGE_SIGNER_KEY`). A standby takes over on its own once the active process's lease lapses ([../worker.md](../worker.md)).
+1. **Restore the process** with the **same key** (`PRESALE_BRIDGE_SIGNER_KEY`). A standby takes over on its own once the active process's lease lapses ([workers.md](../../deploy/workers.md)).
 2. **Let it catch up.** Due transfers are taken in queue order, `PRESALE_WORKER_BATCH_SIZE` per pass:
    - `sent` transfers are polled again;
    - those that timed out meanwhile are revived by their attestation;
@@ -162,7 +166,7 @@ In `blast` mode the quote pins `destinationCaller` to the relayer's address. Onl
 
 1. Deactivate the bridge (`presale:bridge-activation -- deactivate`), so that no new quote pins the old address.
 2. Wait until no `sent` or `attested` transfer remains.
-3. Rotate the key ([relayer-keys.md](relayer-keys.md)) and set `PRESALE_BRIDGE_RELAYER_ADDRESS` to the new address. The worker refuses to start when the two differ.
+3. Rotate the key ([workers.md](../../deploy/workers.md)) and set `PRESALE_BRIDGE_RELAYER_ADDRESS` to the new address. The worker refuses to start when the two differ.
 4. Record a new activation checklist.
 
 ## A burn that was never registered
@@ -236,7 +240,7 @@ WHERE id = '<transfer id>' AND status = 'failed' AND error = 'attestation_timeou
 
 ## Settings
 
-The relayer reads these, besides the shared worker settings in [../worker.md](../worker.md). Every setting is required.
+The relayer reads these, besides the shared worker settings in [workers.md](../../deploy/workers.md). Every setting is required.
 
 | Variable | Meaning |
 | --- | --- |

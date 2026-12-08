@@ -46,7 +46,8 @@ export function useSeedHeld(): boolean {
 /**
  * `router.refresh()` on a strict page; nothing on a shared copy, where a soft
  * refresh would swap the twin's route tree for the strict one and remount the
- * page. Every caller's numbers have a live read (docs/security/page-cache.md).
+ * page. Every caller's numbers have a live read (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts).
  */
 export function useSoftRefresh(): () => void {
   const router = useRouter();

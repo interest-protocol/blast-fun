@@ -15,12 +15,23 @@ import { isPresaleApiKey } from "@blast/server/modules/presale/api-keys/keys.ts"
 import type { GateConfig } from "../web-config.ts";
 
 /**
- * The first-party API gate (docs/security/bot-protection.md). Every `/api/*`
- * first-party request must carry a gate cookie the proxy issued on a page
- * load, or match one of `API_GATE_EXEMPTIONS`; anything else is refused before
- * a route, a rate-limit write or the CDN cache sees it.
+ * The first-party API gate. Every `/api/*` first-party request must carry a
+ * gate cookie the proxy issued on a page load, or match one of
+ * `API_GATE_EXEMPTIONS`; anything else is refused before a route, a
+ * rate-limit write or the CDN cache sees it. The gate is on by default: a new
+ * route is gated, and exempting one means an entry below and a test case.
  * Explicit partner-key requests use the proxy's separate authenticated,
  * rate-limited public-read boundary (`partner-api.ts`) before this gate.
+ *
+ * Why: bots scan reads too. The gate is not authentication and not a CAPTCHA;
+ * a headless browser passes it. It stops blind API calls (scrapers, scanners,
+ * quote farming) and makes every other client load a page first, where the
+ * Vercel Firewall can see, count and challenge it. It runs before Vercel's
+ * cache, so a cached public answer still goes only to gated requests, and API
+ * answers carry no gate cookie, except the `no-store` refresh at
+ * `GATE_REFRESH_PATH`. The gate judges the path the proxy
+ * receives: odd spellings of `/api` arrive as page paths, which the route
+ * policy sends to a fixed 404 page. Per-route rate limits sit behind it.
  *
  * The cookie is `v1.<issued-at seconds>.<random id>.<HMAC-SHA256>` under
  * `BLAST_GATE_SECRET` (server-only, at least 32 characters). It identifies
@@ -32,7 +43,8 @@ import type { GateConfig } from "../web-config.ts";
  *
  * Without a secret, hosted builds refuse every gated request (503
  * `gate_unavailable`); development and tests use a random per-process secret.
- * The proxy passes `webConfig().gate`.
+ * The proxy passes `webConfig().gate`. Secret rotation and the Firewall rules:
+ * docs/security/bot-protection.md.
  */
 
 export function isApiPath(pathname: string): boolean {
@@ -77,7 +89,7 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     name: "reward-manifest",
     methods: READ,
     path: new RegExp(`^/api/presale/rewards/rounds/${SEGMENT}/manifest$`),
-    why: "Public by contract (docs/presale/rewards.md): anyone may verify a round.",
+    why: "Public by contract: anyone may verify a round.",
   },
   {
     name: "receipt-image",

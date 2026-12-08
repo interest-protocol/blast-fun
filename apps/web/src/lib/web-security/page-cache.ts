@@ -1,8 +1,29 @@
 /**
- * Shared page copies (docs/security/page-cache.md). A page request is
- * anonymous only when everything that could make its answer personal is
- * absent; it may then be sent to a stored copy of its family's page. The rule
- * is an allowlist: an unknown cookie or header means the strict page.
+ * Shared page copies. Some public pages can be answered from one stored copy
+ * (Vercel ISR) that many visitors get, instead of one render per visit.
+ *
+ * - The proxy decides, before Vercel's cache. A page request is anonymous only
+ *   when everything that could make its answer personal is absent; only then
+ *   is it rewritten to the family's twin under `/shared-page`. The rule is an
+ *   allowlist: an unknown cookie may be personal, so it means the strict page.
+ *   The stored answer has no `Vary: Cookie`, so a CDN placed in front of
+ *   Vercel would break this.
+ * - A browser that has signed in carries `blast_member` (off the allowlist),
+ *   so it keeps getting strict pages even when its session sends no cookie.
+ * - Twin addresses answer 404 to anyone the proxy would not send there, so it
+ *   does not matter whether a rewrite re-enters the proxy.
+ * - A twin is `force-static`: it renders with no headers, cookies or query,
+ *   and its backend reads sign `SHARED_RENDER_ADDRESS`. It throws on a failed
+ *   read, so a rebuild keeps the last good copy instead of storing "missing".
+ * - A stored page cannot carry a per-visit nonce, so it gets the prerendered
+ *   pages' policy with `'unsafe-inline'` (SRI cannot hash Next's inline flight
+ *   scripts). React's escaping is the first defence: raw-html-sinks.test.ts.
+ * - A copy can be a revalidate window old. Numbers on the live socket or a
+ *   poll update after load; a read with neither (the Home traders board)
+ *   refetches only once its query goes stale, on focus or remount
+ *   (`components/shared-copy/shared-copy.ts`).
+ *
+ * Operator steps (switch, checks, rollback): docs/security/page-cache.md.
  * No Node or Next API here, so tests and scripts can import it.
  */
 import { GATE_COOKIE_NAME, GATE_COOKIE_NAME_INSECURE } from "@blast/core/lib/web-security/api-gate-protocol.ts";

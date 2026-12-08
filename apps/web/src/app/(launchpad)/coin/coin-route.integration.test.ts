@@ -364,7 +364,7 @@ test("WP2: the browser's market reads go through the app; the page and its CSP n
   const infraHost = new URL(fixtures!).host;
   assert.ok(!csp.includes(infraHost), csp);
   assert.ok(!html.includes(infraHost), "the page hands the browser no blast-infra origin");
-  // The page load issues the API gate cookie (docs/security/bot-protection.md); a browser sends it back.
+  // The page load issues the API gate cookie (lib/web-security/api-gate.ts); a browser sends it back.
   const headers = {
     ...platformHeaders,
     cookie: page.headers

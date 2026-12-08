@@ -145,10 +145,7 @@ Infra tests cover canonical custom terms, malformed/unknown events,
 terminal history, replay/restart and rollback of an invalid lifecycle.
 
 Browser fixtures are explicitly synthetic and are not bundled or reachable
-through a production demo route. Screenshots live in the workspace's
-`outputs/ui/2026-10-17-universal-vesting/implemented/` artifact folder. See its
-README for the final check results and any limits. Funded mainnet signing
-requires a wallet and was not performed by the agent.
+through a production demo route.
 
 PR preparation repeated the rehearsal on the disposable local PostgreSQL target
 `127.0.0.1:5433/codex_universal_vesting_20261017`: framework/infra SQL followed
@@ -177,8 +174,6 @@ If the vesting projection is not ready, the wallet-list route returns HTTP 503
 with `vesting_index_unavailable`. The overview explains that indexed history
 is unavailable and keeps public-link access; it does not render an empty wallet.
 This distinction requires no migration, index flag change or historical replay.
-Creation refinement screenshots and verification details are recorded in the
-workspace artifact folder `outputs/ui/2026-10-17-vesting-creation-refinements/`.
 
 ### Continuous Linear and Checkpoint schedules
 

@@ -1,4 +1,5 @@
-// Curve Buy outcomes: the server-verified conversion (docs/launchpad/telemetry.md).
+// Curve Buy outcomes: the server-verified conversion
+// (packages/server/src/modules/launchpad-telemetry/outcomes.ts).
 // A Buy's signed digest is committed as this browser's own just before it is
 // submitted, and each completed `Bought` is reported once to the verified-outcome
 // route, which verifies it on the node and records it for the event's sender.

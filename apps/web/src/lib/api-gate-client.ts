@@ -1,11 +1,12 @@
 import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 
 /**
- * The browser side of the API gate (docs/security/bot-protection.md). The
+ * The browser side of the API gate (why: the header of
+ * apps/web/src/lib/web-security/api-gate.ts). The
  * gate cookie is HttpOnly and arrives with every page, so a same-origin
  * `/api/*` fetch normally just carries it. This wrapper covers the rest:
  *
- * - a same-origin `/api/*` call made with `credentials: "same-origin"` is sent with
+ * - a same-origin `/api/*` call made with `credentials: "omit"` is sent with
  *   `same-origin` instead (without cookies it could never pass the gate);
  * - a `gate_required` 401 (a tab open past the cookie's two hours) calls
  *   `GET /api/gate` once, shared by every call that hit it at the same time,

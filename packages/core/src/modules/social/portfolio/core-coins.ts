@@ -14,7 +14,8 @@ export const BLAST_V1_COINS = [
   { symbol: "HELMET", name: "Trench Helmet", decimals: 9, category: "Legacy", coinType: "0x1c1d9ff4d3ab6f819cab3601cc3089b149a9b18dd8c9fd24e5bfcf63f1d4236f::helmet::HELMET", logoUrl: "/blast-ui/coins/v1-helmet.jpg", poolKey: "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2", verifiedTeam: true },
 ] as const;
 
-/** User-curated ecosystem identities; source verification is recorded in docs/research/canonical-sui-coins.md.
+/** User-curated ecosystem identities. Each struct tag was checked against a public Sui coin search on 2026-10-14;
+ * entries match by normalized, case-sensitive struct tag, never by ticker.
  * Decimals were read from each type's mainnet coin metadata on 2026-11-20 (BRAT on 2026-11-26).
  * A `poolKey` is a coin's verified Cetus or Bluefin pool, read on chain; blast-infra tracks it
  * (`src/candles/legacy.rs`). An additional tape pool uses the same quote and supplies activity rows.

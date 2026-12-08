@@ -91,7 +91,7 @@ Use the same migration command from the PR or release commit's root
 
    It must apply every migration registered by the release commit, including `0127_partner_key_tiers` for the partner-policy release. A second run must print `Mission Control database is already current.`
 
-   [release-checklist.md](../presale/runbooks/release-checklist.md) step 3 asks for this rehearsal because `0030` changes grants on existing Mission Control tables. Check that Mission Control still reads and writes under its runtime login on the branch.
+   Check that Mission Control still reads and writes under its runtime login on the branch.
 
 2. **Production.** Run the same command with the production URLs, then again to confirm nothing is pending. Do it before deploying schema-dependent code. Check compatibility with the deployment that remains live while migration and application rollout proceed.
 3. **Grants** (once both apps have migrated):

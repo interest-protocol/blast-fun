@@ -19,7 +19,7 @@ import ledger from './eslint/docs-unreachable-ledger.json' with { type: 'json' }
 // vacuous: each ledgered file would look reachable through the ledger itself.
 const LEDGER_PATH = 'scripts/eslint/docs-unreachable-ledger.json';
 // What the ledger holds today. Lower it when entries go; never raise it quietly.
-const CEILING = 79;
+const CEILING = 17;
 
 // Anchored on the repo, not the shell's directory: run from apps/web, a check that
 // resolves paths against the working directory scans nothing and passes.

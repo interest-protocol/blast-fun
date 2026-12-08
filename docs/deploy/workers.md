@@ -51,6 +51,8 @@ The web app and workers use the published Blast deployment and umbrella SDK pack
 
 The keyless `worker:release-gate` command records, revokes or shows the checks of each signing worker: `npm run worker:release-gate -w @blast/workers -- <blast-keeper|vault-rewards|vault-buyback> status | record <check> <evidence> | revoke <check> <evidence>`. Each record binds to `BLAST_NETWORK=mainnet`, `BLAST_DEPLOYMENT_FINGERPRINT` and the role's public signer address: `BLAST_WORKER_SIGNER_ADDRESS` (keeper), `VAULT_REWARDS_SIGNER_ADDRESS` with `VAULT_REWARDS_ADMIN_CAP_ID` (rewards), `BLAST_BUYBACK_SIGNER_ADDRESS` with `BLAST_BUYBACK_ADMIN_CAP_ID` (buyback). Checks: keeper `indexer-coverage`, `service-isolation`, `gas-pool-rehearsal`, `alerts`; rewards the same plus `core-role`; buyback `buyback-key`, `buyback-admin-grant`, `buyback-alerts`. Keeper and rewards are gated in production; buyback is gated everywhere. All records live in `blast_worker_release_gate_checks` (append-only; migration 0158 moved the buyback records there). Evidence is redacted, then must be 1 to 1000 characters. Use a migration login only for authorized gate writes; the command refuses any `*_SIGNER_KEY` in its environment.
 
+Revoking a check to pause a worker needs no approval. Recording a check, any other service change and any contract unpause need explicit owner approval.
+
 ## Auto-LP compounding
 
 Keeper collects pool fees into the vault's pending Auto-LP balances. A release operator can reinvest those balances on Cetus or Bluefin with the one-shot `vault:auto-lp` command. The command uses the released mainnet deployment and its current on-chain identities.

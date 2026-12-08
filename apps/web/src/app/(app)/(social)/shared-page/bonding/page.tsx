@@ -6,7 +6,8 @@ import { readSharedBondingHero } from "#web/lib/backend-api/bonding.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 
 /**
- * The shared copy of `/bonding` (docs/security/page-cache.md). The proxy sends
+ * The shared copy of `/bonding` (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts). The proxy sends
  * an anonymous visit here only while `BLAST_PAGE_CACHE` lists `bonding`, and
  * answers 404 to anyone else asking for this address. Built with no request:
  * it must read no viewer data, cookie or request header.

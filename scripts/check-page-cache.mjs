@@ -6,6 +6,9 @@
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
 // U8 waits out `--revalidate` (the twin's seconds) once per header, so it takes about two minutes, plus any firewall waits.
+// U8 retries a poisoned request up to three times when another visitor starts the rebuild first; a line that
+// still fails with `trigger=HIT` and `leaked=false` lost that race, not a leak. On a busy site a STALE trigger
+// can join someone else's rebuild, so only a quiet dev-build run proves the poisoned request drove it.
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";

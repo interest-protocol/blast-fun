@@ -2022,12 +2022,31 @@ test("bad set frames close 1008", async () => {
       { op: "set", seq: 1, pools: [], price_coins: [] },
       { op: "set", seq: 1, pools: [`${pool(1)}&pool=${pool(2)}`], price_coins: [], presale: null },
       { op: "set", seq: 1, pools: [[pool(1)]], price_coins: [], presale: null },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["new", "new"] },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: ["hot"] },
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, home_lanes: "new" },
+      // A swap tape needs an indexed pool; any other coin is a bad frame, not a refusal.
+      { op: "set", seq: 1, pools: [], price_coins: [], presale: null, swap_coin: coin(1) },
     ];
     for (const frame of frames) {
       const client = open(`pool=${pool(1)}`);
       await admitted(client);
       client.ws.send(JSON.stringify(frame));
       assert.equal((await client.closed).code, LIVE_CLOSE.message, JSON.stringify(frame));
+    }
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a binary frame or an unknown op closes 1008", async () => {
+  const { server, open } = harness();
+  try {
+    for (const frame of [new Uint8Array([123, 125]), JSON.stringify({ op: "subscribe", t: 1 })]) {
+      const client = open(`pool=${pool(1)}`);
+      await admitted(client);
+      client.ws.send(frame);
+      assert.equal((await client.closed).code, LIVE_CLOSE.message, String(frame));
     }
   } finally {
     server.stop(true);

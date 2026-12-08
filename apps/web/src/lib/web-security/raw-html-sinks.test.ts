@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 /**
- * Shared page copies run under `'unsafe-inline'` (docs/security/page-cache.md):
+ * Shared page copies run under `'unsafe-inline'` (see the header of page-cache.ts):
  * an injected inline script would run there. The first defence is that the
  * app never prints text as HTML. This lists every raw-HTML sink in the web
  * app and core, with why each is safe, and fails when one is added, moved
