@@ -16,7 +16,8 @@ import {
 import { BondingCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import type { ComponentProps } from "react";
-import type { ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { chartKey, chartRequest, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import type { ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import type { CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { isRedirectError } from "next/dist/client/components/redirect-error.js";
@@ -45,7 +46,12 @@ registerHooks({
     if (specifier === "next/headers")
       return {
         shortCircuit: true,
-        url: "data:text/javascript,export const headers = async () => new Headers(); export const cookies = async () => new Map();",
+        url: `data:text/javascript,${encodeURIComponent(`
+          export const headers = async () => new Headers();
+          export const cookies = async () => new Map(globalThis.coinPageChartControls
+            ? [["blast-chart-controls", { value: globalThis.coinPageChartControls }]]
+            : []);
+        `)}`,
       };
     if (specifier === "server-only") return { shortCircuit: true, url: "data:text/javascript,export {}" };
     if (specifier === "#web/lib/backend-api/coin-page.ts")
@@ -88,7 +94,7 @@ registerHooks({
             const origin = globalThis.coinPageMarket;
             if (!origin) return relayed.initialMarketDependencies(expected, headers);
             const keyed = async (input, init) => {
-              await globalThis.coinPageMarketGate?.(new URL(input).pathname);
+              await globalThis.coinPageMarketGate?.(new URL(input));
               return fetch(input, { ...init, headers: { ${JSON.stringify(BLAST_INFRA_KEY_HEADER)}: ${JSON.stringify(TEST_BLAST_INFRA_KEY)} } });
             };
             return { origin, fetch: keyed, now: Date.now, timeoutMs: 3000, statusCacheMs: 0, expected };
@@ -106,7 +112,7 @@ let generateMetadata: typeof import("#web/app/(app)/(social)/coin/[coinKey]/page
 
 before(async () => {
   // A keyed blast-infra: the server's reads must carry BLAST_INFRA_API_KEY.
-  fixture = await startCoinFixtureServer({ apiKey: TEST_BLAST_INFRA_KEY });
+  fixture = await startCoinFixtureServer({ apiKey: TEST_BLAST_INFRA_KEY, now: () => Date.now() });
   // The page's process-wide dependencies read these once, on first use.
   Object.assign(process.env, {
     NODE_ENV: "development",
@@ -400,17 +406,17 @@ test("indexed lifecycle data never enables execution before the launch can be re
 
 test("the confirmed coin route is ready while entry chart and activity reads wait", { timeout: 15_000 }, async () => {
   Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
-  const market = globalThis as { coinPageMarket?: string; coinPageMarketGate?: (path: string) => Promise<void> };
+  const market = globalThis as { coinPageMarket?: string; coinPageMarketGate?: (url: URL) => Promise<void> };
   let activityStarted = false;
   const chartGate = Promise.withResolvers<void>();
   const activityGate = Promise.withResolvers<void>();
   market.coinPageMarket = fixture.origin;
-  market.coinPageMarketGate = (path) => {
-    if (path.endsWith("/activity")) {
+  market.coinPageMarketGate = ({ pathname }) => {
+    if (pathname.endsWith("/activity")) {
       activityStarted = true;
       return activityGate.promise;
     }
-    return path.endsWith("/candles") ? chartGate.promise : Promise.resolve();
+    return pathname.endsWith("/candles") ? chartGate.promise : Promise.resolve();
   };
   let ready: Awaited<ReturnType<typeof CoinPage>> | undefined;
   const destination = CoinPage(params(COIN_FIXTURE.launchId)).then((rendered) => (ready = rendered));
@@ -475,6 +481,56 @@ test("fresh graduated entries start with an overview and a linked range stays", 
     assert.deepEqual((await chart({ range: "24h" })).props.controls, { interval: "15m", range: "24h" }, "a linked range is what the link asked for");
   } finally {
     delete (globalThis as { coinPageMarket?: string }).coinPageMarket;
+    Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
+  }
+});
+
+test("the first quiet saved chart retains verified older trades, while a linked range stays narrow", async (t) => {
+  // 76 minutes after the fixture's first trade; the newest hour has one traded bucket.
+  const now = 1_790_229_600_000 + 76 * 60_000;
+  t.mock.method(Date, "now", () => now);
+  Object.assign(fixture.state, { indexed: "migrated", fresh: "migrated", infra: "ok", venue: "ok" });
+  const testPage = globalThis as {
+    coinPageMarket?: string;
+    coinPageChartControls?: string;
+    coinPageMarketGate?: (url: URL) => Promise<void>;
+  };
+  const intervals = new Set<string | null>();
+  testPage.coinPageMarket = fixture.origin;
+  testPage.coinPageChartControls = "range=1h";
+  testPage.coinPageMarketGate = async (url) => {
+    if (url.pathname.endsWith("/candles")) intervals.add(url.searchParams.get("interval"));
+  };
+  type Entry = Readonly<{ controls: ChartControls; snapshot: ChartSnapshot }>;
+  const chart = async (search: Record<string, string>) => {
+    const page = await CoinPage(params(COIN_FIXTURE.launchId, search));
+    assert.ok(isValidElement(page));
+    const { chart, activity } = screenOf(page).props.slots;
+    assert.ok(isValidElement<{ initialSnapshot: Promise<Entry> }>(chart));
+    assert.ok(isValidElement<{ initialActivity: Promise<unknown> }>(activity));
+    const [entry] = await Promise.all([chart.props.initialSnapshot, activity.props.initialActivity]);
+    assert.ok(entry);
+    return entry;
+  };
+  try {
+    const saved = await chart({});
+    assert.deepEqual(saved.controls, { range: "all", interval: "15m" });
+    assert.equal(saved.snapshot.key, chartKey(saved.controls));
+    const from = chartRequest({ range: "1h", interval: "1m" }, now).from!;
+    const candles = saved.snapshot.pools.flatMap(([, read]) => read.page?.candles ?? []);
+    assert.ok(candles.some((candle) => candle.bucketStart < from && candle.volumeQuote > 0n), "older trades are real data");
+    assert.ok(candles.some((candle) => candle.bucketStart >= from && candle.volumeQuote > 0n), "recent trades are retained");
+    assert.deepEqual(intervals, new Set(["1m", "15m"]));
+
+    intervals.clear();
+    const linked = await chart({ range: "1h" });
+    assert.deepEqual(linked.controls, { range: "1h", interval: "1m" });
+    assert.equal(linked.snapshot.key, chartKey(linked.controls));
+    assert.deepEqual(intervals, new Set(["1m"]), "the link skips the extra history read");
+  } finally {
+    delete testPage.coinPageMarket;
+    delete testPage.coinPageChartControls;
+    delete testPage.coinPageMarketGate;
     Object.assign(fixture.state, { indexed: "live", fresh: "live", infra: "ok", venue: "ok" });
   }
 });

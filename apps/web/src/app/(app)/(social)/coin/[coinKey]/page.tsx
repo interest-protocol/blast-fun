@@ -1,3 +1,5 @@
+import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
+import { snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import type { Metadata } from "next";
 import { HydrationBoundary } from "@tanstack/react-query";
 import { notFound, redirect } from "next/navigation";
@@ -9,14 +11,14 @@ import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 
 import { BondingCoinScreen, LegacyCoinScreen } from "#web/components/social/bonding/BondingCoinScreen.tsx";
 import { PoolChart } from "#web/components/social/coins/PoolChart.tsx";
-import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, preferredChartControls } from "#web/components/launchpad/chart/chart-model.ts";
+import { allChartInterval, CHART_CONTROLS_COOKIE, LIVE_CHART_INTERVALS, DEFAULT_CHART_CONTROLS, parseChartControls, parseLiveChartControls, linkedRange, preferredChartControls, quietRange } from "#web/components/launchpad/chart/chart-model.ts";
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinChartOptions, coinTerminalSlots, type CoinActionSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
-import { readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
+import { canWidenPool, readChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { initialMarketDependencies, initialQuoteRate, wantsInitialMarket } from "#web/modules/launchpad-coin/initial-market.ts";
 import { CoinMigrationSlot } from "#web/components/launchpad/migration/CoinMigrationSlot.tsx";
 import { openingBidActions } from "#web/components/launchpad/opening/opening-slot.tsx";
@@ -90,6 +92,32 @@ function chartWithAllInterval(chart: ReturnType<typeof coinChartOptions>, query:
   const stored = preferences.get("interval.all") ?? (preferences.get("range") === "all" ? preferences.get("interval") : null);
   if (LIVE_CHART_INTERVALS.some(interval => interval === explicit || interval === stored)) return chart;
   return { ...chart, initialControls: { ...chart.initialControls, interval: allChartInterval(chart.source.launchAt, Date.now()) } };
+}
+
+/** A quiet saved range opens wider only when the new history retains the trades already in range. */
+async function readEntryChart(
+  chart: Exclude<ReturnType<typeof chartWithAllInterval>, string>,
+  chartFor: (query: URLSearchParams) => ReturnType<typeof chartWithAllInterval>,
+  query: URLSearchParams,
+  market: Parameters<typeof readChartSnapshot>[2],
+) {
+  const now = Date.now();
+  const snapshot = await readChartSnapshot(chart.source, chart.initialControls, market, now);
+  const first = { controls: chart.initialControls, snapshot };
+  // A failed pool read judges nothing, and costs no second read.
+  const reads = snapshot.pools.map(([, read]) => read.section);
+  if (linkedRange(query.toString()) || !quietRange(chart.initialControls, reads, now)) return first;
+  const all = new URLSearchParams(query);
+  all.set("range", "all");
+  const wide = chartFor(all);
+  if (typeof wide === "string") return first;
+  const wider = await readChartSnapshot(wide.source, wide.initialControls, market, Date.now());
+  const bounded = new Map(snapshot.pools);
+  const returnedPools = new Set(wider.pools.map(([pool]) => pool));
+  if (snapshot.pools.some(([pool]) => !returnedPools.has(pool))) return first;
+  if (!wider.pools.every(([pool, read]) => canWidenPool(read.section, bounded.get(pool)?.section))) return first;
+  if (!contextImproves(snapshotTrades(wider), wide.initialControls, snapshotTrades(snapshot), chart.initialControls, now)) return first;
+  return { controls: wide.initialControls, snapshot: wider };
 }
 
 // Resolve status before streaming. A segment loading.tsx would commit an HTTP 200 early.
@@ -179,10 +207,12 @@ async function renderLaunchCoin(
   const market = browserMarket && page.confirmed && wantsInitialMarket(new Headers(requestHeaders), `/coin/${coinKey}`)
     ? initialMarketDependencies(browserMarket.expected, new Headers(requestHeaders))
     : null;
-  const chart = chartWithAllInterval(coinChartOptions(page, browserMarket, requestedControls), chartQuery, savedControls);
-  // Start the first range and activity together. The chart can widen on the client after it paints.
+  const chartFor = (query: URLSearchParams) =>
+    chartWithAllInterval(coinChartOptions(page, browserMarket, preferredChartControls(savedControls, query.toString(), urlControls)), query, savedControls);
+  const chart = chartFor(chartQuery);
+  // A quiet chart may check one wider range while the rest of the screen streams.
   const initialChart = market && typeof chart !== "string"
-    ? readChartSnapshot(chart.source, chart.initialControls, market, Date.now()).catch(() => undefined)
+    ? readEntryChart(chart, chartFor, chartQuery, market).catch(() => undefined)
     : undefined;
   const initialActivity = market
     ? readActivityPage(launchId, listStart(launchId, anchor), market).catch(() => undefined)

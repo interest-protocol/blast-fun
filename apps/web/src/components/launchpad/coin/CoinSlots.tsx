@@ -38,10 +38,12 @@ export type BrowserMarket = Readonly<{ expected: ExpectedDeployment | null }>;
 /** What the Activity destination needs beyond the page: the configured explorer and a durable link's record. */
 export type ActivityOptions = Readonly<{ explorer: TransactionExplorer | null; anchor: string | null }>;
 
+type ChartEntry = Readonly<{ controls: ChartControls; snapshot: ChartSnapshot }>;
+
 /** The page request's own choices for its slots; each defaults when absent. */
 export type CoinSlotOptions = Readonly<{
   chartControls?: ChartControls;
-  initialChart?: Promise<ChartSnapshot | undefined>;
+  initialChart?: Promise<ChartEntry | undefined>;
   initialActivity?: Promise<PageOutcome<ActivityRow> | undefined>;
   compact?: boolean;
   quoteLabel?: string;
@@ -272,7 +274,8 @@ function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Rea
 }
 
 function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinChart>, "initialSnapshot"> & { seed: CoinSlotOptions["initialChart"] }) {
-  return <CoinChart key={props.coinType} {...props} initialSnapshot={seed ? use(seed) : undefined} />;
+  const entry = seed ? use(seed) : undefined;
+  return <CoinChart key={props.coinType} {...props} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
 }
 
 /**
