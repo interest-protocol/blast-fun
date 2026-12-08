@@ -35,5 +35,5 @@
  * coin's quick-trade `.row`, both the lane's width; outside a lane there is none, so HOT stays.
  */
 @container (width < 21.25rem) {
-  [data-blast-ui] .line:has(> :global(.lr2-so)) > :global(.lr2-hot) { display: none; }
+  [data-blast-ui] .line > :global(.lr2-so) ~ :global(.lr2-hot) { display: none; }
 }
