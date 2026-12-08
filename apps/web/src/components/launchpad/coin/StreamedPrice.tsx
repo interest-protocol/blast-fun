@@ -17,7 +17,9 @@ export function StreamedPrice({ poolKey, expected, checkpoint, opening, memeDeci
   quoteDecimals: number;
   quoteSymbol: string;
 }>) {
-  const update = useChartPrice(poolKey, checkpoint, undefined, opening);
+  // The opening stands in under the chart read's provenance, so check its own deployment first.
+  const accepted = opening && !deploymentMismatch(opening.provenance, expected) ? opening : undefined;
+  const update = useChartPrice(poolKey, checkpoint, undefined, accepted);
   if (!update || deploymentMismatch(update.provenance, expected)) return NO_VALUE;
   return <span>{formatPricePerToken(update.price, memeDecimals, quoteDecimals, 4)} {quoteSymbol}</span>;
 }

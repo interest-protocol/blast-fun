@@ -21,7 +21,8 @@ const { priceQuery } = await import("#web/components/social/prices/price-client.
 const { useCoinPriceCurrency } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
-const { noteOwnTrade, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+const { noteOwnTrade, openingCurvePrice, publishChartPrice, useChartPrice } = await import("#web/components/launchpad/chart/chart-live-price.ts");
+const { StreamedPrice } = await import("#web/components/launchpad/coin/StreamedPrice.tsx");
 const { BondingCoinScreen } = await import("./BondingCoinScreen.tsx");
 const { CoinPriceFigure } = await import("./CoinPageParts.tsx");
 const { coinsByIdsQuery } = await import("#web/components/social/coin-home/home-client.ts");
@@ -528,6 +529,8 @@ test("an untraded curve leads with its opening market cap until the chart receiv
     stats: { ...data.stats, all: { ...data.stats.all, trades: 0 } },
   } };
   const page = { ...fixture, curve, launchId: "market-cap-launch" };
+  // The coin stats price reads the same opening.
+  const stats = <span data-stats-price><StreamedPrice poolKey={CURVE_POOL_KEY} expected={null} checkpoint={curve.provenance.checkpoint} opening={openingCurvePrice(page)} memeDecimals={6} quoteDecimals={9} quoteSymbol="SUI" /></span>;
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const ask = { kind: "coin", id: quotePriceType(curve.data.launch.quoteType), window: "1h" } as const;
   const container = document.createElement("div");
@@ -545,7 +548,7 @@ test("an untraded curve leads with its opening market cap until the chart receiv
     price_usd: "2", price_as_of_ms: Date.now(), price_24h_usd: null,
     change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   }));
-  const slots = { activity: null, chart: null, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: stats, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={page} details={null} slots={slots} /></QueryProvider>));
   // 1 quote atom per meme atom is 0.001 SUI a coin (6 and 9 decimals).
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, price: null, coveredByLive: true }));
@@ -555,20 +558,22 @@ test("an untraded curve leads with its opening market cap until the chart receiv
   const small = () => row().querySelector("[data-cap-price]")?.textContent;
   // $0.002 a coin times 999,998,000 coins live (the supply less the pending burn).
   assert.equal(label(), "Market cap");
+  assert.match(container.querySelector("[data-stats-price]")!.textContent!, /^0\.001\s*SUI$/);
   assert.equal(lead(), "$2M");
   assert.equal(small(), "Price $0.002");
   const sui = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Price currency"] button')].find((button) => button.textContent === "SUI")!;
   await act(async () => sui.click());
   assert.equal(lead(), "$2M");
   assert.match(small()!, /^Price 0\.001\s*SUI$/);
-  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: "1:0:0:0", price: "2" }));
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: { ...curve.provenance, checkpoint: curve.provenance.checkpoint! + 1 }, poolKey: CURVE_POOL_KEY, cursor: `${curve.provenance.checkpoint! + 1}:0:0:0`, price: "2" }));
+  assert.match(container.querySelector("[data-stats-price]")!.textContent!, /^0\.002\s*SUI$/);
   assert.equal(lead(), "$4M");
   assert.match(small()!, /^Price 0\.002\s*SUI$/);
   // Once the curve has traded, its opening price no longer stands in for an empty read.
   const traded = { ...page, curve: { ...curve, data: { ...curve.data, stats: { ...curve.data.stats, all: { ...curve.data.stats.all, trades: 1 } } } } };
   await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={traded} details={null} slots={slots} /></QueryProvider>));
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, price: null, coveredByLive: true }));
-  assert.notEqual(lead(), "$2M");
+  assert.equal(lead(), "—");
 });
 
 test("a bonding page shows the day move once in its header and keeps space only while it is pending", async (t) => {
