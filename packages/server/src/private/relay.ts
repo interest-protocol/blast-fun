@@ -8,7 +8,7 @@ import {
 } from "@blast/core/modules/backend-api/private-routes.ts";
 import { stripPrivateHeaders } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { callBackend } from "@blast/core/modules/backend-api/relay-client.ts";
-import { DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, appHomeReadPaths, appHomeSchema, DEV_HOME_BOARD_MAX_BYTES, isLiveLaunchesBoard } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_VOLUME_PARAM, isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
 import { relayConfig, type RelayConfig, type RelayUpstream } from "@blast/server/private/relay-config.ts";
@@ -47,6 +47,7 @@ async function readDevHomeBoard(
   boardType: "launches" | "trending",
   requestSignal: AbortSignal,
   call: (signal: AbortSignal) => Promise<Response>,
+  strict = false,
 ): Promise<Response | null> {
   const startedAt = performance.now();
   const headersDeadline = new AbortController();
@@ -66,10 +67,10 @@ async function readDevHomeBoard(
         return null;
       }
       outcome = published ? "published" : "limited";
-      if (!response.body) return response;
+      if (!response.body) return published && strict ? null : response;
       const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
       bodyReadAborted = text === null && signal.aborted;
-      if (text === null && published) {
+      if (published && (text === null || (strict && !validPublishedHomeBoard(text)))) {
         outcome = "invalid_body";
         return null;
       }
@@ -126,7 +127,7 @@ export function privateBackendRelay(
         timeoutMs: number,
         signal = request.signal,
         signingNamespace = namespace,
-        outgoingUrl = source,
+        outgoingUrl: URL = source,
       ) => callBackend({
         url: new URL(outgoingUrl.pathname + outgoingUrl.search, destination.origin),
         method: request.method,
@@ -144,21 +145,36 @@ export function privateBackendRelay(
         cache: "no-store",
         fetch: bondingOriginAudit(request, dependencies.fetch, config.bondingAuditScope !== undefined),
       });
+      const sharedTimeoutMs = (contract.workBudgetMs ?? 30_000) + 5_000;
       const { devHomeBoard } = config;
       const boardType = purpose === "ssr-read" && devHomeBoard && publishedHomeBoard(source);
       if (boardType) {
         const publicHeaders = new Headers({ "accept-encoding": "gzip" });
         const publisherUrl = new URL(source);
         if (boardType === "trending") publisherUrl.searchParams.set(HOME_TRENDING_SEED_VOLUME_PARAM, "1");
+        const legacyFallback = boardType === "launches" && devHomeBoard.legacyFallback && request.method === "GET";
         const board = await readDevHomeBoard(boardType, request.signal, (signal) =>
-          call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, publisherUrl));
+          call(devHomeBoard, publicHeaders, DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, publisherUrl), legacyFallback);
         if (board) return board;
+        if (legacyFallback) {
+          request.signal.throwIfAborted();
+          return await call(target, headers, sharedTimeoutMs, request.signal, namespace, new URL(appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).legacy, source));
+        }
       }
-      return await call(target, headers, (contract.workBudgetMs ?? 30_000) + 5_000);
+      return await call(target, headers, sharedTimeoutMs);
     } catch (error) {
       return error instanceof Response ? error : unavailable();
     }
   };
+}
+
+function validPublishedHomeBoard(text: string): boolean {
+  try {
+    const board = appHomeSchema.safeParse(JSON.parse(text));
+    return board.success && board.data.window === APP_HOME_LAUNCHES_WINDOW;
+  } catch {
+    return false;
+  }
 }
 
 /** A config that does not parse answers 503, as a missing upstream does. */
