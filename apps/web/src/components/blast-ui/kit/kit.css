@@ -1571,7 +1571,7 @@
 [data-blast-ui] .gc-tabs .k-seg>button[aria-checked="false"]{opacity:.55}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .gc-tabs .k-seg>button[aria-checked="false"]:hover{opacity:.85}}
 [data-blast-ui] .k-card.list.bare{padding:0;background:transparent;box-shadow:none}
-[data-blast-ui] .gc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px}
+[data-blast-ui] .gc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:14px}
 @media (max-width:760px){[data-blast-ui] .gc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 [data-blast-ui] .gc{position:relative;min-width:0;border-radius:var(--rd-l);background:var(--c-card,#121217);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08),0 6px 16px -10px rgba(0,0,0,calc(.6*var(--c-sh,1)));transition:transform .15s cubic-bezier(.23,1,.32,1),box-shadow .15s cubic-bezier(.23,1,.32,1)}
 [data-blast-ui] .gc-a{position:absolute;inset:0;z-index:0;border-radius:inherit}

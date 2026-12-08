@@ -58,6 +58,30 @@ Provide circulating supply to the [shared chart valuation](src/components/launch
 Verify that each route with a USD quote rate and circulating supply selects
 market cap for a fresh visitor. Preserve explicit chart-unit choices.
 
+## Global CSS never depends on chunk order
+
+Next orders global CSS by the import graph, so any import can reorder it. On 2026-12-08 a
+font import in the root layout (#381) moved `blast-ui.css` ahead of `globals.css`, and the
+base `button { min-height: 2.8rem }` beat the kit's equal-specificity reset: every Home
+button grew to 45px. So:
+
+- `src/app/globals.css` stays inside its one `@layer mission-base` block. Every other
+  sheet is unlayered and beats it whatever the order. Never add another `@layer`.
+- Outside that layer, never size an element (width, height, min/max, padding,
+  font-size) through an unscoped element selector such as `button` or `img`. Scope it to
+  a class or `[data-…]` root, or put the base rule in the layer.
+- A touch target grows its hit area (a `::after` inset or `pointer: coarse` padding on
+  the component), never the base `button` rule.
+
+`src/app/global-css-cascade.test.ts` enforces the first two in `npm test`.
+
+That test is the automatic half. The other half is a check after every dev deploy,
+because each PR's own check only covers its own change: compare Home (List and Grid),
+a coin page with Buy/Sell open, and the footer against the previous dev deploy, at
+desktop width and at phone width (390 px). Older dev deploy URLs keep serving; find
+them in Vercel. Any change in size, spacing or active state the PR did not intend
+blocks archiving the chat until it is fixed.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in
