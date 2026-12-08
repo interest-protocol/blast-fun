@@ -25,6 +25,7 @@ const SHAPE: ReadonlyMap<number, string> = new Map([
 
 /** Where one row, column or card runs out of room. Measured on the page, not chosen. */
 const CONTENT: ReadonlyMap<number, string> = new Map([
+  [359, "the bridge network picker drops from four columns to three below 360 px"],
   [360, "the narrowest phone: a rich row drops its separator, its vote button and its second figure"],
   [384, "a rich row drops HOT and the social count"],
   [400, "a rich row tightens its gaps and the tab strip gives up its margin"],
