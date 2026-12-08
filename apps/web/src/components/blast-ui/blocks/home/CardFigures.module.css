@@ -80,9 +80,10 @@
   align-items: center;
   gap: .25rem;
   flex: 0 1 auto;
-  min-inline-size: 0;
+  min-inline-size: 2.5rem;
   overflow: hidden;
 }
+.parts > :global(.num) { flex: none; }
 .creator > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Links (desktop) close the line on the right. */
