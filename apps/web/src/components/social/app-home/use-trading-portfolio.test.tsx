@@ -52,8 +52,10 @@ test("a signer the account does not list: background rechecks keep it steady; th
   let down = false;
   let gate: PromiseWithResolvers<void> | null = null;
   let accountRefreshes = 0;
+  let signerReads = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     if (String(url) !== "/api/social/me/wallet?identity=1") return Response.json({});
+    signerReads += 1;
     await gate?.promise;
     if (down) return Response.json({ error: "unavailable" }, { status: 503 });
     return Response.json({ ...fixtureWallet("sponsored"), address: signer, coins: null });
@@ -83,6 +85,13 @@ test("a signer the account does not list: background rechecks keep it steady; th
     await waitFor(() => client.isFetching() > 0, "a signer read is in flight");
     return gate;
   };
+  // A reconnect's read can start after `settle` has already passed (seen under CI load): wait for
+  // that read itself to have been asked and answered.
+  const readAgain = async (start: () => unknown) => {
+    const before = signerReads;
+    await act(async () => { void start(); });
+    await waitFor(() => signerReads > before && client.isFetching() === 0, "the reconnect's signer read answers");
+  };
   await act(async () => root.render(tree));
   // `settle` alone can pass before the first signer read starts; wait for that read to have answered.
   await waitFor(() => client.isFetching() === 0 && latest.seen?.walletPending === false, "the first signer read answers");
@@ -100,8 +109,7 @@ test("a signer the account does not list: background rechecks keep it steady; th
   // A reconnect whose read fails proves nothing about the account: the next tap reads again rather
   // than telling the trader the wallet is not theirs.
   down = true;
-  await act(async () => latest.seen?.reconnect());
-  await settle();
+  await readAgain(() => latest.seen?.reconnect());
   assert.equal(latest.seen?.address, undefined);
   assert.equal(latest.seen?.reconnected, false, "a failed read never asks to sign in again");
   down = false;
@@ -119,8 +127,7 @@ test("a signer the account does not list: background rechecks keep it steady; th
 
   // A wallet linked since: the next reconnect finds it and the episode ends.
   signer = listed;
-  await act(async () => latest.seen?.reconnect());
-  await settle();
+  await readAgain(() => latest.seen?.reconnect());
   assert.equal(latest.seen?.address, listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
   assert.equal(latest.seen?.reconnected, false);
