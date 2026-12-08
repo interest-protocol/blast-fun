@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { LaunchScreen } from "#web/components/social/launch/LaunchScreen.tsx";
+import { LaunchRoute } from "#web/components/social/launch/LaunchScreen.tsx";
 import { readLaunchContextFromBackend } from "#web/lib/backend-api/launch-context.ts";
 
 export const metadata: Metadata = { title: "Launch a coin", robots: { index: false, follow: false }, alternates: { canonical: "/launch" } };
@@ -12,6 +12,6 @@ export const metadata: Metadata = { title: "Launch a coin", robots: { index: fal
  * what is the same for everyone: the deployed launchpad's rules, or why
  * launching is off.
  */
-export default async function LaunchPage() {
-  return <LaunchScreen context={await readLaunchContextFromBackend()} />;
+export default function LaunchPage() {
+  return <LaunchRoute context={readLaunchContextFromBackend()} />;
 }

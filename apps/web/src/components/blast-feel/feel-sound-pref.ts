@@ -96,8 +96,10 @@ export function writeSoundEnabled(storage: FeelPrefStorage | null, enabled: bool
 const choice = deviceStore<boolean | null>(() => readSoundChoice(storage()));
 /** The pending mark, for a page whose storage refuses it. */
 let pendingInMemory = false;
-/** Counts the reader's own changes on this device, so a late account read never undoes one. */
+/** Counts the reader's own changes on this device and every account save that answered, so a late account read never undoes one. */
 let localChanges = 0;
+/** Account sound saves queued or in flight: until they answer, an account read may hold the old value. */
+let savesInFlight = 0;
 
 function storage(): Storage | null {
   try {
@@ -188,8 +190,9 @@ export function soundChangeMark(): number {
  * A signed-in account's answer (`sound` from `GET /api/social/me/settings`),
  * read since `mark`:
  *
- *  - the reader changed the flag here since `mark`: nothing (their newer
- *    choice wins, and is on its way to the account);
+ *  - the reader changed the flag here since `mark`, or a sound save is still
+ *    on its way to the account or answered since: nothing (the newer choice
+ *    wins);
  *  - the account has a choice: it becomes this device's, and nothing is
  *    pending any more;
  *  - the account has none (null): this device keeps its own choice or the default.
@@ -199,7 +202,7 @@ export function soundChangeMark(): number {
  * or null when there is nothing to save.
  */
 export function adoptAccountSound(account: boolean | null, mark: number): boolean | null {
-  if (localChanges !== mark) return null;
+  if (localChanges !== mark || savesInFlight > 0) return null;
   if (account !== null) {
     apply(account);
     setPending(false);
@@ -209,6 +212,11 @@ export function adoptAccountSound(account: boolean | null, mark: number): boolea
   return own !== null && pendingNow() ? own : null;
 }
 
+/** This device has a sound choice no account has saved yet. */
+export function soundSavePending(): boolean {
+  return choiceNow() !== null && pendingNow();
+}
+
 /**
  * An account now keeps `enabled` (a save answered). Clears the pending mark
  * when that is still this device's choice, so it is never handed to another
@@ -216,6 +224,23 @@ export function adoptAccountSound(account: boolean | null, mark: number): boolea
  */
 export function markSoundSaved(enabled: boolean): void {
   if (choiceNow() === enabled) setPending(false);
+}
+
+/**
+ * A sound save is on its way to the account. Call the returned function once
+ * it answers, kept or not: until then no account read is adopted, and an
+ * account read started before it answered may hold the old value, so it
+ * never replaces this device's choice.
+ */
+export function startSoundSave(): () => void {
+  savesInFlight += 1;
+  let open = true;
+  return () => {
+    if (!open) return;
+    open = false;
+    savesInFlight -= 1;
+    localChanges += 1;
+  };
 }
 
 /** Test seam: forgets the cached value so the next read goes back to storage. */

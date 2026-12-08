@@ -2,11 +2,12 @@ import "server-only";
 import type { SocialItemResponse } from "@blast/core/modules/social/contracts/item-routes.ts";
 import type { SocialProfileCalls } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { socialProfilePath, withProfileBio, type SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
-import { appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, appHomeReadPaths, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
+import { webConfig } from "#web/lib/server-config.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
@@ -33,8 +34,13 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
 /** The app Home's columns, checked against the contract; null when the backend has none or answers otherwise. */
 export async function readAppHomeFromBackend(window: HomeWindow, signal?: AbortSignal): Promise<AppHome | null> {
   const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
-  let response = await readPrivateBackendPage(preferred, undefined, signal);
-  for (const path of [...fallbacks, legacy]) {
+  const config = webConfig();
+  const canonicalDevBoard = window === APP_HOME_LAUNCHES_WINDOW && config.legacyDevHomeBoard;
+  const primary = canonicalDevBoard && !config.relay.devHomeBoard ? legacy : preferred;
+  // On canonical Dev, the relay owns the publisher's single shared-API fallback.
+  const retries = canonicalDevBoard ? [] : [...fallbacks, legacy];
+  let response = await readPrivateBackendPage(primary, undefined, signal);
+  for (const path of retries) {
     if (response.status !== 400) break;
     response = await readPrivateBackendPage(path, undefined, signal);
   }
