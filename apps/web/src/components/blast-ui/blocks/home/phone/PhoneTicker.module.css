@@ -16,18 +16,19 @@
   text-overflow: ellipsis;
 }
 
-/* A kept trade (its timer ran out) steps back, so the next fresh trade is the loud thing. .8 keeps the
-   muted words at 4.5:1. Only the incoming line: kit.css hides the leaving one with opacity 0. */
-[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) {
-  transition: opacity var(--t2) var(--ease-std);
+/* A kept trade (its timer ran out) steps back to the muted ink, so the next fresh trade is the loud thing.
+   Colour, not opacity: the muted words keep their 4.5:1 in both themes. Only the incoming line: kit.css
+   hides the leaving one. */
+[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
+  transition: color var(--t2) var(--ease-std);
 }
 
-[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) {
-  opacity: .8;
+[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
+  color: var(--c-muted, #98989F);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) {
+  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) :is(b, span) {
     transition: none;
   }
 }
