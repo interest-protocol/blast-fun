@@ -77,8 +77,10 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
         if (controller.signal.aborted) return;
         const settings = client.getQueryData(query.queryKey);
         if (!settings) return;
-        adoptAccountSettings(settings, settingsSoundReadMark(settings), source);
-        markSynced(accountId);
+        const mark = settingsSoundReadMark(settings);
+        adoptAccountSettings(settings, mark, source);
+        // A save that replaced this read in flight carries no mark: sync again next time.
+        if (mark !== undefined) markSynced(accountId);
       },
       () => undefined,
     );

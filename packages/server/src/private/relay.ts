@@ -67,7 +67,11 @@ async function readDevHomeBoard(
         return null;
       }
       outcome = published ? "published" : "limited";
-      if (!response.body) return published && strict ? null : response;
+      if (!response.body) {
+        if (!published || !strict) return response;
+        outcome = "invalid_body";
+        return null;
+      }
       const text = await readBoundedText(response, DEV_HOME_BOARD_MAX_BYTES, { signal, fatal: true }).catch(() => null);
       bodyReadAborted = text === null && signal.aborted;
       if (published && (text === null || (strict && !validPublishedHomeBoard(text)))) {

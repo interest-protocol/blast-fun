@@ -224,12 +224,14 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   const calls: string[] = [];
   let publishedStatus = 200;
   let bodyText = JSON.stringify(answer);
+  let abortOnPublisher: AbortController | null = null;
   const relay = privateBackendRelay(config, {
     clientAddress: () => "192.0.2.1",
     fetch: async (target, init) => {
       const url = new URL(String(target));
       calls.push(url.href);
       if (url.origin === dev.BLAST_DEV_HOME_API_ORIGIN) {
+        abortOnPublisher?.abort();
         return new Response(bodyText, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
       }
       assert.ok(config.quotaNamespace);
@@ -255,10 +257,35 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
 
+  publishedStatus = 429;
+  assert.equal((await relay(request(preferred), "ssr-read")).status, 429);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
+
+  publishedStatus = 502;
+  abortOnPublisher = new AbortController();
+  const leaving = new Request(dev.NEXT_PUBLIC_SITE_URL + preferred, { headers: { cookie: "fixture=1" }, signal: abortOnPublisher.signal });
+  assert.equal((await relay(leaving, "ssr-read")).status, 503);
+  assert.deepEqual(calls.splice(0), [publisherPreferred]);
+  abortOnPublisher = null;
+
   publishedStatus = 200;
   bodyText = JSON.stringify({ ...answer, window: "1h" });
-  assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  const metrics: string[] = [];
+  const info = console.info;
+  const metricsMode = process.env.MISSION_CONTROL_METRICS;
+  try {
+    delete process.env.MISSION_CONTROL_METRICS;
+    console.info = (line: string) => { metrics.push(line); };
+    assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
+  } finally {
+    console.info = info;
+    if (metricsMode !== undefined) process.env.MISSION_CONTROL_METRICS = metricsMode;
+  }
   assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+  assert.ok(metrics.some((line) => {
+    const event = JSON.parse(line);
+    return event.metric === "social.home.publisher_read" && event.outcome === "invalid_body";
+  }));
 
   bodyText = "{";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);

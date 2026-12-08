@@ -64,7 +64,10 @@ export type WebConfig = Readonly<{
   searchIndexingAllowed: boolean;
   /** New filters can use the published board until the shared Home API accepts them. */
   legacyDevLaunchFilters: boolean;
-  /** The canonical Dev backend currently serves the base 24-hour board only. */
+  /**
+   * The canonical Dev backend currently serves the base 24-hour board only.
+   * Remove this pin when main's backend accepts dex_swaps, dex_sides and live_metrics on /api/app/home.
+   */
   legacyDevHomeBoard: boolean;
   /** The Dev custom environment on the dev branch with its canonical site origin. */
   canonicalDev: boolean;
