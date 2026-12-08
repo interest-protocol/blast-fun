@@ -12,7 +12,10 @@ import type { DesktopCoin } from "../../../../../src/components/blast-ui/blocks/
 import { DesktopCoinCard, DesktopCoinGrid } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopTrending, type DesktopTrendingRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NEW_LANE, QUICK_BUY_2_SUI } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-coins.ts";
+import { DesktopCoinRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
+import { LaneFrame } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-home.tsx";
 import { PhoneCoinCard } from "../../../../../src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
+import { RowsExample } from "../../../../../src/components/blast-ui/blocks/home/phone/example-phone-lists.tsx";
 import { coinStatsOf, creatorView, type TraderHealth } from "../../../../../src/components/social/app-home/trader-stats.ts";
 
 const WALLET = `0x3f2a${"0".repeat(56)}9c1d`;
@@ -101,6 +104,18 @@ export function HomeTraderDataProof() {
         </section>
         <List title="List view · sorted by Net · main column 920 px" width={920} />
         <List title="List view · main column 576 px (900 px window)" width={576} />
+        <section data-proof-section="rows" style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
+          <div style={{ width: 340 }}>
+            <h2 style={heading}>Desktop lane rows · First buy on the new coin</h2>
+            <LaneFrame>
+              {COINS.slice(0, 4).map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}
+            </LaneFrame>
+          </div>
+          <div style={{ width: 390 }}>
+            <h2 style={heading}>Phone lane rows</h2>
+            <RowsExample rows={COINS.slice(0, 4).map((coin) => ({ coin: { ...coin, tone: undefined }, lane: "new" as const }))} />
+          </div>
+        </section>
         <section data-proof-section="phone">
           <h2 style={heading}>Phone cards</h2>
           <div className="ln-page lg-on" style={{ maxWidth: 420 }}>

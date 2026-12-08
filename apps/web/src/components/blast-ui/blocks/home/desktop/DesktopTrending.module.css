@@ -283,7 +283,11 @@
   :global([data-blast-ui]) .withStats { --t-price: ; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-pr) { display: none; }
 }
-@container (740px < width <= 880px) {
+/*
+ * Holders ride the byline below 960 px, so Home's 920 px main column gives the coin name about 20
+ * letters beside the Quick Buy chip instead of 9.
+ */
+@container (740px < width <= 960px) {
   :global([data-blast-ui]) .withStats { --t-hold: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
   :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }

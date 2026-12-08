@@ -177,7 +177,8 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
       <span className="k-row-main">
         <span className={`k-row-title k-name ${styles.coinTitle}`}>
           <Link className="tr-a" href={coin.href}>{coin.name}</Link>
-          {row.blast ? <BlastTag /> : null}
+          {/* The Blast mark is a ⚡ too: beside the Quick Buy chip it reads as a second buy control, so it shows only without one. */}
+          {row.blast && !row.quickBuy ? <BlastTag /> : null}
           {coin.verified ? <VerifiedMark /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>

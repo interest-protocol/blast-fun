@@ -169,6 +169,43 @@ test("a coin too young for a 24-hour figure says New, not that nobody traded it"
   assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
 });
 
+test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const fresh = { ...priced, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  const pressed: string[] = [];
+  await act(async () => root.render(<>
+    <DesktopCoinRow coin={fresh} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={(coin) => pressed.push(`desktop ${coin.key}`)} />
+    <PhoneCoinRow coin={{ ...fresh, links: {} }} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true }} onQuickBuy={(coin) => pressed.push(`phone ${coin.key}`)} />
+  </>));
+  const cues = [...container.querySelectorAll("button")].filter((button) => button.getAttribute("aria-label")?.startsWith("First buy"));
+  assert.equal(cues.length, 2, "one First buy press per row");
+  for (const cue of cues) {
+    assert.equal(cue.closest("a"), null, "outside the row link");
+    await act(async () => cue.click());
+  }
+  assert.deepEqual(pressed, [`desktop ${fresh.key}`, `phone ${fresh.key}`]);
+});
+
+test("the List shows one buy control per coin: the Blast mark yields to the Quick Buy chip", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const [withChip, plain] = BOARD_TRENDING;
+  assert.ok(withChip && plain);
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" liquidity={false} other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[{ ...withChip, blast: true, quickBuy: QUICK_BUY_2_SUI }, { ...plain, blast: true, quickBuy: null }]} />,
+  ));
+  const rows = [...container.querySelectorAll("[data-tr]")];
+  assert.equal(rows[0]?.querySelector(".tr-bolt"), null);
+  assert.ok(rows[1]?.querySelector(".tr-bolt"), "without a chip the Blast mark stays");
+});
+
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");

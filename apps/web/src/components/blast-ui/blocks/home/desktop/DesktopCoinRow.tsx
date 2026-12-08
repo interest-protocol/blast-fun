@@ -19,7 +19,7 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import { CoinActivity } from "../CoinActivity.tsx";
+import { CoinActivity, type FirstBuyPress } from "../CoinActivity.tsx";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -57,6 +57,10 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const tick = coin.tick ?? 0;
   const bubble = pop ? popView(pop) : null;
+  // A never-traded coin's `First buy` is the row's ⚡ press, as on the card.
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+    : undefined;
   return (
     <div className={clsx("k-qb", quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
       {pop && bubble ? (
@@ -65,7 +69,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
       ) : null}
       {lane === "graduated"
         ? <LineRow arrived={arrived} before={before} coin={coin} tick={tick} />
-        : <RichRow arrived={arrived} before={before} coin={coin} showAge={lane === "new"} tick={tick} />}
+        : <RichRow arrived={arrived} before={before} coin={coin} firstBuy={firstBuy} showAge={lane === "new"} tick={tick} />}
       <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />
     </div>
   );
@@ -87,7 +91,7 @@ type Before = Readonly<{ marketCap?: string; change?: string }>;
 
 type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arrived?: string }>;
 
-function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{ showAge: boolean }>) {
+function RichRow({ coin, before, tick, arrived, showAge, firstBuy }: RowProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
   return (
     <div className={clsx("k-row lr2", arrived)}>
       <Link aria-label={rowLabel(coin, showAge)} className="lr2-lnk" href={coin.href} />
@@ -105,7 +109,7 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
           <CoinLinks className="lr2-so" coin={coin} />
         </span>
-        <CoinActivity activity={coin.activity} />
+        <CoinActivity activity={coin.activity} onFirstBuy={firstBuy} />
       </span>
       <span aria-hidden="true" className="num lr-end">
         {coin.marketCap

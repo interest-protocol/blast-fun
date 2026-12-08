@@ -36,7 +36,7 @@
   inline-size: 22px;
   block-size: 22px;
   margin: 0 -3px;
-  border-radius: var(--rd-xs);
+  border-radius: var(--rd-xs, 4px);
   color: var(--c-muted, #98989F);
   pointer-events: auto;
 }

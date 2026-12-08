@@ -12,7 +12,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { CoinActivity } from "../CoinActivity.tsx";
+import { CoinActivity, type FirstBuyPress } from "../CoinActivity.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
@@ -57,10 +57,14 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ].filter(Boolean).join(" ");
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" values={coin.spark} /> : null;
   const link = { coin, className: row, enter, pop, chart };
+  // A never-traded coin's `First buy` is the row's ⚡ tap, as on the card.
+  const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
+    : undefined;
 
   return (
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
-      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} showAge={lane === "new"} />}
+      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} showAge={lane === "new"} />}
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
           onClick={() => {
@@ -74,7 +78,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
 
 /** The rich row's link: tile with its bonding ring, ticker line, price line, live figures. */
-function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
+function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: LinkProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
   return (
@@ -93,7 +97,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
           <Links links={coin.links} />
           {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
         </span>
-        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} />
+        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} onFirstBuy={firstBuy} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
