@@ -37,7 +37,7 @@ const docs = tracked.filter((file) => file.endsWith('.md') && !file.startsWith('
   && (file.startsWith('docs/') || /(^|\/)(AGENTS|CLAUDE|README|SKILL)\.md$/.test(file)));
 
 // Repositories beside this one. A path on a line that names one of them is theirs.
-const SIBLING = /\b(blast-infra|blast-v2-contracts|blast-v2-sdk|blast-v2-dex|blast-v2-docs|blast-mobile-app|blast-mobile-server|admin-acl|blast-skills|contracts repository|contracts `|DefiLlama-Adapters)\b/;
+const SIBLING = /\b(blast-v2|blast-infra|blast-v2-contracts|blast-v2-sdk|blast-v2-dex|blast-v2-docs|blast-mobile-app|blast-mobile-server|admin-acl|blast-skills|contracts repository|contracts `|DefiLlama-Adapters)\b/;
 
 const exists = (path) => files.has(path) || folders.has(path);
 const endsWithTracked = (tail) =>
