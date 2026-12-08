@@ -287,3 +287,8 @@
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rowCreator { flex: 0 1 auto; }
 .rowCreator::before { content: "·"; color: var(--c-muted, #98989F); }
+/* The other window's move, spoken inside the first change cell once the kit hides its own column (840px). */
+.otherMove { display: none; }
+@container (width <= 840px) {
+  .otherMove { display: inline; }
+}

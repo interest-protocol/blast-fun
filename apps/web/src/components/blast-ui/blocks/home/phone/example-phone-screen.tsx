@@ -6,7 +6,7 @@
  * on the filter button, all wired together the way the screen wires them (the pill follows the
  * card's swipe, the menu floats in the frame, the sheet shows the chosen lane's filters).
  */
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import type { PhoneLane } from "./coin.ts";
 import { TabsExample } from "./example-phone-live.tsx";
@@ -24,7 +24,7 @@ const LANES: readonly PhoneLane[] = ["new", "graduating", "graduated"];
 const NAMES = ["New", "Graduating", "Graduated"] as const;
 const LISTS: readonly PhoneHomeTab[] = ["launches", "trending", "following", "posts"];
 
-/** Each lane's chosen chips by row key (a row left out is Any) and its Known dev box. */
+/** Each lane's chosen chips by row key (a row left out is Any) and its Verified switch. */
 export type LaneChoices = Readonly<Partial<Record<PhoneLane, Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>>>>;
 
 /** Opens a sheet or menu the way a person does, with a tap on its button, so focus moves as it would. */
@@ -55,9 +55,11 @@ export type LaunchesScreenStart = Readonly<{
   choices?: LaneChoices;
   /** Open the Quick buy sheet, with this amount typed (the board's 10 SUI by default). */
   quickBuy?: string;
+  /** The tab bar's last slot in place of the profile ball, for frames of another account menu. */
+  profile?: ReactNode;
 }>;
 
-export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy }: LaunchesScreenStart) {
+export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = false, menuOpen = false, low = false, current = "home", bare = false, filtersOpen = false, choices = {}, quickBuy, profile }: LaunchesScreenStart) {
   const [page, setPage] = useState(lane);
   const [position, setPosition] = useState<number | null>(null);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
@@ -85,7 +87,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         homeHref="#home"
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
-        profile={(
+        profile={profile ?? (
           <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" />
         )}
         searchHref="#search"
@@ -98,7 +100,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
   const set = LANE_FILTERS[laneKey];
   const mine = chosen[laneKey] ?? {};
   const rows = set.groups.map((group) => ({ ...group, value: mine.rows?.[group.key] ?? ANY }));
-  const on = rows.some((row) => row.value !== ANY) || (set.known && mine.known === true);
+  const on = rows.some((row) => row.value !== ANY) || mine.known === true;
   const choose = (next: Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>) => setChosen((all) => ({ ...all, [laneKey]: next }));
 
   return (
@@ -116,7 +118,6 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         }} onSwipe={setPosition} page={page} />
       </StageSection>
       <PhoneFilterSheet
-        known={set.known ? { on: mine.known === true, onChange: (known) => choose({ ...mine, known }) } : null}
         marketCap={{ bounds: mine.rows ?? {}, onChange: (rows) => choose({ ...mine, rows }) }}
         onOpenChange={setSheet}
         onReset={on ? () => choose({}) : null}
@@ -125,6 +126,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         open={sheet}
         rows={rows}
         tabs={LISTS}
+        verified={{ on: mine.known === true, onChange: (known) => choose({ ...mine, known }) }}
       />
       <QuickBuySheetExample amount={quickBuy ?? "10"} onOpenChange={setQb} open={qb} wallet={low ? THIN_WALLET : WALLET} />
     </PhoneStage>

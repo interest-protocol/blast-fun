@@ -7,8 +7,6 @@ import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/comp
 
 import { laneStat } from "./app-home-live.ts";
 import { liveFigures, type LiveFigures } from "./app-home-model.ts";
-import { sortByFigure } from "./desktop/desktop-home-model.ts";
-import { trendingFigure } from "./desktop/trending-rows.ts";
 import { homeCoinView, neverTraded, windowTrades } from "./home-coin-view.ts";
 import { coinStatsOf, traderHealthOf, type TraderHealth } from "./trader-stats.ts";
 
@@ -142,25 +140,6 @@ test("trader stats: with no feed health, every health stat hides", () => {
     assert.equal(stale[key]?.old, true, `${key} says old while the feed is not live`);
   }
   assert.equal(stale.dev?.text, "Dev sold");
-});
-
-test("trader stats: List sort puts rows with no value last in both directions", () => {
-  const rows = [
-    view({ row: coin("a"), health: { top10Bps: 200 } }),
-    view({ row: coin("b") }),
-    view({ row: coin("c"), health: { top10Bps: 3_800 } }),
-    view({ row: coin("d"), health: { netUsd: -50 } }),
-  ];
-  const byKey = new Map(rows.map((entry) => [entry.view.symbol, entry]));
-  const figure = (symbol: string, key: string) => {
-    const entry = byKey.get(symbol)!;
-    return trendingFigure(coin(symbol.toLowerCase()), "24h", entry.figures, entry.figures, key, NOW);
-  };
-  const order = (key: string, asc: boolean) => sortByFigure(["A", "B", "C", "D"], { key, asc }, figure).join("");
-  assert.equal(order("top10", false), "CABD");
-  assert.equal(order("top10", true), "ACBD");
-  assert.equal(order("net", false), "DABC");
-  assert.equal(order("net", true), "DABC");
 });
 
 test("trader stats: a lane wire frame reaches the card's stats", () => {

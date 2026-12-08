@@ -1,20 +1,13 @@
 .sellTrigger[aria-busy="true"] .sellLabel { visibility: hidden; }
 .sellTrigger > :global(.k-spin) { position: absolute; inset: 0; margin: auto; pointer-events: none; }
 
-.sellMenu {
-  min-inline-size: 5rem;
-  padding: 0.25rem;
-  border-radius: var(--rd-m, 0.5rem);
-}
-.sellPreset {
-  padding: 0.5rem 1rem;
-  border-radius: var(--rd-s, 0.375rem);
+/* The surface is Home's kit popup (BlastMenu `surface="kit"`); the presets are kit.css's `.mm-i` rows. */
+.sellMenu { min-inline-size: 7.5rem; }
+:global([data-blast-ui]) .sellPreset.sellPreset {
+  justify-content: center;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-  text-align: center;
 }
-/* --chip is an ink tint inside the glass menu, so the highlight shows on any tint behind it. */
-.sellPreset:is(:hover, [data-highlighted]) { background: var(--chip); }
 
 :global([data-blast-ui]) .sellTrigger[data-compact] {
   flex: none;
@@ -29,8 +22,8 @@
   gap: .25rem;
   margin-block-end: .25rem;
   padding: .5rem .625rem;
-  border-block-end: 1px solid var(--c-hair, #292931);
-  color: var(--c-muted, #98989f);
+  border-block-end: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), .08);
+  color: var(--muted);
   font-size: .75rem;
   white-space: nowrap;
 }
@@ -43,7 +36,7 @@
 }
 
 .sellTerms strong {
-  color: var(--c-ink, #f5f5f7);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 

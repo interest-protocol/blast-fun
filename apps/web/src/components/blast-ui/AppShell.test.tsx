@@ -81,6 +81,7 @@ test("the phone tab bar floats on the kit's thick glass; the flush desktop rail 
   const rail = document.querySelector('nav[aria-label="Primary"]');
   assert.ok(tabs && rail);
   assert.ok(tabs.classList.contains("k-glass-thick"), "the tab bar is thick glass");
+  assert.ok(tabs.classList.contains("glass-bar"), "the tab bar takes the thin blur over the scrolling list");
   assert.ok(!rail.classList.contains("k-glass-thick"), "the flush rail draws the page background, not glass");
 });
 

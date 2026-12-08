@@ -39,7 +39,7 @@
 [data-blast-ui] .chainOption { display: flex; align-items: center; gap: 0.375rem; min-height: max(44px, 3rem); padding: 0.375rem; border-radius: var(--r-button); color: var(--ink); font-size: 0.875rem; cursor: pointer; outline: none; transition: background-color var(--t1) var(--ease-std); }
 [data-blast-ui] .chainOption b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .chainOption > svg { width: 0.75rem; height: 0.75rem; flex: none; margin-left: auto; }
-[data-blast-ui] .chainOption[aria-checked="true"] { background: var(--bg); }
+[data-blast-ui] .chainOption[aria-checked="true"] { background: var(--track); }
 @media (hover: hover) and (pointer: fine) { [data-blast-ui] .chainOption:hover { background: var(--hair); } }
 [data-blast-ui] .chainOption:active { background: var(--hair); transition-duration: 0s; }
 [data-blast-ui] .chainOption:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.125rem; }

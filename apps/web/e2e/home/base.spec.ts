@@ -464,7 +464,7 @@ for (const frame of FRAMES) {
     await moving;
     const dexSplit = tab.locator('[title$="21 Cetus and Bluefin buys and 7 sells in the last 24 hours"]');
     await dexSplit.waitFor();
-    const shortVolume = list.nth(1).locator('[title^="$14.25 priced volume, partial coverage"]:visible');
+    const shortVolume = list.nth(1).locator('[title^="$14.25 priced subtotal of the volume"]:visible');
     await shortVolume.waitFor();
     if (frame === "desktop") await tab.locator('[data-tr="MOON"] [data-buys="75"]').waitFor();
     else assert.match(await dexSplit.innerText(), /21 buys · 7 sells/);

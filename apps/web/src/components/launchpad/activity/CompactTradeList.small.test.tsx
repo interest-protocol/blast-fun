@@ -44,7 +44,7 @@ test("a coin whose recent trades are all under $1 says so and shows them in one 
 
 test("tiny trades the list never shows leave the plain empty state, with nothing to show", async (t) => {
   const container = await render(t, [{ position: "1", usd: "0.000001" }]);
-  assert.match(container.textContent ?? "", /No trades match this filter/);
+  assert.match(container.textContent ?? "", /No trades to show yet/);
   assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Show small trades"), false);
 });
 

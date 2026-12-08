@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
@@ -13,7 +13,9 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
+import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { RankMotion } from "../RankMotion.tsx";
+import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
@@ -82,18 +84,53 @@ export type DesktopTrendingProps = Readonly<{
   rows: readonly DesktopTrendingRow[];
   motionVersion?: number;
   sort: Readonly<{ key: TrendingColumn; asc: boolean }> | null;
+  /** The headers that sort; the rest are plain labels. Every figure header sorts when left out. */
+  sortable?: ReadonlySet<TrendingColumn>;
+  /**
+   * A new order is on its way (a new sort or timeframe): the header stays as it was, with the new
+   * sort on it, over skeleton rows as many as the table just showed, so nothing on the page moves.
+   */
+  wait?: TrendingWait;
+  /** Hears the row body's height as it changes, for the next wait to hold. */
+  onBodyHeight?: (px: number) => void;
   onSort: (key: TrendingColumn) => void;
   onQuickBuy: QuickBuyPress;
 }>;
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
+
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
+  const shape = wait ?? trendingShape(shown, liquidity);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const skeletonRef = useRef<HTMLDivElement>(null);
+  const waiting = wait !== undefined;
+  const group = `${timeframe}:${motionVersion}`;
+  // The body reports its height whenever it changes (new rows, a breakpoint, a font), so a wait
+  // can stand at exactly that height even after this table was unmounted in between.
+  useEffect(() => {
+    const body = tableRef.current?.querySelector<HTMLElement>("[role=rowgroup]");
+    if (waiting || !body || !onBodyHeight || typeof ResizeObserver === "undefined") return;
+    // A removed or hidden body reads 0; that is not a height a wait should hold.
+    const observer = new ResizeObserver(() => {
+      if (body.offsetHeight > 0) onBodyHeight(body.offsetHeight);
+    });
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [waiting, group, onBodyHeight]);
+  // While a new sort loads, the skeleton holds the body's last height, so a touch desktop's taller
+  // quick-buy rows do not collapse to skeleton height and pull the page up. Set through the CSSOM:
+  // the CSP drops a server-rendered style attribute.
+  const holdHeight = wait?.height ?? 0;
+  useLayoutEffect(() => {
+    const skeleton = skeletonRef.current;
+    if (skeleton) skeleton.style.minBlockSize = holdHeight > 0 ? `${holdHeight}px` : "";
+  }, [waiting, holdHeight]);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
   // when the first figure arrives.
   const showLiquidity = liquidity;
-  const hasBuy = shown.some((row) => row.quickBuy !== null);
+  const hasBuy = shape.buy;
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: " tr-pr" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
@@ -108,23 +145,24 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
   ];
   // A sort on a column this table does not draw (one the data left out) shows no arrow.
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
-  return (
-    // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, hasBuy && styles.withBuy)} role="table">
+  return <>
+    {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
         <span className={styles.coinHead} role="columnheader">
           Coin
           {/* Where Holders ride the byline (a 740-960 px list), their sort rides the Coin header. */}
-          <span className={styles.bylineSort}>
+          {!sortable || sortable.has("hold") ? <span className={styles.bylineSort}>
             <SortButton label="Holders" onSort={() => onSort("hold")} sort={shownSort?.key === "hold" ? (shownSort.asc ? "asc" : "desc") : null} />
-          </span>
+          </span> : null}
         </span>
-        {heads.map((head) => head.key === null
+        {heads.map((head) => head.key === null || (sortable && !sortable.has(head.key))
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={shownSort} />)}
       </div>
-      <RankMotion group={`${timeframe}:${motionVersion}`} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
+      {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
+        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
@@ -132,9 +170,11 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
               rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
           </div>;
         })}
-      </RankMotion>
+      </RankMotion>}
     </div>
-  );
+    {/* The skeleton is hidden from assistive tech; this one line says a new order is on its way. */}
+    <span className="sr-only" role="status">{waiting ? `Loading ${label}` : ""}</span>
+  </>;
 }
 
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
@@ -156,7 +196,7 @@ function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Rea
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
-      <ChangeCell change={row.c1} className="tr-n" pending={pending} window={timeframe} />
+      <ChangeCell change={row.c1} className="tr-n" pending={pending} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
@@ -249,9 +289,11 @@ function TradesCell({ trades, pending }: Readonly<{ trades: DesktopTrendingRow["
  * The move over one window, or "New" (or nothing) with its reason when there is none to show. Change is a required
  * comparison figure, so it keeps its place and says why a reading is missing; a placeholder while the read is on the way.
  */
-function ChangeCell({ change, className, window, pending }: Readonly<{ change: TrendingChange | null; className: string; window: string; pending: boolean }>) {
+/** `other`: the other window's move, spoken here only while its own column is hidden (narrow tables). */
+function ChangeCell({ change, className, window, pending, other }: Readonly<{ change: TrendingChange | null; className: string; window: string; pending: boolean; other?: string }>) {
   return (
     <span className={className} role="cell">
+      {other ? <span className={clsx("vh", styles.otherMove)}>{other}</span> : null}
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
           : <Delta dir={change.dir} label={change.say} text={change.text} />}

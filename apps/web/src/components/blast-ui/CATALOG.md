@@ -11,6 +11,16 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 ## Layer 2: components
 
+### AccountMenu
+
+[AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
+
+The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Invites, Settings ("Notifications, privacy, wallets"; it left the rail and the tab bar), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
+
 ### AvatarBall
 
 [kit/AvatarBall.tsx](kit/AvatarBall.tsx) · examples [kit/AvatarBall.example.tsx](kit/AvatarBall.example.tsx) · `/dev/ui#kit/AvatarBall`
@@ -509,9 +519,9 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-filters` | Filters popover (board) | desktop |
-| `desktop-filters-set` | Filters popover, a range and Verified set | desktop |
-| `desktop-filters-trending` | Filters popover on Trending: sort, three ranges | desktop |
+| `desktop-filters` | Filters popover on Following: Verified | desktop |
+| `desktop-filters-set` | Filters popover on Following, Verified set | desktop |
+| `desktop-filters-trending` | Filters popover on Trending: sort and ranges, a range set | desktop |
 | `desktop-sort` | Sort popover on its own button | desktop |
 | `desktop-search-typed` | Search field with a query | desktop |
 
@@ -522,7 +532,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-grid-filtered` | List row, grid view, a range set, Following has news | desktop |
+| `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Following has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
@@ -535,6 +545,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
+| `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
 | `desktop-trending-edges` | Edges: no price, no chart, no trades, long name, not enough to buy | desktop |
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
@@ -587,7 +598,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Known dev, Following's Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |

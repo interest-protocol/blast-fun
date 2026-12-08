@@ -1,11 +1,4 @@
 {
-  "src/components/blast-ui/blocks/home/desktop/example-row.tsx": {
-    "TabsRowExample": {
-      "cyclomatic": 15,
-      "cognitive": 17,
-      "nesting": 2
-    }
-  },
   "src/components/blast-ui/blocks/home/phone/example-phone-live.tsx": {
     "TabsExample": {
       "cyclomatic": 14,

@@ -32,12 +32,7 @@ export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["sou
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
-  kitToast({
-    tone: "err",
-    text: <DiagnosticText message={message} />,
-    wrapText: true,
-    action: { label: "Dismiss", onClick: () => undefined },
-  }, { id, duration: Infinity });
+  kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { id });
 }
 
 /** A bolt the wallet cannot cover: say what is missing. */
