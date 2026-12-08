@@ -16,14 +16,23 @@ export function startHomeRankPublisher(
   namespace: string,
   enabled: boolean,
   window: HomeRankWindow,
-  read: (signal: AbortSignal, window: HomeRankWindow) => ReturnType<typeof readPublicHomeRank> = readPublicHomeRank,
+  read: (
+    signal: AbortSignal,
+    window: HomeRankWindow,
+  ) => ReturnType<typeof readPublicHomeRank> = readPublicHomeRank,
   pollMs = HOME_RANK_POLL_MS,
 ) {
   const visible = () => enabled && isSocialEnabled() && isTradingVisible();
   if (!visible()) {
     return Effect.void;
   }
-  const publisher = createHomeRankPublisher({ redis, namespace, window, read: (signal) => read(signal, window), visible });
+  const publisher = createHomeRankPublisher({
+    redis,
+    namespace,
+    window,
+    read: (signal) => read(signal, window),
+    visible,
+  });
   const pass = Effect.tryPromise({ try: () => publisher.tick(), catch: errorLabel }).pipe(
     Effect.tap((outcome) =>
       Effect.sync(() => observeMetric("social.home.rank", { outcome }, { sampleRate: 0.05 })),

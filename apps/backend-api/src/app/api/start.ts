@@ -39,9 +39,14 @@ export function startBackend() {
   const effectHttp = createEffectHttp({ upstream: marketUpstream });
   const cronHttp = createCronHttp(() => runCleanup(primaryPool()));
   const analyticsHttp = config.analyticsOverviewToken && createAnalyticsHttp(readDailyAnalytics);
-  const privateHttp = createPrivateHttp(devHomeSource
-    ? { ...PRIVATE_HANDLERS, "app.home": withDevHomeBoard(redis, config.namespace, SOCIAL_HOME_HANDLERS["app.home"]) }
-    : PRIVATE_HANDLERS);
+  const privateHttp = createPrivateHttp(
+    devHomeSource
+      ? {
+          ...PRIVATE_HANDLERS,
+          "app.home": withDevHomeBoard(redis, config.namespace, SOCIAL_HOME_HANDLERS["app.home"]),
+        }
+      : PRIVATE_HANDLERS,
+  );
   const handle = createBackendApi({
     keys: partnerKeyReader,
     recognition,
@@ -92,9 +97,21 @@ export function startBackend() {
         Effect.sync(() => recognition.startRecovery()),
         (stop) => Effect.promise(stop),
       );
-      yield* startHomeRankPublisher(redis, config.namespace, config.homeRankEnabled, config.homeRankWindow,
-        devHomeSource?.readRank, devHomeSource ? 5_000 : undefined);
-      yield* startHomeLanesPublisher(redis, config.namespace, config.homeLanesEnabled, devHomeSource?.readLanes, devHomeSource !== undefined);
+      yield* startHomeRankPublisher(
+        redis,
+        config.namespace,
+        config.homeRankEnabled,
+        config.homeRankWindow,
+        devHomeSource?.readRank,
+        devHomeSource ? 5_000 : undefined,
+      );
+      yield* startHomeLanesPublisher(
+        redis,
+        config.namespace,
+        config.homeLanesEnabled,
+        devHomeSource?.readLanes,
+        devHomeSource !== undefined,
+      );
     }).pipe(Scope.provide(workerScope)),
   );
   logBackendListening("api");
