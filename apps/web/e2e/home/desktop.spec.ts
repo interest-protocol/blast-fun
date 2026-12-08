@@ -760,7 +760,7 @@ test("desktop: Trending displays five-minute DEX volume and discloses partial co
   await august.waitFor();
   await live({ scope: `pool:${poolOf(COINS.AUG!)}` });
   await stub.tick({ symbol: "AUG", recentVolume: { usd: "14.25", usd_complete: false } });
-  await august.getByTitle(/^\$14\.25 priced volume, partial coverage/).filter({ visible: true }).waitFor();
+  await august.getByTitle(/^\$14\.25 priced subtotal of the volume/).filter({ visible: true }).waitFor();
   await stub.tick({ symbol: "AUG", recentVolume: { usd: "39", usd_complete: true } });
   await august.getByTitle(/^\$39 volume from the first full minute/).filter({ visible: true }).waitFor();
 });

@@ -569,6 +569,22 @@ test("Activity names the pending target accessibly while showing the retained pa
   }
 });
 
+test("a partly priced trade shows no +, rounds down, and its inspector calls it a priced subtotal", async () => {
+  const partial = event({
+    quote: { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "2000000000000000", usd: "12999.99", usd_complete: false },
+  });
+  const page = await mounted(async () => Response.json(result([partial], null)));
+  try {
+    const text = document.body.textContent ?? "";
+    assert.match(text, /\$12\.9K/);
+    assert.doesNotMatch(text, /\$13K|\$12\.9K\+/);
+    const inspect = [...document.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label") ?? "").find((label) => label.includes("USD at event"));
+    assert.match(inspect ?? "", /12999\.99 USD priced subtotal/);
+  } finally {
+    await page.dispose();
+  }
+});
+
 test("a whale trade reads compact in its row and exact in the inspector (audit F34)", async () => {
   const whale = event({
     quote: { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "2000000000000000", usd: "1234567.89", usd_complete: true },

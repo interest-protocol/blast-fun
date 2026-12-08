@@ -58,7 +58,7 @@ test("view: elapsed holder history expires even when the stream is quiet", () =>
   assert.equal(view(NOW + 1000).holders, 22);
 });
 
-test("view: the latest five-minute volume is dated, discloses partial coverage and expires", () => {
+test("view: the latest five-minute volume is dated, discloses a priced subtotal and expires", () => {
   const row = coin("a", {
     lifecycle: "live", venue: "blast_curve", tradable: true, quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
     volume_5m: { usd: "14.25", usd_complete: false, market_checkpoint: 100, as_of_ms: NOW },
@@ -69,7 +69,7 @@ test("view: the latest five-minute volume is dated, discloses partial coverage a
   assert.deepEqual(stat.recentVolume, figures.recentVolume);
   const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
   assert.equal(view(NOW)?.text, "$14", "no trailing +: the label says the coverage is partial");
-  assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
+  assert.match(view(NOW)?.label ?? "", /priced subtotal.*first full minute.*UTC/);
   assert.equal(view(NOW + 60_000), undefined);
   assert.equal(view(NOW - 60_000), undefined);
   assert.equal(liveFigures(row, { stat: {
@@ -305,6 +305,7 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
     metrics: { volume_usd: "5849.2", volume_complete: false, trades: null, trade_sides: null, volume_5m: null } };
   const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
   assert.equal(view.activity?.volume.text, "$5.8K");
+  assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
 });
 
 test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {

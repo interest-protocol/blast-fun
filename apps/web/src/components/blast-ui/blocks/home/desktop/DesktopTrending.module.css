@@ -241,3 +241,9 @@
 .buys[data-buys="98"] { width: 98%; }
 .buys[data-buys="99"] { width: 99%; }
 .buys[data-buys="100"] { width: 100%; }
+
+/* The other window's move, spoken inside the first change cell once the kit hides its own column (840px). */
+.otherMove { display: none; }
+@container (width <= 840px) {
+  .otherMove { display: inline; }
+}
