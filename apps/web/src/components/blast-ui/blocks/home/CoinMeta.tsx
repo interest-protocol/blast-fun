@@ -4,6 +4,7 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { CoinActivityView } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
+import { shownCount } from "./desktop/coin.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
@@ -28,11 +29,6 @@ function Fact({ label, children }: Readonly<{ label: string; children: ReactNode
 
 type Part = Readonly<{ key: string; node: ReactNode }>;
 
-/** A count worth showing: a real figure above zero ("0", "$0" and blanks say nothing). */
-function counts(text: string | null | undefined): text is string {
-  return Boolean(text) && !/^\$?0$/.test(text!);
-}
-
 function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined): Part | null {
   if (holders) return { key: "holders", node: (
     <span className={styles.holders} title={holdersLabel(holders)}>
@@ -50,8 +46,8 @@ function sidesPart(activity: CoinActivityView): Part | null {
   const sides = activity.tradeSides;
   if (!sides) return null;
   const { window } = activity.volume;
-  const buys = counts(sides.buys) ? <><LiveRollText key={`buys-${window}`} text={sides.buys} /> buys</> : null;
-  const sells = counts(sides.sells) ? <><LiveRollText key={`sells-${window}`} text={sides.sells} /> sells</> : null;
+  const buys = shownCount(sides.buys) ? <><LiveRollText key={`buys-${window}`} text={sides.buys} /> buys</> : null;
+  const sells = shownCount(sides.sells) ? <><LiveRollText key={`sells-${window}`} text={sides.sells} /> sells</> : null;
   if (!buys && !sells) return null;
   return { key: "sides", node: <Fact label={sides.label}>{buys}{buys && sells ? " · " : null}{sells}</Fact> };
 }
@@ -60,11 +56,11 @@ function activityParts(activity: CoinActivityView | undefined): Part[] {
   if (!activity) return [];
   const { volume, recentVolume, dexSwaps, liquidity } = activity;
   const parts: (Part | null)[] = [
-    counts(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Fact> } : null,
+    shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Fact> } : null,
     recentVolume ? { key: "recent", node: <Fact label={recentVolume.label}>5m <LiveRollText text={recentVolume.text} /></Fact> } : null,
-    counts(dexSwaps?.text) ? { key: "dex", node: <Fact label={dexSwaps!.label}><LiveRollText key={`dex-${volume.window}`} text={dexSwaps!.text} /> DEX</Fact> } : null,
+    shownCount(dexSwaps?.text) ? { key: "dex", node: <Fact label={dexSwaps!.label}><LiveRollText key={`dex-${volume.window}`} text={dexSwaps!.text} /> DEX</Fact> } : null,
     sidesPart(activity),
-    counts(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq {liquidity!.text}</Fact> } : null,
+    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq {liquidity!.text}</Fact> } : null,
   ];
   return parts.filter((part): part is Part => part !== null);
 }

@@ -10,7 +10,7 @@ import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { popView, type TradePop } from "../desktop/coin.ts";
+import { missingFigureWords, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
@@ -171,7 +171,7 @@ function Links({ links }: Readonly<{ links: PhoneCoin["links"] }>) {
 /** What the rich row says after the ticker and name: ", market cap $9.4K, up 1.8%, 2m old, on X, hot". */
 function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string; showAge: boolean }>) {
   const change = coin.change ? `${spokenChange(coin.change)} over ${coin.changePeriod ?? "24 hours"}` : null;
-  const tail = [showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
+  const tail = [...missingFigureWords(coin), showAge && coin.age ? `${coin.age} old` : null, spokenLinks(coin.links), coin.hot ? "hot" : null].filter(Boolean);
   return (
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
@@ -183,10 +183,12 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
 
 /** What the line row says after its market cap: ", 24 hours +3.8%, 2h ago". */
 function LineLabel({ coin, id }: Readonly<{ coin: PhoneCoin; id: string }>) {
-  if (!coin.change && !coin.age) return null;
+  const missing = missingFigureWords(coin);
+  if (!coin.change && !coin.age && !missing.length) return null;
   return (
     <span className="vh" id={id}>
       {coin.change ? <>, <span>{`${coin.changePeriod ?? "24 hours"} ${coin.change.text}`}</span></> : null}
+      {missing.length ? <span>{`, ${missing.join(", ")}`}</span> : null}
       {coin.age ? <span>{`, ${coin.age} ago`}</span> : null}
     </span>
   );

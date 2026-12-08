@@ -11,6 +11,11 @@
   white-space: normal;
 }
 
+/* `k-row-sub` clips one-line text; this line wraps instead, so nothing clips a link's focus ring. */
+[data-blast-ui] span.meta {
+  overflow: visible;
+}
+
 [data-blast-ui] .meta > * {
   flex: none;
   white-space: nowrap;

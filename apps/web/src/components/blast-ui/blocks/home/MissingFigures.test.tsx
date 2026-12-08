@@ -30,6 +30,7 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
     text: (end.textContent ?? "").replace(/\s+/g, " ").trim(),
     notes: [...end.querySelectorAll("[title]")].map((node) => node.getAttribute("title")),
     cells: end.childElementCount,
+    label: container.querySelector("[aria-label]")?.getAttribute("aria-label") ?? "",
   };
   await act(async () => root.unmount());
   container.remove();
@@ -123,6 +124,8 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   // bare price is a run of zeros. The row's link still names every figure it has.
   const empty = await row({ ...bare, young: false });
   assert.equal(empty.text, "", `no placeholder in the money column, got "${empty.text}"`);
+  assert.match(empty.label, /No market cap read/, "the row's label says why the market cap is missing");
+  assert.match(empty.label, /unavailable|No trades/, "and why the change is missing");
   const young = await row({ ...bare, young: true });
   assert.ok(!young.text.includes("New"), `a young coin's missing move is not a word in a number column, got "${young.text}"`);
   const full = await row(priced);

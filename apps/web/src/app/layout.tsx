@@ -7,7 +7,7 @@ import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { SiteAnalytics } from "#web/components/analytics/SiteAnalytics.tsx";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
-import { geist } from "#web/components/blast-ui/fonts.ts";
+import { geist } from "#web/components/blast-ui/geist-font.ts";
 import "@fontsource/vt323/400.css";
 import "./globals.css";
 import "#web/components/blast-ui/blast-ui.css";

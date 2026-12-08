@@ -249,7 +249,7 @@ test("view: a lane-only row's undated window cannot let a day-old trade vouch fo
     { text: "−1.6%", dir: "down" }, "a trade inside the day, dated by the screen's clock, still shows its move");
 });
 
-test("view: a 1h change keeps the day's line when the hour holds too few points, coloured by its own shape", () => {
+test("view: a 1h change keeps the day's line when the hour holds too few points, drawn neutral", () => {
   // The read's day line: 48 points, one every 30 minutes, falling all day.
   const spark = Array.from({ length: 48 }, (_, n) => [NOW - (47 - n) * 1_800_000, (0.00003 - n * 0.0000002).toFixed(8)]);
   const row = coin("hour", { spark, mobile_market: { change_1h_bps: 250 } });
@@ -258,7 +258,12 @@ test("view: a 1h change keeps the day's line when the hour holds too few points,
   assert.deepEqual(hour.change, { text: "+2.5%", dir: "up" });
   assert.equal(hour.spark?.length, 48);
   assert.equal(hour.sparkPeriod, "24h");
-  assert.equal(hour.sparkTrend, undefined);
+  assert.equal(hour.sparkTrend, "flat", "a day line beside a 1h change takes neither the change's colour nor its own");
+  // A live tick adds a point but never flips the line to a stub of the hour's few read points.
+  const tick = { coin_type: row.coin_type, usd_price: "0.000021", as_of_ms: NOW + 60_000 };
+  const live = homeCoinView(row, liveFigures(row, { window: "1h", price: tick }), ctx);
+  assert.equal(live.sparkPeriod, "24h");
+  assert.equal(live.spark?.length, 49);
   const day = homeCoinView(row, liveFigures(row), ctx);
   assert.equal(day.sparkPeriod, "24h");
   assert.equal(day.sparkTrend, "up");
@@ -270,4 +275,26 @@ test("view: a 1h line drawn from the hour's own points takes the 1h change's col
   const view = homeCoinView(row, liveFigures(row, { window: "1h" }), { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.sparkPeriod, "1h");
   assert.equal(view.sparkTrend, "down");
+});
+
+test("view: a live price newer than the read moves the line's window with it", () => {
+  // Read points every 5 minutes up to NOW - 30 minutes; a live price at NOW.
+  const spark = Array.from({ length: 13 }, (_, n) => [NOW - 30 * 60_000 - (12 - n) * 300_000, "0.00002"]);
+  const row = coin("anchor", { spark, price_as_of_ms: NOW - 30 * 60_000, mobile_market: { change_1h_bps: 120 },
+    live_inputs: { circulating_supply: "1000000000000000000", baselines_until_ms: NOW + 60_000 } });
+  const tick = { coin_type: row.coin_type, usd_price: "0.000021", as_of_ms: NOW };
+  const view = homeCoinView(row, liveFigures(row, { window: "1h", price: tick }), { column: "graduated", hot: false, nowMs: NOW });
+  // Inside NOW - 1h: the read's points from NOW - 60m to NOW - 30m (7), then the live price.
+  assert.equal(view.sparkPeriod, "1h");
+  assert.equal(view.spark?.length, 8);
+});
+
+test("view: Home shows a partly priced volume without its +, and the label still says partial", () => {
+  const base = coin("part");
+  const row = coin("part", { dex_volume: { usd: "5849.2", usd_complete: false }, activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000 } });
+  const figures = liveFigures(row, { window: "1h" });
+  assert.equal(figures.volume.text, "$5.8K+", "the shared figure keeps its + for the coin pages");
+  const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(view.activity?.volume.text, "$5.8K");
+  assert.match(view.activity?.volume.label ?? "", /partial/);
 });

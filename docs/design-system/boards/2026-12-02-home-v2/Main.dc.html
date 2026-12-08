@@ -1508,6 +1508,8 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .hp-rk svg{transition:transform .24s cubic-bezier(.23,1,.32,1)}
 .hp-rk[aria-pressed="true"]{color:var(--c-pink-text,#FF80B8);background:color-mix(in srgb,var(--c-pink-text,#FF80B8) 12%,transparent)}
 .hp-rk[aria-pressed="true"] svg{transform:translate(2px,-3px) rotate(-8deg) scale(1.12)}
+/* A count hides at zero; the button keeps a full touch target without it. */
+@media (pointer:coarse){.hp-rk{min-width:44px;min-height:44px;justify-content:center}}
 .hp-rk:focus-visible{outline:2px solid var(--c-pink-text,#FF80B8);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.hp-rk[aria-pressed="false"]:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.06)} }
 .hp-rp{position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;margin-top:16px;padding:12px;border-radius:var(--rd-m);background:rgba(var(--c-fg-rgb,255,255,255),.035);cursor:auto}

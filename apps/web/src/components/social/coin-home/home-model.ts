@@ -351,13 +351,9 @@ export type MarketVolume = Readonly<{
   label: string;
 }>;
 
-/**
- * The window's volume as Home shows it. A partly priced total keeps "partial" in its label (the tooltip
- * and the spoken row) but shows no trailing `+`: on a row, `$5.8K+` reads as a typo.
- */
 export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
-  return { window, usd: text === null ? null : amount?.usd ?? null, text: text?.replace(/\+$/, "") ?? null, label: volumeLabel(window, text, scope) };
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope) };
 }
 
 export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {

@@ -42,8 +42,8 @@ export type PhoneCoin = Readonly<{
   verified: boolean;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
-  /** The line's colour: the change beside it when the line covers the same window, else its own shape. */
-  sparkTrend?: "up" | "down";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: `name` is the handle shown after "@". */
   creator?: Readonly<{ name: string; avatar: string | null }>;
   /** Counts live updates; each new value rolls the digits that changed. */

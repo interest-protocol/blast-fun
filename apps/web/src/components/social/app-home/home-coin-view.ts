@@ -50,8 +50,8 @@ export type HomeCoinView = Readonly<{
   spark?: readonly number[];
   /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
   sparkPeriod?: HomeWindow | "Live";
-  /** The line's colour: the change beside it when the line covers the same window, else its own shape. */
-  sparkTrend?: "up" | "down";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   tick?: number;
   activity?: CoinActivityView;
 }>;
@@ -156,30 +156,47 @@ export type HomeCoinViewContext = Readonly<{
 }>;
 
 /**
+ * Read points a shorter window needs before it draws its own line. The read's day line steps every
+ * 30 minutes, so an hour holds 3 or 4 of them, and a live tick on top would reach the drawing
+ * minimum and flip the line between the day and a 4-point stub on every tick. Six read points is
+ * more than a 30-minute line can put in an hour, so the choice comes from the read alone.
+ */
+const WINDOW_LINE_POINTS = 6;
+
+/**
  * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
- * 24h line. The read's points cover the day (about every 30 minutes); a shorter window keeps the
- * points inside it. When too few remain, the whole day's line stands in with its own period, then
- * the screen's observed trail, else there is no line.
+ * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
+ * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
+ * its own period, then the screen's observed trail, else there is no line. The live price, when it
+ * is newer than the read, ends whichever line was chosen, and the window ends at it.
  */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
   const window = figures.changeWindow;
   const last = row.spark.at(-1);
-  const from = last ? last[0] - WINDOW_MS[window] : 0;
   const price = Number(figures.priceUsd);
-  const fresh = last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const fresh = last !== undefined && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
   const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
-  const inWindow = line(row.spark.filter(([at]) => at >= from));
-  if (hasSpark(inWindow)) return { spark: inWindow, sparkPeriod: window };
+  if (last && window !== "24h") {
+    const from = (fresh ? figures.asOfMs! : last[0]) - WINDOW_MS[window];
+    const inWindow = row.spark.filter(([at]) => at >= from);
+    if (inWindow.length >= WINDOW_LINE_POINTS) return { spark: line(inWindow), sparkPeriod: window };
+  }
   const day = line(row.spark);
-  if (window !== "24h" && hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
+  if (hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
 }
 
-/** Colours the line by the change beside it only when both cover the same window. */
+/**
+ * The line's colour. Over the change's own window it takes the change's colour, so the two never
+ * disagree; over another window (the day line standing in for 1h) it stays neutral, because a red
+ * day beside a green hour reads as a contradiction; the observed trail colours itself.
+ */
 function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
+  if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
+  if (spark.sparkPeriod !== window) return { ...spark, sparkTrend: "flat" };
   const dir = changeView(changeBps)?.dir;
-  return spark.sparkPeriod === window && (dir === "up" || dir === "down") ? { ...spark, sparkTrend: dir } : spark;
+  return dir === "up" || dir === "down" ? { ...spark, sparkTrend: dir } : spark;
 }
 
 export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
@@ -204,6 +221,15 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
     buys: shortQty(sides.buys), sells: shortQty(sides.sells),
     label: figures.dexTradeSides ? dexTradeSidesLabel(sides, window) : tapeTradesLabel(sides, window),
   };
+}
+
+/**
+ * The window's volume as Home's rows and Trending show it. A partly priced total keeps "partial" in
+ * its label (the tooltip and the spoken row) but shows no trailing `+`: on a row, `$5.8K+` reads as a
+ * typo (Home audit, 2026-12-08). The coin pages keep the `+` (`volumeFigure`).
+ */
+export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"] {
+  return volume.text?.endsWith("+") ? { ...volume, text: volume.text.slice(0, -1) } : volume;
 }
 
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
@@ -252,7 +278,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     hot,
     verified: row.verified_team === true,
     activity: {
-      volume: figures.volume,
+      volume: homeVolume(figures.volume),
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),
