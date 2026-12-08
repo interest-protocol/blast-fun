@@ -75,6 +75,13 @@ button grew to 45px. So:
 
 `src/app/global-css-cascade.test.ts` enforces the first two in `npm test`.
 
+That test is the automatic half. The other half is a check after every dev deploy,
+because each PR's own check only covers its own change: compare Home (List and Grid),
+a coin page with Buy/Sell open, and the footer against the previous dev deploy, at
+desktop width and at phone width (390 px). Older dev deploy URLs keep serving; find
+them in Vercel. Any change in size, spacing or active state the PR did not intend
+blocks archiving the chat until it is fixed.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

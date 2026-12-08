@@ -117,13 +117,6 @@
     opacity: 0.6;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    html[data-blast-cursor="ready"],
-    html[data-blast-cursor="ready"] * {
-      cursor: none !important;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;

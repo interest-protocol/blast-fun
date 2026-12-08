@@ -70,7 +70,10 @@ function selectorList(prelude: string): string[] {
   return selectors;
 }
 
-const SIZE = /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|padding(?:-[a-z-]+)?|font-size)$/;
+const SIZE = /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|padding(?:-[a-z-]+)?|font(?:-size)?|line-height)$/;
+
+/** Scoped means a class, id or attribute in the subject's own compound path, not only inside a `:not()` exclusion. */
+const scoped = (selector: string) => /[.#]|\[(?!type\b)/.test(selector.replace(/:not\([^()]*\)/g, ""));
 const KEYFRAME = /^(?:from|to|\d+(?:\.\d+)?%)$/;
 
 /** Unscoped element-selector rules that set a size: `selector { property }` for every offender in the sheet. */
@@ -84,7 +87,7 @@ function unscopedSizeRules(css: string): string[] {
       .filter((property) => SIZE.test(property));
     if (properties.length === 0) continue;
     for (const selector of selectorList(prelude!.trim())) {
-      if (KEYFRAME.test(selector) || /[.#[]/.test(selector)) continue;
+      if (KEYFRAME.test(selector) || scoped(selector)) continue;
       offenders.push(`${selector} { ${properties.join(", ")} }`);
     }
   }
@@ -116,6 +119,10 @@ test("the size check catches the #381 shape and passes scoped and keyframe rules
   assert.deepEqual(unscopedSizeRules("@media (pointer: coarse) { img, :where(button) { height: 4px } }"), [
     "img { height }",
     ":where(button) { height }",
+  ]);
+  assert.deepEqual(unscopedSizeRules("button:not(.x) { min-height: 1px } button[type] { font: 400 20px/1 x }"), [
+    "button:not(.x) { min-height }",
+    "button[type] { font }",
   ]);
   assert.deepEqual(
     unscopedSizeRules(
