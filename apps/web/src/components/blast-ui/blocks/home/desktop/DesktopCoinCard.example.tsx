@@ -62,14 +62,14 @@ const examples: KitExample[] = [
     title: "Card quick buy before an amount is set",
     frame: "desktop",
     height: 300,
-    render: () => <GridExample coins={NEW_GRID.slice(0, 2)} quickBuy={{ amount: null, coin: "SUI", enough: true }} />,
+    render: () => <GridExample coins={NEW_GRID.slice(0, 2)} quickBuy={{ amount: null, coin: "SUI", enough: true, signs: true }} />,
   },
   {
     id: "desktop-coin-card-short",
     title: "Card quick buy without enough SUI",
     frame: "desktop",
     height: 300,
-    render: () => <GridExample coins={NEW_GRID.slice(2, 4)} quickBuy={{ amount: "2", coin: "SUI", enough: false }} />,
+    render: () => <GridExample coins={NEW_GRID.slice(2, 4)} quickBuy={{ amount: "2", coin: "SUI", enough: false, signs: true }} />,
   },
   {
     id: "desktop-coin-card-hot",

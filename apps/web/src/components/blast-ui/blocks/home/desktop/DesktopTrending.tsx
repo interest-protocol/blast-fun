@@ -56,7 +56,7 @@ export type DesktopTrendingRow = Readonly<{
   /** The change over the picked timeframe, and over the other one. */
   c1: TrendingChange | null;
   c2: TrendingChange | null;
-  /** What the chart column says, e.g. "+12% over 24 hours". */
+  /** What the chart column says, e.g. "Price over 24 hours". A 1h or 24h move is spoken by the change cells, never here. */
   chartSay: string;
   /** The line's colour: the change over the period the line covers, else its own shape. */
   chartTrend?: SparkTrend | "flat";
@@ -252,9 +252,9 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   const { coin, quickBuy, quickSell } = row;
   if (!quickBuy) return null;
   return (
-    <span className={clsx(styles.buyDock, quickSell && styles.paired, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
+    <span className={clsx(styles.buyDock, styles.paired, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
-        label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} />
+        label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} signs={quickBuy.signs} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </span>
   );
@@ -288,15 +288,15 @@ function TradesCell({ trades, pending }: Readonly<{ trades: DesktopTrendingRow["
 /**
  * The move over one window, or "New" (or nothing) with its reason when there is none to show. Change is a required
  * comparison figure, so it keeps its place and says why a reading is missing; a placeholder while the read is on the way.
+ * `other`: the other window's move, spoken after it only while its own column is hidden (kit.css hides `.tr-c2` at 840px).
  */
-/** `other`: the other window's move, spoken here only while its own column is hidden (narrow tables). */
 function ChangeCell({ change, className, window, pending, other }: Readonly<{ change: TrendingChange | null; className: string; window: string; pending: boolean; other?: string }>) {
   return (
     <span className={className} role="cell">
-      {other ? <span className={clsx("vh", styles.otherMove)}>{other}</span> : null}
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
           : <Delta dir={change.dir} label={change.say} text={change.text} />}
+      {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}
     </span>
   );
 }

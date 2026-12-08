@@ -73,7 +73,7 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
         {post.shared ? <SharedIcon /> : <ShareIcon form="phone" />}
       </Button>
       {post.quickBuy ? (
-        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} />
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="phone-post" label={post.quickBuy.label} onClick={() => handlers.onBuy(post.id)} signs={post.quickBuy.signs} />
       ) : null}
     </div>
   );

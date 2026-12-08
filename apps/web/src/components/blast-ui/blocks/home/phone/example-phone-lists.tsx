@@ -19,7 +19,7 @@ const LANES: ReadonlyArray<Readonly<{ lane: PhoneLane; label: string; coins: rea
   { lane: "graduated", label: "Graduated", coins: BOARD_GRADUATED },
 ];
 
-const TEN_SUI: PhoneQuickBuy = { amount: "10", coin: "SUI", enough: true };
+const TEN_SUI: PhoneQuickBuy = { amount: "10", coin: "SUI", enough: true, signs: true };
 
 /** A sample buy takes this long to land, then its row wobbles. */
 const BUY_MS = 900;

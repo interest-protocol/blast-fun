@@ -145,10 +145,10 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   if (!quickBuy && !quickSell) return null;
   return (
     // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
-    <span className={clsx("gc-qb", quickSell && tradeStyles.card, styles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
+    <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, styles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+          disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
           onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
       {quickSell ? <PortfolioSell card compact name={coin.name} {...quickSell} /> : null}

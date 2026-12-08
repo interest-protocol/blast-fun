@@ -63,7 +63,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} showAge={lane === "new"} />}
       {quickBuy ? (
-        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)}
+        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
           }} />

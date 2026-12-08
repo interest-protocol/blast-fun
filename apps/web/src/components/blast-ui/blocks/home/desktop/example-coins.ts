@@ -54,7 +54,7 @@ export const GRADUATED_LANE: readonly DesktopCoin[] = [
 ];
 
 /** The footer's quick buy on the board: 2 SUI, enough in the wallet. */
-export const QUICK_BUY_2_SUI: QuickBuySetting = { amount: "2", coin: "SUI", enough: true };
+export const QUICK_BUY_2_SUI: QuickBuySetting = { amount: "2", coin: "SUI", enough: true, signs: true };
 
 /**
  * Worst cases the board does not draw: no price yet, a long name and ticker, no links, and the

@@ -130,8 +130,8 @@ const examples: KitExample[] = [
     render: () => (
       <>
         <RowsExample busy="MOON" coins={NEW_LANE.slice(0, 1)} lane="new" />
-        <RowsExample coins={NEW_LANE.slice(1, 2)} lane="new" quickBuy={{ amount: null, coin: "SUI", enough: false }} />
-        <RowsExample coins={NEW_LANE.slice(2, 3)} lane="new" quickBuy={{ amount: "500", coin: "SUI", enough: false }} />
+        <RowsExample coins={NEW_LANE.slice(1, 2)} lane="new" quickBuy={{ amount: null, coin: "SUI", enough: false, signs: true }} />
+        <RowsExample coins={NEW_LANE.slice(2, 3)} lane="new" quickBuy={{ amount: "500", coin: "SUI", enough: false, signs: true }} />
       </>
     ),
   },

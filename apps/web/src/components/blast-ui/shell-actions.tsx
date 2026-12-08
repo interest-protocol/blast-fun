@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { ShellActionName } from "./nav.ts";
 
@@ -72,7 +72,9 @@ export function useShellActions(): Registry["run"] {
 export function useShellAction(name: ShellActionName, handler: ShellActionHandler): void {
   const { register } = useContext(ShellActionsContext);
   const latest = useRef(handler);
-  useEffect(() => {
+  // A layout effect: every commit's layout effects run before any passive effect, so an action run from a
+  // caller's effect reaches the handler from the same render (sign-in sees the viewer who just signed out).
+  useLayoutEffect(() => {
     latest.current = handler;
   }, [handler]);
   useEffect(() => register(name, (argument) => latest.current(argument)), [name, register]);

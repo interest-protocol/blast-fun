@@ -206,7 +206,7 @@ type TabProps = Readonly<{
   home: HomeController;
   nowMs: number;
   trading: boolean;
-  tap: (buy: RowBuy, coin: PhoneCoin) => void;
+  tap: QuickBuyTap;
   balances: Readonly<Record<QuickPay, string>> | null;
   /** The live portfolio summary: the header's wallet pill. */
   portfolio: PortfolioSummaryState;
@@ -330,7 +330,7 @@ type RowContext = Readonly<{
   standout?: Standouts;
   /** The grid card's Sell; the card shows it only while the trader holds the coin. */
   quickSell?: QuickSellControl;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
@@ -516,7 +516,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
   loading: boolean;
   empty: string | null;
   more?: ReactNode;
