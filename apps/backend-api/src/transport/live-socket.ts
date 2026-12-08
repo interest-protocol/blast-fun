@@ -319,7 +319,11 @@ function laneFeatures(
   }>,
 ): Pick<
   MarketSet,
-  "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume" | "homeLaneRowStats"
+  | "homeLanes"
+  | "homeLaneMetrics"
+  | "homeLaneHolderBaseline"
+  | "homeLaneRecentVolume"
+  | "homeLaneRowStats"
 > {
   if (!lanes?.length) {
     return {};
