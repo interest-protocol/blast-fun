@@ -88,7 +88,7 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
   onQuickBuy: PhoneCoinCardProps["onQuickBuy"];
   quickBuy: PhoneQuickBuy;
 }>) {
-  const walletPendingDescription = useQuickBuyWait(quickBuy.signs ?? false);
+  const walletPendingDescription = useQuickBuyWait(quickBuy.signs);
   const walletPending = walletPendingDescription !== null;
   const label = quickBuyLabel(quickBuy, coin.name);
   return (

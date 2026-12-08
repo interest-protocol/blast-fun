@@ -19,7 +19,7 @@ import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
-import { quickBuyStep, type HomeController } from "./use-home-controller";
+import { quickBuyPress, type HomeController } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
@@ -57,7 +57,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address, walletPending, reconnect } = useHomeWalletIdentity();
+  const { address, walletPending, reconnect, reconnected } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -97,39 +97,58 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
+  /** The signer is not on this account even after a reconnect: a fresh sign-in pairs them again. */
+  const signInAgain = async () => {
+    await viewer.signOut?.();
+    if (!run("openSignIn")) router.push(gate.signInHref);
+  };
+
   const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
-    const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
-    // A session still restoring may be a signed-in trader or a guest: offer neither sign-in nor a
-    // wallet wait to a presale join, which opens its trade sheet (that sheet asks a guest to sign in);
-    // a buy that signs waits for the wallet below.
-    const restoring = step === "signIn" && walletPending;
-    if (step === "signIn" && !restoring) {
-      if (!run("openSignIn")) router.push(gate.signInHref);
-      return;
-    }
-    if (step === "wait") return;
-    if (!buy.pill.enough) {
-      shortPillError(buy);
-      return;
-    }
-    if (buy.route === "join") {
-      if (!run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href);
-      return;
-    }
-    // Only a buy that signs waits for the verified signing wallet; an early press sends nothing.
-    if (walletPending) {
-      showQuickBuyWalletPending();
-      return;
-    }
     const walletAddress = coin.walletAddress ?? address;
-    if (!walletAddress) {
-      // The signer is not one the account lists, or its read failed: read both again. The ⚡ waits
-      // while they load, and the next tap buys once the wallet checks out.
-      reconnect();
-      kitToast({ tone: "neutral", text: "Reconnecting your Blast wallet. Try again in a moment.", wrapText: true }, { id: "quick-buy-wallet" });
-      return;
+    const press = quickBuyPress({
+      signedIn: viewer.signedIn,
+      busy: buys.busy.has(coin.key) || active.current.has(key),
+      enough: buy.pill.enough,
+      join: buy.route === "join",
+      walletPending,
+      wallet: Boolean(walletAddress),
+      reconnected,
+    });
+    switch (press) {
+      case "signIn":
+        if (!run("openSignIn")) router.push(gate.signInHref);
+        return;
+      case "wait":
+        return;
+      case "short":
+        shortPillError(buy);
+        return;
+      case "join":
+        if (!run("openTrade", encodeTradeAction(buy.action))) router.push(coin.href);
+        return;
+      case "walletPending":
+        // Only a buy that signs waits for the verified signing wallet; an early press sends nothing.
+        showQuickBuyWalletPending();
+        return;
+      case "reconnect":
+        // The signer is not one the account lists, or its read failed: read both again. The ⚡
+        // waits while they load, and the next tap buys once the wallet checks out.
+        reconnect();
+        kitToast({ tone: "neutral", text: "Reconnecting your Blast wallet. Try again in a moment.", wrapText: true }, { id: "quick-buy-wallet" });
+        return;
+      case "signInAgain":
+        kitToast({
+          tone: "neutral",
+          text: "This wallet isn’t on your Blast account. Sign in again to trade.",
+          wrapText: true,
+          action: { label: "Sign in", onClick: () => void signInAgain() },
+        }, { id: "quick-buy-wallet", duration: Infinity });
+        return;
+      case "buy":
+        break;
     }
+    if (!walletAddress) return;
     active.current.add(key);
     next.current += 1;
     const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer() };

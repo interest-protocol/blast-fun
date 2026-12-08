@@ -510,7 +510,7 @@ function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: stri
   const name = coin.name ?? coin.symbol;
   if (!buy) return { label: `Buy ${name}`, disabled: false, signs: false };
   // One wording for every bolt on Home, so a short one says what the wallet holds here too.
-  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs ?? false };
+  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs };
 }
 
 /**

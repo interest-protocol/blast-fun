@@ -44,16 +44,16 @@ test("a restoring session greys Quick Buy only after hydration, never on the ser
   assert.equal(await hydrated(viewer("signed_out")), "false");
 });
 
-test("a signer the account does not list: the ⚡ is unavailable until a reconnect reads the account and signer again", async (t) => {
+test("a signer the account does not list: background rechecks keep it steady; the trader's reconnect waits, then buys or asks to sign in again", async (t) => {
   const { fixtureWallet } = await import("../../../../test/fixtures/social/trade/trade-fixtures.ts");
   const listed = `0x${"ca1".padEnd(64, "0")}`;
   const other = `0x${"b0b".padEnd(64, "0")}`;
   let signer = other;
-  let identityReads = 0;
+  let gate: PromiseWithResolvers<void> | null = null;
   let accountRefreshes = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     if (String(url) !== "/api/social/me/wallet?identity=1") return Response.json({});
-    identityReads += 1;
+    await gate?.promise;
     return Response.json({ ...fixtureWallet("sponsored"), address: signer, coins: null });
   });
   const account = { account_id: "acct", wallets: [{ kind: "embedded", address: listed }, { kind: "external", address: `0x${"e".repeat(64)}` }] };
@@ -67,26 +67,48 @@ test("a signer the account does not list: the ⚡ is unavailable until a reconne
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
+  t.after(async () => { gate?.resolve(); await act(async () => root.unmount()); container.remove(); client.clear(); });
   const tree = withQueryClient(client, <SocialViewerProvider callsign="kai" signedIn>
     <SocialAccountContext value={{ status: "ready", account: account as never, refresh() { accountRefreshes += 1; } }}>
       <Probe />
     </SocialAccountContext>
   </SocialViewerProvider>);
   // Wait for the reads in flight, without starting any: only the hook may ask again.
-  const settle = () => waitFor(() => client.isFetching() === 0, "the account and signer reads settle");
+  const settle = () => waitFor(() => client.isFetching() === 0 && client.isMutating() === 0, "the account and signer reads settle");
+  const held = async (start: () => unknown) => {
+    gate = Promise.withResolvers<void>();
+    await act(async () => { void start(); });
+    await waitFor(() => client.isFetching() > 0, "a signer read is in flight");
+    return gate;
+  };
   await act(async () => root.render(tree));
   await settle();
   assert.equal(latest.seen?.address, undefined, "an unlisted signer never buys");
   assert.equal(latest.seen?.unavailable, true);
   assert.equal(latest.seen?.walletPending, false);
 
-  signer = listed;
-  const before = identityReads;
-  await act(async () => latest.seen?.reconnect());
+  // The read's own recheck (an outage recheck, a new observer) changes nothing on screen.
+  let release = await held(() => client.refetchQueries());
+  assert.equal(latest.seen?.walletPending, false, "a background recheck never greys the ⚡");
+  assert.equal(latest.seen?.unavailable, true, "nor flips the portfolio to loading");
+  release.resolve();
+  await settle();
+
+  // The trader's tap reconnects and still finds the unlisted signer: reading again will not fix it.
+  release = await held(() => latest.seen?.reconnect());
+  assert.equal(latest.seen?.walletPending, true, "the ⚡ waits while the tap's reconnect reads");
+  assert.equal(latest.seen?.unavailable, true);
+  release.resolve();
   await settle();
   assert.equal(accountRefreshes, 1, "the account is read again");
-  assert.ok(identityReads > before, "the signer is read again");
+  assert.equal(latest.seen?.walletPending, false);
+  assert.equal(latest.seen?.reconnected, true, "the next tap asks to sign in again");
+
+  // A wallet linked since: the next reconnect finds it and the episode ends.
+  signer = listed;
+  await act(async () => latest.seen?.reconnect());
+  await settle();
   assert.equal(latest.seen?.address, listed, "the next tap buys with the listed signer");
   assert.equal(latest.seen?.unavailable, false);
+  assert.equal(latest.seen?.reconnected, false);
 });

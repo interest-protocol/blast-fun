@@ -5,12 +5,24 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { APP_HOME_DEFAULT_PREFS, NO_TAB_FILTER, type AppHomePrefs } from "./app-home-model.ts";
-import { NO_QUICK_BUYS, quickBuyReducer, quickBuyStep, useHomeController } from "./use-home-controller.ts";
+import { NO_QUICK_BUYS, quickBuyPress, quickBuyReducer, useHomeController } from "./use-home-controller.ts";
 
 test("quick buy: signed out signs in; one buy per coin in flight; success counts once, failure frees it", () => {
-  assert.equal(quickBuyStep({ signedIn: false, busy: false }), "signIn");
-  assert.equal(quickBuyStep({ signedIn: true, busy: true }), "wait");
-  assert.equal(quickBuyStep({ signedIn: true, busy: false }), "buy");
+  const press = (over: Partial<Parameters<typeof quickBuyPress>[0]> = {}) =>
+    quickBuyPress({ signedIn: true, busy: false, enough: true, join: false, walletPending: false, wallet: true, reconnected: false, ...over });
+  assert.equal(press({ signedIn: false, wallet: false }), "signIn");
+  assert.equal(press({ busy: true }), "wait");
+  assert.equal(press(), "buy");
+  assert.equal(press({ enough: false }), "short");
+
+  // A restoring session may be a guest: a join opens its sheet, never a wallet wait or sign-in.
+  assert.equal(press({ signedIn: false, wallet: false, walletPending: true, join: true }), "join");
+  assert.equal(press({ signedIn: false, wallet: false, walletPending: true }), "walletPending", "a buy that signs waits for the session");
+  assert.equal(press({ wallet: false, walletPending: true, join: true }), "join", "a join never waits for the signing wallet");
+  assert.equal(press({ wallet: false, walletPending: true }), "walletPending");
+  // A signer the account does not list: reconnect first, then sign in again once that did not help.
+  assert.equal(press({ wallet: false }), "reconnect");
+  assert.equal(press({ wallet: false, reconnected: true }), "signInAgain");
 
   const busy = quickBuyReducer(NO_QUICK_BUYS, { type: "start", key: "a" });
   assert.equal(quickBuyReducer(busy, { type: "start", key: "a" }), busy, "a second tap while busy changes nothing");

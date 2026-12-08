@@ -311,7 +311,7 @@ type RowContext = Readonly<{
   pop: TradePop | null;
   arrival?: number;
   showChart?: boolean;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
@@ -494,7 +494,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  onBuy: (buy: RowBuy, coin: PhoneCoin) => void;
+  onBuy: QuickBuyTap;
   loading: boolean;
   empty: string | null;
   more?: ReactNode;

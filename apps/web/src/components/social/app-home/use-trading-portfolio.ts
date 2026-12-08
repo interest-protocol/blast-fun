@@ -1,12 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { shortAddress } from "@blast/core/web/format.ts";
 import { PORTFOLIO_UNAVAILABLE, type HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { recheckFailed } from "#web/lib/query/client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useWalletSuiName } from "../account-wallets";
@@ -27,21 +28,35 @@ export function useHomeWalletIdentity(enabled = true) {
   const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
   const walletCount = wallets?.length ?? 0;
   const lookUpSigner = active && !embedded && walletCount > 0;
+  const scope = walletIdentityScope(viewer);
   const identity = useQuery({
-    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken),
+    ...walletIdentityQuery(scope, viewer.getAccessToken ?? noToken),
     enabled: lookUpSigner,
   }, client);
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
   const pending = lookUpSigner && identity.isPending;
-  const { refetch } = identity;
-  // A signer the account does not list, or a failed read: read both again, so a wallet linked since
-  // the last read, or a passing error, clears without a reload.
-  const reconnect = useCallback(() => {
-    refresh();
-    if (lookUpSigner) void refetch();
-  }, [lookUpSigner, refetch, refresh]);
+  // A signer the account does not list, or a failed read: the trader's tap reads both again, so a
+  // wallet linked since the last read, or a passing error, clears without a reload. Every reader of
+  // the wallet sees the same reconnect (one mutation key per viewer), and only that reconnect counts
+  // as waiting: the read's own background rechecks never blink the ⚡ or the portfolio.
+  const reconnectKey = [...queryKeys.me.walletIdentity(scope), "reconnect"] as const;
+  const reconnecting = useIsMutating({ mutationKey: reconnectKey }, client) > 0;
+  const { mutate, isSuccess: reconnected, reset } = useMutation({
+    mutationKey: reconnectKey,
+    mutationFn: async () => {
+      refresh();
+      await Promise.all([
+        client.refetchQueries({ queryKey: queryKeys.me.account(), type: "active" }, { cancelRefetch: false }),
+        lookUpSigner ? identity.refetch() : null,
+      ]);
+    },
+  }, client);
+  // A wallet that checks out ends the episode: a later mismatch gets its own reconnect first.
+  useEffect(() => {
+    if (address) reset();
+  }, [address, reset]);
   return {
     address,
     pending,
@@ -53,9 +68,12 @@ export function useHomeWalletIdentity(enabled = true) {
       sessionPending: enabled && hydrated && viewer.sessionPending === true,
       status,
       walletCount,
-      signerPending: identity.isPending || identity.isFetching,
+      signerPending: identity.isPending,
+      reconnecting,
     }),
-    reconnect,
+    reconnect: () => mutate(),
+    /** A reconnect ran and the wallet still does not check out: reading again will not fix it. */
+    reconnected: reconnected && !address,
     walletCount,
     accountId: active ? account?.account_id : undefined,
   };
@@ -67,17 +85,18 @@ function embeddedWalletAddress(wallets: readonly { kind: string; address: string
   return wallet?.kind === "embedded" ? wallet.address : undefined;
 }
 
-function homeWalletReadiness({ active, address, sessionPending, status, walletCount, signerPending }: Readonly<{
+function homeWalletReadiness({ active, address, sessionPending, status, walletCount, signerPending, reconnecting }: Readonly<{
   active: boolean;
   address: string | undefined;
   sessionPending: boolean;
   status: ReturnType<typeof useSocialAccount>["status"];
   walletCount: number;
   signerPending: boolean;
+  reconnecting: boolean;
 }>) {
   if (!active || address) return { unavailable: false, walletPending: sessionPending };
   const unavailable = status === "error" || (status === "ready" && (walletCount === 0 || !signerPending));
-  return { unavailable, walletPending: !unavailable };
+  return { unavailable, walletPending: reconnecting || !unavailable };
 }
 
 export function useHomeWallet(enabled = true) {

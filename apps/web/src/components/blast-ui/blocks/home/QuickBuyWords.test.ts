@@ -11,21 +11,21 @@ import { quickBuyLabel as phoneLabel } from "./phone/coin.ts";
  */
 
 test("a bolt that can buy names the amount and the coin", () => {
-  assert.equal(phoneLabel({ amount: "10", coin: "SUI", enough: true, held: "140.10" }, "Dune"), "Quick buy 10 SUI of Dune");
-  assert.equal(desktopLabel({ amount: "10", coin: "SUI", enough: true, held: "140.10" }, "Dune"), "Quick buy 10 SUI of Dune");
+  assert.equal(phoneLabel({ amount: "10", coin: "SUI", enough: true, held: "140.10", signs: true }, "Dune"), "Quick buy 10 SUI of Dune");
+  assert.equal(desktopLabel({ amount: "10", coin: "SUI", enough: true, held: "140.10", signs: true }, "Dune"), "Quick buy 10 SUI of Dune");
 });
 
 test("a bolt that cannot buy says what the wallet holds", () => {
-  assert.equal(phoneLabel({ amount: "5", coin: "USDC", enough: false, held: "0.09" }, "Stone Cut"),
+  assert.equal(phoneLabel({ amount: "5", coin: "USDC", enough: false, held: "0.09", signs: true }, "Stone Cut"),
     "You have 0.09 USDC, this buy needs 5. Change amount");
-  assert.equal(desktopLabel({ amount: "5", coin: "USDC", enough: false, held: "0.09" }, "Stone Cut"),
+  assert.equal(desktopLabel({ amount: "5", coin: "USDC", enough: false, held: "0.09", signs: true }, "Stone Cut"),
     "You have 0.09 USDC, this buy needs 5");
 });
 
 test("without a balance read it says only that the wallet is short", () => {
-  assert.equal(phoneLabel({ amount: "5", coin: "USDC", enough: false, held: null }, "Stone Cut"),
+  assert.equal(phoneLabel({ amount: "5", coin: "USDC", enough: false, held: null, signs: true }, "Stone Cut"),
     "Not enough USDC to quick buy 5 USDC of Stone Cut. Change amount");
-  assert.equal(desktopLabel({ amount: "5", coin: "USDC", enough: false }, "Stone Cut"),
+  assert.equal(desktopLabel({ amount: "5", coin: "USDC", enough: false, signs: true }, "Stone Cut"),
     "Not enough USDC to quick buy 5 USDC of Stone Cut");
-  assert.equal(desktopLabel({ amount: null, coin: "SUI", enough: true }, "Dune"), "Quick buy: set an amount first");
+  assert.equal(desktopLabel({ amount: null, coin: "SUI", enough: true, signs: true }, "Dune"), "Quick buy: set an amount first");
 });

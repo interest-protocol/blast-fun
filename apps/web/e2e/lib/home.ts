@@ -32,8 +32,11 @@ export type HomeOptions = {
   signedIn?: boolean;
   explorer?: SocialExplorer;
   holdWalletIdentity?: Promise<void>;
-  /** The first N signer reads answer a wallet the account does not list (a stale account or signer read). */
-  unlistedSignerReads?: number;
+  /**
+   * Signer reads answer a wallet the account does not list (a stale account or signer read). With
+   * `until`, reads after the first wait for it and then answer the listed signer; without, every read does.
+   */
+  unlistedSigner?: Readonly<{ until?: Promise<void> }>;
   reducedMotion?: boolean;
   /** localStorage seeded before the first load (a returning visitor's choices). */
   storage?: Record<string, string>;
@@ -318,11 +321,15 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     });
   }
 
-  let unlistedReads = options.unlistedSignerReads ?? 0;
-  if (unlistedReads > 0) {
+  const unlisted = options.unlistedSigner;
+  if (unlisted) {
+    let firstRead = true;
     await context.route((url) => url.origin === APP_ORIGIN && url.pathname === "/api/social/me/wallet" && url.searchParams.get("identity") === "1", async (route) => {
-      if (unlistedReads <= 0) return route.fallback().catch(ignoreClosed);
-      unlistedReads -= 1;
+      if (!firstRead && unlisted.until) {
+        await unlisted.until;
+        return route.fallback().catch(ignoreClosed);
+      }
+      firstRead = false;
       const response = await fetch(`${STUB_URL}/api/social/me/wallet?identity=1`, { headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` } });
       assert.equal(response.status, 200);
       return route.fulfill({ json: { ...await response.json(), address: `0x${"b0b".padEnd(64, "0")}` } }).catch(ignoreClosed);

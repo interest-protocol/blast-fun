@@ -23,7 +23,7 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "fresh", symbol: "FRESH", name: "Fresh Launch", priceUsd: null, marketCap: null, change: null, progress: 0, age: "now", young: true, spark: undefined, creator: undefined }, lane: "new" },
   { coin: { ...EMBER, key: "long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", creator: { name: "averyveryverylongcreatorhandle", avatar: null } }, lane: "new" },
   { coin: { ...RAD, key: "busy" }, lane: "new", busy: true },
-  { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false } },
+  { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
   { coin: { ...EMBER, key: "pop" }, lane: "new", pop: { id: 1, side: "buy", usd: 250 } },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "new", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true }, lane: "graduated" },

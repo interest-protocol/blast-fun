@@ -24,3 +24,18 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
 });
+
+test("the phone grid card's own ⚡ waits only when it signs", async () => {
+  const { PhoneCoinCard } = await import("../blocks/home/phone/PhoneCoinCard.tsx");
+  const { BOARD_NEW } = await import("../blocks/home/phone/example-phone-coins.ts");
+  const coin = BOARD_NEW[0]!;
+  const render = (signs: boolean) => renderToStaticMarkup(
+    <QuickBuyWalletPending value="wallet-wait">
+      <PhoneCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs }} />
+    </QuickBuyWalletPending>,
+  );
+  assert.match(render(true), /aria-describedby="wallet-wait"/);
+  const join = render(false);
+  assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
+  assert.doesNotMatch(join, /Loading your Blast wallet/);
+});

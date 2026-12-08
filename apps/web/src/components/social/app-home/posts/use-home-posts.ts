@@ -40,8 +40,8 @@ import { homeCoinView } from "../home-coin-view";
 import { rowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
-import type { QuickBuyTap } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
+import type { QuickBuyTap } from "../use-quick-buy";
 import { homePost, newestAt, railCalls, railTalk, shownItems, sortPosts, type HomePost, type LiveCoin } from "./posts-model";
 
 export type HomePostsInput = Readonly<{
@@ -196,7 +196,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy }: HomePost
         label: quickBuyLabel(buy.pill, coin.row.name),
         disabled: !buy.pill.enough,
         busy: home.buys.busy.has(homeCoinKey(coin.row)),
-        signs: buy.pill.signs ?? false,
+        signs: buy.pill.signs,
         ...(buy.pay === home.quick.pay ? {} : { amount: buy.pill.amount, coin: buy.pill.coin }),
       } : null,
     };

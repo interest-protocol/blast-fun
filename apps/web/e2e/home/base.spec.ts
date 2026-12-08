@@ -8,7 +8,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, VIEWER, waitForToast, type Frame } from "../lib/home.ts";
+import { COINS, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -77,6 +77,14 @@ async function rowText(row: Locator): Promise<string> {
 }
 
 /** Shows the row on the phone: a coin of another stage needs that lane picked first. */
+/** One press on a row's ⚡ as a trader makes it (a tap on the phone, a hover then click on desktop), whatever it shows. */
+async function tapBuy(home: Home, frame: Frame, symbol: string) {
+  const buy = home.buyButton(symbol);
+  if (frame === "phone") return buy.tap();
+  await home.row(symbol).hover();
+  await buy.click();
+}
+
 async function showRow(page: Page, frame: Frame, symbol: string) {
   if (frame !== "phone") return;
   const lane = COINS[symbol]!.lane;
@@ -696,28 +704,43 @@ for (const frame of FRAMES) {
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
-    const home = await openHome(t, { frame, signedIn: true, unlistedSignerReads: 1 });
+    const linked = Promise.withResolvers<void>();
+    t.after(() => linked.resolve());
+    const home = await openHome(t, { frame, signedIn: true, unlistedSigner: { until: linked.promise } });
     await showRow(home.page, frame, "MOON");
     await home.row("MOON").waitFor();
     await home.live();
-    const buy = home.buyButton("MOON");
-    const listed = home.page.waitForResponse(async (response) => new URL(response.url()).searchParams.get("identity") === "1"
-      && (await response.json().catch(() => null))?.address === VIEWER.address);
-    if (frame === "phone") await buy.tap();
-    else {
-      await home.row("MOON").hover();
-      await buy.click();
-    }
+    await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
+    const buy = home.buyButton("MOON");
+    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "the ⚡ waits while the tap reconnects");
     assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
-    // The tap read the signer again; this time the account lists it, so the next tap buys.
-    await listed;
+    // The account now lists the signer: the reconnect lands and the next tap buys.
+    linked.resolve();
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
     await home.wallet.approve();
     await eventually(async () => (await stub.trades()).some((trade) => trade.kind === "execute"), "the second tap bought");
+  });
+
+  test(`${frame}: a signer a reconnect cannot fix asks to sign in again`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, unlistedSigner: {} });
+    await showRow(home.page, frame, "MOON");
+    await home.row("MOON").waitFor();
+    await home.live();
+    const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
+    await tapBuy(home, frame, "MOON");
+    await waitForToast(home.page, /Reconnecting your Blast wallet/);
+    await reread;
+    const buy = home.buyButton("MOON");
+    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the reconnect finished");
+    await tapBuy(home, frame, "MOON");
+    await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
+    await home.page.locator("[data-sonner-toast]").getByRole("button", { name: "Sign in" }).waitFor();
+    assert.deepEqual(home.wallet.requests(), []);
+    assert.deepEqual(await stub.trades(), []);
   });
 
   test(`${frame}: rejecting the wallet shows the error and sends nothing on`, async (t) => {
