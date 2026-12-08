@@ -43,8 +43,8 @@ test("the kept trade takes a correction that lands after its 8 s timer, and the 
 
     const next: Trade = { ...aggregate, id: "44:1:0:0", amount: 3, atMs: 11_000, expiresAt: 19_000 };
     await report(next);
-    assert.equal(home.kept, home.history.latestTrade, "a new trade is the kept one, fresh");
-    assert.equal(home.kept?.amount, 3);
+    const fresh = home.history.latestTrade as Trade | null;
+    assert.deepEqual([home.kept?.id, home.kept?.amount, fresh?.id], ["44:1:0:0", 3, "44:1:0:0"], "a new trade is the kept one, fresh");
   } finally {
     await act(async () => root.unmount());
     container.remove();

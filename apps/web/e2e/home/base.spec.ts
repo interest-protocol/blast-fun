@@ -140,7 +140,7 @@ test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when
       return {
         pill: Math.round(box.height),
         lines: Math.round(mark.height / parseFloat(getComputedStyle(symbol).lineHeight)),
-        inside: mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5,
+        inside: mark.left >= box.left - 0.5 && mark.top >= box.top - 0.5 && mark.right <= box.right + 0.5 && mark.bottom <= box.bottom + 0.5,
         whoCut: who.scrollWidth > who.clientWidth,
       };
     });
