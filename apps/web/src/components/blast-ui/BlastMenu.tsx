@@ -149,6 +149,7 @@ export function BlastMenu<Payload>({
   placement,
   finalFocus,
   onOpenChange,
+  surface,
   children,
 }: Readonly<{
   /** For detached triggers (`useMenuHandle`). */
@@ -166,6 +167,8 @@ export function BlastMenu<Payload>({
   placement: (payload: Payload | undefined) => BlastMenuPlacement;
   finalFocus?: Menu.Popup.Props["finalFocus"];
   onOpenChange?: (open: boolean) => void;
+  /** `kit`: Home's menu: the shared thick glass with the kit popover's corners and inset, and kit.css row styles; put `mm-i` on its rows. */
+  surface?: "kit";
   children: ReactNode | ((payload: Payload | undefined) => ReactNode);
 }>) {
   const container = usePortalContainer();
@@ -224,7 +227,8 @@ export function BlastMenu<Payload>({
                   aria-label={label}
                   // The menu is named by its label, not by its trigger.
                   aria-labelledby={undefined}
-                  className={clsx("k-glass-thick", className, menuStyles.popup)}
+                  className={clsx("k-glass-thick", surface === "kit" && menuStyles.kit, className, menuStyles.popup)}
+                  data-kit={surface === "kit" ? "" : undefined}
                   id={id}
                   finalFocus={finalFocus}
                   onKeyDown={(event) => {

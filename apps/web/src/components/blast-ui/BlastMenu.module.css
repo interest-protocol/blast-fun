@@ -20,6 +20,18 @@
 .popup[data-side="top"] { transform-origin: var(--transform-origin, var(--menu-ox, 0px) 100%); }
 .popup[data-side="right"] { transform-origin: var(--transform-origin, 0px 1.5rem); }
 
+/* Home's menu (`surface="kit"`): kit.css's thick glass with the kit popover's corners and inset (`.k-pop.am`). */
+.kit { padding: 0.375rem; border-radius: var(--rd-l, 0.75rem); }
+/* Docked as a phone sheet, it takes the floating phone surfaces' corner. */
+@media (max-width: 760px) {
+  .positioner:not([data-anchored]) .kit { border-radius: var(--rd-f, 1rem); }
+}
+/* Touch on a desktop-width screen: every kit row is a 44px target (the desktop board draws `.mm-i` at 40px
+   for the mouse; the phone board draws it at 48px). */
+@media (pointer: coarse) and (min-width: 761px) {
+  :global([data-blast-ui]) .kit :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
+}
+
 .submenuTrigger > svg { width: 1.125rem; height: 1.125rem; color: var(--muted); flex: none; transform: scaleX(-1); }
 @media (max-width: 760px) {
   .submenuTrigger > svg { transform: rotate(-90deg); }
