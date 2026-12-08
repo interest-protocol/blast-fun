@@ -1,5 +1,5 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_WINDOW_MS, HOME_WINDOWS, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -499,13 +499,35 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
       currentFlow, dayVolume, hasDexRead, sameWindow,
     });
   const tape = currentTapeTrades(row, live, window);
-  const traded = tape && tape.buys + tape.sells > 0;
+  const traded = (tape && tape.buys + tape.sells > 0) || streamTradedIn(live.stat, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   return {
     volume,
     ...dexSwapFigures(dexRead, rank, newerDexRank),
     tapeTrades: tape,
     liveTradeWindow: traded || Number(currentFlow?.volumeUsd ?? 0) > 0 || Number(dayVolume?.usd ?? 0) > 0 ? window : null,
   };
+}
+
+/**
+ * Whether the stream proves a trade in `window` by the screen clock. A window's tally counted at T with
+ * a trade (volume, or buys and sells) proves one in [T − its length, T], which lies inside `window` while
+ * T − its length > now − `window` − 60 s (the slack the tape has). So the 5 min tally of a frame minutes
+ * old still proves the hour, whatever the read's clock: a DEX coin's swaps are not indexed, so on a read
+ * of another window (Trending's second column) this is its only proof.
+ */
+function streamTradedIn(stat: LiveStat | undefined, window: HomeWindow, nowMs: number): boolean {
+  if (!stat) return false;
+  const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
+  return HOME_WINDOWS.some((each) => {
+    if (HOME_WINDOW_MS[each] > HOME_WINDOW_MS[window]) return false;
+    const flow = stat.windows[each];
+    const tape = stat.tapeTrades?.[each];
+    const counted = [
+      flow && Number(flow.volumeUsd ?? 0) > 0 ? flow.atMs ?? stat.atMs : null,
+      tape && tape.buys + tape.sells > 0 ? tape.atMs : null,
+    ];
+    return counted.some((at) => at !== null && at - HOME_WINDOW_MS[each] > from);
+  });
 }
 
 function dexSwapFigures(

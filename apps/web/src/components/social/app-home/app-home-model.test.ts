@@ -22,6 +22,7 @@ import {
   type AppHomePrefs,
 } from "./app-home-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
+import { windowMove } from "./desktop/trending-rows.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -458,4 +459,22 @@ test("Quick Buy spends the selected currency and amount on each Home route", () 
       assert.equal(result.action.amount, amount);
     }
   }
+});
+
+test("live figures: on the 24 h read, a DEX coin's 1 h move shows from the stream, even when the frame predates the read's clock", () => {
+  // A tracked DEX coin as the day read sends it: its swaps are not indexed, so the read proves no trade in any window.
+  const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, buyers: 0, sellers: 0, from_ms: NOW - 86_400_000, to_ms: NOW };
+  const dex = coin("d", { lifecycle: "migrated", venue: "cetus", last_trade_ms: null, change_24h_bps: 545, live_inputs: undefined, activity: day });
+  // Its last frame came 3 s before the read's clock (the read refreshes every 10 s; a quiet pool sends no new frame).
+  const at = NOW - 3_000;
+  const flow = (volumeUsd: string, changeBps: number) => ({ volumeUsd, changeBps, atMs: at });
+  const streamed = stat({ atMs: at, changeBps: 545, windows: { "5m": flow("40.00", 20), "1h": flow("1234.00", 170), "24h": flow("99000.00", 545) } });
+  const nowMs = NOW + 1_000;
+  const hour = liveFigures(dex, { stat: streamed, window: "1h", nowMs });
+  assert.equal(windowMove(dex, hour, "1h", nowMs), 170, "the stream's 5 min of trades lies inside the hour");
+  assert.equal(windowMove(dex, liveFigures(dex, { stat: streamed, window: "24h", nowMs }), "24h", nowMs), 545);
+  // A frame whose trades may all have left the hour proves nothing for it.
+  const old = NOW - 2 * 3_600_000;
+  const stale = stat({ atMs: old, changeBps: 545, windows: { "5m": { volumeUsd: "40.00", changeBps: 20, atMs: old }, "1h": { volumeUsd: "1234.00", changeBps: 170, atMs: old } } });
+  assert.equal(windowMove(dex, liveFigures(dex, { stat: stale, window: "1h", nowMs }), "1h", nowMs), null);
 });
