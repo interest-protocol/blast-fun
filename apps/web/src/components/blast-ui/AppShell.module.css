@@ -278,6 +278,39 @@
 .rail .navItem:has([data-pending]) > svg { color: var(--pink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
+/*
+ * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
+ * pink so it calls for attention on every desktop page. The pink is a layer behind the row, so the
+ * current and pending row fills cannot wash it out; its margin puts Home's row at 124px, as on Home.
+ * Its glow stays inside the rail's 8px side padding (the rail clips overflow). Home's rail
+ * (`DesktopRail.module.css`) draws the same tile.
+ */
+.rail .railLaunch {
+  isolation: isolate;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+.rail .railLaunch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--action-fill);
+  box-shadow: var(--control-action-inset), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+  transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
+}
+.rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
+/* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
+.rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
+/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
+.shell:not(:has([data-missing-page])) .rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
+.rail .railLaunch:has([data-pending])::before {
+  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6), 0 0.375rem 0.75rem -0.375rem var(--control-action-glow);
+}
+
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
 /* The count sits on the bell's shoulder, wherever the row's edge is. */
 .rail .badgeDot { top: 0.375rem; right: auto; left: 1.75rem; }
@@ -647,8 +680,6 @@
 .topbarAvatar[aria-expanded="true"] { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 12%, transparent); }
 .accountBalance:active { opacity: .7; }
 .nb { position: relative; }
-.topbar .launchAction { flex: none; gap: 0.375rem; }
-.topbar .launchAction svg { width: 1rem; height: 1rem; stroke-width: 2.4; }
 .notificationHalo {
   position: absolute;
   inset: -0.1875rem;
@@ -688,6 +719,8 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
+  .rail .railLaunch:hover::before { background: var(--action-press); }
   .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -788,9 +821,9 @@
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   /* The bell: the account ball's glass at the avatar's size, so the header's controls share one height (44px, growing with larger text). */
   .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
-  /* Search and Launch live in the tab bar; the pill sits beside the bell (a coin page shows its own).
+  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
      A coin page hides the tab bar, so its header keeps Search. */
-  .shell:not(:has([data-coin-page])) .topbar .searchTool, .topbar .launchAction { display: none; }
+  .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
   .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
@@ -993,7 +1026,7 @@
 
 .topbar .headerAccount .topbarSignin { grid-column: 1 / -1; justify-self: end; margin: 0; }
 
-.topbar .headerActions :is(.launchAction, .topbarAvatar, .accountBalance, .topbarSignin) {
+.topbar .headerActions :is(.topbarAvatar, .accountBalance, .topbarSignin) {
   animation: none;
   transform: none;
 }
@@ -1013,5 +1046,4 @@
 
 @media (min-width: 761px) and (pointer: coarse) {
   .headerActions { --header-action-height: 2.75rem; }
-  .topbar .headerActions .launchAction { --control-height: var(--header-action-height); }
 }
