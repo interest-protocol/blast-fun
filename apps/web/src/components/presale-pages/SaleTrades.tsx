@@ -130,7 +130,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
   const key = useMemo(() => queryKeys.home.presaleTrades(presaleId, minUsd), [presaleId, minUsd]);
   const pending = useRef<FreshnessHint | undefined>(undefined);
   const hiddenAt = useRef(-Infinity);
-  const { data, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
+  const { data, error, isPending, isPlaceholderData, refetch } = useQuery<TradeRead>({
     queryKey: key,
     async queryFn({ signal }) {
       const target = pending.current;
@@ -252,7 +252,7 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
     };
   }, [client, coinType, key, presaleId, refetch]);
 
-  return useMemo(() => ({ data, isPending, isPlaceholderData, refetch, key }), [data, isPending, isPlaceholderData, refetch, key]);
+  return useMemo(() => ({ data, error, isPending, isPlaceholderData, refetch, key }), [data, error, isPending, isPlaceholderData, refetch, key]);
 }
 
 const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
@@ -330,16 +330,16 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
-  const { isPending, isPlaceholderData, refetch, touched } = read;
+  const { error, isPending, isPlaceholderData, refetch, touched } = read;
   // The first read holds the list's place; after the switch, even a read with nothing to hold waits under it.
   if (isPending && !touched) return <TradeListSkeleton count={LIMIT} />;
   const switching = isPlaceholderData || isPending;
-  const retry = () => void refetch();
+  const failure = { retry: () => void refetch(), error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
   if (view === "quiet") return <EmptyState title={NO_TRADES} />;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
-    onRetry={view === "retry" ? retry : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>
+    failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <SaleTradeRow key={row.position} row={row} sale={sale} explorer={explorer} {...state} />}
   </CompactTradeList>;
 });

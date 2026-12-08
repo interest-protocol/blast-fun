@@ -22,6 +22,8 @@ import { formatAmountShort } from "../coin/coin-format";
 import primitives from "../primitives/primitives.module.css";
 import { explorerTransactionUrl } from "../transaction/explorer";
 import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "./SmallTradeSwitch";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { tradeFloor } from "./small-trades";
 import { useTradeSlide } from "./use-trade-slide";
 import { useWalletExplorer } from "./TraderWallet";
@@ -118,7 +120,7 @@ export function useTradeVisibility<Row extends { position: string }>(
 
 /** Both launch types use the same motion, focus hold and row spacing. */
 export function CompactTradeList<Row extends { position: string }>({
-  visibility, entering, leaving, slide, hold, filteredRead = false, allSmall = false, switching = false, onRetry, emptyTitle = "No trades to show yet", children,
+  visibility, entering, leaving, slide, hold, filteredRead = false, allSmall = false, switching = false, failure, emptyTitle = "No trades to show yet", children,
 }: Readonly<{
   visibility: ReturnType<typeof useTradeVisibility<Row>>;
   /** With the switch on, the read leaves trades under $1 out of the rows, so an empty list proves nothing about them. */
@@ -127,8 +129,8 @@ export function CompactTradeList<Row extends { position: string }>({
   allSmall?: boolean;
   /** The read for the switch's new setting has not answered yet: the rows are the old setting's. */
   switching?: boolean;
-  /** That read failed: offer it again under the switch, which keeps focus. */
-  onRetry?: () => void;
+  /** That read failed: offer it again under the switch, which keeps focus, with the error's code. */
+  failure?: TradeReadFailure;
   /** The title when the switch is off and nothing is listed. */
   emptyTitle?: string;
   entering?: string | null;
@@ -157,7 +159,7 @@ export function CompactTradeList<Row extends { position: string }>({
     !visibleRows.some((row) => row.position === leaving.position)
     ? [...visibleRows, leaving]
     : visibleRows;
-  const empty = emptyTrades({ switching, failed: onRetry !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
+  const empty = emptyTrades({ switching, failed: failure !== undefined, onlySmall: onlySmall || (hideSmallTrades && allSmall), hidden: hideSmallTrades && filteredRead });
   return <>
     <SmallTradeSwitch ref={filterSwitch} checked={hideSmallTrades} onCheckedChange={changeFilter} />
     {visibleRows.length ? (
@@ -180,9 +182,13 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} onRetry={onRetry} emptyTitle={emptyTitle} />}
+    ) : <NoVisibleTrades state={empty} filter={filterSwitch} onShow={() => changeFilter(false)} failure={failure} emptyTitle={emptyTitle} />}
   </>;
 }
+
+export type TradeReadFailure = Readonly<{ retry: () => void; error: unknown }>;
+
+const TRADES_UNAVAILABLE = "Trades couldn’t load";
 
 type EmptyTrades = "switching" | "failed" | "onlySmall" | "hidden" | "none";
 
@@ -197,15 +203,17 @@ function emptyTrades({ switching, failed, onlySmall, hidden }: Readonly<{
 }
 
 /** The list is empty: hold its place while the other setting reads, else say why, with the way to more trades. */
-function NoVisibleTrades({ state, filter, onShow, onRetry, emptyTitle }: Readonly<{
+function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonly<{
   state: EmptyTrades;
   emptyTitle: string;
   filter: RefObject<HTMLButtonElement | null>;
   onShow: () => void;
-  onRetry?: () => void;
+  failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending />;
-  if (state === "failed") return <EmptyState compact role="alert" title="Trades couldn’t load" action={<Button size="sm" onClick={onRetry}>Try again</Button>} />;
+  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<Button size="sm" onClick={failure?.retry}>Try again</Button>}>
+    <DiagnosticCode generic={TRADES_UNAVAILABLE} message={publicErrorMessage(failure?.error, TRADES_UNAVAILABLE)} />
+  </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
   return <EmptyState compact title={emptyTitle} />;

@@ -359,6 +359,7 @@ test("a first read that fails shows under the switch, as a failure after the swi
   assert.match(sale.panel(), /Trades couldn’t load/);
   assert.ok(sale.button("Try again"));
   assert.ok(sale.filter(), "the switch stays above the failure");
+  assert.match(sale.container.querySelector('[role="tabpanel"] [role="alert"] .err-code')?.textContent ?? "", /Code: /, "the failure carries its code");
 });
 
 test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
