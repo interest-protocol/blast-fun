@@ -79,7 +79,7 @@
    anywhere opens the coin and presses the card, and the reason button and the actions sit above
    it. The focus ring goes round the whole card. */
 .card:has(> .explained) > :global(.lg-card) { position: static; }
-.card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; }
 .card:has(> .explained) > :global(.lg-card):focus-visible { outline: none; }
 .card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--c-pink-text, #FF80B8); outline-offset: .125rem; }
 

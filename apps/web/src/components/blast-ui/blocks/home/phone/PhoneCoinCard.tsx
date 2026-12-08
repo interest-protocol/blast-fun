@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useContext, useEffect, useRef, type RefObject } from "react";
+import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
@@ -49,6 +49,9 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
   const before = useBefore(coin);
   useShake(wrap, bought);
   const explained = !coin.marketCap || !coin.change;
+  // The outside lines enter with the card only if they were there from the start; lines that move
+  // out later (a reading went missing) just appear.
+  const [explainedAtEntry] = useState(explained);
   const figures = <>
     <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
     <CardActivity activity={coin.activity} />
@@ -70,7 +73,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
-      {explained ? <div className={`${styles.explained}${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter}>{figures}</div> : null}
+      {explained ? <div className={`${styles.explained}${enter === undefined || !explainedAtEntry ? "" : ` k-new ${styles.enter}`}`} data-enter={explainedAtEntry ? enter : undefined}>{figures}</div> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
   );
