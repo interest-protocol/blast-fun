@@ -519,6 +519,32 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
 });
 
+test("desktop: Launches grid keeps the lane switch below the toolbar on scroll", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await page.setViewportSize({ width: 1054, height: 560 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+  await row("MOON").waitFor();
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const lanes = page.getByRole("radiogroup", { name: "Lane" });
+  await lanes.waitFor();
+  const initial = await lanes.boundingBox();
+  assert.ok(initial);
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await assertEventually(async () => await page.evaluate(() => window.scrollY > 200), "the coin grid has scrolled");
+  await assertEventually(async () => {
+    const toolbar = await page.locator(".hm-lhd").boundingBox();
+    const stuck = await lanes.boundingBox();
+    return !!toolbar && !!stuck && stuck.y >= toolbar.y + toolbar.height - 1
+      && stuck.y < toolbar.y + toolbar.height + 16 && stuck.y < initial.y;
+  }, "the lane switch is visible directly below the toolbar");
+
+  await lanes.getByRole("radio", { name: "Graduated" }).click();
+  await page.getByRole("list", { name: "Graduated", exact: true }).waitFor();
+  await page.getByRole("radio", { name: "List" }).click();
+  await lanes.waitFor({ state: "hidden" });
+});
+
 test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
   const post = (entry_id: string) => feedItem({

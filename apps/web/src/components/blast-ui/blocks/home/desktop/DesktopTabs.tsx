@@ -69,6 +69,7 @@ export type DesktopTabOrderProps = Readonly<{
 function observeTabHeight(node: HTMLDivElement | null) {
   const home = node?.closest<HTMLElement>("[data-desktop-home]");
   if (!node || !home) return;
+  home.style.setProperty("--home-tabs-top", getComputedStyle(node).top);
   const measure = () => home.style.setProperty("--home-tabs-height", node.offsetHeight + "px");
   measure();
   if (typeof ResizeObserver === "undefined") return;

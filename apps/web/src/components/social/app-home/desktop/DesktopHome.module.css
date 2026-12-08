@@ -20,6 +20,17 @@
  */
 .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 8px; }
 .lane { min-width: 0; }
+.laneSwitch {
+  position: sticky;
+  top: calc(var(--home-tabs-top, 4rem) + var(--home-tabs-height, 0px));
+  /* Match the Home toolbar layer so this later row covers its backdrop. */
+  z-index: 19;
+  align-items: center;
+  gap: .75rem;
+  padding-block: .375rem;
+  background: var(--bg);
+}
+.laneSwitchLabel { color: var(--muted); font-size: .8125rem; }
 
 /* Trending and Following: one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }

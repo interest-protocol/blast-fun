@@ -195,7 +195,8 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current, status.failed);
     return <div aria-label="Launches" role="tabpanel">
-      <div className="gc-tabs">
+      <div className={`gc-tabs ${styles.laneSwitch}`}>
+        <span className={styles.laneSwitchLabel}>Quickly switch</span>
         <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
