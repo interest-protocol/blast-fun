@@ -977,7 +977,8 @@ export async function assembleCoins(
       : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
-      ? step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds))
+      // Optional: a failed hour count drops the field (the hour then says nothing), never the page.
+      ? optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds)), undefined)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
