@@ -80,7 +80,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, 1rem);
-  column-gap: .5rem;
+  column-gap: .375rem;
   row-gap: .0625rem;
   margin-block-start: .25rem;
   padding-inline: var(--card-pad, 0);
@@ -92,7 +92,7 @@
 .stat {
   display: flex;
   align-items: center;
-  gap: .25rem;
+  gap: .1875rem;
   min-inline-size: 0;
   white-space: nowrap;
 }
@@ -102,4 +102,5 @@
 .stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
 .stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
 .stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
-.old { color: var(--c-muted, #98989F); font-weight: 400; }
+/* "old" is small, so a held figure still fits its half of the card. */
+.old { color: var(--c-muted, #98989F); font-size: .625rem; font-weight: 400; }
