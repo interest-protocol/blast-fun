@@ -259,7 +259,7 @@ The board's table header sort (`.ct-sort`): the column label, and an arrow while
 
 [kit/Sparkline.tsx](kit/Sparkline.tsx) · examples [kit/Sparkline.example.tsx](kit/Sparkline.example.tsx) · `/dev/ui#kit/Sparkline`
 
-A coin's small price line (`k-spark`): muted at rest, green when it ended at or above where it started and red below, with a soft fill under it.
+A coin's small price line (`k-spark`): muted at rest, green or red as the change beside it (`trend`), else as it ended against where it started, with a soft fill under it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
