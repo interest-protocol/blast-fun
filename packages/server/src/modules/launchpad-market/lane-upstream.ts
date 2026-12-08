@@ -1,3 +1,4 @@
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { MARKET_STREAM_BUDGET as B } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import {
   deploymentMismatch,
@@ -14,8 +15,12 @@ const encoder = new TextEncoder();
 /** The reader's largest inbound frame (blast-infra `protocol::MAX_FRAME_BYTES`). */
 const MAX_OPERATION_BYTES = 4_096;
 const HANDSHAKE_MS = 10_000;
-/** A pool the reader refused (unknown, or no snapshot) is asked for again after this. */
+/** A pool the reader does not know, or refused for good, is asked for again after this. */
 const REFUSED_RETRY_MS = 60_000;
+/** A pool the reader was too busy to take (`not_ready`, its snapshot slots full) is asked for again sooner. */
+const NOT_READY_RETRY_MS = 5_000;
+/** The backoff starts over only once a socket has stayed up this long (as the relay's `STABLE_MS`). */
+const STABLE_MS = 60_000;
 
 /**
  * The Home lanes' own upstream connection (ours): one socket per hints process, holding every pool the
@@ -36,6 +41,7 @@ export class LaneUpstream {
   #socket: RelaySocket | null = null;
   #ready = false;
   #attempt = 0;
+  #readyAt = 0;
   #handshake?: ReturnType<typeof setTimeout>;
   #heartbeat?: ReturnType<typeof setInterval>;
   #pongDeadline?: ReturnType<typeof setTimeout>;
@@ -143,6 +149,9 @@ export class LaneUpstream {
       case "pong":
         clearTimeout(this.#pongDeadline);
         this.#pongDeadline = undefined;
+        // A socket that dies soon after its hello keeps backing off; one that stayed up starts over.
+        if (this.#ready && Date.now() - this.#readyAt >= STABLE_MS)
+          this.#attempt = 0;
         return;
       case "coin_stats":
         if (this.#ready && this.#ours(frame)) this.#lanes.stats(frame);
@@ -150,11 +159,13 @@ export class LaneUpstream {
       case "lifecycle":
         return this.#lifecycle(frame);
       case "error":
-        return this.#refuse(Array.isArray(frame.topics) ? frame.topics : null);
+        return this.#error(frame);
       case "snapshot_unavailable":
-        return this.#refuse(
-          typeof frame.topic === "string" ? [frame.topic] : null,
-        );
+        // Only an unknown pool is refused: one whose snapshot failed is still subscribed, and lanes need
+        // its `coin_stats`, not its snapshot.
+        if (frame.reason === "not_found" && typeof frame.topic === "string")
+          this.#refuse([frame.topic], REFUSED_RETRY_MS);
+        return;
       case "resync_required":
       case "reconnect":
         return this.#lose();
@@ -180,7 +191,7 @@ export class LaneUpstream {
     clearTimeout(this.#handshake);
     this.#handshake = undefined;
     this.#ready = true;
-    this.#attempt = 0;
+    this.#readyAt = Date.now();
     this.#heartbeat = setInterval(() => this.#ping(), B.heartbeatMs);
     this.#heartbeat.unref?.();
     this.#sync();
@@ -190,7 +201,7 @@ export class LaneUpstream {
   #ping(): void {
     if (!this.#socket || !this.#ready) return;
     if (this.#refused.size) this.#sync();
-    if (this.#pongDeadline !== undefined) return;
+    if (!this.#socket || this.#pongDeadline !== undefined) return;
     this.#pongDeadline = setTimeout(() => this.#lose(), 2 * B.heartbeatMs);
     this.#pongDeadline.unref?.();
     try {
@@ -237,16 +248,33 @@ export class LaneUpstream {
     );
   }
 
-  /** The reader refused these topics: they wait `REFUSED_RETRY_MS`. One it cannot name ends the socket. */
-  #refuse(topics: readonly unknown[] | null): void {
-    const pools = (topics ?? []).flatMap((topic) =>
-      typeof topic === "string" && topic.startsWith("pool:")
-        ? [topic.slice(5)]
-        : [],
-    );
-    if (!pools.length) return this.#lose();
-    const retryAt = Date.now() + REFUSED_RETRY_MS;
-    for (const pool of pools) {
+  /**
+   * An `error` names the topics it answers for: those wait (`not_ready` briefly, anything else a minute).
+   * A busy reader's `not_ready` without topics refuses what is not yet confirmed; any other error ends the socket.
+   */
+  #error(frame: Frame): void {
+    const error = frame.error;
+    const busy =
+      !!error &&
+      typeof error === "object" &&
+      (error as Frame).code === "not_ready";
+    const retry = busy ? NOT_READY_RETRY_MS : REFUSED_RETRY_MS;
+    if (Array.isArray(frame.topics)) return this.#refuse(frame.topics, retry);
+    if (busy)
+      return this.#refuse(
+        [...this.#held].map((pool) => `pool:${pool}`),
+        retry,
+      );
+    this.#lose();
+  }
+
+  /** The reader refused these topics: they wait `retry` ms, then the next beat asks again. */
+  #refuse(topics: readonly unknown[], retry: number): void {
+    const retryAt = Date.now() + retry;
+    for (const topic of topics) {
+      if (typeof topic !== "string" || !topic.startsWith("pool:")) continue;
+      const pool = topic.slice(5);
+      if (!this.#wanted.includes(pool)) continue;
       this.#held.delete(pool);
       this.#refused.set(pool, retryAt);
     }
@@ -254,7 +282,15 @@ export class LaneUpstream {
 
   /** The socket failed: reconnect with backoff while the lanes still want pools. */
   #lose(): void {
+    const held = this.#held.size;
     this.#closeSocket();
+    // Lane rows fall back to the read's cadence until the socket is back: say so (at most once per backoff).
+    if (this.#wanted.length && !this.#reopen)
+      observeMetric("home_lanes.upstream_lost", {
+        held,
+        wanted: this.#wanted.length,
+        attempt: this.#attempt,
+      });
     if (!this.#wanted.length || this.#reopen) return;
     const delay =
       Math.min(5_000, 250 * 2 ** this.#attempt++) * (1 + Math.random() / 2);

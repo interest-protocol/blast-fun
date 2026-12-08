@@ -527,7 +527,10 @@ test("the lanes' connection asks again for a refused pool, resubscribes after a 
   assert.equal(up.sent.length, 0, "nothing before the hello");
   laneUp();
   const refused = `pool:${poolOf(2)}`;
-  up.receive({ type: "snapshot_unavailable", topic: refused });
+  // A failed snapshot leaves the pool subscribed (its stats still flow); an unknown pool is refused.
+  up.receive({ type: "snapshot_unavailable", topic: refused, reason: "unavailable" });
+  assert.ok(held(up).has(refused));
+  up.receive({ type: "snapshot_unavailable", topic: refused, reason: "not_found" });
   // Both connections answer every beat while the clock runs.
   const beat = () => {
     t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
@@ -626,4 +629,97 @@ test("a read with Graduating's old order sends no order delta when the stream al
   lanes.flush();
   lanes.stop();
   assert.ok(sent.slice(count).every((frame) => body(frame).order === undefined), "the stale read's order is not sent");
+});
+
+test("the lanes' connection backs off when it keeps dying after its hello, and starts over once it stayed up", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  // The coin pages' connection answers its pings while the clock runs, so only the lanes' reconnects count.
+  const advance = (ms: number) => {
+    for (let left = ms; left > 0; left -= 1_000) {
+      t.mock.timers.tick(Math.min(1_000, left));
+      sockets[0]!.receive({ type: "pong" });
+    }
+  };
+  // Each delay is 250 ms × 2^attempt (at most 5 s), times 1 to 1.5.
+  for (const base of [250, 500, 1_000, 2_000, 4_000, 5_000, 5_000]) {
+    const up = sockets.at(-1)!;
+    up.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+    up.receive({ type: "resync_required" });
+    const count = sockets.length;
+    advance(base - 1);
+    assert.equal(sockets.length, count, `no reconnect before ${base} ms`);
+    advance(base / 2 + 1);
+    assert.equal(sockets.length, count + 1, `a reconnect by ${base * 1.5} ms`);
+  }
+  // A socket that stays up a minute (answering every beat) resets the backoff.
+  const up = sockets.at(-1)!;
+  up.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  for (let at = 0; at <= 60_000; at += MARKET_STREAM_BUDGET.heartbeatMs) {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    for (const socket of [sockets[0]!, up]) socket.receive({ type: "pong" });
+  }
+  up.receive({ type: "reconnect" });
+  const count = sockets.length;
+  advance(375);
+  assert.equal(sockets.length, count + 1, "back to the first step");
+  tab.sub.stop();
+});
+
+test("the reader's errors: a busy refusal waits seconds, another a minute, a topicless busy one keeps the socket", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp, topics } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1, 2]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const up = laneUp();
+  const [one, two] = [`pool:${poolOf(1)}`, `pool:${poolOf(2)}`];
+  const asked = (topic: string) => topics(up, "subscribe").filter((each) => each === topic).length;
+  const beat = () => {
+    t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
+    for (const socket of [sockets[0]!, up]) socket.receive({ type: "pong" });
+  };
+  up.receive({ type: "error", error: { code: "not_ready", message: "busy" }, topics: [one] });
+  up.receive({ type: "error", error: { code: "invalid_parameter", message: "no" }, topics: [two] });
+  beat();
+  beat();
+  assert.deepEqual([asked(one), asked(two)], [2, 1], "a busy refusal is asked again within two beats");
+  while (Date.now() < 61_000 + MARKET_STREAM_BUDGET.heartbeatMs) beat();
+  assert.equal(asked(two), 2, "another refusal after a minute");
+  // A busy reader that names no topics refuses what it holds; the socket stays.
+  up.receive({ type: "error", error: { code: "not_ready", message: "busy" } });
+  assert.ok(!up.closed);
+  beat();
+  beat();
+  assert.deepEqual([asked(one), asked(two)], [3, 3], "both asked again soon");
+  // Any other topicless error ends the socket.
+  up.receive({ type: "error", error: { code: "internal", message: "x" } });
+  assert.ok(up.closed);
+  tab.sub.stop();
+});
+
+test("a live curve stage on the lanes' connection moves its row; a replayed one does not", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1]));
+  tab.sub.set({ pools: [], priceCoins: [], presale: null, homeLanes: ["new"] });
+  const up = laneUp();
+  const stage = (checkpoint: number, lifecycle: string, replayed?: boolean) => ({
+    type: "lifecycle", pool_key: poolOf(1), lifecycle, ...(replayed && { replayed }), ...envelope(checkpoint, `${checkpoint}:0:9:0`),
+  });
+  const stages = () => tab.frames("home_lane").flatMap((frame) => frame.stat ?? []).map((each: { l: string }) => each.l);
+  up.receive(stage(20, "migration_ready", true));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.ok(!stages().includes("migration_ready"), "a replay is history");
+  up.receive(stage(21, "migration_ready"));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.equal(stages().at(-1), "migration_ready");
+  tab.sub.stop();
 });
