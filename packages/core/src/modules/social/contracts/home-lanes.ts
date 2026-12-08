@@ -124,6 +124,8 @@ export const homeLaneCoinSchema = z.strictObject({
   icon: z.string().max(256).regex(/^https:\/\/\S+$/).optional(),
   v: z.literal(1).optional(),
   kd: z.literal(1).optional(),
+  /** The server's flame (`hot`, `HOT_GATE` on the last five minutes): 1 or 0 on every coin a read placed. */
+  f: z.union([z.literal(0), z.literal(1)]).optional(),
   dec: z.number().int().min(0).max(18),
   x: z.string().min(1).max(32),
   venue: z.string().max(32),
@@ -223,7 +225,7 @@ export function homeLaneCoinOf(coin: AppHomeCoin, i: number, window: HomeWindow,
   const icon = coin.icon_url && /^https:\/\/\S+$/.test(coin.icon_url) && coin.icon_url.length <= 256 ? coin.icon_url : undefined;
   return {
     i, coin: coin.coin_type, sym: truncate(coin.symbol, 32), name: truncate(coin.name, 64),
-    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}),
+    ...(icon ? { icon } : {}), ...(coin.verified_team ? { v: 1 as const } : {}), ...(coin.known_deployer ? { kd: 1 as const } : {}), f: coin.hot ? 1 as const : 0 as const,
     dec: coin.decimals, x: truncate(coin.lifecycle, 32), venue: truncate(coin.venue, 32), tr: coin.tradable,
     born: coin.launched_ms, ...(coin.graduated_ms ? { g: coin.graduated_ms } : {}),
     pool: coin.pool_key ?? null, ...(coin.launch_id && coin.pool_key !== `blast_curve:${coin.launch_id}` ? { launch: coin.launch_id } : {}), ...(coin.presale_id ? { sale: coin.presale_id } : {}),
@@ -446,21 +448,31 @@ export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array
 export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
   const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
   const rowStats = frames.map(encodeLaneFrame);
-  const recentVolume = frames.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "nt") || hasLaneField(frame, "dw")
-    ? encodeLaneFrame(withLaneStats(frame, withoutRowStats)) : rowStats[index]!);
-  const holderBaseline = frames.map((frame, index) => hasLaneField(frame, "rv")
+  // Every older format is built from frames without the row-stats fields.
+  const older = frames.map((frame) => withoutFlame(withLaneStats(frame, withoutRowStats)));
+  const recentVolume = frames.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "nt") || hasLaneField(frame, "dw") || frame.add?.some((coin) => coin.f !== undefined)
+    ? encodeLaneFrame(older[index]!) : rowStats[index]!);
+  const holderBaseline = older.map((frame, index) => hasLaneField(frame, "rv")
     ? encodeLaneFrame(withLaneStats(frame, withoutRecentVolume)) : recentVolume[index]!);
   return {
     rowStats, recentVolume, holderBaseline,
-    current: frames.map((frame, index) => hasLaneField(frame, "hb")
+    current: older.map((frame, index) => hasLaneField(frame, "hb")
       ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaselineAndRecentVolume)) : holderBaseline[index]!),
-    legacy: frames.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
+    legacy: older.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
   };
 }
 
 function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "nt" | "dw"): boolean {
   return frame.add?.some((coin) => coin.s[field] !== undefined) === true ||
     frame.stat?.some((stat) => stat[field] !== undefined) === true;
+}
+
+/** Formats before `rowStats` know no flame on a coin. */
+function withoutFlame(frame: WireLaneFrame): WireLaneFrame {
+  return frame.add ? { ...frame, add: frame.add.map((coin) => {
+    const { f, ...older } = coin;
+    return f === undefined ? coin : older;
+  }) } : frame;
 }
 
 function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => HomeLaneStat): WireLaneFrame {
