@@ -11,16 +11,16 @@
 }
 
 /* A lane row's overlay shown without hover (keyboard focus, an open Sell menu) still covers the price under
-   Quick buy and Sell, with the board's fade: the row's focus fill while focus is inside, else the panel colour. */
+   Quick buy and Sell: the row's focus fill while focus is inside, else the panel colour. The board's fade is a
+   background gradient, not a mask, so the buttons' focus rings are never clipped. */
 :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
-  background: var(--c-card, #121217);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px);
-  mask-image: linear-gradient(90deg, transparent, #000 16px);
+  --lane-cover: var(--c-card, #121217);
+  background: linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
 }
+:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-cover: var(--c-fill, #1D1D23); }
 @media (prefers-contrast: more) {
-  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { -webkit-mask-image: none; mask-image: none; }
+  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: var(--lane-cover); }
 }
-:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { background: var(--c-fill, #1D1D23); }
 
 :global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),
 :global([data-blast-ui]) .card:has([aria-expanded="true"]) {
