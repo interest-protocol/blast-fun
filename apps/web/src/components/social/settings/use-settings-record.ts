@@ -2,6 +2,7 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { soundSavePending } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
@@ -39,12 +40,18 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         // A warmed read with no account sound may predate a choice made on another device:
         // read it again before this device's choice is saved over it.
         const warmed = (client.getQueryState(query.queryKey)?.dataUpdatedAt ?? 0) < startedAt;
-        if (warmed && settings.sound === null) {
-          await client.fetchQuery({ ...query, staleTime: 0 }).catch(() => null);
+        if (warmed && settings.sound === null && soundSavePending()) {
+          const fresh = await client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false);
           if (controller.signal.aborted) return;
+          // Without a fresh read, keep the explorer but hand over no sound.
+          if (!fresh) {
+            adoptAccountSettings(settings, undefined, source);
+            return;
+          }
         }
         // Use the current cache value if a save completed just after this read.
         const latest = client.getQueryData(query.queryKey) ?? settings;
+        if (latest !== settings) setLoaded({ accountId, status: "ready", settings: latest });
         adoptAccountSettings(latest, settingsSoundReadMark(latest), source);
       },
       (error: unknown) => {

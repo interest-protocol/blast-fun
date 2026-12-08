@@ -209,6 +209,11 @@ export function adoptAccountSound(account: boolean | null, mark: number): boolea
   return own !== null && pendingNow() ? own : null;
 }
 
+/** This device has a sound choice no account has saved yet. */
+export function soundSavePending(): boolean {
+  return choiceNow() !== null && pendingNow();
+}
+
 /**
  * An account now keeps `enabled` (a save answered). Clears the pending mark
  * when that is still this device's choice, so it is never handed to another

@@ -86,9 +86,10 @@ test("a hung shared cache read releases the quote fallback and later visits can 
   assert.equal(cacheReads, 2);
 });
 
-// This fails if a sustained cache stall lets every visit start another hung lookup for the same path.
-test("a sustained cache stall keeps at most two lookups per path", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+// This fails if a sustained cache stall lets every visit start another hung lookup for the same path,
+// or if lookups that never settle stop a later window from trying again.
+test("a sustained cache stall keeps at most two lookups per path per window", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   let cacheReads = 0;
   cacheHarness.readInitialMarketCache = () => {
     cacheReads += 1;
@@ -103,4 +104,11 @@ test("a sustained cache stall keeps at most two lookups per path", async (t) => 
     assert.equal(await read, null);
   }
   assert.equal(cacheReads, 2);
+
+  t.mock.timers.tick(5_000);
+  const later = initialQuoteRate(coinType, new Headers());
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1_200);
+  assert.equal(await later, null);
+  assert.equal(cacheReads, 3);
 });

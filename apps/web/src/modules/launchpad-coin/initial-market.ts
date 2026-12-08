@@ -43,25 +43,30 @@ async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Prom
 }
 
 const MAX_OUTSTANDING_LOOKUPS = 2;
-const outstandingLookups = new Map<string, Promise<string>[]>();
+const LOOKUP_WINDOW_MS = 5_000;
+type Lookup = Readonly<{ read: Promise<string>; startedAt: number }>;
+const outstandingLookups = new Map<string, Lookup[]>();
 
 /**
- * A later visit may retry a hung cache lookup, but a path keeps at most two
- * unsettled lookups; past that, visits join the newest so a stall cannot grow.
+ * A later visit may retry a hung cache lookup, but a path starts at most two
+ * lookups per 5 s while earlier ones are unsettled; past that, visits join the
+ * newest. An unsettled lookup older than 5 s stops counting, so a path whose
+ * lookups never settle still retries, and its entry is dropped.
  */
 function boundedLookup(path: string, lookup: () => Promise<string>): Promise<string> {
-  const open = outstandingLookups.get(path) ?? [];
+  const now = Date.now();
+  const open = (outstandingLookups.get(path) ?? []).filter((entry) => now - entry.startedAt < LOOKUP_WINDOW_MS);
   const newest = open.at(-1);
-  if (newest && open.length >= MAX_OUTSTANDING_LOOKUPS) return newest;
-  const started = lookup();
+  if (newest && open.length >= MAX_OUTSTANDING_LOOKUPS) return newest.read;
+  const started: Lookup = { read: lookup(), startedAt: now };
   const settle = () => {
     const left = (outstandingLookups.get(path) ?? []).filter((entry) => entry !== started);
     if (left.length > 0) outstandingLookups.set(path, left);
     else outstandingLookups.delete(path);
   };
-  started.then(settle, settle);
+  started.read.then(settle, settle);
   outstandingLookups.set(path, [...open, started]);
-  return started;
+  return started.read;
 }
 
 /** One public read's body, shared across viewers by path for 5 s. */
