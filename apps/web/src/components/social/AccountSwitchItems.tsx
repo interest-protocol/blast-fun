@@ -181,7 +181,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   // Only a Privy session can open a linked wallet, so without one the menu lists the live wallet session alone.
   const outside = outsideWalletRows(privy.authenticated ? account?.wallets ?? [] : [], privyAddress, walletAddress);
   // Until the live session's address is known, a linked row may be that session: no row opens, and no stand-in row shows beside them.
-  // A failed read (a session ended elsewhere) settles: the rows open, and the stand-in row offers Disconnect.
+  // A failed read settles: the linked rows open (picking one replaces a dead session); alone, the stand-in row offers Disconnect.
   const sessionUnknown = liveValue === LIVE_WALLET;
   const sessionLoading = sessionUnknown && walletRead.isPending;
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
@@ -340,7 +340,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     switchTo("privy");
   }
 
-  const placeholderRow = sessionUnknown && (outside.length === 0 || !sessionLoading);
+  const placeholderRow = sessionUnknown && outside.length === 0;
   // Every row keeps a Disconnect column when one row has it, so copy icons and checks line up down the menu.
   const disconnectSlot = placeholderRow || outside.some(({ address }) => walletValue(address) === liveValue);
   const rowProps = { home, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
@@ -361,7 +361,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
           <AccountRow value={LIVE_WALLET} name={walletSessionName(null)} onDisconnect={disconnect} {...rowProps} />
         )}
       </BlastMenuRadioGroup>
-      <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
+      <AccountActions active={active} home={home} pending={pending || ending} privyReady={privyAvailable && privy.ready}
         privySignedIn={privy.authenticated} walletSignedIn={wallet.active} onSignIn={signIn} />
     </>
   );

@@ -59,8 +59,8 @@ export const socialWalletUnlinkRequestSchema = z.strictObject({
   address: socialAddressInputSchema,
   confirm_account_deletion: z.boolean(),
 }).meta({
-  title: "Slush wallet unlink request",
-  description: "DELETE /api/social/me/wallets body. The account must match the caller, and deletion must be confirmed exactly when Slush is its only wallet.",
+  title: "Linked wallet unlink request",
+  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The account must match the caller, and deletion must be confirmed exactly when that wallet is its only wallet.",
 });
 
 export type SocialWalletUnlinkRequest = Readonly<z.infer<typeof socialWalletUnlinkRequestSchema>>;
@@ -69,7 +69,7 @@ export const socialWalletUnlinkedSchema = z.strictObject({
   account_deleted: z.boolean(),
   signed_out: z.boolean(),
 }).meta({
-  title: "Unlinked Slush wallet",
+  title: "Unlinked wallet",
   description: "DELETE /api/social/me/wallets 200. Indicates whether the account was closed and whether the caller must sign in again.",
 });
 
