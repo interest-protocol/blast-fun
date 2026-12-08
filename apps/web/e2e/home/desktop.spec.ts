@@ -546,18 +546,28 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       return !!bar && Math.abs(bar.y - await toolbarBottom()) <= 1;
     }, "the lane switch is pinned flush under the toolbar");
 
-    // The pinned switch is solid: its own control is hit, and no card shows through its empty right side.
+    // The pinned switch is solid: its own control is hit, no card is hit through its empty right side, and it
+    // paints the opaque page colour (a hit test alone passes for a transparent box).
     const hits = await lanes.evaluate((group) => {
-      const bar = group.closest(".gc-tabs")!.getBoundingClientRect();
+      const strip = group.closest<HTMLElement>(".gc-tabs")!;
+      const bar = strip.getBoundingClientRect();
       const own = group.getBoundingClientRect();
       const at = (x: number, y: number) => document.elementFromPoint(x, y);
+      const probe = strip.appendChild(document.createElement("span"));
+      probe.style.background = "var(--bg)";
+      const page = getComputedStyle(probe).backgroundColor;
+      probe.remove();
       return {
         control: group.contains(at(own.x + own.width / 2, own.y + own.height / 2)),
         strip: at(bar.right - 4, bar.y + bar.height / 2)?.closest(".gc") ?? null,
+        paint: getComputedStyle(strip).backgroundColor,
+        page,
       };
     });
     assert.equal(hits.control, true, "the lane control is on top where it is pinned");
     assert.equal(hits.strip, null, "no card shows through the pinned switch");
+    assert.equal(hits.paint, hits.page, "the pinned switch paints the page colour");
+    assert.match(hits.paint, /^rgb\(/, `the pinned switch is opaque (${hits.paint})`);
 
     // The List / Grid key hint drops below the toolbar and must paint over the pinned switch.
     await page.getByRole("radiogroup", { name: "View" }).hover();
@@ -584,6 +594,69 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       const bar = document.querySelector(".gc-tabs");
       return !!card && !!bar && card.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom - 1;
     }), "the card Tab reaches shows below the pinned switch");
+
+    // A card already inside the window but 10px under the pinned switch: Tab onto it from the card before. The
+    // card's scroll-margin is cleared, as an engine that skips it there would, so only the page's own correction
+    // can bring the card out from under the switch.
+    const under = await panel.evaluate((node) => {
+      const bar = node.querySelector(".gc-tabs")!;
+      const cards = [...node.querySelectorAll<HTMLElement>(".gc:not([inert])")];
+      const card = cards[1];
+      if (!card) return null;
+      for (const control of card.querySelectorAll<HTMLElement>("a, button")) control.style.scrollMarginTop = "0px";
+      // Where the switch's bottom sits once pinned: directly under the pinned toolbar.
+      const toolbar = document.querySelector<HTMLElement>(".hm-lhd")!;
+      const pinnedBottom = parseFloat(getComputedStyle(toolbar).top) + toolbar.getBoundingClientRect().height + bar.getBoundingClientRect().height;
+      window.scrollBy({ top: card.getBoundingClientRect().top - (pinnedBottom - 10), behavior: "instant" });
+      const focusable = cards[0]!.querySelectorAll<HTMLElement>("a[href], button:not([disabled])");
+      focusable[focusable.length - 1]!.focus({ preventScroll: true });
+      const gap = card.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+      return { gap, inside: card.getBoundingClientRect().bottom < window.innerHeight };
+    });
+    assert.ok(under && under.gap < -5 && under.gap > -15 && under.inside, `the second card sits about 10px under the pinned switch, inside the window (${JSON.stringify(under)})`);
+    await page.keyboard.press("Tab");
+    await assertEventually(async () => await panel.evaluate((node) => {
+      const card = node.querySelectorAll(".gc:not([inert])")[1]!;
+      const bar = node.querySelector(".gc-tabs")!.getBoundingClientRect();
+      return document.activeElement?.closest(".gc") === card && card.getBoundingClientRect().top >= bar.bottom;
+    }), "Tab onto a card under the pinned switch brings it out below the switch");
+
+    // The same for a control lower in a card (its copy button): only that control is measured, so the page
+    // scrolls just enough to clear the switch instead of moving the whole card down past it.
+    const copyUnder = await panel.evaluate((node) => {
+      const bar = node.querySelector(".gc-tabs")!;
+      const card = node.querySelectorAll<HTMLElement>(".gc:not([inert])")[2];
+      const copy = card?.querySelector<HTMLElement>('button[aria-label^="Copy"]');
+      if (!card || !copy) return null;
+      // The control Tab leaves from: the nearest one before the copy button that takes focus (the quick buy
+      // can be hidden until hover).
+      const controls = [...card.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+      const before = controls.slice(0, controls.indexOf(copy)).reverse();
+      if (!before.length) return null;
+      copy.style.scrollMarginTop = "0px";
+      const toolbar = document.querySelector<HTMLElement>(".hm-lhd")!;
+      const pinnedBottom = parseFloat(getComputedStyle(toolbar).top) + toolbar.getBoundingClientRect().height + bar.getBoundingClientRect().height;
+      window.scrollBy({ top: copy.getBoundingClientRect().top - (pinnedBottom - 10), behavior: "instant" });
+      for (const control of before) {
+        control.focus({ preventScroll: true });
+        if (document.activeElement === control) break;
+      }
+      return copy.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    });
+    assert.ok(copyUnder !== null && copyUnder < -5 && copyUnder > -15, `the third card's copy button sits about 10px under the pinned switch (${copyUnder})`);
+    await page.keyboard.press("Tab");
+    const copyState = () => panel.evaluate((node) => {
+      const copy = node.querySelectorAll(".gc:not([inert])")[2]!.querySelector('button[aria-label^="Copy"]')!;
+      const bar = node.querySelector(".gc-tabs")!.getBoundingClientRect();
+      const box = copy.getBoundingClientRect();
+      return { focused: document.activeElement === copy, active: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName,
+        below: box.top - bar.bottom, bottom: box.bottom, height: window.innerHeight };
+    });
+    let copyLast: Awaited<ReturnType<typeof copyState>> | null = null;
+    await assertEventually(async () => {
+      const state = copyLast = await copyState();
+      return state.focused && state.below >= 0 && state.below <= 17 && state.bottom <= state.height;
+    }, () => `Tab onto a copy button under the pinned switch scrolls just enough to show it below the switch (${JSON.stringify(copyLast)})`);
 
     // Picking a lane while pinned starts the new lane at its first card.
     await page.setViewportSize({ width, height: 560 });

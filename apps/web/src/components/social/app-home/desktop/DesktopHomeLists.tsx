@@ -159,18 +159,23 @@ function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
 }
 
 /**
- * Keeps a keyboard-focused card clear of the pinned toolbar and lane switch. The cards' `scroll-margin`
- * covers a control the browser scrolls in from off screen; Firefox and Safari do not scroll one that is
- * already inside the viewport but under the pinned bars, so this corrects the scroll after theirs.
+ * Keeps a keyboard-focused card control clear of the pinned toolbar and lane switch. The cards'
+ * `scroll-margin` covers a control the browser scrolls in from off screen; a browser may not scroll one
+ * that is already inside the viewport but under the pinned bars (Firefox and Safari may skip the margin
+ * there), so this corrects the scroll after theirs. It measures the focused control itself and scrolls
+ * only enough to clear the bars, with up to 16px of room that never pushes the control off the bottom.
  * Pointer focus is left alone: what was pressed is already in sight.
  */
 function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
-  const card = target instanceof Element && target.matches(":focus-visible") ? target.closest(".gc") : null;
+  const focused = target instanceof Element && target.matches(":focus-visible") && target.closest(".gc") ? target : null;
   const bar = panel.firstElementChild;
-  if (!card || !bar) return;
+  if (!focused || !bar) return;
   requestAnimationFrame(() => {
-    const hidden = bar.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
-    if (hidden > 0) window.scrollBy({ top: -(hidden + 16), behavior: "instant" });
+    const box = focused.getBoundingClientRect();
+    const hidden = bar.getBoundingClientRect().bottom - box.top;
+    if (hidden <= 1) return;
+    const room = Math.min(16, Math.max(0, window.innerHeight - box.bottom - hidden));
+    window.scrollBy({ top: -(hidden + room), behavior: "instant" });
   });
 }
 
