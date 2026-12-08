@@ -42,11 +42,6 @@ import { useHomePools } from "./use-home-pools";
  * cadence, so an outage or a 429 is not polled flat every 30 s.
  */
 const BOARD_REFRESH_MS = 30_000;
-/**
- * The same read while the lane feed is ready and carries each row's flame (`f`, the publisher's every
- * pass): the read then only refreshes fields that change rarely (links, rank) and backs up recovery (ours).
- */
-const LANE_BOARD_REFRESH_MS = 120_000;
 const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
 const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
@@ -156,16 +151,14 @@ export function useOnPhone(): boolean | null {
  */
 export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory, trackTrades = true }: HomeBoardInput) {
   const client = useAppQueryClient();
-  const lanesLive = useHomeLive(followed);
-  const laneFlames = lanesLive.laneReady && followed.length > 0
-    && followed.every((lane) => [...(lanesLive.views[lane]?.coins.values() ?? [])].some((coin) => coin.f !== undefined));
   const read = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
-    refetchInterval: (query) => recheckFailed(query) || (laneFlames ? LANE_BOARD_REFRESH_MS : BOARD_REFRESH_MS),
+    refetchInterval: (query) => recheckFailed(query) || BOARD_REFRESH_MS,
   }, client);
   const data = read.data;
+  const lanesLive = useHomeLive(followed);
   const laneless = lanesLive.laneless;
   const legacyMetrics = followed.length > 0 && lanesLive.legacyMetrics;
   const poolOwnsMarket = laneless || lanesLive.health === "stale";
