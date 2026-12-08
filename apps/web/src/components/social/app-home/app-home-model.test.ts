@@ -487,6 +487,7 @@ test("live figures: on the 24 h read, a DEX coin's 1 h move shows from the strea
   assert.equal(moveAt(tallied(edge + 1, "5m")), 10_000);
   assert.equal(moveAt(tallied(edge, "5m")), null);
   assert.equal(moveAt(tallied(nowMs - 59_000, "1h")), 170, "the stream's own hour, newer than the read's price");
+  // Here the frame is as old as the read's price, so the stream's 1 h move still applies: only the missing trade proof makes it null.
   assert.equal(moveAt(tallied(nowMs - 61_000, "1h")), null);
   // A tally the frame carried over without dating it proves nothing.
   assert.equal(moveAt(stat({ atMs: nowMs - 1_000, changeBps: 545, windows: { "5m": { volumeUsd: "40.00", changeBps: 170 } } })), null);
