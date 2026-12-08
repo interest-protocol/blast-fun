@@ -126,7 +126,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   // One ticker for every tab, so the tabs row never moves; the kept trade is held here, above the tabs.
-  const keptTrade = useKeptTrade(tradeHistory.latestTrade);
+  const keptTrade = useKeptTrade(tradeHistory);
   const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
@@ -135,7 +135,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
           : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
-            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} trading={trading} />
+            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={tradeHistory} trading={trading} />
           </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />

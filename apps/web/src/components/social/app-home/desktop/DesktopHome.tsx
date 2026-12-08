@@ -227,7 +227,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             <span className="vh" ref={announcement} role="status" />
             {tab === "posts"
               // Posts draws its own tab panel inside the kit's resets.
-              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} trading={trading} view={home.view} />
+              ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={tradeHistory} trading={trading} view={home.view} />
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && tab !== "following" && "bare")}>

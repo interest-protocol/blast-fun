@@ -1,14 +1,18 @@
 import { useState } from "react";
 
-import type { HomeTickerTrade } from "./use-home-board";
+import { homeCoinKey } from "../coin-home/home-model";
+import type { HomeTickerTrade, HomeTradeHistory } from "./use-home-board";
 
 /**
- * The newest ticker trade, kept after its timer runs out (`latest` goes null then). Held above the tabs, so a
- * tab switch keeps it too.
+ * The newest ticker trade, kept after its timer runs out (`latestTrade` goes null then). Held above the tabs,
+ * so a tab switch keeps it too. A wallet or venue that arrives after the timer still reaches it: the history
+ * records them per trade in `seen`, and recording one re-renders the screen.
  */
-export function useKeptTrade(latest: HomeTickerTrade | null): HomeTickerTrade | null {
-  const [kept, setKept] = useState(latest);
-  // `latest` is history state, so this runs once per new or refined trade, not on every render.
-  if (latest && latest !== kept) setKept(latest);
-  return latest ?? kept;
+export function useKeptTrade({ latestTrade, seen }: Pick<HomeTradeHistory, "latestTrade" | "seen">): HomeTickerTrade | null {
+  const [kept, setKept] = useState(latestTrade);
+  // `latestTrade` is history state, so this runs once per new or refined trade, not on every render.
+  if (latestTrade && latestTrade !== kept) setKept(latestTrade);
+  if (latestTrade || !kept) return latestTrade;
+  const late = seen.get(`${homeCoinKey(kept.coin)}:${kept.side}:${kept.id}`);
+  return late ? { ...kept, actor: kept.actor ?? late.actor, venue: kept.venue ?? late.venue } : kept;
 }

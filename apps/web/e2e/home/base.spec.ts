@@ -564,6 +564,7 @@ for (const frame of FRAMES) {
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
       assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
+      assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
       assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true, "an open trade stays readable after the ticker expires");
       await home.page.keyboard.press("Escape");

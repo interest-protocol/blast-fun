@@ -74,18 +74,13 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
-  const { current, previous, count } = useRoll(buy);
-  const live = count > 0;
-  const ab = count % 2 ? "a" : "b";
+  const roll = useRoll(buy);
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
-  const incomingClass = live ? `tk-in tk-${ab}` : "tk-in";
-  const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
-  const pill = pillClass(live ? buy : null, ab, fresh);
   return (
     <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
-      {buy && current ? (
+      {buy && roll.current ? (
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
           aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
@@ -94,15 +89,25 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
           onBlur={onBlur}
           onFocus={onFocus}
         >
-          <span className={pill}>
-            <BuyLifetime expiresAt={fresh ? buy.expiresAt : undefined} />
-            <Line buy={current} className={incomingClass} />
-            {leaving}
-          </span>
+          <Pill buy={buy} fresh={fresh} roll={roll} />
         </Link>
       ) : <div aria-hidden="true" className="tk-hit" />}
       <TradeDetails trade={trade} />
     </div>
+  );
+}
+
+/** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */
+function Pill({ buy, fresh, roll: { current, previous, count } }: Readonly<{ buy: PhoneTickerBuy; fresh: boolean; roll: Seen }>) {
+  const live = count > 0;
+  const ab = count % 2 ? "a" : "b";
+  return (
+    <span className={pillClass(live ? buy : null, ab, fresh)}>
+      <BuyLifetime expiresAt={fresh ? buy.expiresAt : undefined} />
+      {current ? <Line buy={current} className={live ? `tk-in tk-${ab}` : "tk-in"} /> : null}
+      {/* The roll out is long over once the trade is kept, so its line goes rather than sit under the dim. */}
+      {fresh && live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null}
+    </span>
   );
 }
 
@@ -151,8 +156,8 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
   </>;
   return (
     <span aria-hidden="true" className={className}>
-      {/* A bare wallet address has no face: its ball would only show "0". */}
-      {buy.who.avatar || !buy.who.name.startsWith("0x") ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
+      {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
+      {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
       <span className="tk-who" dir="auto">{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}

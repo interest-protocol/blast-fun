@@ -16,9 +16,20 @@
   text-overflow: ellipsis;
 }
 
-/* A kept trade (its timer ran out) steps back, so the next fresh trade is the loud thing. */
-[data-blast-ui] .kept :global(.tk-in) {
-  opacity: .72;
+/* A kept trade (its timer ran out) steps back, so the next fresh trade is the loud thing. .8 keeps the
+   muted words at 4.5:1. Only the incoming line: kit.css hides the leaving one with opacity 0. */
+[data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) {
+  transition: opacity var(--t2) var(--ease-std);
+}
+
+[data-blast-ui] .kept :global(.tk-in):not(:global(.tk-out)) {
+  opacity: .8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .wrap :global(.tk-in) {
+    transition: none;
+  }
 }
 
 [data-blast-ui] .live .sellAmount {
