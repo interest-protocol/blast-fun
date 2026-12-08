@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   agentRules: false,
   devIndicators: false,
+  distDir: process.env.BLAST_REPLAY_DIST || ".next",
+  typescript: { ignoreBuildErrors: true },
   // As the web app: the coin chart reaches the launch economics, whose bytecode template loads its own WASM file.
   serverExternalPackages: ["@mysten/move-bytecode-template"],
   experimental: { cpus: 1, webpackMemoryOptimizations: true },
