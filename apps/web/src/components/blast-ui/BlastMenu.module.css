@@ -29,8 +29,9 @@
   :global([data-blast-ui]) .positioner[data-anchored] .kit :global(.mm-i) { border-radius: var(--rd-s, 0.375rem); }
 }
 /* Touch on a desktop-width screen: every kit row is a 44px target (the desktop board draws `.mm-i` at 40px
-   for the mouse; the phone board draws it at 48px). The width test is kit.css's own complement of the phone query. */
-@media (pointer: coarse) and (not (max-width: 760px)) {
+   for the mouse; the phone board draws it at 48px). 760.02px is the complement of the phone query (max-width:760px),
+   fractional widths included, in syntax older Safari still reads. */
+@media (pointer: coarse) and (min-width: 760.02px) {
   :global([data-blast-ui]) .kit :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
 }
 
