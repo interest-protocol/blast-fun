@@ -23,9 +23,8 @@ import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/bloc
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
-import { ERROR_LIFE_MS } from "#web/components/blast-ui/kit/kit-toast-config.ts";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
+import { useHomeErrorToast } from "../../use-home-error-toast";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
 import { HOME_RANGES, trendingRanges, TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
@@ -128,11 +127,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
+  const homeError = useHomeErrorToast();
   const logOut = () => {
     setMenuOpen(false);
     void viewer.signOut?.().catch((error: unknown) => {
       const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
-      kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true }, { duration: ERROR_LIFE_MS });
+      homeError(message, <DiagnosticText message={message} />);
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };

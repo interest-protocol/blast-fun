@@ -29,7 +29,6 @@ import walletStyles from "./HomeWalletSwitcher.module.css";
 import { LoadingIndicator, Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
-import { ERROR_LIFE_MS } from "#web/components/blast-ui/kit/kit-toast-config.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -46,6 +45,7 @@ import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
+import { useHomeErrorToast, type HomeErrorToast } from "./use-home-error-toast";
 import { useWalletSession } from "./WalletSession";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
@@ -78,6 +78,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
   const switching = useAccountSwitchPending();
+  const homeError = useHomeErrorToast();
 
   if (!wallet.available) return null;
 
@@ -108,7 +109,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
             {switching ? <span className={walletStyles.switchStatus} role="status">Switching wallets</span> : null}
           </DisclosureButton>} />
       }>
-      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
+      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home homeError={homeError} privyAvailable={privyAvailable} walletScope={walletScope} />
       {activeWallet && <>
         <BlastMenuSeparator className="mm-sep" />
         <BlastMenuItem className="mm-i" disabled={switching} onClick={() => { void copyAddress(activeWallet.address); }}>
@@ -136,10 +137,12 @@ function ProviderMark({ name }: Readonly<{ name: string }>) {
   return <span aria-hidden="true" className={walletStyles.mark}>{mark ?? <WalletIcon />}</span>;
 }
 
-function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
+function AccountChoices({ active, closeMenu, home = false, homeError, privyAvailable, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
   home?: boolean;
+  /** Home's failure toast, from a part that outlives this menu's rows. */
+  homeError?: HomeErrorToast;
   privyAvailable: boolean;
   walletScope: string;
 }>) {
@@ -149,11 +152,11 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const client = useAppQueryClient();
   const run = useShellActions();
   const shellToast = useToast();
-  // Home mounts the kit toaster; the V1 account submenu keeps the shell's toasts.
+  // Home passes its kit toast; the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string, code: string): void {
-    const detail = diagnosticMessage(message, { code });
-    if (home) kitToast({ tone: "err", text: <DiagnosticText message={detail} />, wrapText: true }, { id: switchNotice.id, duration: ERROR_LIFE_MS });
-    else shellToast(message, { ...switchNotice, titleContent: <DiagnosticText message={detail} /> });
+    const detail = <DiagnosticText message={diagnosticMessage(message, { code })} />;
+    if (homeError) homeError(message, detail, switchNotice.id);
+    else shellToast(message, { ...switchNotice, titleContent: detail });
   }
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
   const pending = useAccountSwitchPending();
