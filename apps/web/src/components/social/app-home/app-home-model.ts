@@ -4,7 +4,6 @@ import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contra
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
@@ -13,6 +12,7 @@ import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketV
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
+import { traderHealthOf, type TraderHealth } from "./trader-stats.ts";
 
 /**
  * The device's Home choices, kept in one cookie so the server paints the first frame as the reader
@@ -71,8 +71,13 @@ export type AppHomePrefs = Readonly<{
   lane: AppHomeColumn;
   /** The phone's Filters sheet: each lane's chosen chips by row key (a row left out is Any) and Verified. */
   phone: PhoneChoices;
-  /** Trending's sort (`TRENDING_SORT`), on both boards. */
+  /** Trending's sort chip (`TRENDING_SORT`), on both boards and both views. */
   sort: string;
+  /**
+   * A List header's own sort (Holders, Trades, Net, Top 10, Dev) over the chip's, in the List only;
+   * null uses the chip. Kept apart so a header press never loses the chip Grid and the phone show.
+   */
+  headerSort: string | null;
   /** Trending's timeframe, on both boards. */
   trendingWindow: TrendingWindow;
   /** Trending's and Following's Filters (Trending's ranges; Following's Verified, the same switch on the phone). */
@@ -107,6 +112,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   lane: "new",
   phone: NO_CHOICES,
   sort: "trending",
+  headerSort: null,
   trendingWindow: "24h",
   tabFilters: NO_TAB_FILTERS,
 });
@@ -132,6 +138,8 @@ function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
 
 /** Trending's sort is a short word (`"gainers"`); anything else reads as the default. */
 const SORT = /^[a-z0-9]{1,12}$/i;
+/** The List headers that sort without a Filters chip; any other word in `headerSort` is ignored. */
+const HEADER_ONLY_SORTS: ReadonlySet<string> = new Set(["holders", "tx", "net", "top10", "dev"]);
 /**
  * A set lane chip's value: a whole number (`"5"`, `"25000"`; a desktop market cap of `1B` is
  * `"1000000000"`). Any is the chip left out.
@@ -214,6 +222,7 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && SORT.test(prefs.sort) ? prefs.sort : "trending",
+    headerSort: typeof prefs.headerSort === "string" && HEADER_ONLY_SORTS.has(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
   };
@@ -266,7 +275,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   }));
   return encodeURIComponent(JSON.stringify({
     view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, phone,
-    sort: prefs.sort, trendingWindow: prefs.trendingWindow, tabFilters,
+    sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
   }));
 }
 
@@ -292,6 +301,8 @@ export type LiveFigures = Readonly<{
   recentVolume?: LiveStat["recentVolume"];
   progressBps: number | null;
   asOfMs: number | null;
+  /** Holder health and money flow (`traderHealthOf`); empty until the feed carries them. */
+  health?: TraderHealth;
 }>;
 
 export type LiveInputs = Readonly<{
@@ -305,6 +316,8 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
+  /** False while the live feed is stale or down: held holder shares then say they are old. */
+  feedLive?: boolean;
   nowMs?: number;
   rank?: Readonly<{ window: TrendingWindow; clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
@@ -453,7 +466,8 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0;
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const change = windowChange(row, figures, live);
-  return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume };
+  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false);
+  return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {
@@ -581,7 +595,7 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
 
 /** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
 export function changeText(bps: number | null): string {
-  if (bps === null) return NO_VALUE;
+  if (bps === null) return "";
   const pct = Math.abs(bps) / 100;
   const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
   if (Number(digits) === 0) return `${digits}%`;

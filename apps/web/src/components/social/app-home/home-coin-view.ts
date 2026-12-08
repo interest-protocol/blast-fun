@@ -13,6 +13,7 @@ import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
+import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 
 import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
@@ -20,6 +21,7 @@ import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
 import type { RankedTrendingCoin } from "./use-trending-page.ts";
+import { coinStatsOf, creatorView, type WindowTrades } from "./trader-stats.ts";
 
 export type HomeCoinView = Readonly<{
   key: string;
@@ -57,6 +59,12 @@ export type HomeCoinView = Readonly<{
   sparkTrend?: "up" | "down" | "flat";
   tick?: number;
   activity?: CoinActivityView;
+  /** TX, net flow, holder shares, liquidity, fees and pros; each absent when there is nothing to show. */
+  stats?: CoinStats;
+  /** The full read has not landed yet (a rank-frame row): stats and the creator draw their placeholders. */
+  statsPending?: boolean;
+  /** Who launched it; absent when the creator is unknown. */
+  creator?: CoinCreator;
 }>;
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
@@ -286,13 +294,106 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   };
 }
 
-export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
+/** Activity events give the scoped tape count when the physical swap count is unknown. */
+export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | null {
+  const { events, backers, claimers } = row.activity;
+  return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
+}
+
+/**
+ * Trades in the window, one count for the card's TX and the List's Trades column: the DEX swap
+ * count, else the live tape while it is fresh, else the read's tracked count. The read is the
+ * fallback when the tape lapses after a quiet minute, so the figure holds instead of vanishing.
+ */
+export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeWindow): WindowTrades | null {
+  if (figures.dexTrades !== null) {
+    const sides = figures.dexTradeSides;
+    return { total: figures.dexTrades, ...(sides && { buys: sides.buys, sells: sides.sells }) };
+  }
+  const tape = figures.tapeTrades;
+  if (tape) return { total: tape.buys + tape.sells, buys: tape.buys, sells: tape.sells };
+  const tracked = trackedTrades(row, window);
+  return tracked === null ? null : { total: tracked };
+}
+
+/**
+ * Nobody has ever traded this coin: a filling curve with nothing in it, no trade on the read and
+ * none seen live. It is a lifetime fact, never "no trades in this window", so a quiet coin never
+ * turns back into a `First buy` when its live tape lapses.
+ */
+export function neverTraded(row: AppHomeCoin, figures: LiveFigures): boolean {
+  const lifecycle = row.curve?.lifecycle;
+  if (!lifecycle || lifecycle === "migration_ready" || lifecycle === "migrated") return false;
+  if (row.last_trade_ms !== null || figures.progressBps !== 0 || (figures.holders ?? 0) > 0) return false;
+  if (figures.liveTradeWindow !== null || figures.tapeTrades || (figures.dexTrades ?? 0) > 0) return false;
+  return Number(row.volume_usd) === 0 && row.activity.events === 0;
+}
+
+/** A coin's trader stats from the read and its live figures: the card, the List columns and their sort. */
+export function rowStats(row: AppHomeCoin, figures: LiveFigures): CoinStats {
+  const liquidity = poolLiquidityView(row);
+  const window = figures.volume.window;
+  return coinStatsOf(row, {
+    window,
+    trades: windowTrades(row, figures, window),
+    health: figures.health,
+    liquidity: liquidity && { ...liquidity, usd: Number(currentPoolLiquidity(row)?.usd ?? 0) },
+  });
+}
+
+function dexSwapsView(figures: LiveFigures): CoinActivityView["dexSwaps"] {
+  if (figures.dexTrades === null) return undefined;
+  return {
+    text: shortQty(figures.dexTrades),
+    label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
+  };
+}
+
+/** The activity line. A coin nobody has ever traded has only the `First buy` cue: no zero volume, swaps or sides. */
+function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, firstBuy: boolean): CoinActivityView {
+  if (firstBuy) return { volume: figures.volume, firstBuy: true };
+  return {
+    volume: figures.volume,
+    recentVolume: recentVolumeView(figures.recentVolume, nowMs),
+    liquidity: poolLiquidityView(row),
+    tradeSides: tradeSidesView(figures),
+    dexSwaps: dexSwapsView(figures),
+  };
+}
+
+function linksView(links: AppHomeCoin["links"]): HomeCoinView["links"] {
+  return {
+    ...(links.x ? { x: links.x } : {}),
+    ...(links.website ? { web: links.website } : {}),
+    ...(links.telegram ? { telegram: links.telegram } : {}),
+  };
+}
+
+/** The market cap as shown, or null while there is none to show. */
+function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   const cap = marketCapOf(row, figures);
-  const shownCap = cap === null ? null : readableUsdWhole(cap);
-  const links = row.links;
-  const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
+  const shown = cap === null ? null : readableUsdWhole(cap);
+  return shown === null || shown === "\u2014" ? null : shown;
+}
+
+/** The move and why it is missing. An untraded coin has no move to show, never "0%". */
+function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, traded: boolean | null): Pick<HomeCoinView, "change" | "changeMissing" | "changePeriod" | "young"> {
   const window = figures.changeWindow;
-  const traded = windowHasTrades(row, figures, window, nowMs);
+  return {
+    change: traded === true ? changeView(figures.changeBps) : null,
+    changeMissing: traded === false ? "no-trades" : "no-baseline",
+    changePeriod: SPOKEN_WINDOW[window],
+    young: isNewInWindow(row.launched_ms, nowMs, window),
+  };
+}
+
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
+  const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
+  const firstBuy = neverTraded(row, figures);
+  const creator = creatorView(row.creator);
+  const window = figures.changeWindow;
+  // An untraded coin has no move to show, never "0%".
+  const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -303,31 +404,17 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     kind: KIND[column],
     progress: progress === null ? null : Math.max(0, Math.min(100, progress / 100)),
     priceUsd: figures.priceUsd,
-    marketCap: shownCap === "—" ? null : shownCap,
+    marketCap: shownMarketCap(row, figures),
     holders: figures.holders,
     ...(figures.holderChange && nowMs < figures.holderChange.expiresAtMs && { holderChange: figures.holderChange }),
-    change: traded === true ? changeView(figures.changeBps) : null,
-    changeMissing: traded === false ? "no-trades" : "no-baseline",
-    changePeriod: SPOKEN_WINDOW[window],
+    ...changeFields(row, figures, nowMs, traded),
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
-    young: isNewInWindow(row.launched_ms, nowMs, window),
-    links: {
-      ...(links.x ? { x: links.x } : {}),
-      ...(links.website ? { web: links.website } : {}),
-      ...(links.telegram ? { telegram: links.telegram } : {}),
-    },
+    links: linksView(row.links),
     hot,
     verified: row.verified_team === true,
-    activity: {
-      volume: figures.volume,
-      recentVolume: recentVolumeView(figures.recentVolume, nowMs),
-      liquidity: poolLiquidityView(row),
-      tradeSides: tradeSidesView(figures),
-      dexSwaps: figures.dexTrades === null ? undefined : {
-        text: shortQty(figures.dexTrades),
-        label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
-      },
-    },
+    activity: activityView(row, figures, nowMs, firstBuy),
+    stats: rowStats(row, figures),
+    ...(creator ? { creator } : {}),
     standout,
     ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
@@ -378,6 +465,8 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
         label: dexTradeSidesLabel(sides, window),
       },
     },
+    stats: coinStatsOf({}, { window, trades: trades === null ? null : { total: trades, ...(sides && { buys: sides.buys, sells: sides.sells }) } }),
+    statsPending: true,
   };
 }
 

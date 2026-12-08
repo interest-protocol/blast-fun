@@ -52,7 +52,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
+  chipSort, filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows,
   type RowBuy,
   gridHoldings,
   gridSell,
@@ -463,7 +463,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
-  const sort = trendingSort(home.sort);
+  const sort = chipSort(home.sort);
   // Ten more rows as the reader reaches the end, up to the read's most; a new timeframe or order
   // starts again at ten.
   const order = `${window}:${sort}`;

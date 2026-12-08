@@ -139,7 +139,7 @@ test("claim-only activity cannot turn quote repricing into a coin move", () => {
   const view = homeCoinView(claimed, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.change, null);
   assert.equal(missingChange(view).note, "No trades in the last 24 hours");
-  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "—");
+  assert.equal(trendingChange(claimed, figures, "24h", NOW).text, "", "no dash: the cell draws the placeholder");
   assert.equal(windowMove(claimed, figures, "24h", NOW), null, "Gainers ranks by the same absence, so the row sorts last");
   // A coin with no 1 h comparison carries its 24 h move: under 1 h it has no move to rank by.
   const fallback = { ...liveFigures(ordinary), changeBps: 40_000, changeWindow: "24h" as const };
@@ -246,9 +246,9 @@ test("confirmed one-hour buying supports a named day fallback without inventing 
 test("a day row uses its actual last buy or sell to verify a shorter price comparison", () => {
   const base = coin("day", { launched_ms: NOW - 2 * 86_400_000, live_inputs: { open_1h_usd: "0.00001" } });
   const short = liveFigures(base, { window: "1h" });
-  assert.notEqual(trendingChange(base, short, "1h", NOW).text, "—");
+  assert.notEqual(trendingChange(base, short, "1h", NOW).text, "");
   const fourHoursAgo = { ...base, last_trade_ms: NOW - 4 * 3_600_000 };
-  assert.equal(trendingChange(fourHoursAgo, short, "1h", NOW).text, "—", "day counts alone cannot verify the hour");
+  assert.equal(trendingChange(fourHoursAgo, short, "1h", NOW).text, "", "day counts alone cannot verify the hour");
 });
 
 test("Trending distinguishes an external pool, a Blast presale and an actual curve", () => {

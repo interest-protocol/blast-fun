@@ -7,7 +7,7 @@ import { Delta, RollText } from "../../kit/Delta.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
-import { CoinActivity, type CoinActivityView } from "./CoinActivity.tsx";
+import { CoinActivity, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import styles from "./CardFigures.module.css";
@@ -24,9 +24,20 @@ function shortPeriod(period: string | undefined): string {
   return (period ?? "24 hours").replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
 }
 
-/** The activity under the headline: every figure the coin has, with an empty volume left out. */
-export function CardActivity({ activity }: Readonly<{ activity?: CoinActivityView }>) {
-  return <span className={styles.activity}><CoinActivity activity={activity} hideEmpty /></span>;
+/**
+ * The activity under the headline: every figure the coin has, with an empty volume left out. A
+ * never-traded coin's line is its First buy, which buys on a press when `onFirstBuy` is given.
+ * `counts={false}` leaves the trade counts to the card's TX stat.
+ */
+export function CardActivity({ activity, onFirstBuy, counts, firstBuyCue, className }: Readonly<{
+  activity?: CoinActivityView;
+  onFirstBuy?: FirstBuyPress;
+  counts?: boolean;
+  /** False where the card draws its `First buy` press elsewhere (the phone card's foot). */
+  firstBuyCue?: boolean;
+  className?: string;
+}>) {
+  return <span className={clsx(styles.activity, className)}><CoinActivity activity={activity} counts={counts} firstBuyCue={firstBuyCue} hideEmpty onFirstBuy={onFirstBuy} /></span>;
 }
 
 /** The thin bar under a bonding coin's picture: the pink heat ramp, gold from 90%. */

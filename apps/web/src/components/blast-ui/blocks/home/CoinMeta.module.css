@@ -40,6 +40,19 @@
   row-gap: 0;
 }
 
+/* A one-line row with the First buy press: nothing is clipped around the press (its 44 px hit area and
+   focus ring reach past the line), so the line stays on one row and the text before it truncates instead. */
+[data-blast-ui] .meta[data-one-line][data-press] {
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 [data-blast-ui] .holders {
   display: inline-flex;
   align-items: center;

@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
@@ -15,6 +15,11 @@ import { changeTrend, holderSell } from "../card-figures.ts";
 import { holdersLabel } from "../holder-count-text.ts";
 import { missingChange, missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { FirstBuyCue } from "../CoinActivity.tsx";
+import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
+import { phoneStatLines, type StatLine } from "../coin-stats.ts";
+import { StatIcon } from "../StatIcon.tsx";
+import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -54,7 +59,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
   const [explainedAtEntry] = useState(explained);
   const figures = <>
     <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-    <CardActivity activity={coin.activity} />
+    <CardActivity activity={coin.activity} firstBuyCue={false} />
   </>;
   return (
     <div className={`lg-cw ${styles.card}`} ref={wrap}>
@@ -67,13 +72,15 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
+        <CardSub age={coin.age} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
       {explained ? <div className={`${styles.explained}${enter === undefined || !explainedAtEntry ? "" : ` k-new ${styles.enter}`}`} data-enter={explainedAtEntry ? enter : undefined}>{figures}</div> : null}
+      <CardCreator coin={coin} />
+      <CardStats coin={coin} firstBuy={coin.activity?.firstBuy ? { quickBuy, onPress: () => { if (!busy) onQuickBuy(coin); } } : undefined} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
   );
@@ -108,6 +115,81 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
         </Button>
       ) : null}
       {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+    </span>
+  );
+}
+
+/**
+ * The creator line, outside the card's link so a wallet creator's copy control is its own press.
+ * It always holds its 22 px row (empty for an unknown creator, a placeholder while loading).
+ */
+function CardCreator({ coin }: Readonly<{ coin: PhoneCoin }>) {
+  if (coin.statsPending) return <CreatorPlaceholder className={styles.creator} />;
+  return coin.creator ? <CreatorLine className={styles.creator} creator={coin.creator} /> : <span aria-hidden="true" className={styles.creator} />;
+}
+
+function StatItem({ line }: Readonly<{ line: StatLine }>) {
+  return (
+    <li data-sold={line.sold || undefined} data-wide={line.word ? undefined : true}>
+      <StatIcon kind={line.icon} />
+      {line.sold || !line.word ? <span aria-hidden="true">{line.text}{line.old ? <span className={styles.old}> old</span> : null}</span> : <>
+        <span aria-hidden="true">{line.word}</span>
+        <b aria-hidden="true" data-tone={line.tone}><LiveRollText text={line.text} />{line.old ? <span className={styles.old}> old</span> : null}</b>
+      </>}
+      <span className="vh">{line.say}</span>
+    </li>
+  );
+}
+
+/**
+ * The card's bottom slot, always 44 px tall so every card in the two-column grid ends on the same
+ * line: the `First buy` cue for a coin nobody has traded, the `Stats` toggle, both side by side,
+ * or nothing. The open list draws over the card under its picture, so opening it moves neither
+ * this card nor its neighbour and leaves the picture's ⚡ in reach; a tap outside it or Escape
+ * closes it. Closed, it is not rendered at all, so no hidden figure rolls.
+ */
+function CardStats({ coin, firstBuy }: Readonly<{ coin: PhoneCoin; firstBuy?: Readonly<{ quickBuy: PhoneQuickBuy | null; onPress: () => void }> }>) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const slot = useRef<HTMLSpanElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const lines = phoneStatLines(coin);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      const list = document.getElementById(id);
+      if (event.target instanceof Node && !slot.current?.contains(event.target) && !list?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [id, open]);
+  const press = firstBuy?.quickBuy ? { label: `First buy: ${quickBuyLabel(firstBuy.quickBuy, coin.name)}`, onPress: firstBuy.onPress } : undefined;
+  const cue = firstBuy ? <FirstBuyCue className={styles.firstBuy} press={press} /> : null;
+  if (lines.length === 0) return <span aria-hidden={cue ? undefined : true} className={styles.slot}>{cue}</span>;
+  return (
+    <span className={styles.slot} ref={slot}>
+      {cue}
+      <Button aria-controls={open ? id : undefined} aria-expanded={open} aria-label={`Stats for ${coin.name}`} className={styles.statsToggle} onClick={() => setOpen((was) => !was)} ref={toggle}>
+        <StatIcon kind="top10" />
+        <span>Stats</span>
+        <svg aria-hidden="true" className={styles.chevron} fill="none" height="10" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 12 12" width="10">
+          <path d="m3 4.5 3 3 3-3" />
+        </svg>
+      </Button>
+      {open ? (
+        <ul className={`num ${styles.statList}`} id={id}>
+          {lines.map((line) => <StatItem key={line.key} line={line} />)}
+        </ul>
+      ) : null}
     </span>
   );
 }

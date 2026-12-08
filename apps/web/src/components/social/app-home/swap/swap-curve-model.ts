@@ -105,12 +105,12 @@ export function switchedAmount(pair: SwapPair, direction: CurveDirection): strin
   return direction === "buy" && pair.pay.coinType === SUI_COIN_TYPE ? OPEN_AMOUNT : "";
 }
 
-/** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; the dash without a rate. */
+/** `≈ $12.34` for `atoms` of a coin at `rate` USD per whole coin; nothing without a rate (Home never draws a dash). */
 export function curveUsd(atoms: bigint | null, decimals: number, rate: string | null): string {
-  if (atoms === null || rate === null || !Number.isFinite(Number(rate))) return NO_VALUE;
+  if (atoms === null || rate === null || !Number.isFinite(Number(rate))) return "";
   const usd = (Number(atoms) / 10 ** decimals) * Number(rate);
   const text = usdText(usd.toFixed(6));
-  return text === NO_VALUE ? NO_VALUE : `≈ ${text}`;
+  return text === NO_VALUE ? "" : `≈ ${text}`;
 }
 
 /** The curve's figures for the typed amount: what you get and the fewest you accept (atoms), from the last curve read. */
@@ -159,7 +159,7 @@ export function curveControls(input: CurveControlsInput): ControlsState & Readon
     quoteError: curveError(input),
     cost,
     locked: busy || successful || pending,
-    out: estimate === null ? { text: NO_VALUE, muted: true } : { text: estimate.outText, muted: false },
+    out: estimate === null ? { text: "", muted: true } : { text: estimate.outText, muted: false },
   };
 }
 

@@ -6,23 +6,9 @@
 
 /*
  * Glue for the picture card. The picture's art is the kit's `tileFace`; a coin's own picture
- * covers it, cropped to the card's 16:10 (the kit's picture is square).
+ * covers it, cropped to the card's 16:10 (the kit's picture is square). The creator ball lives in
+ * `CoinCreatorLine`.
  */
-/* Creator balls tint from the shared series colours over the card, so both themes match. */
-.av {
-  position: relative;
-  overflow: hidden;
-  background: var(--card);
-  color: var(--ink);
-}
-/* A var() inside color-mix() fails at computed time, not parse time, so gate it: Firefox 111-112 keep the card fill. */
-@supports (color: color-mix(in srgb, white, transparent)) {
-  .av { background: color-mix(in srgb, var(--creator-tone, var(--series-1)) 30%, var(--card)); }
-}
-.av[data-tone="violet"] { --creator-tone: var(--series-1); }
-.av[data-tone="cyan"] { --creator-tone: var(--series-3); }
-.av[data-tone="gold"] { --creator-tone: var(--series-4); }
-.av[data-tone="pink"] { --creator-tone: var(--series-2); }
 
 /* The coin's links close the meta line at the kit's 16 px (a 26 px hit area). A coarse pointer
    needs 44 px targets, which the line cannot hold: there the links take a row of their own. */
@@ -59,3 +45,69 @@
   [data-blast-ui] .actions.actions > :global(.k-qbuy),
   [data-blast-ui] .actions.actions :global(.k-btn) { min-block-size: 44px; height: 44px; }
 }
+
+/*
+ * Trader data. The creator block (the creator line, the copy control's 22 px, then the launches
+ * line), the activity line and the two-row stat block are always drawn at a fixed height, filled
+ * or not, so every card in a row is the same size and nothing arriving, loading or going moves
+ * the lines under it.
+ */
+.creator {
+  display: grid;
+  grid-template-rows: 1.375rem 1rem;
+  min-inline-size: 0;
+  padding-inline: var(--card-pad, 0);
+}
+.creatorRow { display: block; block-size: 1.375rem; }
+.launches {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 1rem;
+  overflow: hidden;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.launches > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* One line, always there, so a long or empty activity line never changes the card's height. */
+.body > .activity.activity { display: block; block-size: 1rem; overflow: hidden; white-space: nowrap; }
+.body > .activity.activity > * { flex-wrap: nowrap; }
+/* With the First buy press, the line is not clipped (the press's 44 px hit area and focus ring reach past
+   it); its text figures clip instead, so the line still never grows. */
+.body > .activity.activity:has(button) { overflow: visible; }
+.body > .activity.activity:has(button) > * > :not(button) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 1rem);
+  column-gap: .375rem;
+  row-gap: .0625rem;
+  margin-block-start: .25rem;
+  padding-inline: var(--card-pad, 0);
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: .1875rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.stat > svg { flex: none; opacity: .85; }
+.stat > [aria-hidden] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.stat b { color: var(--c-ink-2, #D1D1D6); font-weight: 500; }
+.stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
+.stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
+.stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
+/* A stalled feed: the held figures go muted and the block says "old" once, in its own column. */
+.statGrid[data-old] { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.statGrid[data-old] > .old { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.stat[data-old] b { color: var(--c-muted, #98989F); }
+.old { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 400; }

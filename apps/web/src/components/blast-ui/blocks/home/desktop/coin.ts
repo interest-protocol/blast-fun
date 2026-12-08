@@ -2,6 +2,7 @@ import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
+import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 
 /** The row figures that can stand out in their lane; each one true is drawn pink. */
@@ -46,10 +47,15 @@ export type DesktopCoin = Readonly<{
   sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
-  creator?: Readonly<{ name: string; avatar: string | null }>;
+  /** Who launched it: the card's creator line and the List row's byline. */
+  creator?: CoinCreator;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
   activity?: CoinActivityView;
+  /** Trader stats; the card and the List view show TX, Net, Top 10 and Dev. */
+  stats?: CoinStats;
+  /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
+  statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
   standout?: Standouts | undefined;
 }>;
@@ -104,11 +110,11 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 /**
  * Why a money figure is missing, as `NoFigure` props on a card, and as spoken words on a list row.
  *
- * A card keeps its dash, with the reason in its tooltip. A list row shows nothing where a figure is
- * unknown (a dash in a number column reads as a broken board, audit 2026-12-08); its column keeps
- * its width, and the row's spoken label carries the same reason (`missingFigureWords`). A reason
- * with a word of its own gets the word: a coin launched an hour ago has no 24-hour move because the
- * day has not happened yet, which is "New", not an absence.
+ * Home never draws a dash (Jose, 2026-12-08). A figure that is known to be missing shows nothing:
+ * its column keeps its width, and its reason is spoken (`missingFigureWords` on a row). A reason
+ * with a word of its own gets the word: a coin launched an hour ago has no 24-hour move because
+ * the day has not happened yet, which is "New", not an absence. A coin nobody has ever traded gets
+ * the `First buy` cue on its volume line instead.
  *
  * Both Home blocks draw these from the same mapper, so the wording lives here once rather than
  * being retyped in each row and card.
