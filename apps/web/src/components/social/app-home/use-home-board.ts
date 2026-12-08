@@ -196,7 +196,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     const membership = showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns;
     return liveBoard(membership, laneless ? pools.launches : [], stats);
   }, [data, laneless, showLaneBoard, lanesLive.views, pools.launches, stats]);
-  useLayoutEffect(() => { boardRef.current = board; }, [board]);
+  useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
 
