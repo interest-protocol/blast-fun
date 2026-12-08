@@ -151,6 +151,25 @@ async function settledFrame(page: Page) {
   return settled;
 }
 
+function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
+  const { launch, wallet, profile } = settled;
+  assert.ok(launch && wallet && profile);
+  if (frame === "phone") {
+    for (const control of [launch, wallet, profile]) {
+      assert.ok(control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
+    }
+    return;
+  }
+  assert.equal(launch.height, 36);
+  assert.equal(wallet.height, 36);
+  assert.equal(profile.height, 36);
+  assert.equal(profile.width, 36);
+  assert.equal(launch.y, wallet.y);
+  assert.equal(launch.y, profile.y);
+  assert.equal(wallet.x - launch.x - launch.width, 8, "Launch and wallet have an 8px gap");
+  assert.equal(profile.x - wallet.x - wallet.width, 8, "Wallet and profile have an 8px gap");
+}
+
 async function holdRequest(page: Page, path: string, method: string) {
   const waiting = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
@@ -190,22 +209,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await context.addInitScript(recordHeader);
       await page.evaluate(recordHeader);
       const settled = await settledFrame(page);
-      if (frame === "desktop") {
-        assert.equal(settled.launch?.height, 36);
-        assert.equal(settled.wallet?.height, 36);
-        assert.equal(settled.profile?.height, 36);
-        assert.equal(settled.profile?.width, 36);
-        assert.equal(settled.launch?.y, settled.wallet?.y);
-        assert.equal(settled.launch?.y, settled.profile?.y);
-        const { launch, wallet, profile } = settled;
-        assert.ok(launch && wallet && profile);
-        assert.equal(wallet.x - launch.x - launch.width, 8, "Launch and wallet have an 8px gap");
-        assert.equal(profile.x - wallet.x - wallet.width, 8, "Wallet and profile have an 8px gap");
-      } else {
-        for (const control of [settled.launch, settled.wallet, settled.profile]) {
-          assert.ok(control && control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
-        }
-      }
+      assertSignedInSlots(frame, settled);
 
       const cdp = await context.newCDPSession(page);
       try {

@@ -8,8 +8,11 @@
   position: relative;
   overflow: hidden;
   background: var(--card);
-  background: color-mix(in srgb, var(--creator-tone, var(--series-1)) 30%, var(--card));
   color: var(--ink);
+}
+/* A var() inside color-mix() fails at computed time, not parse time, so gate it: Firefox 111-112 keep the card fill. */
+@supports (color: color-mix(in srgb, white, transparent)) {
+  .av { background: color-mix(in srgb, var(--creator-tone, var(--series-1)) 30%, var(--card)); }
 }
 .av[data-tone="violet"] { --creator-tone: var(--series-1); }
 .av[data-tone="cyan"] { --creator-tone: var(--series-3); }
