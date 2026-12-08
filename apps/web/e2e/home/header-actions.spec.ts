@@ -33,7 +33,7 @@ function recordHeader() {
   };
   function sample() {
     const launch = box('[data-header-launch], #launch-b, a.tab-ln, [data-shell-topbar] a[href="/launch"], [data-shell-tabbar] a[href="/launch"]');
-    if (launch) {
+    if (launch || frames.length > 0) {
       frames.push({
         launch,
         wallet: box("[data-header-wallet]"),
@@ -271,6 +271,8 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   await page.reload({ waitUntil: "domcontentloaded" });
   const retry = page.getByRole("button", { name: "Retry loading account" });
   await retry.waitFor();
+  await page.getByText("Account unavailable", { exact: true }).waitFor();
+  await page.getByText(/Code: account_read_failed/).waitFor();
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
   await retry.click();

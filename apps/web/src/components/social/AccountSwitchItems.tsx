@@ -45,6 +45,7 @@ import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 
+const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
 const switchNotice = { id: "account-switch", tone: "error" } as const;
 const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
@@ -193,9 +194,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     }
     setPendingSession(session);
     setAccountSwitchVerifying(true);
-    const verified = session === "wallet"
-      ? client.fetchQuery({ ...walletQuery, staleTime: 0 })
-      : verifyPrivyAccount(privy.getAccessToken);
+    const verified = verifyAccountSwitch(async (signal) => {
+      if (session === "wallet") await client.fetchQuery({ ...walletQuery, staleTime: 0 });
+      else await verifyPrivyAccount(privy.getAccessToken, signal);
+    });
     void verified.then(() => {
       if (!switchAccountSession(session)) {
         setPendingSession(null);
@@ -277,8 +279,24 @@ function HomeWalletLinks({ className, multiple, pending }: Readonly<{ className:
   );
 }
 
-async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>): Promise<void> {
-  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(getAccessToken) });
+async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  let deadline: number | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    deadline = window.setTimeout(() => {
+      reject(new Error("Account verification timed out."));
+      controller.abort();
+    }, VERIFICATION_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([verify(controller.signal), timedOut]);
+  } finally {
+    window.clearTimeout(deadline);
+  }
+}
+
+async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>, signal: AbortSignal): Promise<void> {
+  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(getAccessToken), signal });
   if (result.status !== "ok") {
     throw new Error("Privy could not verify this account.");
   }

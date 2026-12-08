@@ -22,6 +22,7 @@ import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { HomeWalletSwitcher } from "../../AccountSwitchItems";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
@@ -34,6 +35,7 @@ import { CLAIMS_PATH, HOME_PATH, INVITES_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { applyTheme, useIsDark, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
@@ -128,7 +130,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const toast = useToast();
   const logOut = () => {
     setMenuOpen(false);
-    void viewer.signOut?.().catch(() => toast("Sign-out did not finish. Try again.", { tone: "error" }));
+    void viewer.signOut?.().catch((error: unknown) => {
+      const message = publicErrorMessage(error, "Sign-out did not finish. Try again.", "sign_out_failed");
+      toast(message, { tone: "error", titleContent: <DiagnosticText message={message} /> });
+    });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
   const quick = home.quick;

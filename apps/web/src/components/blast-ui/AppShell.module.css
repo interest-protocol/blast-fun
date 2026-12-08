@@ -82,6 +82,18 @@
   .shell:has(:global([data-desktop-home])) .main { padding: 0; }
 }
 
+@supports not selector(:has(*)) {
+  .shell[data-home-board] > .homeHeaderFallback { display: none; }
+  @media (min-width: 761px) {
+    .shell[data-home-board] { display: block; }
+    .shell[data-home-board] :is(.rail, .topbar, .aside) { display: none; }
+    .shell[data-home-board] .main { padding: 0; }
+  }
+  @media (max-width: 760px) {
+    .shell[data-home-board] .main { padding-bottom: 0; }
+  }
+}
+
 /* Presale navigation owns a row above both cards; other routes keep their alignment. */
 @media (min-width: 1220px) {
   .shell:has(:global([data-sale-page])) { grid-template-rows: var(--shell-header-height) auto auto 1fr; }
@@ -874,6 +886,24 @@
 }
 
 .headerAccount > span { display: grid; }
+
+.headerWalletFeedback {
+  block-size: var(--header-action-height);
+  min-inline-size: 0;
+  align-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.headerWalletFeedback > span { overflow: hidden; text-overflow: ellipsis; }
+.topbar .headerAccount .headerRetry {
+  font: inherit;
+  font-size: 0.625rem;
+  color: var(--ink);
+  cursor: pointer;
+}
 
 .topbar .headerAccount .accountBalance {
   --control-height: var(--header-action-height);

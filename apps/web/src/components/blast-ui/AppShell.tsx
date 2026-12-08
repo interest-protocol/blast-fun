@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
@@ -18,6 +19,7 @@ import { ServiceStatus } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuSeparator, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
+import { DiagnosticText } from "./DiagnosticText";
 import { FeedbackSheet } from "./FeedbackSheet";
 import {
   BellIcon,
@@ -171,6 +173,16 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+function transferHomeHeaderFocus(fallback: HTMLElement, board: HTMLElement) {
+  const focused = document.activeElement;
+  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return;
+  const name = focused.getAttribute("aria-label");
+  const selector = focused.hasAttribute("data-header-launch")
+    ? "[data-header-launch]"
+    : name ? '[aria-label="' + CSS.escape(name) + '"]' : null;
+  if (selector) board.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+}
+
 /** The Home controls occupy their final slots while the board streams in. */
 function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Readonly<{
   onSearch: () => void;
@@ -182,21 +194,22 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
   useEffect(() => {
     const header = fallback.current;
     const shell = header?.parentElement;
-    if (!header || !shell || shell.querySelector("[data-desktop-home], [data-phone-home]")) return;
+    if (!header || !shell) return;
 
-    const handoff = new MutationObserver(() => {
-      const focused = document.activeElement;
+    const sync = () => {
       const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")].find((board) => board.getClientRects().length > 0);
       if (!shown) return;
-      if (focused instanceof HTMLElement && header.contains(focused)) {
-        const name = focused.getAttribute("aria-label");
-        const selector = focused.hasAttribute("data-header-launch") ? "[data-header-launch]" : name ? `[aria-label="${CSS.escape(name)}"]` : null;
-        if (selector) shown.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
-      }
+      transferHomeHeaderFocus(header, shown);
+      shell.dataset.homeBoard = "ready";
       handoff.disconnect();
-    });
+    };
+    const handoff = new MutationObserver(sync);
     handoff.observe(shell, { childList: true, subtree: true });
-    return () => handoff.disconnect();
+    sync();
+    return () => {
+      handoff.disconnect();
+      delete shell.dataset.homeBoard;
+    };
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
@@ -210,6 +223,16 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
         </div>
       </div>
     </div>
+  );
+}
+
+function HeaderWalletFeedback({ error }: Readonly<{ error: boolean }>) {
+  if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
+  const message = diagnosticMessage("Account unavailable", { code: "account_read_failed" });
+  return (
+    <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={message}>
+      <DiagnosticText message={message} />
+    </span>
   );
 }
 
@@ -260,7 +283,7 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
         ) : (
           <>
             {account ? <ShellWallet {...wallet} size="chip" stable switchingWallet={headerActions.switchingWallet} /> : headerActions.state === "signed-in" ? (
-              <span data-header-wallet=""><HeaderWalletSkeleton /></span>
+              <HeaderWalletFeedback error={error} />
             ) : null}
             {profile}
           </>
@@ -463,7 +486,10 @@ function ShellFrame({
 
   const logOut = () => {
     if (!onSignOut) return;
-    void onSignOut().catch(() => toast("Sign-out did not finish. You are still signed in. Try again."));
+    void onSignOut().catch((error: unknown) => {
+      const message = publicErrorMessage(error, "Sign-out did not finish. You are still signed in. Try again.", "sign_out_failed");
+      toast(message, { tone: "error", titleContent: <DiagnosticText message={message} /> });
+    });
   };
 
   const runOr = (name: ShellActionName) => () => {
@@ -626,9 +652,7 @@ function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, on
   if (!viewer) {
     if (error || signedIn) {
       return stable ? (
-        <IconButton aria-label="Retry loading account" className={styles.topbarAvatar} data-header-profile="" onClick={onRetry} title="Retry loading account">
-          <UserIcon />
-        </IconButton>
+        <button aria-label="Retry loading account" className={clsx(styles.topbarAvatar, styles.headerRetry)} data-header-profile="" onClick={onRetry} type="button">Retry</button>
       ) : <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
     }
     return (
