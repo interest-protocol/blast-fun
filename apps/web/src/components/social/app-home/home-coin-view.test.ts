@@ -204,6 +204,12 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   const ranked = { ...lagging, dex_swaps: undefined };
   const rankFigures = { ...liveFigures(ranked, { window: "1h", nowMs: NOW }), dexTrades: 2_969, dexAsOfMs: NOW - 266 };
   assert.equal(windowHasTrades(ranked, rankFigures, "1h", NOW), true);
+  // With the read's clock 100 ms past a minute, the 266 ms lag crosses that minute, so the count's first whole minute begins before the hour.
+  const unaligned = NOW + 100;
+  const crossed = { ...lagging, activity: { ...lagging.activity, from_ms: unaligned - 3_600_000, to_ms: unaligned }, dex_swaps: { ...lagging.dex_swaps!, to_ms: unaligned - 266 } };
+  assert.equal(windowHasTrades(crossed, liveFigures(crossed, { window: "1h", nowMs: unaligned }), "1h", unaligned), true, "a minute inside the lag");
+  // The read's own count proves the hour when the figures carry no DEX clock of their own.
+  assert.equal(windowHasTrades(crossed, { ...liveFigures(crossed, { window: "1h", nowMs: unaligned }), dexAsOfMs: null }, "1h", unaligned), true, "the read's count");
   // A count whose whole minutes begin before the read's hour still proves nothing about it.
   const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
   assert.equal(windowHasTrades(early, liveFigures(early, { window: "1h", nowMs: NOW }), "1h", NOW), null);

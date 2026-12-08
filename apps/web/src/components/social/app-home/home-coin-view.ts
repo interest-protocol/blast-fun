@@ -3,7 +3,7 @@
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { volumeWindowStartMs, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
@@ -62,7 +62,6 @@ export type HomeCoinView = Readonly<{
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
 
 export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
-const WINDOW_MS: Readonly<Record<HomeWindow, number>> = { "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 };
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function tapeTradesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
@@ -98,7 +97,7 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   if (end === null) return null;
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
-  if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && volumeWindowStartMs(selectedDex, figures.volume.window) >= start) return true;
+  if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && dexCountInside(selectedDex, figures.volume.window, start)) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
@@ -124,11 +123,23 @@ function windowEnd(activityTo: number, selectedDex: number | null, nowMs: number
   return end > 0 ? end : null;
 }
 
+/** The read cuts its DEX count at the indexer's clock, which trails its activity clock by under a second. */
+const DEX_CLOCK_LAG_MS = 5_000;
+
+/**
+ * Whether a DEX count cut at `to` lies inside the window from `start`. The server counts whole minutes
+ * from the first at or after `to − window`, and the indexer's lag behind the read's clock is the same cut,
+ * so a minute boundary inside that lag does not blank every DEX row for a poll.
+ */
+function dexCountInside(to: number, window: HomeWindow, start: number): boolean {
+  return volumeWindowStartMs(to, window) >= start - DEX_CLOCK_LAG_MS;
+}
+
 function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
   const { activity, dex_swaps: swaps } = row;
   if (selectedDex !== null && activity.window === figures.volume.window) return false;
   if (swaps) {
-    return volumeWindowStartMs(swaps.to_ms, activity.window) >= start &&
+    return dexCountInside(swaps.to_ms, activity.window, start) &&
       ((swaps.count ?? 0) > 0 || Number(row.dex_volume?.usd ?? 0) > 0);
   }
   if (activity.to_ms - WINDOW_MS[activity.window] < start) return false;
