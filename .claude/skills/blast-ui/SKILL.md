@@ -9,7 +9,7 @@ Every Blast screen is **composed** from one library in `apps/web/src/components/
 
 The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.
 
-**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill (workspace)](../../../../../.agents/skills/trader-arcade/SKILL.md): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
+**Feel follows `trader-arcade`.** How a screen *feels* (motion, colour, sound, celebration, copy) follows the [trader-arcade skill (blast-home)](https://github.com/interest-protocol/blast-home/blob/main/.agents/skills/trader-arcade/SKILL.md): loud, live, bullish. Where this skill or `BLAST-DESIGN-SYSTEM.md` says calm, quiet or restrained, that applies to the frame (layout, navigation, labels), not to live market events. Load both skills for any UI change. The plan for how V2 screens are layered is [`V2-UI-ARCHITECTURE.md`](../../../docs/design-system/V2-UI-ARCHITECTURE.md).
 
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 

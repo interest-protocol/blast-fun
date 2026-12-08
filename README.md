@@ -49,21 +49,26 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
   --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
 ```
 
-### PR and merge queue checks
+### Branches and checks
 
-PRs targeting `main` run lint, workspace types, changed-line React diagnostics,
-backend formatting, dependency regressions and fast transport contracts. The
-required merge queue then runs the full unit, synthetic partner and database
-integration suites, production builds and import checks on the combined revision
-before it can merge. Expensive suites run once in the queue, not again on every
-PR update. A passing PR gate means the change is ready for full queue validation;
-it does not mean every integration test has already passed.
+Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
+through one long-lived release PR; `main` requires the merge queue.
 
-Keep running affected tests locally before requesting review. A full-suite
-failure removes the PR from the queue for correction. Manual backend runs remain
-complete, and PRs targeting other branches retain full checks because those
-branches may not require this merge queue. Both required job names and queue
-triggers must remain intact; this split depends on `main` requiring the queue.
+| Where | What CI runs |
+| --- | --- |
+| Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
+| PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
+| PR to `main` ("Contributor gate") | lint, workspace types, changed-line React diagnostics, backend formatting, dependency regressions and fast transport contracts |
+| `main` merge queue | the full unit, synthetic partner and database integration suites, production builds and import checks on the combined revision |
+
+The rest of the database integration suites (`apps/web`, most of
+`packages/core` and `apps/workers`) run only in the `main` merge queue, so a
+change on `dev` that touches them is first checked at release. Run the affected
+workspace's `npm run test:integration` locally before requesting review.
+
+A full-suite failure in the queue removes the release PR for correction. Both
+required job names and queue triggers must remain intact; the PR-to-`main` split
+depends on `main` requiring the queue.
 
 ## Rehearse database migrations
 

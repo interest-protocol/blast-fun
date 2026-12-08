@@ -46,8 +46,11 @@
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
   the local target and result in the PR.
 
-Target `main`. Use the [contributor checks](README.md#check-a-change) to verify
-the affected workspace.
+Target `dev` with feature work; `dev` reaches `main` only through the release PR
+([branches](README.md#branches-and-checks)). Use the
+[contributor checks](README.md#check-a-change) to verify the affected workspace.
+CI on `dev` skips most database integration suites, so run the affected
+workspace's `npm run test:integration` locally when a change touches them.
 
 Before adding a PR to the merge queue, the CodeRabbit check has passed on the
 head commit; no check or a pending one means wait. Fix every CodeRabbit review
