@@ -3,17 +3,25 @@
   padding: 0 1rem;
 }
 
-/* A long line shrinks the handle (to a letter and an ellipsis at worst); the coin symbol never
-   shrinks, and one longer than 8 characters is capped with an ellipsis. */
+/* A long line shrinks the handle first (to a letter and an ellipsis at worst). The coin symbol is
+   never cut (design rule 25): it stays whole while it fits, and only a symbol too long for the
+   line breaks, into lines of even length. */
 [data-blast-ui] .wrap :global(.tk-who) {
+  flex-shrink: 1000;
   min-inline-size: 2ch;
 }
 
 [data-blast-ui] .symbol {
-  flex: none;
-  max-inline-size: 8ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+/* So the pill grows with a wrapped symbol instead of clipping it; one line still measures 36px. */
+[data-blast-ui] .wrap :global(.tk) {
+  block-size: auto;
+  min-block-size: 36px;
+  padding-block: 9px;
 }
 
 /* A kept trade (its timer ran out) steps back: its handle and coin symbol turn the muted ink, so the next

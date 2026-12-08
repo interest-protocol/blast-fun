@@ -619,10 +619,11 @@ for (const frame of FRAMES) {
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
     assert.deepEqual(moving, [], "reduced motion: the ticker line does not roll");
-    await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
+    if (frame === "desktop") await lastBuy.waitFor({ state: "detached", timeout: 12_000 });
     await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     await home.page.getByRole("tab", { name: /^Launches\b/ }).click();
-    assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
+    if (frame === "desktop") assert.equal(await lastBuy.count(), 0, "an expired buy stays gone after changing lists");
+    else assert.ok(await lastBuy.isVisible(), "the phone keeps the last buy after changing lists");
   });
 
   test(`${frame}: quick buy signed out goes to sign in and sends nothing`, async (t) => {

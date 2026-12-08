@@ -152,7 +152,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
   const sell = buy.verb === "sold";
   const token = <>
     <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
-    <b className={styles.symbol} dir="auto">{buy.coin.symbol}</b>
+    <b className={`ticker ${styles.symbol}`} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
     <span aria-hidden="true" className={className}>

@@ -53,13 +53,13 @@ const examples: KitExample[] = [
   { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
   {
     id: "phone-ticker-worst",
-    title: "Worst case: longest buyer handle, longest ticker, a nine-figure buy",
+    title: "Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy",
     frame: "phone",
-    height: 60,
+    height: 96,
     render: () => (
       <PhoneTicker buy={{
         ...RHO, id: "worst", who: { name: "averyveryverylongtraderhandle2026", avatar: null }, amount: 9999999999.5, pay: "USDC", big: true,
-        coin: { ...RHO.coin, symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition" },
+        coin: { ...RHO.coin, symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", name: "Gigachad Super Cycle Twenty Twenty Six Edition" },
       }} />
     ),
   },

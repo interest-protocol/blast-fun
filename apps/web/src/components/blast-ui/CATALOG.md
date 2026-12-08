@@ -685,7 +685,7 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
 | `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
-| `phone-ticker-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | phone |
+| `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 
 ### TrendingBar
