@@ -166,6 +166,8 @@ export const homeLanesSnapshotSchema = z.strictObject({
 export type HomeLanesSnapshot = Readonly<z.infer<typeof homeLanesSnapshotSchema>>;
 export type HomeLaneMembership = HomeLanesSnapshot["lanes"][AppHomeColumn];
 export const homeLanesSnapshotKey = (namespace: string) => `${namespace}:home-lanes:v1`;
+/** The publisher's revision and digest beside the lanes key: hints processes probe its `revision`. */
+export const homeLanesStateKey = (namespace: string) => `${homeLanesSnapshotKey(namespace)}:state`;
 
 export const homeLaneEvent = (json: string) => `event: ${HOME_LANE_EVENT}\ndata: ${json}\n\n`;
 

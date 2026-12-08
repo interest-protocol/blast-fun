@@ -1,28 +1,44 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { observeMetric } from "@blast/core/lib/metrics.ts";
-import type { RedisCommands } from "@blast/core/lib/redis.ts";
+import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
-  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat, withHomeLaneObservations,
+  homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf, lastTrade, mergeHomeLaneStat, withHomeLaneObservations,
   type HomeLaneCoin, type HomeLaneFormat, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
+/** How often a hints process asks whether the API published new lanes (ours): one small probe, the body only on a new revision. */
+export const HOME_LANES_POLL_MS = 250;
+
 /**
- * The lanes' membership from the API's publisher (`lanes-publisher.ts`): one bounded Redis read per
- * poll per hints process, whatever the number of tabs. A snapshot is passed on only when its
- * revision or its clock is newer; a lost or invalid key keeps the last lanes (their numbers stream on),
+ * The lanes key's body only when the publisher's revision moved (it moves with the body, in one script):
+ * 1 when the revision is the caller's and the key is still there, else `[revision, body]` ("" when gone).
+ */
+const probe = redisScript(`
+local revision = redis.call('HGET', KEYS[2], 'revision')
+if revision and revision == ARGV[1] and redis.call('EXISTS', KEYS[1]) == 1 then return 1 end
+return { revision or '', redis.call('GETRANGE', KEYS[1], 0, ARGV[2]) }
+`);
+
+/**
+ * The lanes' membership from the API's publisher (`lanes-publisher.ts`): one small probe per poll per
+ * hints process, whatever the number of tabs, and one bounded read of the body when it changed. A
+ * snapshot is passed on only when its revision or its clock is newer; a lost or invalid key keeps the last lanes (their numbers stream on),
  * but marks them stale: the key lapses `HOME_LANES_FRESH_MS` after the publisher's last pass, and a
  * Redis that fails that long is no better. Tabs then show their recovery read until the key is back.
  */
 export class HomeLaneFeed {
   readonly #redis: RedisCommands;
   readonly #key: string;
+  readonly #state: string;
   readonly #pollMs: number;
+  /** The publisher's revision the last body came with: a probe that finds it again skips the body. */
+  #revision = "";
   #listener?: (snapshot: HomeLanesSnapshot) => void;
   #onStale?: (stale: boolean) => void;
   #latest?: { json: string; snapshot: HomeLanesSnapshot };
@@ -32,9 +48,10 @@ export class HomeLaneFeed {
   #timer?: ReturnType<typeof setTimeout>;
   #stopped = false;
 
-  constructor(redis: RedisCommands, namespace: string, pollMs = 2_000) {
+  constructor(redis: RedisCommands, namespace: string, pollMs = HOME_LANES_POLL_MS) {
     this.#redis = redis;
     this.#key = homeLanesSnapshotKey(namespace);
+    this.#state = homeLanesStateKey(namespace);
     this.#pollMs = pollMs;
     void this.#poll();
   }
@@ -73,15 +90,18 @@ export class HomeLaneFeed {
   async #poll(): Promise<void> {
     try {
       // GETRANGE bounds the bytes returned even if a malformed writer stored a huge string.
-      const json = await this.#redis.execute(["GETRANGE", this.#key, "0", String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
+      const reply = await probe(this.#redis, [this.#key, this.#state], [this.#revision, String(HOME_LANES_SNAPSHOT_MAX_BYTES)]);
       if (this.#stopped) return;
+      if (reply === 1) return this.#seen();
+      const [revision, json] = Array.isArray(reply) ? reply : ["", reply];
       // The key lapsed, or was never written: the publisher has not written for `HOME_LANES_FRESH_MS`.
       if (typeof json !== "string" || !json) return this.#setStale(true);
       if (json !== this.#latest?.json) {
         const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
-        // An unreadable key counts as no publisher: it ages like a Redis error.
+        // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
         if (!result.success) return this.#age();
         this.#seen();
+        this.#revision = typeof revision === "string" ? revision : "";
         // Newer is a higher revision, or a newer clock (the revision starts over after a Redis flush).
         const latest = this.#latest?.snapshot;
         if (latest && result.data.revision <= latest.revision && result.data.clock_ms <= latest.clock_ms) return;
@@ -89,6 +109,7 @@ export class HomeLaneFeed {
         this.#listener?.(result.data);
         return;
       }
+      this.#revision = typeof revision === "string" ? revision : "";
       this.#seen();
     } catch {
       // Keep the last lanes: a Redis blip must not empty every Home. A long outage marks them stale.
@@ -137,6 +158,22 @@ const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, st
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
+const mostFirst = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
+const cap = (stat: HomeLaneStat) => (stat.m === null ? null : Number(stat.m));
+
+/**
+ * Graduating's order as the app Home read ranks it (`homeOrder("progress")`; the column passes no
+ * "recently traded" span, so the fill alone leads): the fullest curve, then the largest market cap,
+ * then the coin type. The relay ranks with the newest numbers, so a streamed trade moves a curve at
+ * once; the read still decides which coins are in the lane.
+ */
+function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>) {
+  return (a: number, b: number) => {
+    const x = coins.get(a)!;
+    const y = coins.get(b)!;
+    return mostFirst(x.s.p, y.s.p) || mostFirst(cap(x.s), cap(y.s)) || (x.coin < y.coin ? -1 : x.coin > y.coin ? 1 : 0);
+  };
+}
 
 /**
  * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
@@ -178,6 +215,8 @@ export class HomeLanes {
   /** `windows` and `health` blocks the schema dropped since the last log line, logged at most once a minute. */
   #droppedBlocks = { windows: 0, health: 0 };
   #droppedLoggedAt = 0;
+  /** Graduating's numbers or coins changed since it was last ranked. */
+  #rankGraduating = false;
 
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
     this.#onPools = onPools;
@@ -240,6 +279,8 @@ export class HomeLanes {
   /** The API's lanes: coins keep their ids; new ones are added, gone ones dropped, numbers merged. */
   apply(snapshot: HomeLanesSnapshot): void {
     for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms);
+    // The read ranked with its own numbers; streamed ones may be newer.
+    this.#rankGraduating = true;
     this.#syncPools();
     const early = this.#earlyLaunches;
     this.#earlyLaunches = undefined;
@@ -326,6 +367,7 @@ export class HomeLanes {
 
   /** Sends each changed lane once. Public for tests; a timer runs it while any tab listens. */
   flush(): void {
+    if (this.#rankGraduating) this.#rank(this.#lanes.graduating);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       if (!lane.listeners.size) {
@@ -435,7 +477,19 @@ export class HomeLanes {
   #setStat(lane: Lane, coin: HomeLaneCoin, next: HomeLaneStat): void {
     if (next === coin.s) return;
     lane.coins.set(coin.i, { ...coin, s: next });
-    if (shown(next) !== shown(coin.s)) lane.changed.add(coin.i);
+    if (shown(next) === shown(coin.s)) return;
+    lane.changed.add(coin.i);
+    if (lane === this.#lanes.graduating) this.#rankGraduating = true;
+  }
+
+  /** Re-sorts each of the lane's windows by its newest numbers; a move goes out as an `order` delta. */
+  #rank(lane: Lane): void {
+    this.#rankGraduating = false;
+    const order = progressOrder(lane.coins);
+    const ranked = Object.fromEntries(HOME_WINDOWS.map((window) => [
+      window, lane.order[window].filter((id) => lane.coins.has(id)).toSorted(order),
+    ])) as Record<HomeWindow, number[]>;
+    this.#setOrder(lane, ranked);
   }
 
   #setOrder(lane: Lane, order: HomeLaneOrder): void {
