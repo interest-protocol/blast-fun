@@ -560,7 +560,7 @@ for (const frame of FRAMES) {
       assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
       const slot = await lastSale.boundingBox();
-      const timer = home.page.locator("[data-home-live-trade] [class*=progress]");
+      const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
       await timer.waitFor({ state: "attached" });
       await timer.waitFor({ state: "detached", timeout: 12_000 });
       assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
@@ -569,6 +569,12 @@ for (const frame of FRAMES) {
       await home.page.keyboard.press("Escape");
       await popover.waitFor({ state: "hidden" });
       assert.equal(await trigger.isVisible(), true, "the last trade keeps its details button");
+      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true, "closing the details returns focus to their button");
+      const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
+      await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
+      await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
+      assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the kept trade survives a tab switch and the tabs stay put");
+      await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
     } else {
       assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
     }
