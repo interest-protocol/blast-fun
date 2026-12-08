@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import type { ToastOptions } from "../Toasts.tsx";
 import { KitToastView, type KitToastContent } from "./KitToast.tsx";
-import { handOffOnLeave, KIT_TOASTER_ID, kitDockMounted, LIFE_MS, shellToast } from "./kit-toast-config.ts";
+import { dropHandOff, handOffOnLeave, KIT_TOASTER_ID, kitDockMounted, LIFE_MS, shellToast } from "./kit-toast-config.ts";
 
 const PHONE = "(max-width: 760px)";
 /** The pill's press closes the toast (`onAction`); there is nothing else to do. */
@@ -56,7 +56,7 @@ export function kitToast(content: KitToastContent, { id, duration, lg = window.m
   const failure = content.tone === "err";
   const linked = content.action !== undefined && "href" in content.action;
   const shown = failure && content.action === undefined ? { ...content, action: DISMISS } : content;
-  const kitId = toast.custom((toastId) => <KitToastView {...shown} lg={lg} onAction={() => toast.dismiss(toastId)} />, {
+  const kitId = toast.custom((toastId) => <KitToastView {...shown} lg={lg} onAction={() => { dropHandOff(toastId); toast.dismiss(toastId); }} />, {
     toasterId: KIT_TOASTER_ID,
     id,
     duration: duration ?? (failure && !linked ? Infinity : LIFE_MS),
@@ -64,7 +64,9 @@ export function kitToast(content: KitToastContent, { id, duration, lg = window.m
     // The board's toast has no swipe; its timer, its action and `toast.dismiss` close it.
     dismissible: false,
   });
-  // Still up when the trader leaves Home: it moves to the shell's toast rather than vanish.
+  // Still up when the trader leaves Home: it moves to the shell's toast rather than vanish. A toast that
+  // replaces it under the same id (a retry's receipt) takes the hand-off away, so no old failure moves.
   if (failure && !linked && duration === undefined) handOffOnLeave(kitId, () => { toShellNow(content, kitId); });
+  else dropHandOff(kitId);
   return kitId;
 }

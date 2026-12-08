@@ -55,3 +55,14 @@ test("leaving Home moves a failure still up to the shell; a success just closes"
   assert.equal(live("sign-out"), undefined, "the kit dock's toast closes with the dock");
   assert.deepEqual(shell, [{ id: "kit:sign-out", tone: "error" }], "only the failure moves");
 });
+
+test("a retry's receipt under the same id takes the old failure's hand-off away", (t) => {
+  t.after(() => { toast.dismiss(); shell.length = 0; });
+  const release = holdKitDock();
+  kitToast({ tone: "err", text: "Sell failed" }, { id: "sell:2", lg: false });
+  kitToast({ text: "Selling MOON" }, { id: "sell:2", lg: false });
+
+  release();
+
+  assert.deepEqual(shell, [], "no old failure for a sell that is going through");
+});

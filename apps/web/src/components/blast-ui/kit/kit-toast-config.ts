@@ -8,6 +8,7 @@ export const LIFE_MS = 3600;
 
 let docks = 0;
 let shell: ShowToast | null = null;
+let servers = 0;
 /** A sticky kit failure's move to the shell's toast, by its sonner id, for when the dock leaves. */
 const handoffs = new Map<string | number, () => void>();
 
@@ -18,9 +19,11 @@ export function kitDockMounted(): boolean {
 
 /** The shell's `ToastProvider` serves its toast while mounted, for a kit toast with no dock; the returned function withdraws it. */
 export function serveShellToast(show: ShowToast): () => void {
+  servers += 1;
   shell = show;
   return () => {
-    if (shell === show) shell = null;
+    servers -= 1;
+    if (servers === 0) shell = null;
   };
 }
 
@@ -32,6 +35,11 @@ export function shellToast(...args: Parameters<ShowToast>): void {
 /** Registers what to show in the shell if the dock leaves while this failure is still up. */
 export function handOffOnLeave(id: string | number, show: () => void): void {
   handoffs.set(id, show);
+}
+
+/** Forgets a hand-off: its failure was dismissed, or a later toast took its id. */
+export function dropHandOff(id: string | number): void {
+  handoffs.delete(id);
 }
 
 /**
