@@ -209,7 +209,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
   const captureViewer = useCaptureViewerScope();
-  const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer, () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
+  const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
     [api, captureViewer, queries, walletScope]);
   const { sale, wallet, facts, walletCoinsState } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
   // Read only by the open dialog, so with none open the app shell has no clock redrawing it.

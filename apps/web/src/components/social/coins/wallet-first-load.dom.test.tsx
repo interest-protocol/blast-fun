@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -50,7 +50,8 @@ test("a balance whose re-read failed and is waiting to retry offline is not show
   await settleQueries(client).catch(() => undefined);
 });
 
-test("a wallet read made again after an account switch's cancel answers null, not the next account's wallet", async (t) => {
+/** A viewer whose account can be switched; the press's first wallet read waits, and any read made again answers at once with the next account's wallet. */
+async function switchingViewer(t: TestContext) {
   t.mock.method(globalThis, "fetch", async () => Response.json({ error: { code: "not_found" } }, { status: 404 }));
   const client = createTestQueryClient();
   const held: { capture?: () => () => boolean } = {};
@@ -61,23 +62,40 @@ test("a wallet read made again after an account switch's cancel answers null, no
     });
     return null;
   }
-  const tree = (owner: string) => withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity="did:privy:a" accountId={owner} getAccessToken={token}><Grab /></SocialViewerProvider>);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  await act(async () => root.render(tree("account-a")));
-  const answers: ((wallet: { address: string }) => void)[] = [];
-  // Account A presses; the wallet read is out when the viewer becomes account B.
+  const show = (owner: string) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity="did:privy:a" accountId={owner} getAccessToken={token}><Grab /></SocialViewerProvider>)));
+  t.after(() => act(async () => root.unmount()));
+  await show("account-a");
+  const press = await waitFor(() => held.capture, "the viewer scope is captured");
+  let reads = 0;
   const read = () => client.fetchQuery({
     queryKey: queryKeys.me.wallet(),
-    queryFn: () => new Promise<{ address: string }>((resolve) => void answers.push(resolve)),
+    queryFn: () => {
+      reads += 1;
+      return reads === 1 ? new Promise<{ address: string }>(() => undefined) : Promise.resolve({ address: "account-b" });
+    },
   });
-  const answer = readViewerWallet(held.capture!, read);
-  await waitFor(() => answers.length === 1, "account A's wallet read is out");
-  await act(async () => root.render(tree("account-b")));
-  // The switch's cancel made the read go again, now under account B.
-  await waitFor(() => answers.length === 2, "the read made again after the switch");
-  answers[1]!({ address: "account-b" });
+  return { client, show, read, press, reads: () => reads };
+}
+
+test("an account switch during a press's wallet read answers null and never reads again for the ended viewer", async (t) => {
+  const viewer = await switchingViewer(t);
+  // Account A presses; the wallet read is out when the viewer becomes account B.
+  const answer = readViewerWallet(viewer.press(), viewer.read);
+  await waitFor(() => viewer.reads() === 1, "account A's wallet read is out");
+  await viewer.show("account-b");
   assert.equal(await answer, null);
-  await act(async () => root.unmount());
+  assert.equal(viewer.reads(), 1, "the switch's cancel is not read again, so nothing refills the shared wallet entry");
+  assert.equal(viewer.client.getQueryState(queryKeys.me.wallet()), undefined);
+});
+
+test("switching away and back during a press still answers null: the press belongs to the viewer of that moment", async (t) => {
+  const viewer = await switchingViewer(t);
+  const answer = readViewerWallet(viewer.press(), viewer.read);
+  await waitFor(() => viewer.reads() === 1, "account A's wallet read is out");
+  await viewer.show("account-b");
+  await viewer.show("account-a");
+  assert.equal(await answer, null);
 });

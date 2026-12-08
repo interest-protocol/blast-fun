@@ -17,12 +17,12 @@ import { useBalancesContext, type Balances } from "../coins/balances";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { quoteWalletQuery } from "../commit/commit-quote";
 import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
-import { useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import type { TradeKit, TradeSendResult } from "./trade-kit";
 import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
-import { readWalletOnce } from "../coins/wallet-read";
+import { readViewerWallet } from "../coins/wallet-read";
 
 
 const loadTradeFlow = () => import("../trades/trade-flow");
@@ -68,6 +68,7 @@ export type TradeHostValue = Readonly<{ tradeKit: TradeKit; node: ReactNode }>;
 
 export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {}): TradeHostValue {
   const viewer = useSocialViewer();
+  const captureViewer = useCaptureViewerScope();
   const run = useShellActions();
   const toast = useToast();
   const { explorer } = useDevicePrefs();
@@ -129,7 +130,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const shell = latest.current;
-        const wallet = readWalletOnce(() => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
+        const wallet = readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
         const outcome = Promise.all([loadTradeSend(), loadTradeFlow()]).then(([[{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
             api,
@@ -174,7 +175,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return outcome;
       },
     }),
-    [api, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads],
+    [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads],
   );
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
