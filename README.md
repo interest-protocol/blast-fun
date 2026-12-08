@@ -75,11 +75,10 @@ Three suites sit outside those commands too:
   `BLAST_POPULATED_FIXTURE_READY` and the `BLAST_POPULATED_FIXTURE_*` bindings that
   `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
   `BLAST_BACKEND_READER_TEST_API_KEY` (32 to 512 printable non-space ASCII characters),
-  `MISSION_CONTROL_TEST_DATABASE_URL` and `BLAST_POPULATED_FIXTURE_DATABASE_URL`
-  (PostgreSQL with a user, password and database name) and `BLAST_TEST_REDIS_URL` (Redis
-  without credentials). Every URL uses `127.0.0.1` with an explicit port and no query.
-  The script is the source of truth; check these inputs first, because a failed run
-  can mark the fixture used;
+  `MISSION_CONTROL_TEST_DATABASE_URL`, `BLAST_POPULATED_FIXTURE_DATABASE_URL` and
+  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. `populatedDependency` in
+  that script defines the exact URL rules; check the URLs against it first, because a
+  failed run can mark the fixture used;
 - the analytics dashboard is a standalone package, so its warehouse suite runs inside
   `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
   against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
