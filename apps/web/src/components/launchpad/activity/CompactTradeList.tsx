@@ -7,7 +7,7 @@ import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.t
 import { RECENT_TRADES_LIMIT, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { atomsGrouped, NO_VALUE } from "@blast/core/web/format.ts";
 import type { Exact } from "@blast/core/web/exact-amount.ts";
-import { IconButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { Button, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -102,6 +102,8 @@ export function useTradeVisibility<Row extends { position: string }>(
   }, [visibleRows]);
   return {
     rows: visibleRows,
+    /** The switch hides every loaded trade: the list has trades, all of them under $1. */
+    onlySmall: hideSmallTrades && visibleRows.length === 0 && rows.some((row) => !isUnder(row, tradeFloor(false))),
     held: heldRows !== null,
     holdRows,
     hideSmallTrades,
@@ -124,7 +126,7 @@ export function CompactTradeList<Row extends { position: string }>({
   hold?: (hold: boolean) => void;
   children: (row: Row, state: TradeRowState) => ReactNode;
 }>) {
-  const { rows: visibleRows, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
+  const { rows: visibleRows, onlySmall, held, holdRows, hideSmallTrades, changeFilter, allows } = visibility;
   const list = useRef<HTMLOListElement>(null);
   const keyboardFocus = useRef(false);
   const openInspectors = useRef(0);
@@ -165,7 +167,9 @@ export function CompactTradeList<Row extends { position: string }>({
           </ol>
         </div>
       </TradeInspectContext>
-    ) : <EmptyState compact title="No trades match this filter" />}
+    ) : onlySmall
+      ? <EmptyState compact title="Recent trades are all under $1" action={<Button size="sm" onClick={() => changeFilter(false)}>Show small trades</Button>} />
+      : <EmptyState compact title="No trades match this filter" />}
   </>;
 }
 
