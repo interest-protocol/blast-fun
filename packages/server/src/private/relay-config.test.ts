@@ -141,6 +141,26 @@ test("Dev routes only the published Launches board to its reader and keeps the e
   publishedStatus = 429;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 429);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  const metrics: string[] = [];
+  const info = console.info;
+  const metricsMode = process.env.MISSION_CONTROL_METRICS;
+  unfinishedBody = true;
+  try {
+    delete process.env.MISSION_CONTROL_METRICS;
+    console.info = (line: string) => { metrics.push(line); };
+    const limited = await relay(request(preferred), "ssr-read");
+    assert.equal(limited.status, 429);
+    assert.equal(await limited.text(), "");
+  } finally {
+    console.info = info;
+    if (metricsMode !== undefined) process.env.MISSION_CONTROL_METRICS = metricsMode;
+  }
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
+  assert.ok(metrics.some((line) => {
+    const event = JSON.parse(line);
+    return event.metric === "social.home.publisher_read" && event.outcome === "timeout" && event.status === 429;
+  }));
+  unfinishedBody = false;
   publishedStatus = 502;
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
