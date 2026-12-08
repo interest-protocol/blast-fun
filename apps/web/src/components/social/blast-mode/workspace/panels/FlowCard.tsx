@@ -116,7 +116,7 @@ function Figure({ value, label }: Readonly<{ value: ReactNode; label: string }>)
 }
 
 /**
- * A side's priced dollars (a + when some trades had no price), exact amounts in the inspector. Null when a partial sum
+ * A side's priced dollars (the priced trades' sum when some had no price), exact amounts in the inspector. Null when a partial sum
  * has no figure to show: that side then drops its figure and its word.
  */
 function sideDollars(usd: string | null, atoms: string, unpriced: number, label: string): ReactNode {

@@ -185,9 +185,9 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
 }
 
 /**
- * The indexer's dollar value of an amount, when it priced every row: `$370`;
- * `$370+` when some rows were unpriced (a lower bound, said so); null when
- * none was priced. Never a figure for a sum that was not priced.
+ * The indexer's dollar value of an amount: `$370`. When some rows were unpriced it is the priced
+ * part, rounded down so it never claims more than was priced; null when none was priced. Never a
+ * figure for a sum that was not priced.
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
@@ -196,11 +196,11 @@ export function usdText(amount: HomeAmount): string | null {
 }
 
 /**
- * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
- * `+`; null under a cent, zero included, which says nothing.
+ * The priced part `value` of a partial sum, written as `floored` (rounded down, so it never claims more than was
+ * priced); null under a cent, zero included, which says nothing. Traders read a `+` suffix as noise, so none is shown.
  */
 function atLeast(value: number, floored: string): string | null {
-  return value < 0.01 ? null : `${floored}+`;
+  return value < 0.01 ? null : floored;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
@@ -306,7 +306,7 @@ function flooredCompact(value: number): string {
 
 /**
  * The window's volume in dollars: everything bought and sold (a presale's
- * commitments), `$1.2K`; `$370+` where the indexer left a row unpriced;
+ * commitments), `$1.2K`, the priced trades' sum where the indexer left a row unpriced;
  * null without a dollar figure at all.
  */
 export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "committed">): string | null {
@@ -329,15 +329,25 @@ export function compactUsdText(usd: string): string {
   return dollars(Number(usd));
 }
 
-export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"]): string {
+/**
+ * The spoken and hover label of a volume. A partial sum shows a clean figure, so its label says it is the priced
+ * subtotal and that some trades are left out: unpriced swaps, or coverage short of the window (design system,
+ * "Missing optional metrics").
+ */
+export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"], partial = false): string {
   if (text === null) return `${window} volume unavailable`;
-  const partial = text.endsWith("+");
+  // Short enough to speak in six words: "24h volume: $1.2K (priced tracked trades)".
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
-  const detail = [partial ? "partial" : null, coverage].filter(Boolean).join(", ");
-  return `${window} volume: ${partial ? text.slice(0, -1) : text}${detail ? ` (${detail})` : ""}`;
+  const detail = partial ? (coverage ? `priced ${coverage}` : "priced subtotal") : coverage;
+  return `${window} volume: ${text}${detail ? ` (${detail})` : ""}`;
 }
 
-/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
+/** Whether a window's volume is the priced part of a larger sum. */
+export function volumeIsPartial(activity: Pick<HomeActivity, "bought" | "sold" | "committed">): boolean {
+  return activityVolume(activity)?.usd_complete === false;
+}
+
+/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, the priced part rounded down on a partial sum. */
 export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
   if (volume.usd_complete) return compactUsdText(volume.usd);
   const value = Number(volume.usd);
@@ -349,11 +359,14 @@ export type MarketVolume = Readonly<{
   usd: string | null;
   text: string | null;
   label: string;
+  /** A priced subtotal: the figure leaves some trades out, and `label` says so. */
+  partial?: boolean;
 }>;
 
 export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
-  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope) };
+  const partial = text !== null && amount?.usd_complete === false;
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope, partial), partial };
 }
 
 export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
@@ -382,12 +395,13 @@ export function marketVolume(coin: Readonly<{
  * A coin page's 24h volume by Home's rule: a newer `coin_stats` frame's `volume_24h` once the stream sends one,
  * else Home's read of the coin (`marketVolume`). Null when neither has a figure.
  */
-export function dayVolumeText(
+export function dayVolume(
   coin: Parameters<typeof marketVolume>[0] | null,
   live: Readonly<{ volumeUsd: string | null; volumeComplete: boolean }> | null,
-): string | null {
-  if (live?.volumeUsd != null) return usdVolumeText({ usd: live.volumeUsd, usd_complete: live.volumeComplete });
-  return coin ? marketVolume(coin).text : null;
+): MarketVolume | null {
+  const volume = live?.volumeUsd != null ? volumeFigure("24h", { usd: live.volumeUsd, usd_complete: live.volumeComplete })
+    : coin ? marketVolume(coin) : null;
+  return volume?.text == null ? null : volume;
 }
 
 /** A portfolio's value for a tight row: `$1.2K`, `<$0.01` for a `0.00` with `atoms` behind it; null when it is not shown. */

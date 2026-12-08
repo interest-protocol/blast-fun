@@ -17,7 +17,8 @@ import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { shortTicker } from "#web/components/social/coins/coin-display.ts";
-import { actorName, amountShort, dayVolumeText, volumeText } from "#web/components/social/coin-home/home-model.ts";
+import { actorName, amountShort, dayVolume, volumeIsPartial, volumeLabel, volumeText } from "#web/components/social/coin-home/home-model.ts";
+import { VolumeText } from "#web/components/social/coin-home/VolumeText.tsx";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { readableUsd, subscriptZeros } from "#web/lib/market-format.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
@@ -197,21 +198,21 @@ function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
   );
 }
 
-function partial(text: string): ReactNode {
-  return <>{text}{text.endsWith("+") && <span className="sr-only"> partial total</span>}</>;
-}
-
 /**
- * The day's volume by Home's rule (`dayVolumeText`): the stream's `volume_24h` once it sends one, else the read's
+ * The day's volume by Home's rule (`dayVolume`), a priced subtotal saying so: the stream's `volume_24h` once it sends one, else the read's
  * curve trades plus DEX swaps. A read without that sum falls back to the pool's own volume.
  */
 function volumeFigure(coin: HomeCoin | null, live: LiveCoinStats | null, volume: readonly HomeAmount[] | null, loading: boolean): ReactNode {
-  const shared = dayVolumeText(coin, live);
-  if (shared !== null) return partial(shared);
+  const shared = dayVolume(coin, live);
+  if (shared !== null) return <VolumeText volume={shared} />;
   if (!coin) return loading ? <SkeletonText>0000</SkeletonText> : null;
   if (!volume) return null;
-  const dollars = volumeText({ bought: volume, sold: [], committed: [] });
-  if (dollars !== null) return partial(dollars);
+  const sides = { bought: volume, sold: [], committed: [] };
+  const dollars = volumeText(sides);
+  if (dollars !== null) {
+    const partial = volumeIsPartial(sides);
+    return <VolumeText volume={{ text: dollars, label: volumeLabel("24h", dollars, undefined, partial), partial }} />;
+  }
   const named = volume.filter((amount) => amount.quote_symbol !== null && amount.quote_decimals !== null);
   return named.length ? named.map((amount) => (
     <i className={cx("sale-volume-amount")} key={amount.quote_type}>{amountShort(amount)}</i>
