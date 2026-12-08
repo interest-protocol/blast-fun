@@ -12,14 +12,19 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 installTestDom();
 const { toast } = await import("sonner");
 const { kitToast } = await import("./kit-toast.tsx");
-const { holdKitDock, KIT_TOASTER_ID, LIFE_MS } = await import("./kit-toast-config.ts");
+const { holdKitDock, KIT_TOASTER_ID, LIFE_MS, serveShellToast } = await import("./kit-toast-config.ts");
+
+// The shell's region, as its `ToastProvider` serves it: what reached it.
+const shell: Array<Readonly<{ id?: string; tone?: string }>> = [];
+serveShellToast((_title, options = {}) => { shell.push({ id: options.id, tone: options.tone }); });
 
 type Live = Readonly<{ duration?: number; toasterId?: string; jsx?: ReactElement<{ action?: { label: string } }> }>;
 const live = (id: string | number) => toast.getToasts().find((shown) => shown.id === id) as Live | undefined;
 
 test("on Home a failure stays with a Dismiss pill; a success and a linked failure close on the timer", (t) => {
-  t.after(holdKitDock());
-  t.after(() => { toast.dismiss(); });
+  const release = holdKitDock();
+  // Close this test's toasts before the dock leaves, so none moves to the shell.
+  t.after(() => { toast.dismiss(); release(); shell.length = 0; });
 
   const failed = live(kitToast({ tone: "err", text: "Sell failed" }, { lg: false }));
   assert.equal(failed?.toasterId, KIT_TOASTER_ID);
@@ -30,19 +35,17 @@ test("on Home a failure stays with a Dismiss pill; a success and a linked failur
   assert.equal(live(kitToast({ tone: "err", text: "Stuck", action: { label: "View", href: "/x" } }, { lg: false }))?.duration, LIFE_MS);
 });
 
-test("after Home has gone, the toast goes to the shell's toaster now, under its own id", (t) => {
-  t.after(() => { toast.dismiss(); });
+test("after Home has gone, the toast goes to the shell's region now, under its own id", (t) => {
+  t.after(() => { toast.dismiss(); shell.length = 0; });
 
   const id = kitToast({ tone: "err", text: "Sell failed" }, { id: "sell:1", lg: false });
   assert.equal(id, "kit:sell:1", "a kit record with the same id still closing cannot swallow it");
-  const shown = live(id);
-  assert.ok(shown, "the toast is shown, not dropped");
-  assert.equal(shown.toasterId, undefined);
-  assert.equal(shown.duration, Infinity);
+  assert.deepEqual(shell, [{ id: "kit:sell:1", tone: "error" }]);
+  assert.equal(live("sell:1"), undefined, "nothing waits in the kit dock for the next visit");
 });
 
 test("leaving Home moves a failure still up to the shell; a success just closes", (t) => {
-  t.after(() => { toast.dismiss(); });
+  t.after(() => { toast.dismiss(); shell.length = 0; });
   const release = holdKitDock();
   kitToast({ tone: "err", text: "Sign-out failed" }, { id: "sign-out", lg: false });
   kitToast({ text: "Copied" }, { id: "copied", lg: false });
@@ -50,6 +53,5 @@ test("leaving Home moves a failure still up to the shell; a success just closes"
   release();
 
   assert.equal(live("sign-out"), undefined, "the kit dock's toast closes with the dock");
-  assert.equal(live("kit:sign-out")?.toasterId, undefined, "the failure is in the shell's toast");
-  assert.equal(live("kit:copied"), undefined, "a success is not moved");
+  assert.deepEqual(shell, [{ id: "kit:sign-out", tone: "error" }], "only the failure moves");
 });

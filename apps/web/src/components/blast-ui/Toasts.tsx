@@ -8,6 +8,7 @@ import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
+import { serveShellToast } from "./kit/kit-toast-config.ts";
 
 /**
  * Toasts (FEATURE-MAP §18), on sonner (OA-28): bottom right (centred above
@@ -40,7 +41,7 @@ export type ShowToast = (title: string, options?: ToastOptions) => void;
  * sonner's swipe to dismiss, which the gate does not have; the dismiss button
  * and the timer still close it.
  */
-export const showShellToast: ShowToast = (title, options = {}) => {
+const showToast: ShowToast = (title, options = {}) => {
   const life = toastDuration(options);
   const returnFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const inline = options.mobileTargetId && mobileTarget(options.mobileTargetId);
@@ -145,9 +146,11 @@ function stopToasterFocusTracking(event: FocusEvent<HTMLElement>) {
 /** Hosts the toast region; the app shell mounts it once. */
 export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   const outer = useContext(ToastContext);
+  // Home's kit toast falls back to this region once Home's own dock has gone.
+  useLayoutEffect(() => (outer === noop ? serveShellToast(showToast) : undefined), [outer]);
   if (outer !== noop) return children;
   return (
-    <ToastContext value={showShellToast}>
+    <ToastContext value={showToast}>
       {children}
       <Toaster
         className={styles.toasts}

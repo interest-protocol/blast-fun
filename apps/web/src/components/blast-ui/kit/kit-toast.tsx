@@ -2,9 +2,9 @@
 
 import { toast } from "sonner";
 
-import { showShellToast, type ToastOptions } from "../Toasts.tsx";
+import type { ToastOptions } from "../Toasts.tsx";
 import { KitToastView, type KitToastContent } from "./KitToast.tsx";
-import { handOffOnLeave, KIT_TOASTER_ID, kitDockMounted, LIFE_MS } from "./kit-toast-config.ts";
+import { handOffOnLeave, KIT_TOASTER_ID, kitDockMounted, LIFE_MS, shellToast } from "./kit-toast-config.ts";
 
 const PHONE = "(max-width: 760px)";
 /** The pill's press closes the toast (`onAction`); there is nothing else to do. */
@@ -40,7 +40,7 @@ function toShell(content: KitToastContent, id: string): ToastOptions {
 function toShellNow(content: KitToastContent, id: string | number | undefined): string {
   const shellId = `kit:${id ?? crypto.randomUUID()}`;
   // The shell toast's title is only its loading label; `titleContent` is what it shows.
-  showShellToast("", toShell(content, shellId));
+  shellToast("", toShell(content, shellId));
   return shellId;
 }
 
