@@ -153,7 +153,22 @@ export type HomeCoinViewContext = Readonly<{
   tick?: number;
   /** The coin's live market-cap line, when the read has no sparkline. */
   trail?: Trail;
+  /** Its volume stands out in its lane (`standoutVolumes`), so the row draws it pink. */
+  standout?: boolean;
 }>;
+
+/**
+ * Which volumes stand out in one lane: at least twice the median of the lane's traded coins. The
+ * median, not the mean, so one whale coin does not make every other coin look ordinary, and a lane
+ * of one coin never highlights it. Pink stays rare, so it keeps meaning something.
+ */
+export function standoutVolumes(usd: readonly (string | null)[]): boolean[] {
+  const traded = usd.map(Number).filter((value) => value > 0).sort((a, b) => a - b);
+  if (traded.length < 2) return usd.map(() => false);
+  const middle = traded.length >> 1;
+  const median = traded.length % 2 ? traded[middle]! : (traded[middle - 1]! + traded[middle]!) / 2;
+  return usd.map((value) => Number(value) >= 2 * median);
+}
 
 /**
  * Read points a shorter window needs before it draws its own line. The read's day line steps every
@@ -232,6 +247,10 @@ export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"]
   return volume.text?.endsWith("+") ? { ...volume, text: volume.text.slice(0, -1) } : volume;
 }
 
+function laneVolume(volume: LiveFigures["volume"], standout: boolean | undefined) {
+  return standout ? { ...homeVolume(volume), standout } : homeVolume(volume);
+}
+
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
@@ -245,7 +264,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   };
 }
 
-export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsdWhole(cap);
   const links = row.links;
@@ -278,7 +297,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     hot,
     verified: row.verified_team === true,
     activity: {
-      volume: homeVolume(figures.volume),
+      volume: laneVolume(figures.volume, standout),
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),

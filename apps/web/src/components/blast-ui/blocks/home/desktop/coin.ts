@@ -130,12 +130,10 @@ export function shownCount(text: string | null | undefined): text is string {
 
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
-  const { volume, recentVolume, dexSwaps, tradeSides, liquidity } = activity;
+  const { volume, tradeSides, liquidity } = activity;
   const sides = tradeSides && (shownCount(tradeSides.buys) || shownCount(tradeSides.sells)) ? tradeSides : null;
   return [
     shownCount(volume.text) ? volume.label : null,
-    recentVolume?.label,
-    shownCount(dexSwaps?.text) ? dexSwaps!.label : null,
     sides?.label,
     shownCount(liquidity?.text) ? liquidity!.label : null,
   ].filter((label): label is string => Boolean(label));
