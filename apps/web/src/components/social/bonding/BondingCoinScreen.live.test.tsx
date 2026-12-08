@@ -564,6 +564,11 @@ test("an untraded curve leads with its opening market cap until the chart receiv
   await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, poolKey: CURVE_POOL_KEY, cursor: "1:0:0:0", price: "2" }));
   assert.equal(lead(), "$4M");
   assert.match(small()!, /^Price 0\.002\s*SUI$/);
+  // Once the curve has traded, its opening price no longer stands in for an empty read.
+  const traded = { ...page, curve: { ...curve, data: { ...curve.data, stats: { ...curve.data.stats, all: { ...curve.data.stats.all, trades: 1 } } } } };
+  await act(async () => root.render(<QueryProvider client={client}><BondingCoinScreen page={traded} details={null} slots={slots} /></QueryProvider>));
+  await act(async () => publishChartPrice(CURVE_POOL_KEY, { provenance: curve.provenance, price: null, coveredByLive: true }));
+  assert.notEqual(lead(), "$2M");
 });
 
 test("a bonding page shows the day move once in its header and keeps space only while it is pending", async (t) => {

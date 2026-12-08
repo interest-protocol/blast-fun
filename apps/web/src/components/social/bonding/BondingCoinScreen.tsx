@@ -53,7 +53,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
-import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -483,16 +483,6 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
   useReportListening(live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
-}
-
-/** The indexed curve prices an untraded coin before the chart has a close. */
-function openingCurvePrice(page: CoinPage): ChartPriceUpdate | undefined {
-  const { curve, source } = page;
-  if (source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
-      curve.data.launch.lifecycle !== "live") return undefined;
-  const price = curve.data.launch.economics.price;
-  if (price === null) return undefined;
-  return { price, poolKey: source.poolKey, provenance: curve.provenance, cursor: null, quiet: true };
 }
 
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
