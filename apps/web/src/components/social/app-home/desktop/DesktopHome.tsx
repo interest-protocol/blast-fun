@@ -124,7 +124,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // The open Filters belongs to the slot it opened in: a new tab, view or lane closes it, so a
+  // popover that unmounted while open never reopens by itself on the next visit.
+  const filtersSlot = `${tab}:${home.view}:${home.lane}`;
+  const [filtersOpenIn, setFiltersOpenIn] = useState<string | null>(null);
+  const filtersOpen = filtersOpenIn === filtersSlot;
+  const setFiltersOpen = (open: boolean) => setFiltersOpenIn(open ? filtersSlot : null);
   const [orderOpen, setOrderOpen] = useState(false);
   const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -195,7 +200,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     }
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
-    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} lane={lane}
+    return <LaneFiltersPopover filter={laneFilterOf(lane, home.choice(lane))} hidden={UNBACKED_FIELDS[lane]} key={lane} lane={lane}
       onFilterChange={(next, changed) => home.setChoice(lane, nextLaneChoice(lane, home.choice(lane), next, changed))}
       onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title={LANE_WORD[lane]} />;
   };
