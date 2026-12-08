@@ -28,7 +28,8 @@
   --pink-accent: var(--pink-ink);
   /* The RGB that tints a fill toward ink: glass rows and hairlines are this at a low alpha. */
   --tint-rgb: 15, 14, 19;
-  /* An opaque fill that matches glass, for a sticky footer or fade inside it: the card in light, the raised grey in dark. */
+  /* An opaque fill that matches glass, for a sticky footer or fade inside it: the card in light; in dark, the glass's own
+     composite over the page at its lower sheen (#18181e at 78% over #0a0a0d, plus 5% white), which --raised is 10/255 under. */
   --glass-solid: var(--card);
   /* Incidental text on glass: the dark glass is lighter than the card, so its faint ink steps up to keep about 3.7:1. */
   --glass-faint: var(--faint);
@@ -102,7 +103,7 @@
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
-    --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: var(--raised); --glass-faint: #7c7c84;
+    --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
     --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -137,7 +138,7 @@
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
-  --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: var(--raised); --glass-faint: #7c7c84;
+  --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
   --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -183,7 +184,7 @@
 /* A focused popover keeps its edge and shadow: the shared focus ring (below) would replace them, as it would a Sheet's. */
 [data-blast-ui][data-blast-ui] .k-glass-thick.k-glass-thick:focus-visible { box-shadow: var(--layer-shadow, var(--sh-pop)); }
 
-/* Bars over a scrolling list (the phone tab bars) keep the thick fill and edge with the thin 24px blur (2026-12-08). */
+/* Bars over a scrolling list (the phone tab bars) keep the thick fill and edge with the thin glass's 1.5rem blur (2026-12-08). */
 [data-blast-ui] .k-glass-thick.glass-bar {
   -webkit-backdrop-filter: blur(1.5rem) saturate(180%);
   backdrop-filter: blur(1.5rem) saturate(180%);

@@ -626,8 +626,9 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       return document.activeElement?.closest(".gc") === card && card.getBoundingClientRect().top >= bar.bottom;
     }), "Tab onto a card under the pinned switch brings it out below the switch");
 
-    // The same for a control lower in a card (its copy button): only that control is measured, so the page
-    // scrolls just enough to clear the switch instead of moving the whole card down past it.
+    // The same for a control lower in a card (its copy button), in the short window: only that control is
+    // measured, so the page scrolls just enough to clear the switch instead of moving the whole card down past it.
+    await page.setViewportSize({ width, height: 560 });
     const copyUnder = await panel.evaluate(async (node) => {
       const bar = node.querySelector(".gc-tabs")!;
       const card = node.querySelectorAll<HTMLElement>(".gc:not([inert])")[2];
@@ -665,7 +666,6 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     }, () => `Tab onto a copy button under the pinned switch scrolls just enough to show it below the switch (${JSON.stringify(copyLast)})`);
 
     // Picking a lane while pinned starts the new lane at its first card.
-    await page.setViewportSize({ width, height: 560 });
     await deep();
     await lanes.getByRole("radio", { name: "Graduated" }).click();
     await page.getByRole("list", { name: "Graduated", exact: true }).waitFor();
