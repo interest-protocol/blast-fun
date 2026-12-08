@@ -100,9 +100,9 @@ export function volumeWindowStartMs(toMs: number, window: HomeWindow): number {
 
 type DexCoin = Readonly<{ coin_type: string; tracked_pool_only: boolean }>;
 
-function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[], minFromMs: number) {
+function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[]) {
   const toMs = bounds.dexClockMs;
-  if (toMs === undefined || toMs <= minFromMs || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
+  if (toMs === undefined || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
     return null;
   }
   const native = coins.filter((coin) => !coin.tracked_pool_only && !PER_COIN_COVERAGE_TYPES.has(coin.coin_type)).map((coin) => coin.coin_type);
@@ -113,7 +113,7 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: Home
     ? coins.filter((coin) => PER_COIN_COVERAGE_TYPES.has(coin.coin_type)).map((coin) => coin.coin_type)
     : [];
   if (native.length === 0 && tracked.length === 0 && perCoin.length === 0) return null;
-  const values = [native, Math.max(volumeWindowStartMs(toMs, window), minFromMs), toMs, bounds.marketCheckpoint];
+  const values = [native, volumeWindowStartMs(toMs, window), toMs, bounds.marketCheckpoint];
   return {
     toMs,
     includeTracked: tracked.length > 0,
@@ -143,9 +143,8 @@ export async function readDexVolumes(
   window: HomeWindow,
   bounds: HomeBounds,
   kinds: readonly string[],
-  minFromMs = 0,
 ): Promise<ReadonlyMap<string, HomeDexRead>> {
-  const args = dexReadArgs(coins, window, bounds, kinds, minFromMs);
+  const args = dexReadArgs(coins, window, bounds, kinds);
   if (!args) return new Map();
   const sql = volumeSql(args.includeTracked, args.includePerCoin, Boolean(bounds.hasDexTradeSides));
   assertChainReadThroughViews(sql);
