@@ -4,16 +4,17 @@
   padding: 0;
 }
 
-/*
- * Glue for the grid card. The board paints each creator ball with inline colours; the server
- * renders no inline style, so the board's four creator tints are rules. The picture's art is the
- * kit's `tileFace`.
- */
-.av { position: relative; overflow: hidden; }
-.av[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
-.av[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
-.av[data-tone="gold"] { background: #5C4318; color: #F4D08F; }
-.av[data-tone="pink"] { background: #5A1F3A; color: #FFB3CF; }
+.av {
+  position: relative;
+  overflow: hidden;
+  background: var(--card);
+  background: color-mix(in srgb, var(--creator-tone, var(--series-1)) 30%, var(--card));
+  color: var(--ink);
+}
+.av[data-tone="violet"] { --creator-tone: var(--series-1); }
+.av[data-tone="cyan"] { --creator-tone: var(--series-3); }
+.av[data-tone="gold"] { --creator-tone: var(--series-4); }
+.av[data-tone="pink"] { --creator-tone: var(--series-2); }
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 

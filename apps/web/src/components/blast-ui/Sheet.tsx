@@ -113,7 +113,7 @@ function isPhone(): boolean {
 }
 
 function sheetClass({ hasCta = false, hasDock = false, className }: SheetProps): string {
-  return [styles.sheet, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
+  return ["k-glass-thick", styles.sheet, hasCta ? styles.hasCta : "", hasDock ? styles.hasDock : "", className ?? ""].filter(Boolean).join(" ");
 }
 
 export function Sheet(props: SheetProps) {

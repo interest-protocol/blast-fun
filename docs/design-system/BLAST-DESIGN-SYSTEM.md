@@ -219,6 +219,9 @@ input, a new payment interaction, financial copy or an animation library.
 
 ### Home hierarchy
 
+Desktop and mobile Home share the Blast UI color roles. Use the same tokens for
+page surfaces, text, controls and overlays, including panels rendered in a portal.
+
 Use contrast and weight to show what matters first. Coin names, market caps,
 wallet balances and holder counts use primary ink. Use muted ink for supporting
 tickers, units, timestamps and utility icons. Use tabular numerals for comparable
@@ -686,6 +689,11 @@ Do not copy reference-specific payment interactions or replace Blast
 corners with pills. Contrast, disabled/busy behavior, keyboard focus and
 financial precision take precedence over surface effects. Increased contrast
 strengthens control boundaries independently of reduced motion/transparency.
+
+Opened surfaces and floating navigation use the kit's thick glass material.
+Use the same neutral tint, lit edge and elevation for menus, popovers,
+dialogs, sheets and the navigation rail. Keep the existing layout for each
+role and use an opaque fill when contrast or reduced transparency requires it.
 
 ### Compact market workspace
 

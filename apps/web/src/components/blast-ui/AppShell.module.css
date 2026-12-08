@@ -163,10 +163,6 @@
   align-items: center;
   gap: 0.125rem;
   border-radius: var(--r-md);
-  background: var(--float);
-  -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
-  backdrop-filter: blur(1.5rem) saturate(170%);
-  box-shadow: var(--float-edge);
   color: var(--ink);
   overflow-x: clip;
   overflow-y: auto;
@@ -252,8 +248,6 @@
   width: 18.75rem;
   padding: 0.5rem;
   border-radius: var(--r-md);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
 }
 
 .accountMenu,
@@ -513,8 +507,6 @@
   width: min(20rem, calc(100vw - 1.625rem));
   padding: 1.3125rem;
   border-radius: var(--r-lg);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
   transform-origin: var(--transform-origin);
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
@@ -752,10 +744,6 @@
     height: 3.75rem;
     padding: 0.375rem;
     border-radius: var(--r-md);
-    background: var(--float);
-    -webkit-backdrop-filter: blur(1.5rem) saturate(170%);
-    backdrop-filter: blur(1.5rem) saturate(170%); /* after the prefixed one: Lightning CSS keeps the last of the pair */
-    box-shadow: var(--float-edge);
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
     column-gap: 0.5rem;

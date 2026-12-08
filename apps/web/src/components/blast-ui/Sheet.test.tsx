@@ -161,7 +161,7 @@ test("OA-28 M2: before hydration a sheet open on arrival is the dialog's static 
       <h2 id="t">Join Blast</h2>
     </Sheet>,
   );
-  assert.equal(html, '<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="t" aria-modal="true" class="sheet hasCta" open="" tabindex="-1"><h2 id="t">Join Blast</h2></dialog></div>');
+  assert.equal(html, '<div class="scrim" data-sheet-scrim=""><dialog aria-labelledby="t" aria-modal="true" class="k-glass-thick sheet hasCta" open="" tabindex="-1"><h2 id="t">Join Blast</h2></dialog></div>');
   assert.doesNotMatch(html, / style="/);
   assert.equal(
     renderToStaticMarkup(

@@ -75,7 +75,7 @@ function commitDialog(): string {
 
 test("OA-24: the commit sheet docks its one primary button to the bottom edge; the presale link stays in its scrollable body", () => {
   const html = commitDialog();
-  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="sheet hasDock trade" open=""/);
+  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
   // The dock keeps the primary action and lock/refund terms visible together.
   const bodyEnd = html.indexOf('<div class="dock">');
   assert.ok(html.indexOf('class="purchaseBody"') < html.indexOf('class="sheetLink"'));
@@ -103,7 +103,7 @@ test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the she
   assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 21px; \}/);
   assert.match(
     css,
-    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -13px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 13px var\(--sheet-px\) 28px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 13px\);\s*\}/,
+    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -13px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 13px var\(--sheet-px\) 28px;\s*background: linear-gradient\(to bottom, transparent, var\(--raised\) 13px\);\s*\}/,
   );
   assert.match(phone, /\.dock \{ padding-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
   assert.match(phone, /\.sheet\.hasDock > :last-child \{ margin-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);

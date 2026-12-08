@@ -263,7 +263,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .flt-rng::before{content:"";position:absolute;left:-10px;right:-10px;top:8px;height:4px;border-radius:2px;background:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .flt-rng i{position:absolute;left:0;right:0;top:8px;height:4px;border-radius:2px;background:#FF4C98}
 .flt-rng b{position:absolute;top:0;width:20px;height:20px;margin-left:-10px;border-radius:999px;background:var(--c-knob,#F5F5F7);box-shadow:0 1px 3px rgba(0,0,0,calc(.5*var(--c-sh,1))),0 0 0 1px rgba(0,0,0,calc(.2*var(--c-sh,1)))}
-.flt-ends{display:flex;justify-content:space-between;font-size:12px;line-height:16px;color:var(--c-faint,#6E6E76)}
+.flt-ends{display:flex;justify-content:space-between;font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
 .flt-ver{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .flt-ver .flt-t{display:block;font-size:14px;font-weight:500;line-height:20px;color:var(--c-ink,#F5F5F7)}
 .flt-ver .flt-s{display:block;font-size:12px;line-height:16px;color:var(--c-muted,#98989F)}
@@ -373,7 +373,7 @@ span.bal{display:inline-flex;align-items:center;gap:4px}
 /* light: the page behind the board (overflow, overscroll) follows the theme; rgb() space form so theme-pass leaves it */
 body:has([data-theme="light"]){background:rgb(245 245 247)}
 /* light: thick glass (dialogs, sheets, menus) is near-opaque, so it reads white and nothing shows through; the kit fallback still wins under reduced transparency */
-[data-theme="light"] .k-glass-thick:not(.is-solid){background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035) 36%,rgba(255,255,255,.05)),rgba(var(--c-glass-rgb,22,22,28),.94)}
+[data-theme="light"] .k-glass-thick:not(.is-solid){--layer-fill:var(--c-card,#fff)}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){[data-theme="light"] .k-glass-thick:not(.is-solid){background:var(--c-raised,#18181E)} }
 /* Live feed (V147): a new row slides in 6 px, fades and lights up briefly. A row that trades keeps its
    wobble; its changed digits rise. A dot marks a tab or stage with something new. Reduced motion: fades only. */
@@ -858,7 +858,11 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-field::placeholder,.k-field input::placeholder,.k-field textarea::placeholder,.k-amt input::placeholder{color:var(--c-muted,#98989F)}
 }
 .k-glass{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03) 42%,rgba(255,255,255,.045)),rgba(var(--c-glass-rgb,20,20,26),.6);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06),0 20px 44px -20px rgba(0,0,0,calc(.75*var(--c-sh,1)));color:var(--c-ink,#F5F5F7)}
-.k-glass-thick{background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035) 36%,rgba(255,255,255,.05)),rgba(var(--c-glass-rgb,22,22,28),.78);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.07),0 28px 64px -24px rgba(0,0,0,calc(.85*var(--c-sh,1))),0 2px 6px rgba(0,0,0,calc(.3*var(--c-sh,1)));color:var(--c-ink,#F5F5F7)}
+.k-glass-thick{--layer-fill:var(--c-raised,#18181e);--layer-sheen:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035) 36%,rgba(255,255,255,.05));background-color:var(--layer-fill);background-image:var(--layer-sheen);-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);--layer-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.07),0 28px 64px -24px rgba(0,0,0,calc(.85*var(--c-sh,1))),0 2px 6px rgba(0,0,0,calc(.3*var(--c-sh,1)));box-shadow:var(--layer-shadow);color:var(--c-ink,#F5F5F7)}
+@supports (color:color-mix(in srgb,white,transparent)){
+.k-glass-thick{--layer-fill:color-mix(in srgb,var(--c-raised,#18181e) 78%,transparent)}
+[data-theme="light"] .k-glass-thick:not(.is-solid){--layer-fill:color-mix(in srgb,var(--c-card,#fff) 94%,transparent)}
+}
 .k-dock{min-height:48px;padding:6px;border-radius:var(--rd-l);display:flex;align-items:center;gap:8px}
 .k-dock.lg{min-height:60px}
 .k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.5*var(--c-scrim,1)));opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
@@ -950,12 +954,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-qbuy[aria-busy="true"]>.k-spin{animation-duration:2.4s}
 }
 @media (prefers-reduced-transparency:reduce){
-.k-glass,.k-glass-thick{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
+.k-glass,.k-glass-thick{--layer-sheen:none;background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
 .k-scrim{background:rgba(0,0,0,calc(.7*var(--c-scrim,1)))}
 }
 .k-glass.is-solid,.k-glass-thick.is-solid{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none}
 @media (prefers-contrast:more){
-.k-glass,.k-glass-thick{background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}
+.k-glass,.k-glass-thick{--layer-sheen:none;background:var(--c-raised,#18181E);-webkit-backdrop-filter:none;backdrop-filter:none;--layer-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4);box-shadow:var(--layer-shadow)}
 .k-scrim{background:rgba(0,0,0,calc(.75*var(--c-scrim,1)))}
 .k-x{color:var(--c-ink-2,#D1D1D6)}
 .k-tip{background:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1.5px rgba(var(--c-fg-rgb,255,255,255),.4)}
@@ -1560,7 +1564,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
    button as a flap. Because it is fixed, it has to be portalled to the Blast UI root: the dock
    carries a backdrop-filter for its glass, and that makes a containing block, so a fixed child
    left inside the dock would centre itself on the dock rather than on the window. */
-.pf-sheet{position:fixed;z-index:60;left:50%;top:50%;width:min(720px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 64px));box-sizing:border-box;padding:8px;display:flex;flex-direction:column;border-radius:var(--rd-l);background:var(--c-card,#141419);box-shadow:0 24px 64px rgba(0,0,0,.32);transform:translate(-50%,-50%);transform-origin:center;animation:pf-in .24s cubic-bezier(.23,1,.32,1) both}
+.pf-sheet{position:fixed;z-index:60;left:50%;top:50%;width:min(720px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 64px));box-sizing:border-box;padding:8px;display:flex;flex-direction:column;border-radius:var(--rd-l);transform:translate(-50%,-50%);transform-origin:center;animation:pf-in .24s cubic-bezier(.23,1,.32,1) both}
 @keyframes pf-in{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)} }
 .pf-hd{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px}
 .pf-h{margin:0;font-size:20px;line-height:26px;font-weight:700;color:var(--c-ink,#F5F5F7)}
@@ -2196,7 +2200,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 <sc-if value="{{pfOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close portfolio" onClick="{{closePf}}"></button>
-<section id="pf-sheet" class="pf-sheet" role="dialog" aria-labelledby="pf-t">
+<section id="pf-sheet" class="k-glass-thick pf-sheet" role="dialog" aria-labelledby="pf-t">
 <div class="pf-hd"><h2 class="pf-h" id="pf-t">Portfolio</h2><span class="pf-n num">{{pfCount}}</span><a class="pf-all" href="Profile.dc.html">Profile<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"></path></svg></a><button type="button" class="pf-x" aria-label="Close portfolio" onClick="{{closePf}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
 <div class="pf-th" aria-hidden="true"><span>Coin</span><span>Value</span><span>Gain</span><span></span></div>
 <ul class="pf-list" aria-label="Your coins">
@@ -2231,7 +2235,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <button type="button" class="k-chip num" aria-label="{{qbAria}}" title="Quick buy" aria-haspopup="dialog" aria-expanded="{{qbOpenStr}}" onClick="{{toggleQb}}"><svg class="bb-qbi" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>{{qbNum}}<sc-if value="{{qbOk}}" hint-placeholder-val="{{ true }}"><span class="bb-qbc">{{qbCoin}}</span></sc-if></button>
 <sc-if value="{{qbOpen}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close quick buy" onClick="{{closePops}}"></button>
-<div class="k-glass-thick is-solid k-pop from-bl lane-pop sm" role="dialog" aria-labelledby="qb-t">
+<div class="k-glass-thick k-pop from-bl lane-pop sm" role="dialog" aria-labelledby="qb-t">
 <h3 class="k-pop-title" id="qb-t">Quick buy</h3>
 <div class="bb-slip" role="radiogroup" aria-labelledby="qb-t">
 <sc-for list="{{qbPresets}}" as="o" hint-placeholder-count="4">
@@ -2262,7 +2266,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <button type="button" class="k-ib xs muted" aria-label="{{sndAria}}" title="Sound" aria-haspopup="dialog" aria-expanded="{{sndOpenStr}}" aria-keyshortcuts="{{kSoundKs}}" onClick="{{toggleSnd}}"><span class="k-key kt-b" aria-hidden="true">{{kSound}}</span><sc-if value="{{sndOn}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg></sc-if><sc-if value="{{sndMuted}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="m16 9 5 5M21 9l-5 5"></path></svg></sc-if></button>
 <sc-if value="{{sndPop}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close sound" onClick="{{closePops}}"></button>
-<div class="k-glass-thick is-solid k-pop from-br lane-pop sm" role="dialog" aria-labelledby="snd-t">
+<div class="k-glass-thick k-pop from-br lane-pop sm" role="dialog" aria-labelledby="snd-t">
 <h3 class="k-pop-title" id="snd-t">Sound</h3>
 <div class="bb-vol" style="grid-template-columns: minmax(0,1fr) auto"><span id="snd-l">Sound</span><button type="button" role="switch" aria-checked="{{sndOnStr}}" aria-labelledby="snd-l" class="k-sw sm" onClick="{{flipSnd}}"><span class="k-th"></span></button></div>
 <div class="bb-vol"><span>Volume</span><input id="snd-vol" type="range" min="0" max="100" step="5" aria-label="Volume" value="{{sndVol}}" onInput="{{setVol}}"><span class="num">{{sndVolText}}</span></div>
@@ -2286,7 +2290,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 <!-- Hotkeys use the same centered dialog as the other Home overlays. -->
 <button type="button" class="k-scrim fixed strong" tabindex="-1" aria-label="Close hotkeys" aria-hidden="{{kyHidden}}" onClick="{{closeKeysFn}}"></button>
-<div class="k-glass-thick is-solid k-dialog ky-dialog" id="ky-dialog" role="dialog" aria-modal="true" aria-labelledby="ky-t" aria-hidden="{{kyHidden}}">
+<div class="k-glass-thick k-dialog ky-dialog" id="ky-dialog" role="dialog" aria-modal="true" aria-labelledby="ky-t" aria-hidden="{{kyHidden}}">
 <div class="k-head"><div class="ky-hd"><h2 class="k-title" id="ky-t">Hotkeys</h2><button type="button" class="k-btn txt sm" aria-disabled="{{kySame}}" onClick="{{resetKeys}}">Reset</button></div><button type="button" class="k-x" aria-label="Close" onClick="{{closeKeysFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
 <sc-for list="{{kyGroups}}" as="g" hint-placeholder-count="2">
 <div class="ky-g">
@@ -2303,7 +2307,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 <!-- Wallet: one solid modal with Deposit | Withdraw | Bridge tabs. Bridge follows Mayan's flow (docs.mayan.finance). -->
 <button type="button" class="k-scrim fixed" tabindex="-1" aria-label="Close" aria-hidden="{{wsHidden}}" onClick="{{closeWs}}"></button>
-<div class="k-glass-thick is-solid k-dialog wsd" id="wal-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-t" aria-hidden="{{wsHidden}}">
+<div class="k-glass-thick k-dialog wsd" id="wal-sheet" role="dialog" aria-modal="true" aria-labelledby="ws-t" aria-hidden="{{wsHidden}}">
 <h2 class="vh" id="ws-t">{{wsTitle}}</h2>
 <div class="k-head ws-hd"><div class="k-seg ws-tabs" role="tablist" aria-label="Wallet" onKeyDown="{{wsTabKey}}" style="--n: 3; --i: {{wsTabI}}"><span class="k-thumb" aria-hidden="true"></span><sc-for list="{{wsTabs}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" id="{{t.id}}" aria-selected="{{t.sel}}" aria-controls="ws-panel" tabindex="{{t.ti}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span></button></sc-for></div><button type="button" class="k-x" aria-label="Close" onClick="{{closeWs}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
 <div id="ws-panel" class="ws-pn" role="tabpanel" aria-labelledby="{{wsTabId}}">
@@ -2391,7 +2395,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 <!-- Buy on a coin: the swap form opens over Home with the quick-buy coin in and this coin out. -->
 <button type="button" class="k-scrim fixed" tabindex="-1" aria-label="Close buy" aria-hidden="{{bdHidden}}" onClick="{{closeBuy}}"></button>
-<div class="k-glass-thick is-solid k-dialog sw-dlg" role="dialog" aria-modal="true" aria-labelledby="bd-t" aria-hidden="{{bdHidden}}" style="width: 460px; padding: 20px 12px 12px; gap: 12px">
+<div class="k-glass-thick k-dialog sw-dlg" role="dialog" aria-modal="true" aria-labelledby="bd-t" aria-hidden="{{bdHidden}}" style="width: 460px; padding: 20px 12px 12px; gap: 12px">
 <div class="k-head" style="padding: 0 8px 0 12px"><div class="sw-hd"><sc-if value="{{swPicking}}" hint-placeholder-val="{{ false }}"><button type="button" class="k-x sw-back" aria-label="Back" onClick="{{swBackFn}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"></path></svg></button></sc-if><div><h2 class="k-title" id="bd-t">{{bdTitle}}</h2><sc-if value="{{swForm}}" hint-placeholder-val="{{ true }}"><p class="num" style="min-height: 18px; margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; color: var(--c-ink-3,#B4B4BB)"><sc-if value="{{bdShowPx}}" hint-placeholder-val="{{ true }}"><span>{{bdCoin.price}}</span><span class="k-delta" data-dir="{{bdCoin.dir}}">{{bdCoin.chg}}</span></sc-if></p></sc-if></div></div>
 <button type="button" class="k-x" aria-label="Close" onClick="{{closeBuy}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
 </div>
@@ -5076,7 +5080,7 @@ class Component extends DCLogic {
       srchRef: this.srchRef,
       closePops: function () { self.closePops(); },
       openSwapNone: function () { self.closePops(); self.openSwap(null); },
-      srOpen: !!s.srch, srOpenStr: s.srch ? 'true' : 'false', srCls: 'k-glass-thick is-solid k-pop from-tl sr-pop',
+      srOpen: !!s.srch, srOpenStr: s.srch ? 'true' : 'false', srCls: 'k-glass-thick k-pop from-tl sr-pop',
       srFieldCls: 'k-field md hm-srch hm-sf' + (s.srch ? ' is-open' : ''), srTopics: srTopics, srTi: ['all', 'coins', 'people', 'posts'].indexOf(srTop),
       srGroups: srG, srNone: srN === 0, srActId: s.srch && srN ? 'sr-o-' + srAct : '', srListLabel: srHas ? 'Results' : 'Suggestions',
       srInput: function (e) { self.setState({ sq: String((e && e.target && e.target.value) || '').slice(0, 64), srch: true, sAct: 0 }); },
@@ -5146,7 +5150,7 @@ class Component extends DCLogic {
         m[tab] = n;
         self.setState({ more: m, fresh: tab });
       },
-      railClass: 'k-glass rail' + (this.state.warm ? ' warm' : '') + (this.state.moreMenu ? ' mm-on' : ''),
+      railClass: 'k-glass-thick rail' + (this.state.warm ? ' warm' : '') + (this.state.moreMenu ? ' mm-on' : ''),
       moreOpen: !!this.state.moreMenu, moreOpenStr: this.state.moreMenu ? 'true' : 'false',
       toggleMore: function () { self.setState({ moreMenu: !self.state.moreMenu }); },
       closeMore: function () { self.setState({ moreMenu: false }); },
