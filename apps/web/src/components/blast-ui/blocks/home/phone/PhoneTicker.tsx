@@ -87,7 +87,7 @@ export function PhoneTicker({ buy: latest, fresh = true, nowMs }: PhoneTickerPro
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
           aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
-          className={`tk-hit press ${styles.trade}`}
+          className="tk-hit press"
           href={buy.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}

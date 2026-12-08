@@ -575,6 +575,8 @@ for (const frame of FRAMES) {
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       assert.deepEqual(await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox(), tabs, "the kept trade survives a tab switch and the tabs stay put");
       await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+      await home.row("AUG").waitFor();
+      await home.live();
     } else {
       assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
     }

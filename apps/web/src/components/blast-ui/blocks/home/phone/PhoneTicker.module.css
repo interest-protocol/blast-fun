@@ -13,18 +13,22 @@
   color: var(--c-down, var(--down));
 }
 
+/* The pill centres in the first column; the details button keeps the second, so a wider pill
+   (a longer trade, an age appearing) never moves the button. */
 [data-blast-ui] .live {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
 
-[data-blast-ui] .trade {
+[data-blast-ui] .live > :global(.tk-hit) {
+  justify-self: center;
   min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 [data-blast-ui] .info {
-  flex: none;
+  grid-column: 2;
 }
 
 [data-blast-ui] .detail:global(.k-pop) {
