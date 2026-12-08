@@ -1,0 +1,22 @@
+name: PR base change
+
+on:
+  pull_request:
+    types: [edited]
+
+permissions:
+  contents: read
+
+# Keep edits in a separate workflow so a skipped run cannot replace a required
+# check. Reusable jobs get the caller job name as a prefix in the check list.
+# The required merge queue validates the combined revision before merging to main.
+jobs:
+  contributor:
+    name: Base change contributor checks
+    if: ${{ github.event.changes.base.ref.from }}
+    uses: ./.github/workflows/contributor.yml
+
+  backend-architecture:
+    name: Base change backend checks
+    if: ${{ github.event.changes.base.ref.from }}
+    uses: ./.github/workflows/backend-architecture.yml

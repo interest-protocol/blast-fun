@@ -1,12 +1,14 @@
 name: Contributor checks
 
 on:
+  push:
+    branches: [dev]
   pull_request:
-    # Retargeting main to another branch must restore full PR validation.
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   # PRs to main get fast feedback. The required queue runs the full suites
   # once against the exact combined revision before merging.
   merge_group:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,12 +18,13 @@ defaults:
     shell: bash
 
 concurrency:
-  group: contributor-${{ github.event.pull_request.number || github.ref }}
+  group: contributor-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && '-base-change' || '' }}
   cancel-in-progress: true
 
 jobs:
   contributor:
-    name: Contributor gate
+    # A passing main PR runs fewer tests and cannot satisfy the dev ruleset.
+    name: ${{ github.event_name == 'push' && 'Dev contributor baseline' || github.base_ref == 'dev' && 'Dev Contributor gate' || 'Contributor gate' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
