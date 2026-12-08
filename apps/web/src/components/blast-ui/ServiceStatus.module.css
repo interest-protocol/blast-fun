@@ -28,6 +28,7 @@
   gap: var(--rail-footer-control-gap, var(--s3));
   min-height: var(--rail-footer-target, max(44px, 2.75rem));
   padding-inline: var(--rail-footer-padding, var(--s4));
+  font-size: 0.875rem;
 }
 .trigger:focus-visible, .popup :focus-visible { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.125rem; }
 /* The warning's 18px glyph sits in the expanded profile's 34px leading column. */

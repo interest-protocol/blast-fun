@@ -80,12 +80,14 @@ test("boards: the page column ends 40px inside 1180px beside the right column, a
   has(find(shell, ".main", "(max-width: 1219px)"), "padding-right: var(--page-gutter);");
 });
 
-test("the flush rail sits on the page's background, scrolls with no visible scrollbar and keeps 48px rows, its quiet tools at the foot", () => {
+test("the flush rail sits on the page's background, scrolls with no visible scrollbar and keeps 40px rows (48px on touch), its quiet tools at the foot", () => {
   for (const declaration of ["width: var(--rail);", "height: 100dvh;", "gap: 2px;", "background: var(--bg);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
   for (const gone of ["backdrop-filter", "border-radius", "var(--float"]) assert.ok(!find(shell, ".rail").includes(gone), gone);
   assert.equal(find(shell, ".rail::-webkit-scrollbar"), "display: none;");
   has(find(shell, ".rail > *"), "flex-shrink: 0;");
-  has(find(shell, ".navItem"), "width: 100%; height: 48px;");
+  has(find(shell, ".navItem"), "width: 100%; height: var(--rail-row, 48px);");
+  has(find(shell, ".rail"), "--rail-row: 40px;");
+  has(find(shell, ".rail", "(pointer: coarse)"), "--rail-row: 48px;");
   has(find(shell, ".railFooter"), "margin-top: auto;");
   for (const gone of [".bal", ".cashRows", ".cashAdd", ".cashActs", ".fold", ".eye", ".railSpacer", ".railToggle"]) assert.ok(!shell.some((rule) => rule.selector.split(/[ ,:]/).includes(gone)), gone);
 });

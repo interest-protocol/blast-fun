@@ -88,14 +88,14 @@
 }
 
 .nav > svg { width: 1.125rem; height: 1.125rem; flex: none; }
-.nav > .bolt { width: .8125rem; height: 1.1875rem; margin-inline: .15625rem; }
+.nav > .bolt { width: .75rem; height: 1.125rem; margin-inline: .1875rem; }
 /* The foot's tools are quieter than the places. */
 .rail .nav.muted { color: var(--c-muted, #98989F); }
 
 /* The current place: a flat tint and its pink icon, as in the shell's rail. */
 .nav[aria-current="page"] {
   color: var(--c-ink, #F5F5F7);
-  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent);
 }
 /* The current place's icon is pink (`th-stroke-pink-ink` on the board): #FF4C98, the light ink in light. */
 .nav[aria-current="page"] > svg { stroke: #FF4C98; }
@@ -108,7 +108,7 @@
  * Launch (Jose, 2026-12-08): the rail's one pink action, so it calls for attention on every desktop
  * page. It reads the shell's primary-action tokens, so the tile is the same pink in both rails and
  * themes. Flat, with no glow, so the open rail shows a row and not a slab. Its margin keeps Home's
- * row at the shell rail's height (116px, 132px on touch screens).
+ * row at the shell rail's height (116px, 124px on touch screens).
  */
 .rail .launch {
   margin-bottom: .375rem;
