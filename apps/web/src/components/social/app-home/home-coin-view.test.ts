@@ -213,6 +213,9 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   // A count whose whole minutes begin before the read's hour still proves nothing about it.
   const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
   assert.equal(windowHasTrades(early, liveFigures(early, { window: "1h", nowMs: NOW }), "1h", NOW), null);
+  // On the unaligned clock too: a count cut 70 s behind begins its first minute 65 s before the hour.
+  const lateCut = { ...crossed, dex_swaps: { ...crossed.dex_swaps!, to_ms: unaligned - 70_000 } };
+  assert.equal(windowHasTrades(lateCut, liveFigures(lateCut, { window: "1h", nowMs: unaligned }), "1h", unaligned), null);
 });
 
 test("an older traded coin with no baseline reports a missing comparison, not no trades", () => {

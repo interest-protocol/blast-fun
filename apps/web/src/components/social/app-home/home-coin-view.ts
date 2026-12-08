@@ -123,16 +123,16 @@ function windowEnd(activityTo: number, selectedDex: number | null, nowMs: number
   return end > 0 ? end : null;
 }
 
-/** The read cuts its DEX count at the indexer's clock, which trails its activity clock by under a second. */
-const DEX_CLOCK_LAG_MS = 5_000;
+/** How far before the window a DEX count's first minute may begin: the indexer's clock trails the read's by under a second. */
+const DEX_COUNT_START_SLACK_MS = 5_000;
 
 /**
  * Whether a DEX count cut at `to` lies inside the window from `start`. The server counts whole minutes
- * from the first at or after `to − window`, and the indexer's lag behind the read's clock is the same cut,
- * so a minute boundary inside that lag does not blank every DEX row for a poll.
+ * from the first at or after `to − window`; when a minute boundary falls inside the indexer's lag, that
+ * first minute begins just before `start`, so it may begin up to the slack early.
  */
 function dexCountInside(to: number, window: HomeWindow, start: number): boolean {
-  return volumeWindowStartMs(to, window) >= start - DEX_CLOCK_LAG_MS;
+  return volumeWindowStartMs(to, window) >= start - DEX_COUNT_START_SLACK_MS;
 }
 
 function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
