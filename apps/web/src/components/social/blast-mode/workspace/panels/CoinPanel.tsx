@@ -31,7 +31,7 @@ import { compactFigure, readablePrice, readableUsdPrice } from "#web/lib/market-
 import { ago, NO_VALUE } from "@blast/core/web/format.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/web/contracts/feed.ts";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
-import { OnlySmallTrades, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
+import { OnlySmallTrades, SmallTradesEmpty, SmallTradesHidden, SmallTradesPending, SmallTradeSwitch } from "#web/components/launchpad/activity/SmallTradeSwitch.tsx";
 import { isHomeTradeUnderDollar, listsWholeWindow, tradeFloor, type SmallTradeFilter } from "#web/components/launchpad/activity/small-trades.ts";
 import { SMALL_TRADE_USD } from "@blast/core/web/contracts/coin-market.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -410,12 +410,15 @@ function pageTrades(page: HomeThreadPage): Readonly<{ trades: readonly RecentTra
   return { trades, traded: trades.length > 0 || page.totals.buyers + page.totals.sellers > 0 };
 }
 
+const FOLLOWED_NONE = "No trades by people you follow in this period";
+const SHOW_ALL = "Show all trades";
+
 function NoTrades({ traded }: Readonly<{ traded: boolean }>) {
   const followingOnly = useContext(FollowingOnlyContext);
   const clearFollowingOnly = useContext(ClearFollowingOnlyContext);
   return followingOnly && clearFollowingOnly && traded
-    ? <EmptyState compact role="status" title="No trades by people you follow in this period" action={<Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all trades</Button>} />
-    : <PanelEmptyState title={followingOnly ? "No trades by people you follow in this period" : "No recorded trades in this period"} />;
+    ? <EmptyState compact role="status" title={FOLLOWED_NONE} action={<Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>{SHOW_ALL}</Button>} />
+    : <PanelEmptyState title={followingOnly ? FOLLOWED_NONE : "No recorded trades in this period"} />;
 }
 
 function Activity({ page, coin, filter, switching }: Readonly<{ page: HomeThreadPage | null; coin: CoinRecord | null; filter: SmallTradeFilter; switching: boolean }>) {
@@ -507,26 +510,26 @@ function listedState({ switching, hideSmallTrades, allSmall }: Readonly<{ switch
   return allSmall ? "onlySmall" : "hidden";
 }
 
-/** Nothing listed: hold the place while the other setting reads; else say what the switch does, with the ways to more trades. */
+/**
+ * Nothing listed: hold the place while the other setting reads; else say why, with the ways to more trades. Following
+ * only, the likely reason is that nobody followed traded, so that leads, and "Show all trades" comes first.
+ */
 function NoListedTrades({ state, empty, filter, onShow }: Readonly<{
   state: ListedState;
   empty: ReactNode;
   filter: RefObject<HTMLButtonElement | null>;
   onShow: () => void;
 }>) {
-  if (state === "switching") return <SmallTradesPending />;
-  if (state === "empty") return empty;
-  const Shown = state === "onlySmall" ? OnlySmallTrades : SmallTradesHidden;
-  return <Shown filter={filter} onShow={onShow} extra={<ShowAllTrades />} />;
-}
-
-/** Following only: the way back to everyone's trades. */
-function ShowAllTrades() {
   const followingOnly = useContext(FollowingOnlyContext);
   const clearFollowingOnly = useContext(ClearFollowingOnlyContext);
-  return followingOnly && clearFollowingOnly
-    ? <Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all trades</Button>
-    : null;
+  const showAll = followingOnly && clearFollowingOnly;
+  if (state === "empty") return empty;
+  if (state === "switching") return <SmallTradesPending title={followingOnly ? FOLLOWED_NONE : undefined} lead={showAll ? SHOW_ALL : undefined} />;
+  const lead = showAll ? <Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>{SHOW_ALL}</Button> : undefined;
+  if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} lead={lead} />;
+  return followingOnly
+    ? <SmallTradesEmpty title={FOLLOWED_NONE} filter={filter} onShow={onShow} lead={lead} />
+    : <SmallTradesHidden filter={filter} onShow={onShow} />;
 }
 
 /** One line per trade: who, which side (in words, colour repeats it), what it was worth, and when. The coin quantity is in the amount's inspector. */

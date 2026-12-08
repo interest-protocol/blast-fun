@@ -244,7 +244,8 @@ test("confirmed presale trades update the list and headline without a read, incl
     assert.equal(filter.getAttribute("aria-checked"), "false");
     assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
     assert.doesNotMatch(panel() ?? "", /No trades|all under/, "the held list claims nothing");
-    assert.ok(container.querySelector('[role="tabpanel"] button[aria-busy="true"]'), "it holds the empty state's place, its button busy");
+    assert.match(panel() ?? "", /Reading trades/, "it holds the empty state's place");
+    assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Show small trades"), false, "no button offers what is loading");
     holdUnfiltered = null;
     release();
     await settle();
@@ -351,6 +352,13 @@ test("a streamed trade under a cent never marks a quiet sale as traded; a small 
   await sale.emit(102, "0.50");
   assert.match(sale.panel(), /These trades are all under \$1/, "a small trade is one tap away");
   assert.ok(sale.filter());
+});
+
+test("a first read that fails shows under the switch, as a failure after the switch does", async (t) => {
+  const sale = await mountSale(t, () => new Response(null, { status: 500 }));
+  assert.match(sale.panel(), /Trades couldn’t load/);
+  assert.ok(sale.button("Try again"));
+  assert.ok(sale.filter(), "the switch stays above the failure");
 });
 
 test("after Show small trades, a failed read keeps the switch and its focus", async (t) => {

@@ -1557,7 +1557,8 @@ test("with trades under $1 hidden, a burst of dust cannot empty Trades: the read
     assert.equal(filter()!.getAttribute("aria-checked"), "false");
     assert.equal(document.activeElement, filter(), "focus stays on the switch, not the page body");
     assert.doesNotMatch(panel(), /No trades|No recorded trades|all under/, "the held list claims nothing");
-    assert.ok(document.querySelector('[role="tabpanel"] button[aria-busy="true"]'), "it holds the empty state's place, its button busy");
+    assert.match(panel(), /Reading trades/, "it holds the empty state's place");
+    assert.equal(show.isConnected, false, "no button offers what is loading");
     await act(async () => answerAll!());
     assert.equal(rows().length, 12, "the dust shows once the read answers");
   } finally {
@@ -1639,8 +1640,11 @@ test("following only, with the switch on in a window that traded: the switch and
   ));
   try {
     assert.ok(trades.filter(), "the switch stays reachable");
-    assert.match(trades.panel(), /Trades under \$1 are hidden/, "nothing is known about followed traders' small trades, so nothing is claimed");
-    assert.ok(trades.button("Show small trades"));
+    assert.match(trades.panel(), /No trades by people you follow in this period/, "the likely reason leads");
+    assert.doesNotMatch(trades.panel(), /under \$1 are hidden/, "the switch is not named as the cause");
+    const empty = [...document.querySelectorAll('[role="tabpanel"] [role="status"]')].find((state) => state.textContent?.includes("No trades by people you follow"));
+    const actions = [...empty?.querySelectorAll("button") ?? []].map((button) => button.textContent);
+    assert.deepEqual(actions, ["Show all trades", "Show small trades"], "everyone's trades first, then the small ones");
     const all = trades.button("Show all trades");
     assert.ok(all);
     await act(async () => all.click());

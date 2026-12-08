@@ -220,3 +220,35 @@
   font-size: .875rem;
   line-height: 1;
 }
+
+/* An empty trades list's ways out: a row that wraps in a narrow panel, its buttons never touching. */
+.smallTradeActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* A pending way out: an sm button's box (Controls.module.css), its label kept for the width and never shown. */
+.buttonSkeleton {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.5625rem;
+  background: var(--chip);
+  color: transparent;
+  font: 600 0.8125rem/1.25rem var(--font);
+  user-select: none;
+}
+
+/* A pending title: the real words, unseen, so it wraps to the lines the settled title takes. */
+.titleSkeleton {
+  border-radius: 0.25rem;
+  background: var(--chip);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
+}

@@ -15,7 +15,6 @@ import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts"
 import type { SocialExplorer } from "@blast/core/web/contracts/settings.ts";
 import { exactDecimal, exactText } from "@blast/core/web/exact-amount.ts";
 import { shortAddress, usd } from "@blast/core/web/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
@@ -326,7 +325,6 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   if (isPending) return <TradeListSkeleton count={LIMIT} />;
   const retry = () => void refetch();
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
-  if (view === "failed") return <EmptyState action={<Button onClick={retry} size="sm">Try again</Button>} role="alert" title="Trades couldn’t load" />;
   if (view === "quiet") return <EmptyState title={NO_TRADES} />;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
@@ -336,12 +334,12 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
 });
 
 /**
- * What the Trades tab shows: the bare failure or quiet window, or the list with its switch. The switch stays once
- * the trader turned it off (it starts on), so focus stays on it through that read, a failed one included; with it
- * on, a window that traded keeps it, so its small trades are one tap away.
+ * What the Trades tab shows: the quiet window, or the list with its switch. A failed read shows under the switch,
+ * which keeps focus through it; the switch also stays once the trader turned it off (it starts on), and with it on
+ * in a window that traded, so its small trades are one tap away.
  */
-function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "failed" | "quiet" | "retry" | "list" {
-  if (!data) return hideSmallTrades ? "failed" : "retry";
+function saleTradesView(data: TradeRead | undefined, listed: boolean, switching: boolean, hideSmallTrades: boolean): "quiet" | "retry" | "list" {
+  if (!data) return "retry";
   return !listed && !switching && hideSmallTrades && !data.traded ? "quiet" : "list";
 }
 
