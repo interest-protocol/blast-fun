@@ -289,14 +289,14 @@ test("view: a live price newer than the read moves the line's window with it", (
   assert.equal(view.spark?.length, 8);
 });
 
-test("view: a partly priced volume shows no +, and the label still says partial", () => {
+test("view: a partly priced volume shows no +, and the label calls it a priced subtotal", () => {
   const base = coin("part");
   const row = coin("part", { dex_volume: { usd: "5849.2", usd_complete: false }, activity: { ...base.activity, window: "1h", from_ms: NOW - 3_600_000 } });
   const figures = liveFigures(row, { window: "1h" });
   assert.equal(figures.volume.text, "$5.8K");
   const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.activity?.volume.text, "$5.8K");
-  assert.match(view.activity?.volume.label ?? "", /partial/);
+  assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
 });
 
 test("view: a rank-only row shows a partly priced volume without its +, as the full row will", () => {
