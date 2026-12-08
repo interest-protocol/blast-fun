@@ -306,7 +306,7 @@ function flooredCompact(value: number): string {
 
 /**
  * The window's volume in dollars: everything bought and sold (a presale's
- * commitments), `$1.2K`; `$370+` where the indexer left a row unpriced;
+ * commitments), `$1.2K`, the priced trades' sum where the indexer left a row unpriced;
  * null without a dollar figure at all.
  */
 export function volumeText(activity: Pick<HomeActivity, "bought" | "sold" | "committed">): string | null {

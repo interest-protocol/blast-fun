@@ -299,7 +299,7 @@ test("the row's line: counts by direction (a sell never dropped), the tape's lin
   assert.deepEqual(tapeParts({ kind: "trade_buy", quote: sui("100000000000") }), { before: "bought 100 SUI of", after: "" });
   assert.deepEqual(tapeParts({ kind: "presale_commit", quote: amount({ atoms: "150000000", usd: "150.00" }) }), { before: "backed", after: "with $150" });
   assert.deepEqual(tapeParts({ kind: "presale_claim", quote: null }), { before: "claimed", after: "" });
-  // The window's volume: bought and sold in dollars, a plus where a row was unpriced, nothing without a figure.
+  // The window's volume: bought and sold in dollars, the priced sum where a row was unpriced, nothing without a figure.
   assert.equal(volumeText(activity()), "$435");
   assert.equal(volumeText(activity({ bought: [amount({ usd: "1200.00" })], sold: [sui("1000000000")] })), "$1.2K");
   assert.equal(volumeText(activity({ bought: [sui("1000000000")], sold: [] })), null);
@@ -347,7 +347,7 @@ test("a positive volume under a dollar keeps its cents and never reads $0; a pri
   assert.deepEqual(pnlText("0.004"), { text: "$0", tone: "flat" });
 });
 
-// Fails if a partial total reads "<$0.01+" (under a cent and at least that), or a `0.00` with raw units reads as nothing.
+// Fails if a partial total reads as a sub-cent figure, or a `0.00` with raw units reads as nothing.
 test("an amount served as 0.00 with raw units is under a cent, and a partial one under a cent shows no figure", () => {
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00" })), "<$0.01");
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00", usd_complete: false })), null);
