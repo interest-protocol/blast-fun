@@ -197,6 +197,10 @@ for (const frame of ["desktop", "phone"] as const) {
         assert.equal(settled.profile?.width, 36);
         assert.equal(settled.launch?.y, settled.wallet?.y);
         assert.equal(settled.launch?.y, settled.profile?.y);
+        const { launch, wallet, profile } = settled;
+        assert.ok(launch && wallet && profile);
+        assert.equal(wallet.x - launch.x - launch.width, 8, "Launch and wallet have an 8px gap");
+        assert.equal(profile.x - wallet.x - wallet.width, 8, "Wallet and profile have an 8px gap");
       } else {
         for (const control of [settled.launch, settled.wallet, settled.profile]) {
           assert.ok(control && control.width >= 44 && control.height >= 44, "the phone controls retain their touch targets");
