@@ -756,7 +756,7 @@ test("an ecosystem coin shows Home's 24h volume and FDV on first load, before an
   assert.match(overview(), /FDV\$109\.03M/);
   // Home sends holders null for tracked coins: no figure, never 0.
   assert.doesNotMatch(overview(), /Holders/);
-  assert.match(overview(), /Volume 24h\$316K\+/);
+  assert.match(overview(), /Volume 24h\$316K24h volume: \$316K \(priced subtotal\)/);
   const key = coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey;
   await act(async () => {
     client.setQueryData(key, {

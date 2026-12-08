@@ -231,18 +231,24 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));
   assert.ok(container.querySelector('[role="columnheader"].tr-liq'));
   const holders = () => [...container.querySelectorAll('[role="cell"].tr-hold')].map((cell) => (
-    cell.getAttribute("aria-label") ?? cell.querySelector(".vh")?.textContent
+    cell.getAttribute("aria-label") ?? cell.querySelector(".vh")?.textContent ?? cell.textContent
   ));
   const liquidity = () => [...container.querySelectorAll('[role="cell"].tr-liq')].map((cell) => cell.textContent);
-  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
+  assert.deepEqual(holders(), ["", "0 holders"]);
   assert.deepEqual(liquidity(), ["", "$0"]);
+  // Optional figures leave their cells empty; required ones (price, change, market cap) keep the explained dash.
+  const sparseRow = container.querySelector("[data-tr]")!;
+  for (const optional of [".tr-vol", ".tr-hold", ".tr-tx"]) {
+    assert.equal(sparseRow.querySelector(`[role="cell"]${optional}`)?.textContent, "", optional);
+  }
+  assert.ok(sparseRow.querySelector('[role="cell"].tr-c2')?.textContent?.includes("\u2014"), "a missing change explains its gap");
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
     assert.equal(row.querySelectorAll('[role="cell"]').length, columns);
   }
 
   await render([sparse, confirmedZero], false);
-  assert.deepEqual(holders(), ["Holder count unavailable", "0 holders"]);
+  assert.deepEqual(holders(), ["", "0 holders"]);
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 

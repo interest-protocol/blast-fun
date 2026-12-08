@@ -8,9 +8,9 @@ import styles from "./Figures.module.css";
 /*
  * The one way Home shows a figure nobody can know yet.
  *
- * Home's rule is that a data cell is never blank: a reader cannot tell an empty cell from a
- * broken page, and a column of aligned numbers with holes in it looks wrong even when it is
- * right. So an unknown figure is a dash, and the dash always says why it is there.
+ * A required figure (price, market cap, change) keeps its place: when unknown it is a dash, and
+ * the dash says why. An optional figure (volume, holders, trades) that does not exist leaves its
+ * cell empty instead; see "Missing optional metrics" in the design system.
  */
 
 /** The glyph for a figure that is not known, as the board draws it (an em dash, not an en dash). */

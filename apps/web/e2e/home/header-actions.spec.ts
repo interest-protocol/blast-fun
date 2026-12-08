@@ -160,8 +160,8 @@ function assertSignedInSlots(frame: "desktop" | "phone", settled: Frame) {
     }
     return;
   }
-  // Launch is the rail's pink 48px tile under the helmet; the header row holds the wallet and the account.
-  assert.equal(launch.height, 48);
+  // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
+  assert.equal(launch.height, 40);
   assert.equal(launch.width, 48);
   assert.equal(wallet.height, 36);
   assert.equal(profile.height, 36);

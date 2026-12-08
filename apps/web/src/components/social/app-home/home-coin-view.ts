@@ -262,20 +262,11 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
   };
 }
 
-/**
- * The window's volume as Home's rows and Trending show it. A partly priced total keeps "partial" in
- * its label (the tooltip and the spoken row) but shows no trailing `+`: on a row, `$5.8K+` reads as a
- * typo (Home audit, 2026-12-08). The coin pages keep the `+` (`volumeFigure`).
- */
-export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"] {
-  return volume.text?.endsWith("+") ? { ...volume, text: volume.text.slice(0, -1) } : volume;
-}
-
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  // The label says "partial coverage"; the row shows no trailing `+` (`homeVolume`).
-  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete })?.replace(/\+$/, "");
+  // A partly priced total shows no `+`; the label says "partial coverage".
+  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
   return {
@@ -317,7 +308,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     hot,
     verified: row.verified_team === true,
     activity: {
-      volume: homeVolume(figures.volume),
+      volume: figures.volume,
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),
@@ -364,7 +355,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     hot: false,
     verified: false,
     activity: {
-      volume: homeVolume(rankVolume(row.metrics, window)),
+      volume: rankVolume(row.metrics, window),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
       dexSwaps: trades === null ? undefined : {
         text: shortQty(trades),

@@ -16,7 +16,7 @@ export type LiveCoinStats = Readonly<{
    * whole minutes). Null when the frame has none; `window_24h` is the tape alone and never stands in.
    */
   volumeUsd: string | null;
-  /** False when `volumeUsd` is a partial sum (an unpriced trade, or coverage short of the window): it shows "+". */
+  /** False when `volumeUsd` is a partial sum (an unpriced trade, or coverage short of the window): its label says it is a priced subtotal. */
   volumeComplete: boolean;
   /** The market cap's move over 24 hours, in basis points. */
   changeBps: number | null;
