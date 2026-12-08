@@ -34,9 +34,14 @@ export function readProfileCallsFromBackend(callsign: string): Promise<SocialPro
 /** The app Home's columns, checked against the contract; null when the backend has none or answers otherwise. */
 export async function readAppHomeFromBackend(window: HomeWindow, signal?: AbortSignal): Promise<AppHome | null> {
   const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
-  const baseOnly = window === APP_HOME_LAUNCHES_WINDOW && webConfig().legacyDevHomeBoard;
-  let response = await readPrivateBackendPage(baseOnly ? legacy : preferred, undefined, signal);
-  for (const path of baseOnly ? [] : [...fallbacks, legacy]) {
+  const config = webConfig();
+  const canonicalDevBoard = window === APP_HOME_LAUNCHES_WINDOW && config.legacyDevHomeBoard;
+  const primary = canonicalDevBoard && !config.relay.devHomeBoard ? legacy : preferred;
+  // The richer URL selects the dedicated public publisher before reaching the shared API.
+  const retries = canonicalDevBoard ? [legacy] : [...fallbacks, legacy];
+  let response = await readPrivateBackendPage(primary, undefined, signal);
+  for (const path of retries) {
+    if (path === primary) continue;
     if (response.status !== 400) break;
     response = await readPrivateBackendPage(path, undefined, signal);
   }
