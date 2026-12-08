@@ -8,17 +8,24 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
+const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
+const { BOARD_NEW, BOARD_GRADUATED } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
 const { popView } = await import("./desktop/coin.ts");
 const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
-const { NEW_GRID } = await import("./desktop/example-coins.ts");
+const { NEW_GRID, EDGE_COINS, QUICK_BUY_2_SUI } = await import("./desktop/example-coins.ts");
+const { cashCoinOf, portfolioCoinOf } = await import("../../../social/app-home/desktop/desktop-home-model.ts");
+const { curveUsd } = await import("../../../social/app-home/swap/swap-curve-model.ts");
 
 /**
- * A Home list row shows only what it knows (Jose, 2026-12-08): a figure nobody knows yet is left
- * out rather than drawn as a dash or a word in a number column, and the row's link still names
- * every figure it has. Cards and the desktop Trending table keep their own reasons below.
+ * Home never draws a dash (Jose, 2026-12-08). A missing figure keeps its cell, so rows stay
+ * aligned, and tells its case apart: still loading is a same-size placeholder, known to be missing
+ * is nothing, and a reason with a word shows the word ("New"); nobody trading is the First buy
+ * cue. The reason is always spoken, and a shown word opens it on a press where the cell is outside
+ * the link, because a `title` never reaches a touch screen. A list row shows only what it knows: a
+ * figure nobody knows yet is left out, and the row's link still names every figure it has.
  */
 async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   const container = document.createElement("div");
@@ -27,8 +34,9 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   await act(async () => root.render(<DesktopCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const end = container.querySelector(".lr-end")!;
   const result = {
+    placeholders: end.querySelectorAll("[data-figure-placeholder]").length,
     text: (end.textContent ?? "").replace(/\s+/g, " ").trim(),
-    notes: [...end.querySelectorAll("[title]")].map((node) => node.getAttribute("title")),
+    notes: [...end.querySelectorAll(".vh")].map((node) => node.textContent).filter((note) => note?.startsWith("No ") || note?.startsWith("Launched")),
     cells: end.childElementCount,
     label: container.querySelector("[aria-label]")?.getAttribute("aria-label") ?? "",
   };
@@ -132,6 +140,36 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   assert.ok(full.text.includes(priced.marketCap!), "a known market cap still leads the right column");
 });
 
+test("Home's blocks never draw a dash, whatever data they get", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  type TrendingRows = Parameters<typeof DesktopTrending>[0]["rows"];
+  const blankRow = (coin: (typeof NEW_GRID)[number], rank: number, pending: boolean): TrendingRows[number] => ({
+    coin, rank, sub: coin.symbol, blast: false, price: null, c1: null, c2: null, chartSay: "", volume: null,
+    holders: null, liquidity: null, trades: null, quickBuy: null, detailsPending: pending,
+  });
+  const gaps = [{ ...bare, young: false }, { ...bare, young: true }, { ...bare, change: null, holders: null, activity: undefined, stats: undefined, creator: undefined }];
+  // One stable, unique key per coin (the fixtures repeat a few), so React keys never use the list index.
+  const unique = <T extends { key: string }>(coins: readonly T[]): T[] => coins.map((coin, n) => ({ ...coin, key: `${coin.key}~${n}` }));
+  const desktop = unique([...NEW_GRID, ...EDGE_COINS, ...gaps]);
+  const phone = unique([...BOARD_NEW, ...BOARD_GRADUATED, ...gaps.map((coin) => ({ ...coin, links: {} }))]);
+  await act(async () => root.render(<>
+    <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, statsPending: index % 2 === 0 }} key={coin.key} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
+    {desktop.map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    {phone.map((coin) => <PhoneCoinCard coin={coin} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: false, signs: false }} onQuickBuy={() => {}} />)}
+    {phone.map((coin) => <PhoneCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    <DesktopTrending label="Trending coins" liquidity other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[...BOARD_TRENDING, ...desktop.map((coin, index) => blankRow({ ...coin, key: `t-${index}` }, 100 + index, index % 2 === 0))]} />
+  </>));
+  const text = container.textContent ?? "";
+  assert.ok(text.length > 0);
+  assert.equal(text.includes("—"), false, `a dash on Home: "${text.slice(Math.max(0, text.indexOf("—") - 60), text.indexOf("—") + 20)}"`);
+  assert.equal(text.includes("–"), false, "no en dash standing in for a missing move either");
+});
+
 test("a list row keeps the figures that carry signal in its gray line and drops zeros", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -170,7 +208,44 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   assert.ok(!/\$0|\b0 (DEX|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
-test("a desktop card explains a missing market cap apart from its link, and keeps explained dashes for a coin with nothing yet", async (t) => {
+test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const fresh = { ...priced, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  const pressed: string[] = [];
+  await act(async () => root.render(<>
+    <DesktopCoinRow coin={fresh} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={(coin) => pressed.push(`desktop ${coin.key}`)} />
+    <PhoneCoinRow coin={{ ...fresh, links: {} }} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={(coin) => pressed.push(`phone ${coin.key}`)} />
+  </>));
+  const cues = [...container.querySelectorAll("button")].filter((button) => button.getAttribute("aria-label")?.startsWith("First buy"));
+  assert.equal(cues.length, 2, "one First buy press per row");
+  for (const cue of cues) {
+    assert.equal(cue.closest("a"), null, "outside the row link");
+    await act(async () => cue.click());
+  }
+  assert.deepEqual(pressed, [`desktop ${fresh.key}`, `phone ${fresh.key}`]);
+});
+
+test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const [withChip, plain] = BOARD_TRENDING;
+  assert.ok(withChip && plain);
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" liquidity={false} other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[{ ...withChip, blast: true, quickBuy: QUICK_BUY_2_SUI }, { ...plain, blast: true, quickBuy: null }]} />,
+  ));
+  const rows = [...container.querySelectorAll("[data-tr]")];
+  assert.ok(rows[0]?.querySelector(".tr-bolt"), "the Blast mark stays beside the chip");
+  assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
+});
+
+test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -179,31 +254,24 @@ test("a desktop card explains a missing market cap apart from its link, and keep
     await act(async () => root.unmount());
     container.remove();
   });
-  // Market cap is a required figure: with no read and no change, the card still keeps its explained dash.
   await act(async () => root.render(
-    <ul><DesktopCoinCard coin={{ ...bare, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
+    <ul><DesktopCoinCard coin={{ ...bare, young: true }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));
-  assert.ok(container.querySelector('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]'));
-  await act(async () => root.render(
-    <ul><DesktopCoinCard coin={{ ...bare, change: priced.change, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
-  ));
+  const reason = "Launched less than 24 hours ago, so it has no full-window move yet";
   const link = container.querySelector("a.gc-a");
-  const marketCap = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]');
-  assert.ok(link && marketCap);
-  assert.equal(link.contains(marketCap), false);
+  const change = container.querySelector<HTMLButtonElement>(`.gc-mc button[aria-label="${reason}"]`);
+  assert.ok(link && change);
+  assert.equal(link.contains(change), false);
+  assert.equal(change.textContent, "New");
 
-  await act(async () => marketCap.focus());
-  assert.equal(document.activeElement, marketCap);
-  await act(async () => marketCap.click());
-  const popup = await waitFor(
-    () => document.querySelector('[role="dialog"][aria-label="No market cap read for Paper Moon yet"]'),
-    "the market cap explanation",
-    1_000,
-  );
-  assert.equal(popup.textContent, "No market cap read for Paper Moon yet");
+  await act(async () => change.focus());
+  assert.equal(document.activeElement, change);
+  await act(async () => change.click());
+  const popup = await waitFor(() => document.querySelector(`[role="dialog"][aria-label="${reason}"]`), "the move explanation", 1_000);
+  assert.equal(popup.textContent, reason);
 });
 
-test("desktop Trending omits empty optional columns and keeps confirmed zeros aligned", async (t) => {
+test("desktop Trending keeps its optional columns before their figures arrive, and confirmed zeros aligned", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -225,7 +293,8 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   ));
 
   await render([sparse]);
-  assert.equal(container.querySelector(".tr-hold, .tr-liq"), null);
+  assert.ok(container.querySelector('[role="columnheader"].tr-hold'), "Holders keeps its column, so it never pops in");
+  assert.ok(container.querySelector('[role="columnheader"].tr-liq'), "and so does Liquidity");
 
   // The other window's move is also spoken in the first change cell (CSS shows it only once its own column hides);
   // a missing or explained move is not repeated there.
@@ -245,12 +314,14 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   const liquidity = () => [...container.querySelectorAll('[role="cell"].tr-liq')].map((cell) => cell.textContent);
   assert.deepEqual(holders(), ["", "0 holders"]);
   assert.deepEqual(liquidity(), ["", "$0"]);
-  // Optional figures leave their cells empty; required ones (price, change, market cap) keep the explained dash.
+  // Optional figures leave their cells empty; required ones (price, change, market cap) keep their cell and say why.
   const sparseRow = container.querySelector("[data-tr]")!;
   for (const optional of [".tr-vol", ".tr-hold", ".tr-tx"]) {
     assert.equal(sparseRow.querySelector(`[role="cell"]${optional}`)?.textContent, "", optional);
   }
-  assert.ok(sparseRow.querySelector('[role="cell"].tr-c2')?.textContent?.includes("\u2014"), "a missing change explains its gap");
+  const missingMove = sparseRow.querySelector('[role="cell"].tr-c2');
+  assert.equal(missingMove?.textContent?.includes("\u2014"), false, "no dash for a missing change");
+  assert.match(missingMove?.querySelector(".vh")?.textContent ?? "", /^No /, "a missing change says why");
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
     assert.equal(row.querySelectorAll('[role="cell"]').length, columns);
@@ -294,4 +365,17 @@ test("the compact phone row announces the actual period of its price change", as
   const labels = link?.getAttribute("aria-labelledby")?.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
   assert.match(labels ?? "", /1 hour \+3\.8%/);
   assert.doesNotMatch(labels ?? "", /24 hours/);
+});
+
+test("the portfolio sheet and the swap's curve figures never stand a dash in for a missing figure", () => {
+  const holding = {
+    coin_type: "0x1::stone::STONE", symbol: "STONE", name: "Stone", icon_url: null, decimals: null, balance: "1",
+    value_usd: null, value_usd_exact: null, basis_usd: null, basis_complete: true, basis_unavailable_reason: null, pnl_usd: null, pnl_multiple: null,
+  } as unknown as Parameters<typeof portfolioCoinOf>[0];
+  const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
+  const drawn = JSON.stringify(rows);
+  assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
+  for (const row of rows) assert.ok(row.gainMissing?.note, "each missing gain still says why");
+  assert.equal(curveUsd(null, 9, "3.2"), "");
+  assert.equal(curveUsd(1n, 9, null), "");
 });

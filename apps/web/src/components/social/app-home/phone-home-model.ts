@@ -220,6 +220,12 @@ export const TRENDING_ORDER: Readonly<Record<string, HomeSort>> = {
   gainers: "trending",
   marketCap: "market_cap",
   newest: "newest",
+  // The List's header-only sorts: Trending's read, ranked in the browser.
+  holders: "trending",
+  tx: "trending",
+  net: "trending",
+  top10: "trending",
+  dev: "trending",
 };
 
 export function trendingSort(sort: string): string {
@@ -232,10 +238,31 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
   return { ...HOME_DEFAULT_QUERY, window, sort: TRENDING_ORDER[trendingSort(sort)]!, limit, presales: true };
 }
 
-/** Gainers: the read's coins by their move over the window, best first; the rest keep the read's order. */
-export function trendingRows<T>(rows: readonly T[], sort: string, change: (row: T) => number | null): readonly T[] {
-  if (sort !== "gainers") return rows;
-  return rows.toSorted((a, b) => (change(b) ?? -Infinity) - (change(a) ?? -Infinity));
+/**
+ * A sort that rides Trending's read but is not Trending (Gainers, a List header's): the read's coins by
+ * that figure, highest first, rows with no figure last; ties keep the read's order. Each row's figure
+ * is worked out once. Every other sort keeps the read's order.
+ */
+export function trendingRows<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): readonly T[] {
+  if (sort === "trending" || TRENDING_ORDER[sort] !== "trending") return rows;
+  return rows
+    .map((row) => ({ row, value: figure(row, sort) ?? -Infinity }))
+    .toSorted((a, b) => b.value - a.value)
+    .map(({ row }) => row);
+}
+
+/** The phone's sort: a Filters chip. A List header's sort (Net, Holders...) has no chip there and reads as Trending. */
+export function chipSort(sort: string): string {
+  const shown = trendingSort(sort);
+  return TRENDING_SORT.options.some((option) => option.value === shown) ? shown : "trending";
+}
+
+/**
+ * The sort a Trending view ranks by: the List takes a header's own sort when one is set, else the
+ * chip; Grid has no headers, so it keeps its chip's sort.
+ */
+export function viewSort(view: "list" | "grid", sort: string, headerSort: string | null = null): string {
+  return view === "list" && headerSort !== null ? trendingSort(headerSort) : chipSort(sort);
 }
 
 /** The filter button's name: "New filters, set"; Trending says its sort; Following its switch. */
@@ -243,5 +270,6 @@ export function filterLabel(tab: "launches" | "trending" | "following", on: bool
   if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;
   if (!on) return "Filters";
   if (tab === "following") return "Filters: verified teams only";
-  return `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === sort)?.label ?? ""}`;
+  const chip = chipSort(sort);
+  return `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === chip)?.label ?? "Trending"}`;
 }

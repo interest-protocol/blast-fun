@@ -387,10 +387,11 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
     network: "mainnet", deployment_fingerprint: null, checkpoint, timestamp_ms: at, observed_ms: at, lag_ms: 0,
   });
   const swap = {
-    pool_key: secondary, venue: "cetus", kind: "swap", side: "buy", cursor: "42:1:0:0",
+    pool_key: secondary, venue: secondary.split(":")[0], kind: "swap", side: "buy", cursor: "42:1:0:0",
     digest: "FvFRVLsgYqA3DyDLNaiqFP77Z5UuVrFfYyRzpLEHEwZi", trader: "0x" + "a".repeat(64),
     timestamp_ms: at, meme_amount: "1000000000", quote_amount: "2500000000",
-    venue_swap: { amount_in: "2500000000", amount_out: "1000000000", ref_amount: "0", before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: false },
+    // Only a Cetus swap carries a referral amount; WAL's second pool is on Bluefin.
+    venue_swap: { amount_in: "2500000000", amount_out: "1000000000", ref_amount: secondary.startsWith("cetus:") ? "0" : null, before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: false },
     volume_usd: null, price: null, inputs: null, market_cap: null,
   };
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {

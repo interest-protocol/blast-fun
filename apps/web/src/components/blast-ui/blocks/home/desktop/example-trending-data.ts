@@ -11,7 +11,7 @@ const DOWN = [106, 105.2, 105.8, 104, 104.3, 102.6, 101.8, 102.1, 100.4];
 const DIRS = { "+": "up", "−": "down" } as const;
 
 function change(text: string, window: string): TrendingChange {
-  if (text === "–") return { text, dir: "flat", say: `No ${window} change yet` };
+  if (text === "–") return { text: "", dir: "flat", say: `No ${window} change yet`, note: `No ${window} change yet` };
   const plural = window === "1 hour" ? "1 hour" : `${window}s`;
   return { text, dir: DIRS[text[0] as "+" | "−"] ?? "flat", say: `${text} in ${plural}` };
 }

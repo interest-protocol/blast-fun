@@ -7,7 +7,7 @@
   font-family: var(--font-geist-mono, 'Geist Mono'), ui-monospace, 'SF Mono', Menlo, monospace;
   background: var(--c-fill, #1D1D23); box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .06);
 }
-.key.key.key:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: -2px; }
+.key.key.key:focus-visible { outline: 2px solid var(--focus-color, var(--c-ink, #F5F5F7)); outline-offset: -2px; }
 .key.key.key[aria-pressed="true"] {
   font-family: inherit; font-weight: 500; color: var(--c-ink, #F5F5F7);
   background: var(--c-fill, #1D1D23); box-shadow: inset 0 0 0 1.5px var(--c-ink-3, #B4B4BB);

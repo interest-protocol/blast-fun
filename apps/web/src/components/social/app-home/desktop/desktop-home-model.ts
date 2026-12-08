@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * dock and its sheet show, and the header's latest buy.
  */
-import { atomsValue, HIDDEN_AMOUNT, MINUS, NO_VALUE } from "@blast/core/lib/format.ts";
+import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
@@ -17,6 +17,7 @@ import type { ChipField, DesktopLaneFilter } from "#web/components/blast-ui/bloc
 import type { DesktopMove, DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
@@ -141,13 +142,15 @@ export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number 
 }
 
 /**
- * The Trending table's headers that are also a sort chip: the window's change is Gainers, Volume is
- * Trending (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only.
- * A header and its chip are one control: either one picks the sort. Trending and Market cap read that
- * order from the server; Gainers reads Trending's order and ranks it by the window's move in the
- * browser (the read has no gainers order).
+ * The Trending table's headers that pick a sort: the window's change is Gainers, Volume is Trending
+ * (Trending ranks by the window's volume), Market cap is Market cap. Newest stays chip-only. A header
+ * and its chip are one control: either one picks the sort. Trending and Market cap read that order
+ * from the server; Gainers, Holders, Trades and the trader stats read Trending's order and rank it in
+ * the browser (the read has no such order). Those have no Filters chip.
  */
-export const HEADER_SORTS = { c1: "gainers", vol: "trending", mc: "marketCap" } as const satisfies Partial<Record<TrendingColumn, string>>;
+export const HEADER_SORTS = {
+  c1: "gainers", vol: "trending", mc: "marketCap", hold: "holders", tx: "tx", net: "net", top10: "top10", dev: "dev",
+} as const satisfies Partial<Record<TrendingColumn, string>>;
 export type HeaderSortColumn = keyof typeof HEADER_SORTS;
 
 /** The header the chosen sort shows on, highest first; null for a chip-only sort (Newest). */
@@ -158,6 +161,18 @@ export function headerOfSort(sort: string): HeaderSortColumn | null {
 /** A header press: its sort, or back to Trending (the Volume header) when that sort is already on. */
 export function sortOfHeader(sort: string, key: HeaderSortColumn): string {
   return HEADER_SORTS[key] === sort ? "trending" : HEADER_SORTS[key];
+}
+
+/**
+ * A List header press, as the two stored choices. A header that is a chip (Gainers, Trending, Market
+ * cap) picks that chip, as Filters do, and clears a header's own sort; a second press goes back to
+ * Trending. A header-only sort (Holders, Trades, Net, Top 10, Dev) sets the List's own sort and leaves
+ * the chip as it was; a second press clears it, back to the chip's order.
+ */
+export function headerPress(sort: string, headerSort: string | null, key: HeaderSortColumn): Readonly<{ sort?: string; headerSort: string | null }> {
+  const target = HEADER_SORTS[key];
+  if (TRENDING_SORTS.some((option) => option.value === target)) return { sort: headerSort === null ? sortOfHeader(sort, key) : target, headerSort: null };
+  return { headerSort: headerSort === target ? null : target };
 }
 
 /** What a key press runs on Home. */
@@ -295,9 +310,9 @@ function heldAmount(coin: PortfolioCoin): string | null {
   return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;
 }
 
-/** The dash (or the hidden mark) a Gain cell shows in place of a gain, and why there is none. */
+/** The hidden mark a Gain cell shows in place of a gain, or nothing with the reason there is none. */
 function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
-  return hidden ? { text: HIDDEN_AMOUNT } : { text: NO_VALUE, note: gainNote(coin) };
+  return hidden ? { text: HIDDEN_AMOUNT } : { note: gainNote(coin) };
 }
 
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
@@ -315,7 +330,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
     href: coinPagePath(coin.coin_type),
-    value: hidden ? HIDDEN_AMOUNT : value === null ? NO_VALUE : sheetValue(value),
+    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     gain,
@@ -342,10 +357,10 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
     name: core?.name ?? pay,
     logo: PAY_COIN_ICON[pay],
     toneKey: type,
-    value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? NO_VALUE : sheetValue(wallet.usd),
+    value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
     gain: null,
-    gainMissing: { text: hidden ? HIDDEN_AMOUNT : NO_VALUE, ...(hidden ? {} : { note: "Cash in your wallet, so there is no gain to measure." }) },
+    gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." },
   };
 }
 

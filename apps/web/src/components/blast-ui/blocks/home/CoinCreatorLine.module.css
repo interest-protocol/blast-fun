@@ -1,0 +1,77 @@
+/*
+ * The creator line shared by the desktop card, the phone card and the List row: always 22 px tall,
+ * so a line with the wallet's copy button and one without are the same size.
+ */
+.line {
+  display: flex;
+  align-items: center;
+  gap: .3125rem;
+  min-inline-size: 0;
+  block-size: 1.375rem;
+  overflow: clip visible;
+  overflow-clip-margin: .25rem;
+  color: var(--c-muted, #98989F);
+  font-size: .75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-ink-2, #D1D1D6);
+  font-weight: 500;
+}
+
+/*
+ * A wallet creator's `CopyAddress` (28 px tall) sits in the 22 px line without growing it, and the line
+ * clips only sideways, so its focus ring and hit area are never cut. Its short wallet truncates inside it.
+ */
+.wallet {
+  /* Above a card link's cover (`::after`), and pressable inside the desktop card body, which turns
+     pointer events off (kit `.gc-b`), so the press copies instead of opening the coin. */
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-block: -0.1875rem;
+  color: var(--c-ink-2, #D1D1D6);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wallet > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.fact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: .1875rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.fact > svg { flex: none; opacity: .85; }
+
+/* The board paints each creator ball with inline colours; the server renders no inline style, so the four tints are rules. */
+/* The kit's `gc-av` shape applies on desktop only, so the line draws the ball itself (the phone card too). */
+.ball {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  overflow: hidden;
+  border-radius: 62.4375rem;
+  font-size: 0.5625rem;
+  font-weight: 700;
+}
+.ball[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
+.ball[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
+.ball[data-tone="gold"] { background: #5C4318; color: #F4D08F; }
+.ball[data-tone="pink"] { background: #5A1F3A; color: #FFB3CF; }
+.ball.pending { background: rgba(var(--c-fg-rgb, 255, 255, 255), .1); }
+
+.picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

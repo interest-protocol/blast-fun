@@ -34,9 +34,6 @@ export type DesktopMove = Readonly<{
   fx?: DeltaDir;
 }>;
 
-/** The one glyph for a figure that is not known, as the board draws it. */
-const NO_FIGURE = "—";
-
 /** One coin you hold, for the portfolio sheet. Every figure is already formatted. */
 export type DesktopPortfolioCoin = Readonly<{
   key: string;
@@ -306,7 +303,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
-  const holding = `${coin.name}, ${amount}worth ${coin.value}`;
+  const holding = coin.value ? `${coin.name}, ${amount}worth ${coin.value}` : `${coin.name}${amount ? `, ${amount.slice(0, -2)}` : ""}, value not known yet`;
   if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount} (${gain.pct}).`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }
@@ -339,13 +336,13 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Your gain, or the dash that stands in for it with the reason as its tooltip. */
+/** Your gain, or its word when the reason has one; a gain known to be missing shows nothing (the row speaks the reason). */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
   const { gain } = coin;
   if (!gain) {
     return (
       <span aria-hidden="true" className="pf-g num" title={missing.note}>
-        <b className={styles.none}>{missing.text ?? NO_FIGURE}</b>
+        {missing.text ? <b className={styles.none}>{missing.text}</b> : null}
       </span>
     );
   }

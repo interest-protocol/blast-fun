@@ -27,3 +27,13 @@
   padding: 0.5rem 0.75rem;
   white-space: normal;
 }
+
+/* As wide as a short figure ("$9.4K") and one x-height tall, on the text's middle line. */
+[data-blast-ui] .placeholder {
+  display: inline-block;
+  inline-size: 2.75em;
+  block-size: .5em;
+  border-radius: 62.4375rem;
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), .1);
+  vertical-align: middle;
+}

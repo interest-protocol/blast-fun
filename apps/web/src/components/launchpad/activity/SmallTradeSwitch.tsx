@@ -57,12 +57,13 @@ export function SmallTradesEmpty({ filter, onShow, lead, title }: ShowSmallTrade
  * title and buttons as skeletons of their own size (`lead`: the label of the list's own way out), so nothing moves.
  */
 // The skeleton fills wait one `--t4` (`tradeLoading`, design system rule 20), so a quick read never flashes them; the box keeps its size from the start.
-export function SmallTradesPending({ title = HIDDEN, lead }: Readonly<{ title?: string; lead?: string }>) {
+/** `children`: the settled box's body, unseen, so the pending box takes its height. */
+export function SmallTradesPending({ title = HIDDEN, lead, children }: Readonly<{ title?: string; lead?: string; children?: ReactNode }>) {
   return <EmptyState compact role="status" title={<>
     <span className={`${styles.titleSkeleton} ${styles.tradeLoading}`} aria-hidden="true">{title}</span>
     <span className={primitives.srOnly}>Reading trades</span>
   </>} action={<span className={`${styles.smallTradeActions} ${styles.tradeLoading}`} aria-hidden="true">
     {lead ? <span className={styles.buttonSkeleton}>{lead}</span> : null}
     <span className={styles.buttonSkeleton}>{SHOW}</span>
-  </span>} />;
+  </span>}>{children ? <span className={styles.heldBody} aria-hidden="true">{children}</span> : null}</EmptyState>;
 }

@@ -24,3 +24,32 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The First buy cue: the bolt's pink, the ⚡ and the words; as a button it is the card's ⚡ press. */
+[data-blast-ui] .firstBuy {
+  display: inline-flex;
+  align-items: center;
+  gap: .1875rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-pink-text, #FF80B8);
+  font: inherit;
+  font-weight: 600;
+}
+[data-blast-ui] .firstBuyButton {
+  /* A global 44 px floor for coarse-pointer buttons would make the line taller: the hit area is the ::after below. */
+  min-block-size: 0;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* A 44 px tall hit area around the one-line cue, wider than the words too. */
+[data-blast-ui] .firstBuyButton::after { content: ""; position: absolute; inset: calc((1rem - 2.75rem) / 2) -.5rem; }
+[data-blast-ui] .firstBuyButton:focus-visible { outline: 0.125rem solid var(--c-pink-text, #FF80B8); outline-offset: 0.125rem; border-radius: var(--rd-xs, 0.25rem); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .firstBuyButton:hover { text-decoration: underline; text-underline-offset: 0.125rem; }
+}

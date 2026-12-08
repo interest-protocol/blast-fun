@@ -3,7 +3,8 @@
   flex: none;
   align-items: center;
   gap: .1875rem;
-  inline-size: 2.75rem;
+  /* The icon and "9,999", the widest count before the short form. */
+  inline-size: 3rem;
   min-block-size: 1rem;
   color: var(--c-muted, #98989F);
   font-size: .75rem;

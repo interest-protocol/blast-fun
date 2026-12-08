@@ -3,7 +3,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { bpsOrNull, homeLaneLaunchId, homeLaneRows, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { bpsOrNull, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -96,7 +96,47 @@ export type LiveStat = Readonly<{
   dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
   dayVolume?: LiveVolume;
   recentVolume?: LiveVolume;
+} & LiveTrader>;
+
+/** A window's curve flow: [buyers, sellers, net buy USD as a signed cent string]; each null when unknown. */
+export type LiveFlow = readonly [buyers: number | null, sellers: number | null, netUsd: string | null];
+
+/**
+ * The lane feed's trader stats (blast-fun#418), by name. Shares are basis points of supply, dollars
+ * cent strings; null means the feed does not know, and an absent field was never sent. A newer
+ * `flow` set replaces the whole set, and `flowAtMs` dates it.
+ */
+export type LiveTrader = Readonly<{
+  top10Bps?: number | null;
+  sniperBps?: number | null;
+  insiderBps?: number | null;
+  bundledBps?: number | null;
+  liquidityUsd?: string | null;
+  feesUsd?: string | null;
+  flow?: Readonly<Partial<Record<HomeWindow, LiveFlow>>>;
+  flowAtMs?: number;
 }>;
+
+/** The trader stats a lane stat carries, each only when its key is present. */
+export function laneTrader(stat: Pick<HomeLaneStat, "t10" | "sn" | "ib" | "bb" | "lq" | "fe" | "fl" | "flt">): LiveTrader {
+  return {
+    ...(stat.t10 !== undefined && { top10Bps: stat.t10 }),
+    ...(stat.sn !== undefined && { sniperBps: stat.sn }),
+    ...(stat.ib !== undefined && { insiderBps: stat.ib }),
+    ...(stat.bb !== undefined && { bundledBps: stat.bb }),
+    ...(stat.lq !== undefined && { liquidityUsd: stat.lq }),
+    ...(stat.fe !== undefined && { feesUsd: stat.fe }),
+    ...(stat.fl !== undefined && { flow: stat.fl, ...(stat.flt !== undefined && { flowAtMs: stat.flt }) }),
+  };
+}
+
+const TRADER_FIELDS = ["top10Bps", "sniperBps", "insiderBps", "bundledBps", "liquidityUsd", "feesUsd", "flow", "flowAtMs"] as const;
+
+/** The trader stats `stat` holds, to carry forward under a frame that lacks them. */
+function heldTrader(stat: LiveTrader | undefined): LiveTrader {
+  if (!stat) return {};
+  return Object.fromEntries(TRADER_FIELDS.flatMap((field) => stat[field] === undefined ? [] : [[field, stat[field]]])) as LiveTrader;
+}
 
 export type LiveStats = ReadonlyMap<string, LiveStat>;
 
@@ -192,6 +232,9 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(dev && { dev }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
     ...(recentVolume === undefined ? {} : { recentVolume }),
+    // A field the frame lacks keeps the last known; the frame's flow set replaces the held one whole.
+    ...heldTrader(current),
+    ...laneTrader(homeLaneStatOf(frame)),
   };
 }
 
@@ -332,6 +375,7 @@ export function laneStat(stat: HomeLaneStat): LiveStat | null {
     ...(recentVolume === undefined ? {} : { recentVolume }),
     ...(tapeTrades && { tapeTrades }),
     ...(stat.dw && { dev: { bps: stat.dw[0], sold: stat.dw[1] } }),
+    ...laneTrader(stat),
   };
 }
 
@@ -374,7 +418,10 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
     const recent = newerVolume(lane.recentVolume, pool.recentVolume);
     const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
       && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
-    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !pool.tapeTrades) continue;
+    // Trader stats the lanes have not sent come from the pool, field by field.
+    const poolTrader = Object.fromEntries(TRADER_FIELDS.flatMap((field) => lane[field] === undefined && pool[field] !== undefined ? [[field, pool[field]]] : [])) as LiveTrader;
+    const traderOnly = Object.keys(poolTrader).length > 0;
+    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !pool.tapeTrades && !traderOnly) continue;
     const market = usePoolMarket ? {
       checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),
       marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
@@ -391,6 +438,7 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       ...(recent && { recentVolume: recent }),
       ...(pool.tapeTrades && { tapeTrades: newestTapeTrades(lane.tapeTrades, pool.tapeTrades) }),
       ...(lane.dev === undefined && pool.dev !== undefined && { dev: pool.dev }),
+      ...poolTrader,
     });
   }
   return stats;
