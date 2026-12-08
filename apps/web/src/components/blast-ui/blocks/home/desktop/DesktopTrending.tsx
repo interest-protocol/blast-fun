@@ -97,8 +97,11 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
   // can stand at exactly that height even after this table was unmounted in between.
   useEffect(() => {
     const body = tableRef.current?.querySelector<HTMLElement>("[role=rowgroup]");
-    if (waiting || !body || !onBodyHeight) return;
-    const observer = new ResizeObserver(() => onBodyHeight(body.offsetHeight));
+    if (waiting || !body || !onBodyHeight || typeof ResizeObserver === "undefined") return;
+    // A removed or hidden body reads 0; that is not a height a wait should hold.
+    const observer = new ResizeObserver(() => {
+      if (body.offsetHeight > 0) onBodyHeight(body.offsetHeight);
+    });
     observer.observe(body);
     return () => observer.disconnect();
   }, [waiting, group, onBodyHeight]);
@@ -122,8 +125,8 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
     { key: "tx", label: "Trades", cls: " tr-tx" },
   ];
-  return (
-    // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
+  return <>
+    {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear. */}
     <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
@@ -132,7 +135,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
       </div>
-      {wait ? <div aria-hidden="true" ref={skeletonRef} role="presentation"><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
+      {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
         : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
@@ -143,7 +146,9 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
         })}
       </RankMotion>}
     </div>
-  );
+    {/* The skeleton is hidden from assistive tech; this one line says a new order is on its way. */}
+    <span className="sr-only" role="status">{waiting ? `Loading ${label}` : ""}</span>
+  </>;
 }
 
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {

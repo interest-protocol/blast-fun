@@ -1,7 +1,7 @@
 "use client";
 
 /* Client wrapper for the desktop Home list-row examples: it holds the tab, view, search, filters and tab order. */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import styles from "./example-home.module.css";
 import { keysInOrder } from "./hotkeys.ts";
@@ -43,6 +43,7 @@ export function TabsRowExample(start: TabsRowStart) {
   });
   const [query, setQuery] = useState(start.query ?? "");
   const [searchOpen, setSearchOpen] = useState(false);
+  const filters = useTabsRowFilters(start, tab, view);
   const trending = tab === "trending";
   const changed = order.some((id, n) => id !== DESKTOP_TAB_ORDER[n]);
   return (
@@ -50,7 +51,7 @@ export function TabsRowExample(start: TabsRowStart) {
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
-        filters={hasTabsRowFilters(tab, view) ? <TabsRowFilters start={start} tab={tab} view={view} /> : null}
+        filters={filters}
         order={{
           changed,
           open: orderOpen,
@@ -70,22 +71,19 @@ export function TabsRowExample(start: TabsRowStart) {
   );
 }
 
-/** Whether the tabs row draws Filters; elsewhere its slot stays empty but keeps its room. */
-function hasTabsRowFilters(tab: DesktopHomeTab, view: DesktopView): boolean {
-  return tab === "trending" || tab === "following" || (tab === "launches" && view === "grid");
-}
-
 /**
  * The tabs row's Filters slot, as the screen fills it: Launches as a grid gets the chosen lane's
- * own filters; Trending and Following get theirs.
+ * own filters; Trending and Following get theirs; elsewhere null, and the slot keeps its room.
+ * A hook, so the filters keep their state while another tab empties the slot.
  */
-function TabsRowFilters({ start, tab, view }: Readonly<{ start: TabsRowStart; tab: DesktopHomeTab; view: DesktopView }>) {
+function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: DesktopView): ReactNode {
   const [ranges, setRanges] = useState<DesktopRangeValues>(start.ranges ?? {});
   const [verifiedOnly, setVerifiedOnly] = useState(start.verifiedOnly ?? false);
   const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
   const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
   const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
-  if (tab === "launches" && view === "grid") {
+  if (tab === "posts" || (tab === "launches" && view === "list")) return null;
+  if (tab === "launches") {
     return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
   }
   const trending = tab === "trending";
