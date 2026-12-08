@@ -15,7 +15,7 @@
   white-space: nowrap;
 }
 
-/* The menu: Home's kit surface (BlastMenu `surface="kit"`), its rows kit.css's `.mm-i`. */
+/* The menu: Home's kit menu (BlastMenu `surface="kit"`), its rows kit.css's `.mm-i`. */
 .picker {
   inline-size: min(16.75rem, calc(100vw - 1rem));
   max-block-size: var(--available-height, calc(100dvh - 1rem));
@@ -31,16 +31,12 @@
 }
 .picker :is([aria-disabled="true"], [data-disabled]) { cursor: default; opacity: .5; }
 :global([data-blast-ui]) .picker :is([aria-disabled="true"], [data-disabled]):not([aria-checked="true"]):is(:hover, :active) { background: none; }
-/* A wallet row has two lines (name over address), so it grows past `.mm-i`'s 40px. */
-:global([data-blast-ui]) .choice.choice { block-size: auto; min-block-size: 3.25rem; padding-block: .5rem; }
+/* A wallet row has two lines (name over address), so it grows past `.mm-i`'s 40px, and past the 44px touch row. */
+:global([data-blast-ui]) .picker .choice.choice { block-size: auto; min-block-size: 3.25rem; padding-block: .5rem; }
 /* The wallet you are on: a tonal fill beside its check. */
 :global([data-blast-ui]) .choice[aria-checked="true"] { background: var(--track); }
 /* Provider marks match the kit rows' 18px icons. */
 .picker .mark { inline-size: 1.125rem; block-size: 1.125rem; }
-/* Touch: every row is a 44px target. */
-@media (pointer: coarse), (max-width: 760px) {
-  :global([data-blast-ui]) .picker :global(.mm-i) { block-size: auto; min-block-size: 2.75rem; }
-}
 
 .mark {
   display: grid;

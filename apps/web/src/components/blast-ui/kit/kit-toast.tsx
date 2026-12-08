@@ -2,8 +2,9 @@
 
 import { toast } from "sonner";
 
+import { showShellToast, type ToastOptions } from "../Toasts.tsx";
 import { KitToastView, type KitToastContent } from "./KitToast.tsx";
-import { KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
+import { KIT_TOASTER_ID, kitDockMounted, LIFE_MS } from "./kit-toast-config.ts";
 
 const PHONE = "(max-width: 760px)";
 /** The pill's press closes the toast (`onAction`); there is nothing else to do. */
@@ -12,25 +13,47 @@ const DISMISS = { label: "Dismiss", onClick: () => undefined } as const;
 type KitToastOptions = Readonly<{
   /** Reuse an id to replace a toast in place (a second buy updates the first). */
   id?: string;
-  /** Milliseconds; `Infinity` keeps it until its action or `toast.dismiss(id)`. Default 3.6 s; a failure (`tone: "err"`) stays until dismissed. */
+  /** Milliseconds; `Infinity` keeps it until its action or `toast.dismiss(id)`. Default 3.6 s; a failure (`tone: "err"`) stays until dismissed, unless its action is a link. */
   duration?: number;
   /** The phone toast. Defaults to whether the viewport is phone-wide when it fires. */
   lg?: boolean;
   position?: "top-center";
 }>;
 
+const SHELL_TONE = { ok: undefined, err: "error", neutral: "neutral" } as const;
+
+/** The same message in the shell's toast, for a result that lands after the kit dock has left (the trader left Home). */
+function toShell(content: KitToastContent, id: string): ToastOptions {
+  const action = content.action;
+  return {
+    id,
+    tone: SHELL_TONE[content.tone ?? "ok"],
+    titleContent: content.text,
+    ...(action === undefined ? {} : "href" in action ? { href: action.href, link: action.label } : { action }),
+  };
+}
+
 /**
  * Fires one kit toast into {@link KitToaster}. Returns sonner's id, for
- * `toast.dismiss(id)` from `sonner`.
+ * `toast.dismiss(id)` from `sonner`. With no kit dock on screen it goes to the
+ * shell's toast instead, so a late result is seen now rather than on the next visit.
  */
 export function kitToast(content: KitToastContent, { id, duration, lg = window.matchMedia(PHONE).matches, position }: KitToastOptions = {}) {
+  if (!kitDockMounted()) {
+    const shellId = id ?? crypto.randomUUID();
+    // The shell toast's title is only its loading label; `titleContent` is what it shows.
+    showShellToast("", toShell(content, shellId));
+    return shellId;
+  }
   // A failure stays until dismissed (blast-ui "Say what is missing"); the board's toast has no swipe, so it gets a Dismiss pill unless it brings its own action.
+  // A failure with a link closes on its timer: its only pill opens the link, and nothing else would close it.
   const failure = content.tone === "err";
+  const linked = content.action !== undefined && "href" in content.action;
   const shown = failure && content.action === undefined ? { ...content, action: DISMISS } : content;
   return toast.custom((toastId) => <KitToastView {...shown} lg={lg} onAction={() => toast.dismiss(toastId)} />, {
     toasterId: KIT_TOASTER_ID,
     id,
-    duration: duration ?? (failure ? Infinity : LIFE_MS),
+    duration: duration ?? (failure && !linked ? Infinity : LIFE_MS),
     position,
     // The board's toast has no swipe; its timer, its action and `toast.dismiss` close it.
     dismissible: false,

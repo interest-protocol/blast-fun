@@ -40,7 +40,7 @@ export type ShowToast = (title: string, options?: ToastOptions) => void;
  * sonner's swipe to dismiss, which the gate does not have; the dismiss button
  * and the timer still close it.
  */
-const showToast: ShowToast = (title, options = {}) => {
+export const showShellToast: ShowToast = (title, options = {}) => {
   const life = toastDuration(options);
   const returnFocus = typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const inline = options.mobileTargetId && mobileTarget(options.mobileTargetId);
@@ -144,7 +144,7 @@ export function ToastProvider({ children }: Readonly<{ children: ReactNode }>) {
   const outer = useContext(ToastContext);
   if (outer !== noop) return children;
   return (
-    <ToastContext value={showToast}>
+    <ToastContext value={showShellToast}>
       {children}
       <Toaster
         className={styles.toasts}

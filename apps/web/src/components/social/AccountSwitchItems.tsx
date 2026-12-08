@@ -45,7 +45,6 @@ import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
-import { useHomeErrorToast, type HomeErrorToast } from "./use-home-error-toast";
 import { useWalletSession } from "./WalletSession";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
@@ -78,7 +77,6 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
   const switching = useAccountSwitchPending();
-  const homeError = useHomeErrorToast();
 
   if (!wallet.available) return null;
 
@@ -109,7 +107,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
             {switching ? <span className={walletStyles.switchStatus} role="status">Switching wallets</span> : null}
           </DisclosureButton>} />
       }>
-      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home homeError={homeError} privyAvailable={privyAvailable} walletScope={walletScope} />
+      <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
       {activeWallet && <>
         <BlastMenuSeparator className="mm-sep" />
         <BlastMenuItem className="mm-i" disabled={switching} onClick={() => { void copyAddress(activeWallet.address); }}>
@@ -137,12 +135,11 @@ function ProviderMark({ name }: Readonly<{ name: string }>) {
   return <span aria-hidden="true" className={walletStyles.mark}>{mark ?? <WalletIcon />}</span>;
 }
 
-function AccountChoices({ active, closeMenu, home = false, homeError, privyAvailable, walletScope }: Readonly<{
+function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
   active: AccountSession;
   closeMenu: () => void;
+  /** Home's wallet menu: kit rows and Home's kit toast. */
   home?: boolean;
-  /** Home's failure toast, from a part that outlives this menu's rows. */
-  homeError?: HomeErrorToast;
   privyAvailable: boolean;
   walletScope: string;
 }>) {
@@ -152,10 +149,10 @@ function AccountChoices({ active, closeMenu, home = false, homeError, privyAvail
   const client = useAppQueryClient();
   const run = useShellActions();
   const shellToast = useToast();
-  // Home passes its kit toast; the V1 account submenu keeps the shell's toasts.
+  // Home uses its kit toast (the shell's after Home has gone); the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string, code: string): void {
     const detail = <DiagnosticText message={diagnosticMessage(message, { code })} />;
-    if (homeError) homeError(message, detail, switchNotice.id);
+    if (home) kitToast({ tone: "err", text: detail, wrapText: true }, { id: switchNotice.id });
     else shellToast(message, { ...switchNotice, titleContent: detail });
   }
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
@@ -226,10 +223,10 @@ function AccountChoices({ active, closeMenu, home = false, homeError, privyAvail
     <>
       <BlastMenuRadioGroup value={active}>
         {(privy.authenticated || active === "privy") && (
-          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} showProvider={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} home={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
         )}
         {wallet.active && (
-          <AccountRow session="wallet" name={walletName} address={walletAddress} showProvider={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="wallet" name={walletName} address={walletAddress} home={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
@@ -299,11 +296,12 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
   }
 }
 
-function AccountRow({ session, name, address, showProvider, pending, pendingSession, onSelect }: Readonly<{
+function AccountRow({ session, name, address, home, pending, pendingSession, onSelect }: Readonly<{
   session: AccountSession;
   name: string;
   address?: string | null;
-  showProvider: boolean;
+  /** Home's wallet menu: kit rows with the provider's mark. */
+  home: boolean;
   pending: boolean;
   pendingSession: AccountSession | null;
   onSelect: (session: AccountSession) => void;
@@ -312,16 +310,16 @@ function AccountRow({ session, name, address, showProvider, pending, pendingSess
 
   return (
     <BlastMenuRadioItem
-      className={showProvider ? clsx("mm-i", walletStyles.choice) : clsx(styles.mitem, styles.accountChoice)}
+      className={home ? clsx("mm-i", walletStyles.choice) : clsx(styles.mitem, styles.accountChoice)}
       closeOnClick={false}
       disabled={pending}
       onClick={() => onSelect(session)}
       title={address ?? undefined}
       value={session}
     >
-      {showProvider ? <ProviderMark name={name} /> : null}
+      {home ? <ProviderMark name={name} /> : null}
       <span className={styles.mtext}>
-        <b><span className={clsx("nm", showProvider && walletStyles.label)}>{suiName ?? name}</span></b>
+        <b><span className={clsx("nm", home && walletStyles.label)}>{suiName ?? name}</span></b>
         {address && (
           <span className={styles.accountMenuDetails}>
             {suiName && <span className="nm">{name} ·</span>}

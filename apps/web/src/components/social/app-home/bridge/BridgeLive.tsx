@@ -11,6 +11,8 @@ import {
   type BridgeViewActions,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
+import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
@@ -85,8 +87,19 @@ const SECOND = 1_000;
 export default function BridgeLive(props: BridgeLiveProps) {
   const { source, failed } = useBridgeStartup();
   if (!source) return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView(failed ? "privy" : "loading")} />;
-  return <BridgeReady {...props} source={source} />;
+  return <ToastRoute show={showKitToast}><BridgeReady {...props} source={source} /></ToastRoute>;
 }
+
+/** The bridge card's toasts (its arrival) in Home's kit toast, like the rest of Home. */
+const showKitToast: ShowToast = (title, options = {}) => {
+  const text = options.titleContent ?? title;
+  kitToast({
+    tone: options.tone === "error" ? "err" : options.tone === "neutral" ? "neutral" : "ok",
+    text: options.sub ? <>{text} · {options.sub}</> : text,
+    wrapText: true,
+    action: options.href ? { label: "View", ariaLabel: options.link, href: options.href, target: "_blank" } : options.action,
+  }, { id: options.id });
+};
 
 function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWallets }>) {
   const card = useBridgeCard({

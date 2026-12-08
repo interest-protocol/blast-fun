@@ -2,12 +2,12 @@
 
 import clsx from "clsx";
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast, Toaster, type ToastClassnames } from "sonner";
 
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
-import { KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
+import { holdKitDock, KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
 import styles from "./KitToast.module.css";
 
 export type KitToastAction = Readonly<{ label: string; href: string; target?: "_blank"; ariaLabel?: string } | { label: string; onClick: () => void }>;
@@ -103,12 +103,17 @@ type KitToasterProps = Readonly<{
  * on the client, once a toast exists.
  */
 export function KitToaster({ offset = 24, phoneOffset = 84 }: KitToasterProps) {
-  // A failure stays until dismissed, and sonner replays live toasts to the next toaster it mounts:
-  // leaving Home closes this dock's toasts, so an old error does not greet the trader on return.
-  useEffect(() => () => {
-    for (const live of toast.getToasts()) {
-      if ("toasterId" in live && live.toasterId === KIT_TOASTER_ID) toast.dismiss(live.id);
-    }
+  // While mounted, `kitToast` comes here; once gone, it goes to the shell's toast. A layout effect, so the
+  // dock is held before any child's passive effect can fire a toast. Leaving closes this dock's toasts:
+  // a failure stays until dismissed, and sonner would replay it to the next dock, on the trader's return.
+  useLayoutEffect(() => {
+    const release = holdKitDock();
+    return () => {
+      release();
+      for (const live of toast.getToasts()) {
+        if ("toasterId" in live && live.toasterId === KIT_TOASTER_ID) toast.dismiss(live.id);
+      }
+    };
   }, []);
   const style = { "--k-dock-b": `${offset}px`, "--k-dock-b-lg": `${phoneOffset}px` } as CSSProperties;
   return (
