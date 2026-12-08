@@ -363,7 +363,7 @@ not read product data or consume the authenticated quota.
 ## Rollout
 
 Apply migrations `0124_partner_api_keys` and `0127_partner_key_tiers` on the release
-primary before deploying the code, using the existing [migration procedure](../deploy/LAUNCH-DEPLOY.md#step-4-web-migrations-through-0104).
+primary before deploying the code, using the existing [migration procedure](../deploy/LAUNCH-DEPLOY.md#application-migration-rehearsal-and-release).
 Then deploy once and create partners and keys through the CLI. Later issuance,
 rotation, revocation, tier and origin updates require no deployment. Migration 0124
 creates empty tables; 0127 preserves existing keys as standard and records an initial
