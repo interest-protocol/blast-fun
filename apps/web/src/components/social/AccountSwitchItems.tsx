@@ -32,6 +32,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { signInMethodName, useWalletSuiName, walletCookie, walletSessionName } from "./account-wallets";
@@ -194,9 +195,9 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     }
     setPendingSession(session);
     setAccountSwitchVerifying(true);
+    const getAccessToken = session === "wallet" ? walletCookie : () => requirePrivyAccessToken(privy.getAccessToken);
     const verified = verifyAccountSwitch(async (signal) => {
-      if (session === "wallet") await client.fetchQuery({ ...walletQuery, staleTime: 0 });
-      else await verifyPrivyAccount(privy.getAccessToken, signal);
+      unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
     });
     void verified.then(() => {
       if (!switchAccountSession(session)) {
@@ -292,13 +293,6 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
     await Promise.race([verify(controller.signal), timedOut]);
   } finally {
     window.clearTimeout(deadline);
-  }
-}
-
-async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>, signal: AbortSignal): Promise<void> {
-  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(getAccessToken), signal });
-  if (result.status !== "ok") {
-    throw new Error("Privy could not verify this account.");
   }
 }
 
