@@ -656,7 +656,7 @@ The phone's Quick buy sheet (the profile menu's "Quick buy"): Pay with, the amou
 | `phone-quick-buy-sheet` | Quick buy sheet, as on the board (10 SUI) | phone |
 | `phone-quick-buy-sheet-empty` | Quick buy sheet, no amount: the hint shows | phone |
 | `phone-quick-buy-sheet-low` | Quick buy sheet, more than the wallet holds | phone |
-| `phone-quick-buy-sheet-short` | Quick buy sheet, a thin wallet: the presets it cannot cover are off | phone |
+| `phone-quick-buy-sheet-short` | Quick buy sheet, a thin wallet: the presets are shares of what it holds | phone |
 
 ### PhoneTabBar
 

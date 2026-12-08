@@ -21,6 +21,8 @@
     min-width: 320px;
     background: var(--brand-mission-canvas);
     scroll-behavior: smooth;
+    /* No grey flash on tap anywhere (the Blast UI root already clears it); every control has its own pressed state. */
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {

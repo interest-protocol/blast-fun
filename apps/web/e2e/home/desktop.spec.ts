@@ -306,18 +306,19 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
   assert.deepEqual(slippages, ["Slippage 0.5%", "Slippage 1%", "Slippage 3%", "Slippage 5%"], "the menu stops at the 5% a quote accepts");
   // Slippage first: a preset amount closes the popover.
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
-  await pop.getByRole("radio", { name: "5 SUI" }).click();
+  // Presets are shares of the pay balance: a quarter of the stub's 140.1 SUI.
+  await pop.getByRole("radio", { name: "25% of your SUI, 35.025 SUI" }).click();
   await pop.getByRole("heading", { name: "Quick buy", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
-  await assertEventually(async () => /5 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 5 SUI pill");
+  await assertEventually(async () => /35\.025 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 35.025 SUI pill");
   // The pill floats in over the row's chart on hover, as on the board.
   await home.row("AUG").hover();
   await buy.click();
   await assertEventually(() => quotes.length > 0, "the buy's quote request");
   const body = quotes[0]!.postDataJSON() as { in_coin: string; amount_in: string; side: string; slippage_bps: number };
   assert.equal(body.side, "buy");
-  assert.equal(body.amount_in, "5000000000", "5 SUI in atoms");
+  assert.equal(body.amount_in, "35025000000", "35.025 SUI in atoms");
   assert.equal(short(body.in_coin), short(SUI_TYPE));
   assert.equal(body.slippage_bps, 300);
 });

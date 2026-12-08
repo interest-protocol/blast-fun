@@ -44,9 +44,9 @@ import { WarmAccountSettingsContext } from "../../settings/use-account-settings-
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { LANE_WORD, NO_TAB_FILTER, QUICK_PRESETS, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, NO_TAB_FILTER, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { tickerTrade } from "../phone-home-model";
+import { quickPercentPresets, tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
@@ -114,6 +114,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
+  const { amountsHidden } = useShellPrefs();
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;
@@ -272,7 +273,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           onWallet={() => openWallet("deposit")}
           pay={PAY_COIN[quick.pay]}
           quickBuy={{
-            amount: quick.amount || null, presets: QUICK_PRESETS.desktop[quick.pay], onAmount: (amount) => home.setQuick({ ...quick, amount }),
+            amount: quick.amount || null, presets: quickPercentPresets(quick.pay, balances?.[quick.pay]), amountsHidden, onAmount: (amount) => home.setQuick({ ...quick, amount }),
             slippage: slippageText(quick.slippageBps), slippages: SLIPPAGE_CHOICES.map(slippageText),
             onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
           }}

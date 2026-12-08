@@ -22,12 +22,15 @@ import type { DesktopHomeTab } from "./DesktopTabs.tsx";
 import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keyShortcuts, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 import { useLandFocus } from "./land-focus.ts";
+import { presetSaid, type QuickPreset } from "../quick-preset.ts";
 
 export type DesktopDockQuickBuy = Readonly<{
   /** What one tap spends in the pay coin, as shown ("2"); null before one is set ("Set"). */
   amount: string | null;
-  /** The one-tap amounts for the pay coin (1, 2, 5, 10 SUI; 5, 10, 25, 50 USDC on the board). */
-  presets: readonly string[];
+  /** One-tap shares of the pay coin held (25, 50, 75, 100%), each with the amount it sets; null until the balance is read. */
+  presets: readonly QuickPreset[];
+  /** The trader hides amounts: presets are named by their share alone. */
+  amountsHidden?: boolean;
   /** A preset, or the custom amount from Done or Enter (digits and a dot). */
   onAmount: (amount: string) => void;
   slippage: string;
@@ -160,7 +163,7 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
     quickBuy.onOpenChange?.(open);
   };
   const { amount } = quickBuy;
-  const picked = draft ? "" : (quickBuy.presets.find((preset) => amount !== null && parseFloat(preset) === parseFloat(amount)) ?? "");
+  const picked = draft ? "" : (quickBuy.presets.find((preset) => amount !== null && preset.amount !== null && parseFloat(preset.amount) === parseFloat(amount))?.label ?? "");
   const apply = () => {
     const value = parseFloat(draft);
     if (value > 0) quickBuy.onAmount(String(value));
@@ -178,12 +181,17 @@ function QuickBuyAmount({ pay, quickBuy }: Readonly<{ pay: PayCoin; quickBuy: De
         </KitPopoverTrigger>
         <KitPopoverPopup className="lane-pop sm" id={popId} placement="above-start">
           <KitPopoverTitle>Quick buy</KitPopoverTitle>
-          <ChipGroup aria-label="Quick buy" className="bb-slip" num value={picked}
-            onValueChange={(preset) => {
+          <ChipGroup aria-label="Quick buy" className={clsx("bb-slip", styles.shares)} num value={picked}
+            onValueChange={(label) => {
+              const preset = quickBuy.presets.find((each) => each.label === label)?.amount;
+              if (!preset) return;
               quickBuy.onAmount(preset);
               setOpen(false);
             }}
-            options={quickBuy.presets.map((preset) => ({ value: preset, label: preset, "aria-label": `${preset} ${pay}` }))} />
+            options={quickBuy.presets.map((preset) => ({
+              value: preset.label, label: preset.label, disabled: preset.amount === null,
+              "aria-label": presetSaid(preset, pay, quickBuy.amountsHidden),
+            }))} />
           <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
             <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
             <FieldBoxInput aria-label={`Custom quick buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder="Custom" value={draft}

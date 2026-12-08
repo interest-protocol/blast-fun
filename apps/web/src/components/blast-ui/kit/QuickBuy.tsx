@@ -4,6 +4,7 @@ import type { MouseEventHandler, ReactNode } from "react";
 
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
+import { rowAmount } from "./quick-buy-row-amount.ts";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
@@ -43,8 +44,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       aria-describedby={wait?.id}
       data-unavailable={wait !== null || disabled || undefined}
       aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={wait?.text ?? label} type="button">
-      <span className={styles.in} data-form={surface}>
-        {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} />}
+      <span className={styles.in} data-form={surface} data-row={form === "phone" || undefined}>
+        {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} row={form === "phone"} />}
       </span>
       <Spinner />
     </button>
@@ -61,14 +62,14 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
   );
 }
 
-/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone). */
-function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin }>) {
+/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon and the amount cut short). */
+function AmountContent({ form, amount, coin, row }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; row: boolean }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
-  const size = form === "desktop" ? 14 : 16;
+  const size = form === "desktop" ? 14 : row ? 12 : 16;
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{amount}</span>
+      <span>{row ? rowAmount(amount) : amount}</span>
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element
