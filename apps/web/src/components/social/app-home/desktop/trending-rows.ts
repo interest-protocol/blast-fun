@@ -5,7 +5,6 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
-import { NO_FIGURE } from "#web/components/blast-ui/kit/Figures.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
@@ -38,7 +37,8 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
   const note = windowHasTrades(row, figures, window, nowMs) === false
     ? `No trades in the last ${period}`
     : `Price comparison over the last ${period} unavailable`;
-  return { text: NO_FIGURE, dir: "flat", say: note, note };
+  // No dash on Home: a missing move leaves its cell empty (same size, so nothing shifts), and the reason stays spoken.
+  return { text: "", dir: "flat", say: note, note };
 }
 
 /** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */

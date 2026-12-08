@@ -262,14 +262,14 @@ function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] 
 }
 
 /**
- * The move over one window, or the dash (or "New") with its reason when there is none to show. Change is a required
+ * The move over one window, or an empty cell (or "New") with its spoken reason when there is none to show: Home draws no dash. Change is a required
  * comparison figure (design system, "Missing optional metrics"), so it keeps its place and explains a missing reading.
  * `other`: the other window's move, spoken after it only while its own column is hidden (kit.css hides `.tr-c2` at 840px).
  */
 function ChangeCell({ change, className, window, other }: Readonly<{ change: TrendingChange | null; className: string; window: string; other?: string }>) {
   return (
     <span className={className} role="cell">
-      {change === null ? <NoFigure note={`No ${window} move read yet`} />
+      {change === null ? <NoFigure note={`No ${window} move read yet`} text="" />
         : change.note ? <NoFigure note={change.note} text={change.text} />
           : <Delta dir={change.dir} label={change.say} text={change.text} />}
       {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}

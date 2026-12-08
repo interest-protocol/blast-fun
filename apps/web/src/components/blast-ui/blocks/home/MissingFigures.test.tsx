@@ -250,7 +250,10 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   for (const optional of [".tr-vol", ".tr-hold", ".tr-tx"]) {
     assert.equal(sparseRow.querySelector(`[role="cell"]${optional}`)?.textContent, "", optional);
   }
-  assert.ok(sparseRow.querySelector('[role="cell"].tr-c2')?.textContent?.includes("\u2014"), "a missing change explains its gap");
+  // Home draws no dash: a missing change leaves its cell empty and still speaks and titles the reason.
+  const missingChange = sparseRow.querySelector('[role="cell"].tr-c2');
+  assert.equal(missingChange?.textContent?.includes("\u2014"), false, "no dash");
+  assert.equal(missingChange?.querySelector("[title]")?.getAttribute("title"), "No 24h move read yet", "a missing change explains its gap");
   const columns = container.querySelectorAll('[role="columnheader"]').length;
   for (const row of container.querySelectorAll("[data-tr]")) {
     assert.equal(row.querySelectorAll('[role="cell"]').length, columns);
