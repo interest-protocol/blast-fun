@@ -5,7 +5,7 @@ import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import { useEffect, useMemo } from "react";
 
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { QueryTransientError, unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryTransientError, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 
@@ -52,7 +52,7 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
     gcTime: 0,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
-    retry: false,
+    retry: retryOnce,
   });
 }
 
