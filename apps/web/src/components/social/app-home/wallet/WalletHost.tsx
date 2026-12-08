@@ -17,7 +17,7 @@ import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/Wallet
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
