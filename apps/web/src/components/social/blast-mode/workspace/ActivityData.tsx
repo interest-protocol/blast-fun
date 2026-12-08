@@ -1,5 +1,5 @@
 "use client";
-import { usdVolumeText } from "#web/components/social/coin-home/home-model.ts";
+import { usdVolumeText } from "../../coin-home/home-model";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pick } from "../../coin-home/HomeControls";
 import { DelayedNote, LoadFailed, NothingHere, RefreshFailed } from "./DataStates";

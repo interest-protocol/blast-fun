@@ -231,7 +231,7 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   // a missing or explained move is not repeated there.
   const day = { text: "+5%", dir: "up" as const, say: "up 5% over 24 hours" };
   await render([{ ...sparse, c2: day }]);
-  const echoes = [...container.querySelectorAll("[data-tr] .vh")].filter((el) => el.textContent === "up 5% over 24 hours" && !el.closest(".tr-c2"));
+  const echoes = [...container.querySelectorAll("[data-tr] .vh")].filter((el) => el.textContent === ", up 5% over 24 hours" && !el.closest(".tr-c2"));
   assert.equal(echoes.length, 1);
   await render([{ ...sparse, c2: { ...day, note: "Launched less than 24 hours ago" } }]);
   assert.doesNotMatch(container.querySelector('[data-tr]')?.textContent ?? "", /up 5% over 24 hours/);

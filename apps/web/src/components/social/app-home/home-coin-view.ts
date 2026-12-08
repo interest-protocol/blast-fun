@@ -271,7 +271,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   const amount = readableUsd(volume.usd);
   return {
     text,
-    label: `${amount} ${volume.complete ? "volume" : "priced subtotal of the volume, unpriced trades left out,"} from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin`,
+    label: `${amount} ${volume.complete ? "volume" : "priced subtotal of the volume, some trades left out,"} from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin`,
   };
 }
 
