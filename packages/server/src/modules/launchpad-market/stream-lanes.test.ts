@@ -588,3 +588,24 @@ test("a streamed trade re-ranks Graduating by progress at the next flush", () =>
   assert.deepEqual(after.order["1h"], [...before].reverse(), "51 passes 50 at once, not at the next read");
   assert.deepEqual(after.order["5m"], [], "a window the read left empty stays empty");
 });
+
+test("a read with Graduating's old order sends no order delta when the stream already ranks it", () => {
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  lanes.join("graduating", (bytes) => sent.push(new TextDecoder().decode(bytes)));
+  const read = (revision: number) => {
+    const snapshot = membership(revision, [1]);
+    const coins = [50, 51].map((n, i) => ({ ...laneCoin(n, i), s: { ...laneCoin(n, i).s, p: 200 - 100 * i } }));
+    return { ...snapshot, lanes: { ...snapshot.lanes, graduating: { coins, order: { "5m": [], "1h": [0, 1], "6h": [], "24h": [] } } } };
+  };
+  lanes.apply(read(1));
+  lanes.flush();
+  lanes.stats({ ...stats(51, 30, "50.00"), progress_bps: 4_000 });
+  lanes.flush();
+  const count = sent.length;
+  lanes.apply(read(2));
+  lanes.flush();
+  lanes.stop();
+  assert.ok(sent.slice(count).every((frame) => body(frame).order === undefined), "the stale read's order is not sent");
+});
