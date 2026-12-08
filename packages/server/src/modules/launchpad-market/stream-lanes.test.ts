@@ -527,10 +527,12 @@ test("the lanes' connection asks again for a refused pool, resubscribes after a 
   assert.equal(up.sent.length, 0, "nothing before the hello");
   laneUp();
   const refused = `pool:${poolOf(2)}`;
-  // A failed snapshot leaves the pool subscribed (its stats still flow); an unknown pool is refused.
-  up.receive({ type: "snapshot_unavailable", topic: refused, reason: "unavailable" });
-  assert.ok(held(up).has(refused));
-  up.receive({ type: "snapshot_unavailable", topic: refused, reason: "not_found" });
+  // The reader keeps a pool whose snapshot failed or is not yet indexed subscribed: its stats still reach the row.
+  for (const reason of ["unavailable", "not_found"]) up.receive({ type: "snapshot_unavailable", topic: refused, reason });
+  up.receive(stats(2, 25, "42.00"));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.ok(tab.frames("home_lane").some((frame) => (frame.stat ?? []).some((each: { m: string }) => each.m === "42.00")));
+  up.receive({ type: "error", error: { code: "invalid_parameter", message: "no" }, topics: [refused] });
   // Both connections answer every beat while the clock runs.
   const beat = () => {
     t.mock.timers.tick(MARKET_STREAM_BUDGET.heartbeatMs);
@@ -691,12 +693,12 @@ test("the reader's errors: a busy refusal waits seconds, another a minute, a top
   assert.deepEqual([asked(one), asked(two)], [2, 1], "a busy refusal is asked again within two beats");
   while (Date.now() < 61_000 + MARKET_STREAM_BUDGET.heartbeatMs) beat();
   assert.equal(asked(two), 2, "another refusal after a minute");
-  // A busy reader that names no topics refuses what it holds; the socket stays.
+  // A busy reader that names no topics changes nothing: the socket stays and nothing is asked again.
   up.receive({ type: "error", error: { code: "not_ready", message: "busy" } });
+  beat();
+  beat();
   assert.ok(!up.closed);
-  beat();
-  beat();
-  assert.deepEqual([asked(one), asked(two)], [3, 3], "both asked again soon");
+  assert.deepEqual([asked(one), asked(two)], [2, 2]);
   // Any other topicless error ends the socket.
   up.receive({ type: "error", error: { code: "internal", message: "x" } });
   assert.ok(up.closed);

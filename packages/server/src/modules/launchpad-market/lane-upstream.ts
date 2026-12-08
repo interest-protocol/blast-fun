@@ -161,10 +161,7 @@ export class LaneUpstream {
       case "error":
         return this.#error(frame);
       case "snapshot_unavailable":
-        // Only an unknown pool is refused: one whose snapshot failed is still subscribed, and lanes need
-        // its `coin_stats`, not its snapshot.
-        if (frame.reason === "not_found" && typeof frame.topic === "string")
-          this.#refuse([frame.topic], REFUSED_RETRY_MS);
+        // The reader keeps the pool subscribed (it streams once indexed); lanes need its stats, not a snapshot.
         return;
       case "resync_required":
       case "reconnect":
@@ -249,8 +246,9 @@ export class LaneUpstream {
   }
 
   /**
-   * An `error` names the topics it answers for: those wait (`not_ready` briefly, anything else a minute).
-   * A busy reader's `not_ready` without topics refuses what is not yet confirmed; any other error ends the socket.
+   * An `error` names the topics it answers for: those wait (`not_ready`, a busy reader or a database blip,
+   * briefly; anything else a minute). A topicless `not_ready` answers no topic and changes nothing; any
+   * other topicless error (a malformed operation) ends the socket.
    */
   #error(frame: Frame): void {
     const error = frame.error;
@@ -258,14 +256,12 @@ export class LaneUpstream {
       !!error &&
       typeof error === "object" &&
       (error as Frame).code === "not_ready";
-    const retry = busy ? NOT_READY_RETRY_MS : REFUSED_RETRY_MS;
-    if (Array.isArray(frame.topics)) return this.#refuse(frame.topics, retry);
-    if (busy)
+    if (Array.isArray(frame.topics))
       return this.#refuse(
-        [...this.#held].map((pool) => `pool:${pool}`),
-        retry,
+        frame.topics,
+        busy ? NOT_READY_RETRY_MS : REFUSED_RETRY_MS,
       );
-    this.#lose();
+    if (!busy) this.#lose();
   }
 
   /** The reader refused these topics: they wait `retry` ms, then the next beat asks again. */
