@@ -73,10 +73,11 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [], "Home reopened on Following reads nothing: the list is the viewer's own");
     assert.equal(screen(following).initial, null);
 
-    // Trending reads the desktop's first page (12 rows) of the saved timeframe and order; the phone's ten come from it.
+    // Trending reads the desktop's first page (12 rows) of the saved timeframe; a saved "volume" order reads as Trending
+    // (the same order), presales and traded curves included. The phone's ten come from it.
     state.cookie = saved({ tab: "trending", trendingWindow: "24h", sort: "volume" });
     await Home();
-    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12 }))]);
+    assert.deepEqual(state.requests.splice(0), [withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }))]);
 
     state.cookie = saved({ tab: "posts" });
     await Home();

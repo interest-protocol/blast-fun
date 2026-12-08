@@ -29,7 +29,7 @@ const examples: KitExample[] = [
     title: "Tab row, Trending (no grid), sorted",
     frame: "phone",
     height: 844,
-    render: () => tabs({ tab: "trending", view: null, filter: { "aria-label": "Filters: sorted by Volume", on: true, open: false } }),
+    render: () => tabs({ tab: "trending", view: null, filter: { "aria-label": "Filters: sorted by Market cap", on: true, open: false } }),
   },
   {
     id: "phone-tabs-posts",

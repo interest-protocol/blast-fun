@@ -16,7 +16,7 @@ import {
   type SaleTraction,
 } from "@blast/server/modules/social/home/rank.ts";
 
-// Trending with `presales=1`: a presale not trading yet ranks on the same 0–100 score as a coin.
+// The legacy relevance order with `presales=1`: a presale not trading yet ranks on the same 0–100 score as a coin.
 const HOUR = 3_600_000;
 const NOW = 1_000 * 24 * HOUR;
 const sale = (over: Partial<SaleTraction>): SaleTraction => ({

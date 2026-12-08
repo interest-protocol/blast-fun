@@ -1,127 +1,126 @@
-
-:root {
-  --font-display: "VT323";
-}
-
-details[data-disclosure-moving] { overflow: clip; }
-details[data-disclosure-closing] > summary { cursor: pointer; }
-
-* {
-  box-sizing: border-box;
-}
-
-html {
-  min-width: 320px;
-  background: var(--brand-mission-canvas);
-  scroll-behavior: smooth;
-}
-
-body {
-  min-height: 100dvh;
-  margin: 0;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
-  overflow-x: hidden;
-  background: var(--brand-mission-canvas);
-  font-family: "VT323", ui-monospace, Menlo, monospace;
-  font-size: 1rem;
-  line-height: 1.5;
-}
-
-/* A Blast UI page reads in Geist end to end: text portalled outside its [data-blast-ui] root (a
-   popup, a toast, a tooltip) would otherwise fall back to Mission Control's pixel font. */
-body:has([data-blast-ui]) {
-  font-family: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-}
-
-/* Next's development issue badge is not part of the Mission Control fiction. */
-script[data-nextjs-dev-overlay] {
-  display: none !important;
-}
-
-button,
-input,
-textarea,
-select {
-  color: inherit;
-  font: inherit;
-}
-
-input[type="number"] {
-  appearance: textfield;
-}
-
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  margin: 0;
-  appearance: none;
-}
-
-small {
-  font-size: inherit;
-}
-
-/* Zero specificity, so the Blast UI reset (`:where([data-blast-ui]) button`) and every component
-   rule win whatever order the bundler emits the root stylesheets in. When it emitted blast-ui.css
-   first, this 2.8rem minimum stretched kit controls and pulled segment thumbs off their labels. */
-:where(button) {
-  min-width: 2.8rem;
-  min-height: 2.8rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-:is(button, a[href], [role="button"], input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"])):focus-visible {
-  outline: 2px solid var(--focus-color, CanvasText);
-  outline-offset: 2px;
-}
-
-/* Text fields keep keyboard focus on their own edge, without a second halo. */
-:where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
-  box-shadow: none;
-}
-
-::selection {
-  background: #ff4c98;
-  color: var(--brand-mission-canvas);
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* Rules targeting global state belong here rather than in CSS modules. */
-[data-route-loading] .rows2 > * {
-  animation: none;
-}
-
-/* A pressed row or card link dims at once while its page loads (`IntentLink`), so the press is seen. */
-a:has(> [data-pending="link"]) {
-  opacity: 0.6;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  html[data-blast-cursor="ready"],
-  html[data-blast-cursor="ready"] * {
-    cursor: none !important;
+/*
+ * The app's base sheet sits in one cascade layer, so every unlayered sheet (blast-ui.css, kit.css, CSS modules)
+ * beats it whatever order Next emits the CSS chunks in. Without the layer, equal-specificity pairs such as
+ * `button { min-height: 2.8rem }` here and `:where([data-blast-ui]) button { min-height: 0 }` in blast-ui.css were
+ * settled by chunk order, and an unrelated import in the root layout (#381) flipped it: every kit button on Home grew
+ * to 45px. `global-css-cascade.test.ts` keeps this file layered.
+ */
+@layer mission-base {
+  :root {
+    --font-display: "VT323";
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
+  details[data-disclosure-moving] { overflow: clip; }
+  details[data-disclosure-closing] > summary { cursor: pointer; }
+
+  * {
+    box-sizing: border-box;
+  }
+
   html {
-    scroll-behavior: auto;
+    min-width: 320px;
+    background: var(--brand-mission-canvas);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    overflow-x: hidden;
+    background: var(--brand-mission-canvas);
+    font-family: "VT323", ui-monospace, Menlo, monospace;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  /* A Blast UI page reads in Geist end to end: text portalled outside its [data-blast-ui] root (a
+     popup, a toast, a tooltip) would otherwise fall back to Mission Control's pixel font. */
+  body:has([data-blast-ui]) {
+    font-family: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+
+  /* Next's development issue badge is not part of the Mission Control fiction. */
+  script[data-nextjs-dev-overlay] {
+    display: none !important;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    color: inherit;
+    font: inherit;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+
+  small {
+    font-size: inherit;
+  }
+
+  /* Zero specificity as well (#406): even inside this layer, the Blast UI reset and every component rule win. */
+  :where(button) {
+    min-width: 2.8rem;
+    min-height: 2.8rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  :is(button, a[href], [role="button"], input:is([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"])):focus-visible {
+    outline: 2px solid var(--focus-color, CanvasText);
+    outline-offset: 2px;
+  }
+
+  /* Text fields keep keyboard focus on their own edge, without a second halo. */
+  :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  ::selection {
+    background: #ff4c98;
+    color: var(--brand-mission-canvas);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Rules targeting global state belong here rather than in CSS modules. */
+  [data-route-loading] .rows2 > * {
+    animation: none;
+  }
+
+  /* A pressed row or card link dims at once while its page loads (`IntentLink`), so the press is seen. */
+  a:has(> [data-pending="link"]) {
+    opacity: 0.6;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
 }

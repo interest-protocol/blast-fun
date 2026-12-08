@@ -54,7 +54,7 @@ test("a larger Trending read keeps the previous page after failure and retries t
   assert.equal(failed.data, prior, "the table does not lose its successful shorter page");
   assert.equal(failed.failed, false, "still showing rows rather than a first-load error");
   assert.equal(view("24h").data, undefined);
-  assert.equal(view("1h", "volume").data, undefined);
+  assert.equal(view("1h", "marketCap").data, undefined);
   assert.ok(failed.retry);
   failed.retry();
   const pending = view();
