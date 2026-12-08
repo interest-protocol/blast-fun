@@ -53,12 +53,13 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
 }
 
 type ResumeResult = ReturnType<typeof fetchLatestLaunchDraft>;
-type ResumeRead = Readonly<{
+type ResumeRead = {
   accountId: string;
   principal: string;
   controller: AbortController;
-  result: ResumeResult;
-}>;
+  stopWaiting: () => void;
+  result: ResumeResult | null;
+};
 
 type LaunchResume = Readonly<{
   take: (signal: AbortSignal) => ResumeResult;
@@ -76,9 +77,18 @@ export function useLaunchResume({ api, accountId, principal }: Readonly<{
   useLayoutEffect(() => {
     if (!accountId || !principal) return;
     const controller = new AbortController();
-    const read = { accountId, principal, controller, result: fetchLatestLaunchDraft(api(controller.signal)) };
+    const stopWaiting = () => document.removeEventListener("visibilitychange", startWhenVisible);
+    const startWhenVisible = () => {
+      if (pending.current !== read || read.result || document.visibilityState !== "visible") return;
+      stopWaiting();
+      read.result = fetchLatestLaunchDraft(api(controller.signal));
+    };
+    const read: ResumeRead = { accountId, principal, controller, stopWaiting, result: null };
     pending.current = read;
+    if (document.visibilityState === "visible") startWhenVisible();
+    else document.addEventListener("visibilitychange", startWhenVisible);
     return () => {
+      stopWaiting();
       controller.abort();
       if (pending.current === read) pending.current = null;
     };
@@ -89,14 +99,18 @@ export function useLaunchResume({ api, accountId, principal }: Readonly<{
       const read = pending.current;
       if (read && read.accountId === accountId && read.principal === principal) {
         pending.current = null;
-        signal.addEventListener("abort", () => read.controller.abort(), { once: true });
-        return read.result;
+        read.stopWaiting();
+        if (read.result) {
+          signal.addEventListener("abort", () => read.controller.abort(), { once: true });
+          return read.result;
+        }
       }
       return fetchLatestLaunchDraft(api(signal));
     },
     discard() {
       const read = pending.current;
       if (read && read.accountId === accountId && read.principal === principal) {
+        read.stopWaiting();
         read.controller.abort();
         pending.current = null;
       }
@@ -116,8 +130,8 @@ async function loadNewest(resume: LaunchResume, signal: AbortSignal): Promise<vo
 }
 
 /** Loads the account's newest unpublished draft once the account is known; a visitor is asked to sign in. */
-export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; ready: boolean; accountId: string | null; resume: LaunchResume }>): void {
-  const { context, signedIn, sessionPending, ready, accountId, resume } = input;
+export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; signedIn: boolean; sessionPending: boolean; accountId: string | null; resume: LaunchResume }>): void {
+  const { context, signedIn, sessionPending, accountId, resume } = input;
   useLayoutEffect(() => {
     const initial = initialLaunchState(context);
     if (!context.publish.available) {
@@ -131,7 +145,7 @@ export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; sign
       launchStore.reset({ ...initial, phase: "visitor" });
       return;
     }
-    if (sessionPending || !ready || !accountId) {
+    if (sessionPending || !accountId) {
       launchStore.reset(initial);
       return;
     }
@@ -139,7 +153,7 @@ export function useLaunchLoad(input: Readonly<{ context: LaunchPageContext; sign
     launchStore.reset({ ...initial, accountId });
     void loadNewest(resume, controller.signal);
     return () => controller.abort();
-  }, [context, signedIn, sessionPending, ready, accountId, resume]);
+  }, [context, signedIn, sessionPending, accountId, resume]);
 }
 
 /**

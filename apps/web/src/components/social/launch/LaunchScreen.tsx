@@ -95,18 +95,16 @@ export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageC
   const viewer = useSocialViewer();
   const accountState = useSocialAccount();
   const api = useLaunchApi(viewer);
-  const accountId = viewer.signedIn ? accountState.account?.account_id ?? null : null;
   const sessionPending = viewer.sessionPending === true;
-  const ready = accountState.status === "ready";
-  const resume = useLaunchResume({
-    api,
-    accountId: ready && !sessionPending && viewer.sessionIdentity === accountState.sessionIdentity ? accountId : null,
-    principal: viewer.sessionIdentity,
-  });
+  const principal = viewer.sessionIdentity;
+  const verified = viewer.signedIn && !sessionPending && principal && principal === accountState.sessionIdentity && accountState.status === "ready";
+  const account = verified ? accountState.account : null;
+  const accountId = account?.account_id ?? null;
+  const resume = useLaunchResume({ api, accountId, principal });
 
   return (
     <Suspense fallback={<LaunchLoading />}>
-      <LaunchScreen account={accountState.account} accountId={accountId} api={api} pendingContext={context} ready={ready} resume={resume} sessionPending={sessionPending} signedIn={viewer.signedIn} />
+      <LaunchScreen account={account} api={api} pendingContext={context} resume={resume} sessionPending={sessionPending} signedIn={viewer.signedIn} />
     </Suspense>
   );
 }
@@ -117,12 +115,10 @@ export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageC
  * Create's, the right column in the shell's medium aside (folded under the
  * step on narrow screens), and launching in a sheet.
  */
-function LaunchScreen({ pendingContext, account, accountId, api, ready, resume, sessionPending, signedIn }: Readonly<{
+function LaunchScreen({ pendingContext, account, api, resume, sessionPending, signedIn }: Readonly<{
   pendingContext: Promise<LaunchPageContext>;
   account: ReturnType<typeof useSocialAccount>["account"];
-  accountId: string | null;
   api: ReturnType<typeof useLaunchApi>;
-  ready: boolean;
   resume: ReturnType<typeof useLaunchResume>;
   sessionPending: boolean;
   signedIn: boolean;
@@ -136,7 +132,7 @@ function LaunchScreen({ pendingContext, account, accountId, api, ready, resume, 
     privy.current = signer;
   }, []);
   useLaunchStepLocation();
-  useLaunchLoad({ context, signedIn, sessionPending, ready, accountId, resume });
+  useLaunchLoad({ context, signedIn, sessionPending, accountId: account?.account_id ?? null, resume });
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
   const launch = useLaunchPublish(api, save, privy);

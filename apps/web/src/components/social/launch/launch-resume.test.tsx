@@ -57,7 +57,7 @@ function mount(t: TestContext) {
     return <Suspense fallback={<p>Loading rules</p>}><Editor current={current} resume={resume} /></Suspense>;
   }
   function Editor({ current, resume }: { current: Owner | null; resume: ReturnType<typeof useLaunchResume> }) {
-    useLaunchLoad({ context: use(context), signedIn: current !== null, sessionPending: !current, ready: current !== null, accountId: current?.accountId ?? null, resume });
+    useLaunchLoad({ context: use(context), signedIn: current !== null, sessionPending: !current, accountId: current?.accountId ?? null, resume });
     return <p>Rules ready</p>;
   }
   t.after(() => act(async () => {
@@ -111,4 +111,52 @@ test("an unavailable Launch discards the in-flight pre-read and keeps its off st
   await act(async () => reads[0]!.reply(Response.json({ draft: saved })));
   assert.equal(launchStore.get().phase, "off");
   assert.equal(launchStore.get().draftId, null);
+});
+
+function hiddenDocument(t: TestContext) {
+  let visible = false;
+  t.mock.getter(dom.document, "visibilityState", () => visible ? "visible" : "hidden");
+  return (next: boolean) => act(async () => {
+    visible = next;
+    dom.document.dispatchEvent(new dom.window.Event("visibilitychange"));
+  });
+}
+
+test("a hidden Launch waits to start its early read and revealing it starts only one", async (t) => {
+  const setVisible = hiddenDocument(t);
+  const { render, reads, finishRules } = mount(t);
+  await render(privy);
+  assert.equal(reads.length, 0);
+  await setVisible(true);
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0]!.token, "Bearer did:privy:a");
+  await setVisible(false);
+  await setVisible(true);
+  await act(async () => {
+    finishRules(available);
+    reads[0]!.reply(Response.json({ draft: saved }));
+  });
+  assert.equal(reads.length, 1);
+  assert.equal(launchStore.get().version, 7);
+});
+
+test("a rules-ready hidden Launch takes its normal read, and a disabled Launch takes none", async (t) => {
+  const setVisible = hiddenDocument(t);
+  const { render, reads, finishRules } = mount(t);
+  await render(privy);
+  assert.equal(reads.length, 0);
+  await act(async () => finishRules(available));
+  assert.equal(reads.length, 1);
+  await setVisible(true);
+  assert.equal(reads.length, 1);
+  await act(async () => reads[0]!.reply(Response.json({ draft: saved })));
+  assert.equal(launchStore.get().version, 7);
+
+  await setVisible(false);
+  const disabled = mount(t);
+  await disabled.render(privy);
+  await act(async () => disabled.finishRules(off));
+  await setVisible(true);
+  assert.equal(disabled.reads.length, 0);
+  assert.equal(launchStore.get().phase, "off");
 });
