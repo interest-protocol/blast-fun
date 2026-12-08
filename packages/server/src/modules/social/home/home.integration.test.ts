@@ -476,7 +476,7 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
         const context = { nowMs: now, terms, hiddenKinds: [], includePresales: true, includeDexVolume: true };
         const query = HOME_TRENDING_SEED_QUERY;
         const base = await readHomeDiscoverBase(db, query.window, query.stage, context);
-        const rank = await readDiscoverRankSource(db, context, 1, query.window, base);
+        const rank = await readDiscoverRankSource(db, context, 1, query.window, { sharedBase: base, seedTrending: includeSeed });
         if (!includeSeed) return rank;
         const trendingSeed = await readHomeDiscover(db, query, context, async () => base);
         return { ...rank, trendingSeed };
@@ -1113,6 +1113,47 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(restartedVolume.rows.find((row) => row.coin_type === bcat)?.volume_5m, {
       usd: null, usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now,
     });
+    const orbit = coinOf(P.orbit, "ORBIT");
+    await admin.query("UPDATE blast_infra_fixture.presales SET sale_token = $1 WHERE presale_id = $2", [orbit, P.halo]);
+    const redisUrl = process.env.BLAST_TEST_REDIS_URL;
+    assert.ok(redisUrl && new URL(redisUrl).hostname === "127.0.0.1");
+    const redis = createRedisConnection(redisUrl, "quota");
+    const namespace = `rank-volume-fixture:${randomUUID()}`;
+    const seedQuery = HOME_TRENDING_SEED_QUERY;
+    const publisher = createHomeRankPublisher({ redis, namespace, window: seedQuery.window, visible: () => true,
+      read: () => withTransaction(replicaPool, async (tx) => {
+        const db = tx.forModule("social");
+        const context = { nowMs: now, terms, hiddenKinds: [], includePresales: true, includeRecentVolume: true, includeDexVolume: true };
+        const base = await readHomeDiscoverBase(db, seedQuery.window, seedQuery.stage, context);
+        const source = await readDiscoverRankSource(db, context, 1, seedQuery.window, { sharedBase: base, seedTrending: true });
+        const trendingSeed = await readHomeDiscover(db, seedQuery, context, async () => base);
+        return { ...source, trendingSeed };
+      }, { isolationLevel: "REPEATABLE READ" }),
+    });
+    try {
+      assert.equal(await publisher.tick(), "published");
+      const readSeed = async (withVolume: boolean) =>
+        homeCoinsPageReadSchema.parse(JSON.parse(String(await redis.execute(["GET", devTrendingSeedKey(namespace, withVolume)]))));
+      const legacy = await readSeed(false);
+      const seed = await readSeed(true);
+      const rank = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, seedQuery.window)]))));
+      assert.deepEqual(legacy.coins.map((coin) => coin.presale_id ?? coin.coin_type), seed.coins.map((coin) => coin.presale_id ?? coin.coin_type));
+      assert.ok(legacy.coins.every((coin) => !("volume_5m" in coin)));
+      const seededCoins = new Map(seed.coins.map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
+      for (const row of rank.rows) {
+        const seeded = seededCoins.get(row.key);
+        assert.ok(seeded);
+        assert.deepEqual(seeded.volume_5m, row.volume_5m);
+      }
+      assert.deepEqual(seededCoins.get(bcat)?.volume_5m, { usd: null, usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now });
+      assert.deepEqual(seededCoins.get(P.orbit)?.volume_5m, { usd: "0.011", usd_complete: false, market_checkpoint: marketCheckpoint, as_of_ms: now });
+      assert.equal(seededCoins.get(P.halo)?.coin_type, orbit, "the open sale and migrated row share a token");
+      assert.equal(seededCoins.get(P.halo)?.volume_5m, undefined);
+    } finally {
+      await publisher.stop();
+      await redis.close();
+    }
+    await admin.query("UPDATE blast_infra_fixture.presales SET sale_token = $1 WHERE presale_id = $2", [coinOf(P.halo, "HALO"), P.halo]);
     await admin.query("UPDATE blast_infra_fixture.dex_swap_volume_coverage SET started_at_ms = $1", [now - DAY]);
     await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint = $1 AND tx_slot IN (9001, 9002, 9003)", [marketCheckpoint]);
     const followed = await ok<HomeFollowingResponse>(await following("ben", { mode: "coins", window: "24h" }, "?dex_volume=1"), "home-following-response", "private, no-store");

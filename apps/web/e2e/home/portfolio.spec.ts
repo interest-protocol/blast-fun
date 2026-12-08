@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import type { Page, Request } from "playwright-core";
+import type { Locator, Page, Request } from "playwright-core";
 
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
@@ -305,6 +305,81 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
+
+for (const theme of ["dark", "light"] as const) {
+  test(`desktop: paired trade buttons align and keep their color states in ${theme} mode`, async (t) => {
+    const { page } = await openHome(t, {
+      frame: "desktop", signedIn: true, reducedMotion: true, theme,
+      cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "sui", amount: "0.01", slippageBps: 300 })) },
+    });
+    const buyOf = (group: Locator) => group.getByRole("button", { name: /^Quick buy/ });
+    const sellOf = (group: Locator) => group.getByRole("button", { name: /^Sell / });
+    const face = (action: Locator) => action.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return { fill: css.background, edge: css.boxShadow };
+    });
+    async function aligned(group: Locator, height: number) {
+      const buy = await buyOf(group).boundingBox();
+      const sell = await sellOf(group).boundingBox();
+      assert.ok(buy && sell);
+      assert.equal(buy.height, height);
+      assert.equal(sell.height, height);
+      assert.equal(buy.y, sell.y);
+    }
+
+    const sell = page.getByRole("button", { name: "Sell Paper Moon", exact: true });
+    const moon = sell.locator("..");
+    await assertEventually(() => sell.isEnabled(), "the active wallet's holdings", 30_000);
+    await aligned(moon, 32);
+
+    await page.getByRole("radio", { name: "Grid" }).click();
+    const card = page.locator(".gc").filter({ has: sell });
+    await card.hover({ position: { x: 12, y: 12 } });
+    await aligned(moon, 32);
+
+    const buy = buyOf(moon);
+    const buyIdle = await face(buy);
+    await buy.hover();
+    const buyHover = await face(buy);
+    assert.notDeepEqual(buyHover, buyIdle);
+    const buyBox = await buy.boundingBox();
+    await page.mouse.down();
+    assert.notDeepEqual(await face(buy), buyHover);
+    assert.deepEqual(await buy.boundingBox(), buyBox);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+
+    await card.hover({ position: { x: 12, y: 12 } });
+    const sellIdle = await face(sell);
+    await sell.hover();
+    const sellHover = await face(sell);
+    assert.notDeepEqual(sellHover, sellIdle);
+    assert.notDeepEqual(sellHover, buyHover);
+    await sell.click();
+    await page.getByRole("menu", { name: "Sell Paper Moon" }).waitFor();
+    assert.notDeepEqual(await face(sell), sellHover);
+    await aligned(moon, 32);
+    await page.keyboard.press("Escape");
+
+    const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
+    assert.equal(await disabledSell.isDisabled(), true);
+    await page.locator(".gc").filter({ has: disabledSell }).hover({ position: { x: 12, y: 12 } });
+    const disabledIdle = await face(disabledSell);
+    await disabledSell.hover();
+    assert.deepEqual(await face(disabledSell), disabledIdle);
+
+    await page.getByRole("tab", { name: "Trending", exact: true }).click();
+    await page.getByRole("radio", { name: "List" }).click();
+    const august = page.getByRole("table", { name: /^Trending coins/ }).getByRole("row").filter({
+      has: page.getByRole("button", { name: "Sell August", exact: true }),
+    });
+    await august.hover();
+    await aligned(august, 26);
+
+    await openSheet(page);
+    await aligned(holding(page, "AUG"), 36);
+  });
+}
 
 test("desktop: board Quick Sell uses active holdings and the selected payout", async (t) => {
   const { page, wallet } = await openHome(t, {
