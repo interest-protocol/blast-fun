@@ -12,9 +12,10 @@
  * - The ticket rides in `Sec-WebSocket-Protocol`, never in the URL, so request logs, history and
  *   Referer never see it, and no refusal echoes it.
  * - Admission runs cheapest first and Redis last, so an unauthenticated request never writes to
- *   Redis and a refusal never burns a ticket. Redis down fails closed. Only a wrong origin is refused
- *   before the upgrade: a browser cannot read a pre-upgrade status, so later refusals accept, then
- *   close with a code the client can act on.
+ *   Redis and a refusal never burns a ticket. Redis down fails closed. Only a wrong origin or host, a
+ *   missing subprotocol, an unattested client address (403) and draining (503) are refused before
+ *   the upgrade: a browser cannot read a pre-upgrade status, so later refusals accept, then close
+ *   with a code the client can act on.
  * - Per-IP socket and open counts live in Redis, so they hold at any instance count. Pool, coin and
  *   churn limits are per instance, because they guard that process's own tables and reader.
  * - A `set` changes what an open socket streams without a new ticket or socket. It makes no Redis

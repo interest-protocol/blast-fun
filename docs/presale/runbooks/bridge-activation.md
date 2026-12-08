@@ -93,10 +93,6 @@ npm run presale:bridge-activation -w @blast/web -- register-test <source> <tx_ha
 - It works while the bridge is off, and it is idempotent on `(source, tx_hash)`.
 - It prints the transfer id. Follow the transfer with `GET /api/presale/bridge/transfers/{id}`, which answers once the bridge has been activated, or with the transfer row.
 
-**Dependency on T-021.** The bridge relayer worker processes every registered transfer, whatever the gate state. That is how the test burns are minted before activation, and how burns in flight finish after a deactivation.
-
-The relayer (`bridge-relay` in the `presale-bridge` process) mints through the Sui CCTP version that `PRESALE_BRIDGE_CCTP_VERSION` selects (`SUI_CCTP_RECEIVE_BUILDERS`). Only V1, Sui's published CCTP, is written. A test burn mints only through a version whose builder exists, and whose message version matches the burn. A V2 burn needs the V2 builder, which activation completes.
-
 ## Record it
 
 Write the checklist file:

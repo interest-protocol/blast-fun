@@ -24,7 +24,10 @@ contract between them and what an operator sets.
 
 ## Close codes
 
-A wrong `Origin` gets 403 before the upgrade. Every later refusal opens, sends
+Before the upgrade the socket answers 403 for a wrong `Origin` or `Host`, a
+missing `blast-live.v1` subprotocol, or a client address the trusted proxy did
+not attest, and 503 with `Retry-After: 5` while the process drains. Every later
+refusal opens, sends
 `event: close` with `{"code":…}`, then closes with that code.
 
 | Code | Meaning |
@@ -50,8 +53,9 @@ How long the browser waits after each code is in `live-socket-source.ts`.
   off). At most 8 KiB and 10 a minute. Send `discovery` or `home_lanes` only
   after the `hello` advertises them. Answer: `event: set` with
   `{"seq","ok":true,"held"}` or `{"seq","ok":false,"reason","retry_ms","held"}`,
-  where `reason` is `rate`, `per_ip`, `churn` or `busy`. A refusal never
-  closes the socket; `held` is what it streams now.
+  where `reason` is `rate`, `per_ip`, `churn` or `busy`. A refusal keeps the
+  socket open and `held` is what it streams now, except that a second `set`
+  past the rate within the same minute closes 1008.
 
 Anything else, binary frames included, closes 1008.
 

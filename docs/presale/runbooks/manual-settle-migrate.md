@@ -1,10 +1,6 @@
 # Runbook: manual settle and migrate, and the cancel after the deadline
 
-This runbook is for operators. Use it when `blast-keeper` ([worker contract](../../deploy/workers.md)) cannot settle or migrate a sale. Signs you need it:
-
-- `lifecycle_overdue:<id>`: settle is more than 60 s late;
-- `migrate_blocked:<id>` that does not clear;
-- `deadline_near:<id>`: 24 h left before anyone may cancel the funded sale.
+This runbook is for operators. Use it when `blast-keeper` ([worker contract](../../deploy/workers.md)) cannot settle or migrate a sale. Signs you need it: the sale's `blast_keeper_actions` row (step 0.2) keeps an `error_class` and a growing `attempts` count, or a funded sale nears its `liquidity_deadline_ms` unmigrated.
 
 `settle`, `migrate` and `cancel_unlaunched` are permissionless. Any funded wallet can send them; no capability is needed. Network: mainnet. Never use a worker key for a manual call. Sign with an operator wallet that holds only gas.
 
@@ -19,7 +15,7 @@ This runbook is for operators. Use it when `blast-keeper` ([worker contract](../
    // sale.lifecycle, sale.endMs, sale.totalCommitments, sale.raiseTarget, sale.liquidityDeadlineMs, sale.migrationWitness
    ```
 
-2. Read the keeper's row: `SELECT attempts, latest_digest, error_class, next_check_at FROM blast_keeper_actions WHERE network = 'mainnet' AND kind = 'presale' AND object_id = '<id>';`. If `latest_digest` is set, look it up on an explorer. **Do not send anything while that transaction may still land.**
+2. Read the keeper's row: `SELECT fingerprint, attempts, latest_digest, error_class, next_check_at FROM blast_keeper_actions WHERE network = 'mainnet' AND kind = 'presale' AND object_id = '<id>' ORDER BY updated_at DESC;`. The row whose `fingerprint` matches the current `BLAST_DEPLOYMENT_FINGERPRINT` is the live one. If `latest_digest` is set, look it up on an explorer. **Do not send anything while that transaction may still land.**
 3. Find the cause in `error_class` and in `blast-keeper`'s logs for the sale. Gas problems mean funding the keeper key's address balance ([worker contract](../../deploy/workers.md)); a contract abort is in section 3. Often fixing the cause is enough, and the keeper closes the sale on its next pass. Use the manual path only when it cannot.
 
 ## 1. Settle (lifecycle `Open`, `now >= end_ms`)
@@ -99,31 +95,32 @@ tx.add(calls.payProtocolFeesWithPartner({ ...types, presale, partner: { objectId
 
 `PresaleTransactions.migrateCetus`, `migrateBluefin`, `migrateAftermath` and `settleAndMigrateAftermath` take the same `partner` and append it for you.
 
-### Paying a partner after migration (`partner_unpaid:<id>`)
+### Paying a partner after migration
 
-`partner_unpaid:<id>` means the sale migrated with its partner still unpaid (`unpaidProtocolQuote` is set): someone migrated it without the payout, or the keeper's payout failed in simulation (for example a deny-listed partner recipient) and it migrated without it rather than risk the liquidity deadline. Anyone may pay it, once. Check `client.core.getObject` of the sale still shows `unpaid_protocol_quote` set, then, after a dry run:
+A sale can migrate with its partner still unpaid (`unpaidProtocolQuote` is set), for example when someone migrated it without the payout. `blast-keeper` pays it as its own action (`kind = 'presale-partner'` in `blast_keeper_actions`) and retries on failure. Pay by hand only when that row is stuck, for example on a deny-listed partner recipient. Anyone may pay it, once. Check `client.core.getObject` of the sale still shows `unpaid_protocol_quote` set, then, after a dry run:
 
 ```ts
 new PresaleTransactions(identity.presale).payProtocolFeesWithPartner({ ...types, presale, partner: { objectId: sale.partnerId, initialSharedVersion: partnerVersion, mutable: false } })
 ```
 
-It aborts with `EWrongPartner` for any partner but the sale's, and `ENoPartnerPayout` once paid. The keeper does not pay it on its own after migration yet; the alert is raised once.
+It aborts with `EWrongPartner` for any partner but the sale's, and `ENoPartnerPayout` once paid.
 
 ## 3. When migration is blocked
 
-`blocked_abort` names the cause: an SDK name for a presale-package abort, or `external_abort` with `blocked_location` and `blocked_code` for a venue abort.
+The keeper writes the cause to the row's `error_class` and retries with backoff. Its logs carry the full error.
 
-| Cause | What to do |
+| `error_class` | What to do |
 | --- | --- |
-| Cetus `factory` abort (`external_abort`, `<cetus>::factory`): the Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing | Ask Cetus to admit the pair. The keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
-| Bluefin fee mismatch, or `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The keeper reads it again on every attempt. |
-| `bluefin-fee-above-cap` | Bluefin's fee is above `PRESALE_LIFECYCLE_MAX_POOL_FEE_MIST`. Either raise the setting on the owner's decision and restart the role, or migrate by hand (section 2). |
-| `insufficient-gas` | Fund the key's address balance above gas budget plus fee (`send_funds`), or raise the gas budget. See the [worker contract](../../deploy/workers.md). |
-| `combined-execution-failed` | The combined PTB simulated but failed on chain. The sale was settled alone, and `migrate` retries with backoff. Look up `migrate_digest` for the reason. |
+| `migration-paused` | The deployment's migration is paused on chain. Wait for the owner to unpause; nothing should migrate meanwhile. |
+| `venue-unavailable`, `unsupported-presale-venue` | The sale's recorded venue cannot be used by this deployment. Check `sale.migrationWitness` against the deployment's venues before migrating by hand. |
+| `venue-unrecorded` | The deployment identity lacks the venue's objects. Fix the deployment configuration, then restart the keeper. |
+| `bluefin-fee-unreadable` | Check the Bluefin `GlobalConfig` and its `pool_creation_fee` table. The keeper reads it again on every attempt. |
+| `creation-fee-exceeds-cap` | Bluefin's fee is above `BLAST_WORKER_BLUEFIN_CREATION_FEE_CAP_MIST`. Raise the setting on the owner's decision and restart the keeper, or migrate by hand (section 2). |
 | `currency-unavailable` | The Meme's or Quote's Coin Registry `Currency` is not shared yet. Finalize its registration. |
-| `venue-unrecorded` | The identity lacks the venue's objects. Fix `PRESALE_DEPLOYMENT_MANIFEST`, then restart. |
+| A Cetus `factory` abort in the logs | The Quote is not in Cetus's permission-pair allowlist at the sale's tick spacing. Ask Cetus to admit the pair; the keeper's backoff then migrates it. Nothing else can migrate a Cetus sale. |
+| Gas | Fund the keeper key's address balance above gas budget plus any pool fee ([worker contract](../../deploy/workers.md)). |
 
-Keep `deadline_near` in view. Once `liquidity_deadline_ms` passes, anyone may cancel the sale. Participants are then refunded, and the pool is never created.
+Watch `liquidity_deadline_ms`. Once it passes, anyone may cancel the sale. Participants are then refunded, and the pool is never created.
 
 ## 4. After the deadline: anyone may cancel
 

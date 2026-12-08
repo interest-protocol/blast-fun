@@ -88,7 +88,7 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     name: "reward-manifest",
     methods: READ,
     path: new RegExp(`^/api/presale/rewards/rounds/${SEGMENT}/manifest$`),
-    why: "Public by contract (docs/deploy/workers.md): anyone may verify a round.",
+    why: "Public by contract: anyone may verify a round.",
   },
   {
     name: "receipt-image",
