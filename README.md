@@ -70,11 +70,12 @@ Three suites sit outside those commands too:
 - the real Rust reader suite has its own gate, see
   [backend real-reader verification](apps/backend-api/real-reader-verification.md);
 - the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
-  runs through `node scripts/verify-backend-populated-reader.mjs`, which needs a published
-  populated reader fixture;
-- the analytics dashboard is a standalone package, so its warehouse suite runs with
-  `npm run test:integration` inside `apps/web/analytics` against a disposable loopback
-  PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`.
+  runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
+  pinned Bun 1.4.2, and needs a published populated reader fixture;
+- the analytics dashboard is a standalone package, so its warehouse suite runs inside
+  `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
+  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
+  (see [private dashboard](docs/analytics/private-dashboard.md)).
 
 A failure in the queue removes the release PR for correction. Both
 required job names and queue triggers must remain intact; the PR-to-`main` split
