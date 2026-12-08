@@ -83,12 +83,17 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
  * also establishes activity in a longer window. Only full-pool counts from the exact period can
  * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
-export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): boolean | null {
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow, nowMs?: number): boolean | null {
   const duration = WINDOW_MS[window];
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
   const selectedDex = WINDOW_MS[figures.volume.window] <= duration ? figures.dexAsOfMs : null;
-  const start = Math.max(activity.to_ms, selectedDex ?? 0) - duration;
+  // A lane-only row carries an undated activity window (`to_ms` 0). Measured from 0 the window
+  // reaches back to 1970, any old trade vouches for today, and a curve that sat still all day shows
+  // SUI's own move as its change. Date it at the screen's clock, or say nothing.
+  const end = Math.max(activity.to_ms > 0 ? activity.to_ms : nowMs ?? 0, selectedDex ?? 0);
+  if (end <= 0) return null;
+  const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
@@ -186,7 +191,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;
-  const traded = windowHasTrades(row, figures, window);
+  const traded = windowHasTrades(row, figures, window, nowMs);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),

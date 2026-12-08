@@ -235,3 +235,16 @@ test("Home uses the curated Blast art for the exact coin type", () => {
     assert.equal(homeCoinView(row, liveFigures(row), { column: "graduated", hot: false, nowMs: NOW }).logo, art);
   }
 });
+
+test("view: a lane-only row's undated window cannot let a day-old trade vouch for SUI's move", () => {
+  // `laneRowOf` builds the row the live lane adds before the read has it: its activity window is undated.
+  const undated = { scope: "pool", window: "24h", from_ms: 0, to_ms: 0, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] };
+  const still = coin("g", { activity: undated, volume_usd: "0.00", last_trade_ms: NOW - 3 * 86_400_000, change_24h_bps: -164 });
+  const figures = liveFigures(still, { window: "24h" });
+  assert.equal(windowHasTrades(still, figures, "24h"), null, "no clock: say nothing rather than measure from 1970");
+  const view = homeCoinView(still, figures, { column: "graduating", hot: false, nowMs: NOW });
+  assert.equal(view.change, null, "a curve that sat still all day shows no change, not SUI's −1.6%");
+  const traded = coin("h", { activity: undated, volume_usd: "0.00", last_trade_ms: NOW - 3_600_000, change_24h_bps: -164 });
+  assert.deepEqual(homeCoinView(traded, liveFigures(traded, { window: "24h" }), { column: "graduating", hot: false, nowMs: NOW }).change,
+    { text: "−1.6%", dir: "down" }, "a trade inside the day, dated by the screen's clock, still shows its move");
+});
