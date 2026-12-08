@@ -469,7 +469,10 @@ function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "dw"): bo
 
 /** Formats before `rowStats` know no flame on a coin. */
 function withoutFlame(frame: WireLaneFrame): WireLaneFrame {
-  return frame.add ? { ...frame, add: frame.add.map(({ f: _flame, ...coin }) => coin) } : frame;
+  return frame.add ? { ...frame, add: frame.add.map((coin) => {
+    const { f, ...older } = coin;
+    return f === undefined ? coin : older;
+  }) } : frame;
 }
 
 function withLaneStats(frame: WireLaneFrame, project: (stat: HomeLaneStat) => HomeLaneStat): WireLaneFrame {
