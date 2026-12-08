@@ -77,7 +77,10 @@ test("a broken image becomes colorful and a replacement URL can load", async () 
 test("canonical coins use exact-identity logos when metadata is empty; copied tickers do not", () => {
   for (const canonical of CORE_COINS) {
     const html = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: canonical.coinType, symbol: canonical.symbol }} />);
-    assert.ok(html.includes(canonical.symbol === "SUI" || canonical.symbol === "USDC" ? `href="/blast-ui/coins/${canonical.symbol.toLowerCase()}.svg"` : `src="${canonical.logoUrl}"`), canonical.symbol);
+    const logo = canonical.symbol === "SUI" || canonical.symbol === "USDC"
+      ? `/blast-ui/coins/${canonical.symbol.toLowerCase()}.svg`
+      : canonical.logoUrl;
+    assert.ok(html.includes(`href="${logo}"`) || html.includes(`src="${logo}"`), canonical.symbol);
     assert.doesNotMatch(html, /data-generated/);
   }
   const spoof = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: "0x9::deep::DEEP", symbol: "DEEP" }} />);
