@@ -177,6 +177,19 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   down = false;
   await noteLeaderboard([acct(4)], 2);
   assert.deepEqual(stored!.accountIds, [acct(3)], "the unpublished fresh set is published, not replaced");
+  // A republish never overwrites a set another process stored meanwhile.
+  const theirs: ProSet = { takenMs: 2, accountIds: [acct(6)] };
+  const race = { get: async () => null, put: async (set: ProSet, onlyIfAbsent?: boolean) => { if (!(onlyIfAbsent && stored)) stored = set; } };
+  resetProTraders(race);
+  stored = null;
+  await noteLeaderboard([acct(7)], 0);
+  stored = theirs;
+  await readProTraders(db, ["A"], PRO_SET_RECHECK_MS);
+  await noteLeaderboard([acct(8)], 1 + PRO_SET_RECHECK_MS);
+  assert.deepEqual(stored!.accountIds, [acct(6)], "the recovery write goes only into an empty key");
+  resetProTraders(flaky);
+  stored = null;
+  await noteLeaderboard([acct(3)], 0);
   // The store loses its key: the held fresh set goes back out on the next serve.
   stored = null;
   await readProTraders(db, ["A"], 2 + PRO_SET_RECHECK_MS);

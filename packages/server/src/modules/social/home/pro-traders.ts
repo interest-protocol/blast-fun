@@ -37,7 +37,11 @@ const proSetSchema = z.object({
 });
 
 /** Where the set is shared; `null` keeps it in this process only. */
-export type ProSetStore = Readonly<{ get(): Promise<ProSet | null>; put(set: ProSet): Promise<void> }> | null;
+export type ProSetStore = Readonly<{
+  get(): Promise<ProSet | null>;
+  /** With `onlyIfAbsent`, the write is dropped when another process has stored a set since. */
+  put(set: ProSet, onlyIfAbsent?: boolean): Promise<void>;
+}> | null;
 
 type ProState = {
   store: ProSetStore;
@@ -62,8 +66,8 @@ function redisStore(): ProSetStore {
       const parsed = proSetSchema.safeParse(JSON.parse(raw));
       return parsed.success ? parsed.data : null;
     },
-    async put(set) {
-      await redis.execute(["SET", key, JSON.stringify(set), "PX", String(PRO_SET_MAX_AGE_MS)]);
+    async put(set, onlyIfAbsent = false) {
+      await redis.execute(["SET", key, JSON.stringify(set), "PX", String(PRO_SET_MAX_AGE_MS), ...(onlyIfAbsent ? ["NX"] : [])]);
     },
   };
 }
@@ -117,7 +121,8 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
     const held = state();
     if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) {
       // The store had no set (it was down when this one was taken): publish it now.
-      if (!held.published && held.store) { await held.store.put(current); held.published = true; }
+      // Only into an empty key, so a set another process stored meanwhile is never overwritten.
+      if (!held.published && held.store) { await held.store.put(current, true); held.published = true; }
       return;
     }
     const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
