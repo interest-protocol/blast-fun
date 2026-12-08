@@ -493,8 +493,9 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const graduated = snapshot.lifecycle === "migrated";
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
-  // The best known price at once; after the viewer's own trade, only one that includes it.
-  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page));
+  // The best known price at once; after the viewer's own trade, only one that includes it. A trade
+  // newer than the page means the curve has left its opening price.
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, tick !== null));
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);

@@ -30,12 +30,19 @@ function PriceStat({ page, expected }: Readonly<{ page: CoinPage; expected?: Exp
   const checkpoint = (page.source.kind === "venue" ? page.venue : page.curve)?.provenance?.checkpoint ?? null;
   const fallbackPrice = price ?? (known ? <span className={styles.missing}>No price yet</span> : unavailable);
   const quoteDecimals = economics?.inputs.quoteDecimals ?? (identity.quoteDecimals === null ? null : BigInt(identity.quoteDecimals));
+  const traded = useTradedSince(page, expected !== undefined, checkpoint);
   const streamed = expected !== undefined && page.confirmed && page.source.poolKey !== null && economics && quoteDecimals !== null;
   return (
     <Stat term="Price">{streamed ? (
-      <StreamedPrice key={`${page.source.poolKey}:${expected?.deployment ?? ""}`} poolKey={page.source.poolKey!} expected={expected} checkpoint={checkpoint} opening={openingCurvePrice(page)} memeDecimals={Number(economics.inputs.memeDecimals)} quoteDecimals={Number(quoteDecimals)} quoteSymbol={identity.quoteSymbol} />
+      <StreamedPrice key={`${page.source.poolKey}:${expected?.deployment ?? ""}`} poolKey={page.source.poolKey!} expected={expected} checkpoint={checkpoint} opening={openingCurvePrice(page, traded)} memeDecimals={Number(economics.inputs.memeDecimals)} quoteDecimals={Number(quoteDecimals)} quoteSymbol={identity.quoteSymbol} />
     ) : fallbackPrice}</Stat>
   );
+}
+
+/** Whether the chart's stream has a trade newer than `checkpoint`: the curve has left its opening price. */
+function useTradedSince(page: CoinPage, follow: boolean, checkpoint: number | null): boolean {
+  const coin = sectionData(page.coin);
+  return newerThanRead(useTradeFigures(coin && follow ? coin.coinType : null), checkpoint) !== null;
 }
 
 /**

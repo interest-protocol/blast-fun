@@ -55,10 +55,10 @@ export function useChartPrice(poolKey: string | null, checkpoint: number | null 
   return read?.price != null ? read : null;
 }
 
-/** The indexed curve prices an untraded coin before the chart has a close. */
-export function openingCurvePrice(page: CoinPage): ChartPriceUpdate | undefined {
+/** The indexed curve prices an untraded coin before the chart has a close; `tradedSince`: a streamed trade is newer than the page. */
+export function openingCurvePrice(page: CoinPage, tradedSince = false): ChartPriceUpdate | undefined {
   const { curve, source } = page;
-  if (source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
+  if (tradedSince || source.kind !== "curve" || curve.state !== "available" || curve.data.stats.all.trades !== 0 ||
       curve.data.launch.lifecycle !== "live") return undefined;
   const price = curve.data.launch.economics.price;
   if (price === null) return undefined;
