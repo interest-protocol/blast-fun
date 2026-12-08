@@ -32,6 +32,9 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.activity",
   "chain_read_v1.blast_pnl_activity",
   "chain_read_v1.blast_pnl_period",
+  "chain_read_v1.blast_pnl_receipt_coverage",
+  "chain_read_v1.blast_pnl_receipt_movements",
+  "chain_read_v1.blast_pnl_receipt_settlements",
   "chain_read_v1.checkpoint_headers",
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
@@ -599,6 +602,33 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.wallet_balances OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.wallet_sync OWNER TO blast_indexer;
   GRANT SELECT ON chain_read_v1.wallet_balances, chain_read_v1.wallet_sync TO blast_web, blast_watcher, blast_social, blast_replica;
+  CREATE TABLE blast_infra_fixture.pnl_receipt_movements (
+    owner TEXT NOT NULL, coin_type TEXT NOT NULL, checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL,
+    counterparty TEXT, received NUMERIC NOT NULL, sent NUMERIC NOT NULL, custody_ambiguous BOOLEAN NOT NULL
+  );
+  CREATE TABLE blast_infra_fixture.pnl_receipt_coverage (
+    coin_type TEXT PRIMARY KEY, first_checkpoint BIGINT NOT NULL, through_checkpoint BIGINT NOT NULL
+  );
+  CREATE TABLE blast_infra_fixture.pnl_receipt_settlements (
+    checkpoint BIGINT NOT NULL, tx_slot BIGINT NOT NULL, event_slot BIGINT NOT NULL, part BIGINT NOT NULL,
+    quote_type TEXT NOT NULL, quote_amount NUMERIC NOT NULL, usd_value NUMERIC,
+    PRIMARY KEY (checkpoint, tx_slot, event_slot, part)
+  );
+  ALTER TABLE blast_infra_fixture.pnl_receipt_movements OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.pnl_receipt_coverage OWNER TO blast_indexer;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_coverage AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_coverage;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_movements AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_movements;
+  CREATE VIEW chain_read_v1.blast_pnl_receipt_settlements AS
+    SELECT * FROM blast_infra_fixture.pnl_receipt_settlements;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_coverage OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_movements OWNER TO blast_indexer;
+  ALTER TABLE blast_infra_fixture.pnl_receipt_settlements OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.blast_pnl_receipt_settlements OWNER TO blast_indexer;
+  GRANT SELECT ON chain_read_v1.blast_pnl_receipt_coverage,
+    chain_read_v1.blast_pnl_receipt_movements, chain_read_v1.blast_pnl_receipt_settlements
+    TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.coin_balances AS
   SELECT coin_type, owner, balance, updated_checkpoint FROM blast_infra_fixture.coin_balances;
   CREATE VIEW chain_read_v1.coin_holder_history AS

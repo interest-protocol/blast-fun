@@ -4,8 +4,9 @@ import test from "node:test";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { lifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { lifetimePnl, lifetimePnlWithSales } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
+import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "@blast/server/modules/social/portfolio/pnl-balance-ledger.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 
 const NOW = 1_800_000_000_000;
@@ -76,6 +77,123 @@ test("PnL since launch keeps closed assets and averages partial sells, profits a
   assert.equal(closed.assets[0].basis_usd, "0.00");
   assert.equal(closed.assets[0].icon_url, metadata[0].icon_url, "closed assets retain their coin icon without a wallet holding");
   assert.deepEqual(validator.validate("pnl-response", closed).errors, []);
+});
+
+test("sending the original inventory out and receiving replacement coins cannot inherit its cost", () => {
+  const result = pnl([
+    row("trade_buy", "100", "100"),
+    row("pnl_transfer_out", "100", null),
+    row("pnl_transfer_in", "100", null),
+    row("trade_sell", "100", "200"),
+  ], "0");
+  assert.deepEqual(result.totals, { realized_usd: null, unrealized_usd: "0.00", total_usd: null });
+});
+
+test("an external send removes average basis without realizing profit", () => {
+  const result = pnl([
+    row("trade_buy", "100", "100"),
+    row("trade_buy", "100", "300"),
+    row("pnl_transfer_out", "150", null),
+    row("trade_sell", "50", "125"),
+  ], "0");
+  assert.deepEqual(result.totals, { realized_usd: "25.00", unrealized_usd: "0.00", total_usd: "25.00" });
+});
+
+function receipt(txSlot: string, delta: string, checkpoint = "5"): PnlBalanceChange {
+  return {
+    asset_id: SALE, checkpoint, tx_slot: txSlot, received: delta.startsWith("-") ? "0" : delta,
+    sent: delta.startsWith("-") ? delta.slice(1) : "0", counterparty: null, custody_ambiguous: false,
+  };
+}
+
+test("transaction order protects sale PnL when an account sends and receives in the same checkpoint", () => {
+  const uncoveredAssets = new Set<string>();
+  const activity = [
+    { ...row("trade_buy", "100", "100"), checkpoint: "5", tx_slot: "1" },
+    { ...row("trade_sell", "100", "200", { activity_id: "exit" }), checkpoint: "5", tx_slot: "10" },
+  ];
+  const rows = mergePnlBalances(activity, [
+    receipt("4", "100", "5"),
+    receipt("2", "-100", "5"),
+    receipt("1", "100", "5"),
+    receipt("10", "-100", "5"),
+  ], uncoveredAssets, new Set());
+  const result = lifetimePnlWithSales({ rows, truncated: false, uncoveredAssets }, wallet("0"), metadata, NOW);
+  assert.deepEqual(result.sales, [{ activity_id: "exit", realized_usd: null }]);
+  assert.deepEqual(result.account.totals, { realized_usd: null, unrealized_usd: "0.00", total_usd: null });
+  const legacy = lifetimePnlWithSales({ rows: activity, truncated: false }, wallet("0"), metadata, NOW);
+  assert.deepEqual(legacy.sales, [{ activity_id: "exit", realized_usd: null }]);
+});
+
+test("sales after a linked-wallet transfer add up exactly to realized PnL across re-entry and sub-cent fills", () => {
+  const execution = (id: string, txSlot: string, kind: "trade_buy" | "trade_sell", atoms: string, value: string): PnlActivity =>
+    ({ ...row(kind, atoms, value, { activity_id: id, actor: kind === "trade_buy" ? "wallet-a" : "wallet-b" }), checkpoint: "5", tx_slot: txSlot });
+  const activity = [
+    execution("entry", "1", "trade_buy", "100", "100"),
+    execution("partial", "3", "trade_sell", "40", "60"),
+    execution("exit", "4", "trade_sell", "60", "90"),
+    execution("entry-2", "5", "trade_buy", "2", "2"),
+    execution("tiny-1", "6", "trade_sell", "1", "1.005"),
+    execution("tiny-2", "7", "trade_sell", "1", "1.005"),
+    execution("entry-3", "8", "trade_buy", "50", "100"),
+  ];
+  const uncoveredAssets = new Set<string>();
+  const rows = mergePnlBalances(activity, [
+    receipt("1", "100"), { ...receipt("2", "-100"), counterparty: "wallet-b" },
+    { ...receipt("2", "100"), counterparty: "wallet-a" }, receipt("3", "-40"), receipt("4", "-60"),
+    receipt("5", "2"), receipt("6", "-1"), receipt("7", "-1"), receipt("8", "50"),
+  ], uncoveredAssets, new Set(["wallet-a", "wallet-b"]));
+  const result = lifetimePnlWithSales({ rows, truncated: false, uncoveredAssets }, wallet("50", "2.4"), metadata, NOW);
+  assert.deepEqual(result.sales, [
+    { activity_id: "partial", realized_usd: "20.00" },
+    { activity_id: "exit", realized_usd: "30.00" },
+    { activity_id: "tiny-1", realized_usd: "0.01" },
+    { activity_id: "tiny-2", realized_usd: "0.00" },
+  ]);
+  assert.deepEqual(result.account.totals, { realized_usd: "50.01", unrealized_usd: "20.00", total_usd: "70.01" });
+});
+
+test("a sale alongside an unordered transfer is unknown and a later clean entry regains sale basis", () => {
+  const uncoveredAssets = new Set<string>();
+  const activity = [
+    { ...row("trade_buy", "100", "100"), checkpoint: "1", tx_slot: "1" },
+    { ...row("trade_sell", "60", "120", { activity_id: "mixed" }), checkpoint: "2", tx_slot: "1" },
+    { ...row("trade_buy", "10", "10"), checkpoint: "3", tx_slot: "1" },
+    { ...row("trade_sell", "10", "15", { activity_id: "clean" }), checkpoint: "4", tx_slot: "1" },
+  ];
+  const rows = mergePnlBalances(activity, [
+    receipt("1", "100", "1"),
+    receipt("1", "-100", "2"),
+    receipt("1", "10", "3"),
+    receipt("1", "-10", "4"),
+  ], uncoveredAssets, new Set());
+  const result = lifetimePnlWithSales({ rows, truncated: false, uncoveredAssets }, wallet("0"), metadata, NOW);
+  assert.deepEqual(result.sales, [
+    { activity_id: "mixed", realized_usd: null },
+    { activity_id: "clean", realized_usd: "5.00" },
+  ]);
+  assert.deepEqual(result.account.totals, { realized_usd: null, unrealized_usd: "0.00", total_usd: null });
+});
+
+test("ambiguous zero-net custody invalidates the later sale and preserves the earlier result", () => {
+  const execution = (tx_slot: string, kind: CostBasisRow["kind"], atoms: string, usd: string | null, activity_id?: string) =>
+    ({ ...row(kind, atoms, usd, { activity_id }), checkpoint: "5", tx_slot });
+  const activity = [
+    execution("1", "trade_buy", "100", "100"),
+    execution("2", "trade_sell", "40", "60", "before"),
+    execution("4", "trade_sell", "60", "90", "after"),
+    { ...execution("5", "trade_unresolved", "0", null), presale_id: OTHER, accounting_complete: false },
+  ];
+  const uncoveredAssets = new Set<string>();
+  const rows = mergePnlBalances(activity, [
+    receipt("1", "100"), receipt("2", "-40"), { ...receipt("3", "0"), custody_ambiguous: true }, receipt("4", "-60"),
+  ], uncoveredAssets, new Set());
+  const result = lifetimePnlWithSales({ rows, truncated: false, uncoveredAssets }, wallet("0"), metadata, NOW);
+  assert.deepEqual(result.sales, [
+    { activity_id: "before", realized_usd: "20.00" },
+    { activity_id: "after", realized_usd: null },
+  ]);
+  assert.deepEqual(result.account.totals, { realized_usd: null, unrealized_usd: null, total_usd: null });
 });
 
 test("all indexed buys and sells of Blast coins contribute cost and proceeds regardless of venue", () => {

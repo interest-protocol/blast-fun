@@ -1074,6 +1074,72 @@ test("launch readiness and the checkpoint boundary exclude prelaunch profit from
   });
 });
 
+test("the transfer accounting candidate reconciles sales and rejects inherited cost for replacement receipts", { skip }, async () => {
+  await withFixture(async ({ admin, url }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE owner = $1", [W.nova]);
+    const checkpoint = 39_000;
+    const buy = { ...tradeRow("buy", TRADED, "100000000000", "100"), checkpoint, tx_slot: 1 };
+    const partial = { ...tradeRow("sell", TRADED, "40000000000", "60"), checkpoint, tx_slot: 10 };
+    const exit = { ...tradeRow("sell", TRADED, "60000000000", "90"), checkpoint, tx_slot: 11 };
+    await seedChainRead(admin, { activity: [buy, partial, exit] });
+    await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint = $2 WHERE owner = $1", [W.nova, checkpoint]);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1,$2,$2)`, [coinOf(TRADED), checkpoint]);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements
+      VALUES ($1,$2,$3,1,NULL,100000000000,0,false), ($1,$2,$3,10,NULL,0,40000000000,false),
+        ($1,$2,$3,11,NULL,0,60000000000,false)`, [W.nova, coinOf(TRADED), checkpoint]);
+
+    const pool = createRuntimePool(urlAs(url, "blast_web"), POOL, "transfer-pnl");
+    try {
+      const db = autocommitReader(pool, "social");
+      const { readWalletHoldings } = await import("@blast/server/modules/social/portfolio/wallet-holdings.ts");
+      const { readTransferAwarePnlLedger } = await import("@blast/server/modules/social/portfolio/pnl-ledger.ts");
+      const { lifetimePnlWithSales, pnlAssetIds, readPnlAssets } = await import("@blast/server/modules/social/portfolio/pnl.ts");
+      const wallets = [W.nova];
+      const snapshot = await readWalletHoldings(db, wallets);
+      assert.equal(snapshot.sync.checkpoint, String(checkpoint));
+      const replay = async () => {
+        const ledger = await readTransferAwarePnlLedger(db, wallets, snapshot);
+        return lifetimePnlWithSales(ledger, snapshot, await readPnlAssets(db, pnlAssetIds(ledger)), NOW);
+      };
+      const unsupported = await replay();
+      assert.deepEqual(unsupported.sales.map(sale => sale.realized_usd), [null, null]);
+      assert.equal(unsupported.account.totals.realized_usd, null);
+
+      await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_settlements
+        SELECT checkpoint, tx_slot, event_slot, part, $2, quote_amount, usd_value
+        FROM blast_infra_fixture.activity WHERE checkpoint = $1`, [checkpoint, USDC]);
+      const verified = await replay();
+      assert.deepEqual(verified.sales.map(sale => sale.realized_usd), ["20.00", "30.00"]);
+      assert.deepEqual(verified.account.totals, { realized_usd: "50.00", unrealized_usd: "0.00", total_usd: "50.00" });
+
+      await admin.query(`UPDATE blast_infra_fixture.pnl_receipt_settlements
+        SET quote_amount = 59700000, usd_value = 59.70 WHERE tx_slot = 10`);
+      const settled = await replay();
+      assert.deepEqual(settled.sales.map(sale => sale.realized_usd), ["19.70", "30.00"]);
+      assert.equal(settled.account.totals.realized_usd, "49.70");
+
+      await admin.query(`UPDATE blast_infra_fixture.pnl_receipt_settlements SET usd_value = NULL WHERE tx_slot = 10`);
+      const unpriced = await replay();
+      assert.deepEqual(unpriced.sales.map(sale => sale.realized_usd), [null, "30.00"]);
+      assert.equal(unpriced.account.totals.realized_usd, null);
+
+      await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET first_checkpoint = $1, through_checkpoint = $1", [checkpoint + 1]);
+      assert.deepEqual((await replay()).sales.map(sale => sale.realized_usd), [null, null]);
+      await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET first_checkpoint = $1, through_checkpoint = $1", [checkpoint]);
+
+      await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements
+        VALUES ($1,$2,$3,2,$4,0,100000000000,false), ($1,$2,$3,2,$5,100000000000,0,false)`, [W.nova, coinOf(TRADED), checkpoint, W.kai, W.mallory]);
+      const replaced = await replay();
+      assert.deepEqual(replaced.sales.map(sale => sale.realized_usd), [null, null]);
+      assert.deepEqual(replaced.account.totals, { realized_usd: null, unrealized_usd: "0.00", total_usd: null });
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
 test("curve coin PnL includes pre- and post-graduation trades, with the original launch identity", { skip }, async () => {
   await withFixture(async ({ admin, getPnl, url }) => {
     await seedBasis(admin);

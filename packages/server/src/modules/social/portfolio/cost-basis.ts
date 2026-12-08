@@ -46,7 +46,9 @@ import { atomsToUsd, isFreshPrice, type PortfolioPrice } from "@blast/core/modul
 
 /** The activity kinds the basis reads, in the order the log can hold them. */
 export const COST_BASIS_KINDS = ["presale_commit", "presale_claim", "trade_buy", "trade_sell", "trade_unresolved"] as const;
-export type CostBasisKind = (typeof COST_BASIS_KINDS)[number] | "pnl_opening_balance" | "pnl_opening_commitment";
+export type CostBasisKind = (typeof COST_BASIS_KINDS)[number]
+  | "pnl_opening_balance" | "pnl_opening_commitment"
+  | "pnl_transfer_in" | "pnl_transfer_out" | "pnl_unordered_balance";
 
 /**
  * The most activity rows read per wallet (the oldest first). A wallet with
@@ -60,6 +62,9 @@ export const COST_BASIS_ROWS_PER_WALLET = 10_000;
 export type CostBasisRow = Readonly<{
   /** False when indexed transaction flows cannot be ordered exactly. */
   accounting_complete?: boolean;
+  /** The order of a sale relative to custody is unproved, but the ending balance is known. */
+  pnl_cost_unknown?: boolean;
+  activity_id?: string;
   kind: CostBasisKind;
   presale_id: string;
   actor: string;
@@ -70,7 +75,13 @@ export type CostBasisRow = Readonly<{
 }>;
 
 /** The account's rows in chain order, and whether some wallet had more than the read takes. */
-export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean }>;
+export type CostBasisLedger = Readonly<{
+  rows: readonly CostBasisRow[];
+  truncated: boolean;
+  /** Missing custody evidence for these assets. Legacy presale-only callers omit this field. */
+  uncoveredAssets?: ReadonlySet<string>;
+  heldAssets?: readonly string[];
+}>;
 
 /**
  * Each wallet's oldest rows of the four kinds, in chain order: a backward
@@ -230,7 +241,10 @@ type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
  * the account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
-export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
+export function costBasisBook(
+  ledger: CostBasisLedger,
+  onSale?: (row: CostBasisRow, profit: bigint | null) => void,
+): CostBasisBook {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
   const commitments = new Map<string, Commitments>();
@@ -243,6 +257,15 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     state.tracked += atoms;
     if (usd === null) state.unknown = true;
     else state.basis += usd;
+  };
+  const dispose = (state: MutableCoin, atoms: bigint): bigint => {
+    const remaining = state.tracked > atoms ? state.tracked - atoms : 0n;
+    const kept = remaining === 0n ? 0n : mulDiv(state.basis, remaining, state.tracked);
+    const cost = state.basis - kept;
+    state.basis = kept;
+    state.tracked = remaining;
+    if (remaining === 0n) state.unknown = false;
+    return cost;
   };
 
   // A wallet's commitments to a presale, which its claim prices.
@@ -270,31 +293,27 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     if (sold === null || sold === 0n) return;
     const state = coin(row.presale_id);
     const proceeds = usdOf(row.usd_value);
-    if (state.tracked === 0n) {
-      // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
-      state.realised = null;
-      return;
-    }
-    const held = state.tracked;
-    const unknownBefore = state.unknown;
-    let cost: bigint;
-    if (sold >= held) {
-      // Everything the ledger accounts for is gone; nothing of unknown cost is left in it.
-      cost = state.basis;
-      state.basis = 0n;
-      state.tracked = 0n;
-      state.unknown = false;
-    } else {
-      const kept = mulDiv(state.basis, held - sold, held);
-      cost = state.basis - kept;
-      state.basis = kept;
-      state.tracked = held - sold;
-    }
-    // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
-    state.realised = state.realised === null || proceeds === null || unknownBefore || sold > held
-      ? null
-      : state.realised + proceeds - cost;
+    const knownCost = !state.unknown && sold <= state.tracked && row.accounting_complete !== false && !row.pnl_cost_unknown;
+    const cost = dispose(state, sold);
+    const profit = knownCost && proceeds !== null ? proceeds - cost : null;
+    state.realised = state.realised === null || profit === null ? null : state.realised + profit;
+    onSale?.(row, profit);
     return;
+  };
+
+  const acquireTokens = (row: CostBasisRow) => {
+    const tokens = atomsOf(row.coin_amount) ?? 0n;
+    if (tokens > 0n) acquire(coin(row.presale_id), tokens, row.kind === "trade_buy" ? usdOf(row.usd_value) : null);
+  };
+
+  const recordCommitment = (row: CostBasisRow) => {
+    const key = walletKey(row);
+    const commit = commitments.get(key) ?? { quote: 0n, usd: 0n, unpriced: false };
+    const usd = usdOf(row.usd_value);
+    commit.quote += atomsOf(row.quote_amount) ?? 0n;
+    if (usd === null) commit.unpriced = true;
+    else commit.usd += usd;
+    commitments.set(key, commit);
   };
 
   for (const row of ledger.rows) {
@@ -304,10 +323,24 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         commitments.set(walletKey(row), { quote: 0n, usd: 0n, unpriced: true });
         break;
       }
-      case "pnl_opening_balance": {
-        // Quantity held before launch, with no prelaunch acquisition cost or profit imported.
+      case "pnl_opening_balance":
+      case "trade_buy":
+      case "pnl_transfer_in": {
+        acquireTokens(row);
+        break;
+      }
+      case "pnl_transfer_out": {
         const tokens = atomsOf(row.coin_amount);
-        if (tokens !== null && tokens > 0n) acquire(coin(row.presale_id), tokens, null);
+        if (tokens !== null && tokens > 0n) dispose(coin(row.presale_id), tokens);
+        break;
+      }
+      case "pnl_unordered_balance": {
+        // The final quantity is known. The order of the custody movement
+        // and execution can change which acquisition is still held.
+        const state = coin(row.presale_id);
+        state.tracked = atomsOf(row.coin_amount) ?? 0n;
+        state.basis = 0n;
+        state.unknown = state.tracked !== 0n;
         break;
       }
       case "trade_unresolved": {
@@ -317,23 +350,11 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         break;
       }
       case "presale_commit": {
-        const key = walletKey(row);
-        const commit = commitments.get(key) ?? { quote: 0n, usd: 0n, unpriced: false };
-        const usd = usdOf(row.usd_value);
-        commit.quote += atomsOf(row.quote_amount) ?? 0n;
-        if (usd === null) commit.unpriced = true;
-        else commit.usd += usd;
-        commitments.set(key, commit);
+        recordCommitment(row);
         break;
       }
       case "presale_claim": {
         claimTokens(row);
-        break;
-      }
-      case "trade_buy": {
-        const tokens = atomsOf(row.coin_amount);
-        if (tokens === null || tokens === 0n) break;
-        acquire(coin(row.presale_id), tokens, usdOf(row.usd_value));
         break;
       }
       case "trade_sell": {
