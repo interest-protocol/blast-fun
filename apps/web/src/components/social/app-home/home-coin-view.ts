@@ -98,19 +98,33 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && dexCountInside(selectedDex, figures.volume.window, start)) return true;
-  // A day read's count over the last hour (Trending's hour column beside the day).
-  const hour = row.dex_swaps_1h;
-  if (window === "1h" && hour && (hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
+  const hour = window === "1h" ? hourCountVerdict(row, start, end) : null;
+  if (hour !== null) return hour;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
   return noTradesVerdict(row, figures, window);
 }
 
+/**
+ * A day read's count over the last hour (Trending's hour column beside the day): a positive count proves
+ * the hour; a fresh zero on a DEX market says nobody swapped in it (its curve's last trade is checked first).
+ */
+function hourCountVerdict(row: AppHomeCoin, start: number, end: number): boolean | null {
+  const hour = row.dex_swaps_1h;
+  if (!hour) return null;
+  if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
+  return hour.count === 0 && isDexMarket(row) && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
+}
+
+function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle">): boolean {
+  return isMigratorVenue(row.venue) || row.lifecycle === "migrated";
+}
+
 /** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
 function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): false | null {
   const { activity } = row;
-  const dexMarket = isMigratorVenue(row.venue) || row.lifecycle === "migrated";
+  const dexMarket = isDexMarket(row);
   if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
   const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= WINDOW_MS[window];
   return fullPoolWindow ? false : null;
