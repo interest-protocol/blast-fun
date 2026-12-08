@@ -331,6 +331,7 @@ function useHeldWrap(fit: boolean, value: ReactNode) {
       if (box.height > 0 && coin.getBoundingClientRect().top >= box.bottom - 1) setWrapped(true);
     };
     measure();
+    if (typeof ResizeObserver === "undefined") return;
     // The panel narrowing (a resize, a rotation) can wrap the same quote too.
     const resized = new ResizeObserver(measure);
     resized.observe(row);
