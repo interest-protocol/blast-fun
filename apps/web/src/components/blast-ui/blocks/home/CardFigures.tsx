@@ -6,12 +6,11 @@ import type { ReactNode } from "react";
 import { Delta, RollText } from "../../kit/Delta.tsx";
 import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import type { SparkTrend } from "../../kit/sparkline-data.ts";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
-import { CoinActivity, hasVolume, type CoinActivityView } from "./CoinActivity.tsx";
+import { CoinActivity, type CoinActivityView } from "./CoinActivity.tsx";
+import { shownChange } from "./card-figures.ts";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import type { QuickSellControl } from "./portfolio/PortfolioSell.tsx";
 import styles from "./CardFigures.module.css";
 
 /**
@@ -22,40 +21,13 @@ import styles from "./CardFigures.module.css";
  */
 
 /** "24 hours" → "24h", "5 minutes" → "5m": the change's window beside its figure. */
-export function shortPeriod(period: string | undefined): string {
+function shortPeriod(period: string | undefined): string {
   return (period ?? "24 hours").replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
-}
-
-/** A change worth showing: known and not flat. */
-export function shownChange<T extends Readonly<{ dir: "up" | "down" | "flat" }>>(change: T | null): T | null {
-  return change && change.dir !== "flat" ? change : null;
-}
-
-/** The price line's colour: the change shown beside it leads; with none, the line decides. */
-export function changeTrend(change: Readonly<{ dir: "up" | "down" | "flat" }> | null): SparkTrend | undefined {
-  const moved = shownChange(change);
-  return moved ? (moved.dir === "down" ? "down" : "up") : undefined;
-}
-
-/** A volume worth saying: read, and above zero. */
-export function shownVolume(activity: CoinActivityView | undefined): CoinActivityView["volume"] | null {
-  return activity && hasVolume(activity.volume) ? activity.volume : null;
 }
 
 /** The activity under the headline: every figure the coin has, with an empty volume left out. */
 export function CardActivity({ activity }: Readonly<{ activity?: CoinActivityView }>) {
   return <span className={styles.activity}><CoinActivity activity={activity} hideEmpty /></span>;
-}
-
-/**
- * Sell shows to holders only: a wallet that holds the coin, or a sale under way. A holder whose
- * Sell cannot run right now (trading paused, the payout is this coin) keeps it, disabled with its
- * reason. Without `held`, a ready control counts as held.
- */
-export function holderSell(control: QuickSellControl | undefined): QuickSellControl | undefined {
-  if (!control) return undefined;
-  const held = control.held ?? !control.disabled;
-  return held || control.busy ? control : undefined;
 }
 
 /** The thin bar under a bonding coin's picture: the pink heat ramp, gold from 90%. */

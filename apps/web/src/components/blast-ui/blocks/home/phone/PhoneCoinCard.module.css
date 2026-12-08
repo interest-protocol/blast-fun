@@ -146,4 +146,6 @@
   :global([data-blast-ui]) .actions > .buy { min-width: 44px; height: 44px; }
   :global([data-blast-ui]) .actions > .buy > span { height: 36px; }
   .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
+  /* PortfolioSell hides a disabled card Sell on touch; drop its wrapper too, so the bolt keeps the corner. */
+  .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }

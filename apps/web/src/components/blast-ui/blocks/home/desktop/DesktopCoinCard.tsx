@@ -13,7 +13,8 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
-import { CardActivity, CardBonding, CardHeadline, changeTrend, CardSub, holderSell, shownChange, shownVolume } from "../CardFigures.tsx";
+import { CardActivity, CardBonding, CardHeadline, CardSub } from "../CardFigures.tsx";
+import { changeTrend, holderSell, shownChange, shownVolume } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
@@ -152,7 +153,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 export type CreatorTone = "violet" | "cyan" | "gold" | "pink";
 const CREATOR_TONES: readonly CreatorTone[] = ["violet", "cyan", "gold", "pink"];
 
-export function creatorTone(name: string): CreatorTone {
+function creatorTone(name: string): CreatorTone {
   let hash = 7;
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return CREATOR_TONES[(Math.imul(hash, 2654435761) >>> 0) % CREATOR_TONES.length]!;

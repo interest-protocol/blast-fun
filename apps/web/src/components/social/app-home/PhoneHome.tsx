@@ -54,6 +54,8 @@ import { ListEnd } from "./ListEnd";
 import {
   filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort,
   type RowBuy,
+  gridHoldings,
+  gridSell,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
@@ -123,8 +125,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
-    // The grid cards' Sell needs the held coins: the full holdings read, as desktop Home loads it.
-    rowTrades: trading && home.tab === "launches" && home.view === "grid",
+    rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory } as const;
@@ -322,10 +323,6 @@ type RowContext = Readonly<{
 }>;
 
 /** Quick Sell trades on the curve or a pool; other routes (a presale) have nothing to sell into. */
-function sellable(buy: RowBuy | null): boolean {
-  return buy?.route === "curve" || buy?.route === "swap";
-}
-
 /** One coin as a list row or a grid card, from the read and its live figures. */
 function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
@@ -404,7 +401,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figuresOf(row), hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view,
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            quickSell: home.view === "grid" && sellable(buy) ? quickSell(row.coin_type) : undefined,
+            quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
           })}</div>;
         })}

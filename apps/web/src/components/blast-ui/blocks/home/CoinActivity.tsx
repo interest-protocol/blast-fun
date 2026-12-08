@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
+
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
+import { hasVolume } from "./card-figures.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
@@ -18,11 +21,6 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
   </span>;
 }
 
-/** A volume read above zero: "$0" and a missing read are both empty. */
-export function hasVolume(volume: CoinActivityView["volume"] | undefined): boolean {
-  return Boolean(volume?.text && /[1-9]/.test(volume.text));
-}
-
 /**
  * The coin's activity figures. `hideEmpty` (the grid's picture card) leaves out a volume that is
  * missing or zero instead of drawing "Vol 24h —"; every figure with a value still shows.
@@ -30,32 +28,23 @@ export function hasVolume(volume: CoinActivityView["volume"] | undefined): boole
 export function CoinActivity({ activity, holderChange, hideEmpty = false }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange; hideEmpty?: boolean }>) {
   if (!activity && !holderChange) return null;
   const volume = activity && (!hideEmpty || hasVolume(activity.volume)) ? activity.volume : null;
+  const window = activity?.volume.window;
   return <span className={styles.activity}>
     <HolderChange change={holderChange} />
-    {activity ? <>
-      {volume ? <>
-        <span aria-hidden="true" className="num" title={volume.label}>
-          Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
-        </span>
-        <span className="vh">{volume.label}</span>
-      </> : null}
-      {activity.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-      {activity.dexSwaps ? <>
-        <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
-          <LiveRollText key={`dex-${activity.volume.window}`} text={activity.dexSwaps.text} /> DEX
-        </span>
-        <span className="vh">{activity.dexSwaps.label}</span>
-      </> : null}
-      {activity.tradeSides ? <>
-        <span aria-hidden="true" className="num" title={activity.tradeSides.label}>
-          <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tradeSides.sells} /> sells
-        </span>
-        <span className="vh">{activity.tradeSides.label}</span>
-      </> : null}
-      {activity.liquidity ? <>
-        <span aria-hidden="true" className="num" title={activity.liquidity.label}>Liq {activity.liquidity.text}</span>
-        <span className="vh">{activity.liquidity.label}</span>
-      </> : null}
-    </> : null}
+    {volume ? <Figure label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Figure> : null}
+    {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
+    {activity?.dexSwaps ? <Figure label={activity.dexSwaps.label}><LiveRollText key={`dex-${window}`} text={activity.dexSwaps.text} /> DEX</Figure> : null}
+    {activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
+      <LiveRollText key={`buys-${window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${window}`} text={activity.tradeSides.sells} /> sells
+    </Figure> : null}
+    {activity?.liquidity ? <Figure label={activity.liquidity.label}>Liq {activity.liquidity.text}</Figure> : null}
   </span>;
+}
+
+/** One figure: drawn for the eye, with its spoken sentence beside it. */
+function Figure({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
+  return <>
+    <span aria-hidden="true" className="num" title={label}>{children}</span>
+    <span className="vh">{label}</span>
+  </>;
 }

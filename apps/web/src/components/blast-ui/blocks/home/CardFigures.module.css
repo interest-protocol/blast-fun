@@ -22,19 +22,19 @@
   inline-size: 100%;
   block-size: .1875rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: 1rem;
   overflow: hidden;
   background: var(--c-track, #2C2C33);
 }
 
 .track::-webkit-progress-bar { background: var(--c-track, #2C2C33); }
-.track::-webkit-progress-value { background: var(--ring, #98989F); border-radius: 999px; transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
-.track::-moz-progress-bar { background: var(--ring, #98989F); border-radius: 999px; }
+.track::-webkit-progress-value { background: var(--ring, #98989F); border-radius: 1rem; transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
+.track::-moz-progress-bar { background: var(--ring, #98989F); border-radius: 1rem; }
 
 /* From 90% the bar turns gold: the graduation colour (trader-arcade LIVE-3). */
 .bonding[data-gold] { color: var(--c-warn, #F4C063); }
-.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 6px rgba(255, 200, 80, .55); }
-.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 6px rgba(255, 200, 80, .55); }
+.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 .375rem rgba(255, 200, 80, .55); }
+.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); box-shadow: 0 0 .375rem rgba(255, 200, 80, .55); }
 
 @media (prefers-reduced-motion: reduce) {
   .track::-webkit-progress-value { transition: none; }
