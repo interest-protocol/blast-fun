@@ -169,9 +169,10 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTER;
   const fields = TAB_FILTER_FIELDS[tab];
   const raw = value as Record<string, unknown>;
+  const allowed = new Set(fields.ranges);
   const rangesRaw = typeof raw.ranges === "object" && raw.ranges !== null ? raw.ranges as Record<string, unknown> : {};
   const ranges = Object.fromEntries(Object.entries(rangesRaw).flatMap(([id, ends]) => {
-    if (!fields.ranges.includes(id) || typeof ends !== "object" || ends === null) return [];
+    if (!allowed.has(id) || typeof ends !== "object" || ends === null) return [];
     const kept = Object.entries(ends as Record<string, unknown>)
       .filter((end): end is ["min" | "max", string] => (end[0] === "min" || end[0] === "max") && typeof end[1] === "string" && capNumber(end[1]) !== null)
       .map(([end, text]) => [end, text.trim()]);

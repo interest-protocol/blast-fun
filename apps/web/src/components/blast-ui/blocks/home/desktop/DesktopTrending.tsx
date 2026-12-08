@@ -15,6 +15,7 @@ import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { RankMotion } from "../RankMotion.tsx";
+import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { useRankHold } from "../use-rank-hold.ts";
 import { RecentVolume } from "../CoinActivity.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -82,18 +83,6 @@ export type DesktopTrendingProps = Readonly<{
 
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
-/** What the table's shape depends on: its row count and its optional columns. */
-export type TrendingWait = Readonly<{ rows: number; liquidity: boolean; holders: boolean; buy: boolean }>;
-
-/** The table's shape for these rows: which optional columns it shows. */
-export function trendingShape(rows: readonly DesktopTrendingRow[], liquidity: boolean): TrendingWait {
-  return {
-    rows: rows.length,
-    liquidity: liquidity && rows.some((row) => row.liquidity != null),
-    holders: rows.some((row) => row.holders !== null),
-    buy: rows.some((row) => row.quickBuy !== null),
-  };
-}
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);

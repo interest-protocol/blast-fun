@@ -35,11 +35,6 @@ export type TabsRowStart = Readonly<{
 export function TabsRowExample(start: TabsRowStart) {
   const [tab, setTab] = useState<DesktopHomeTab>(start.tab ?? "launches");
   const [view, setView] = useState<DesktopView>(start.view ?? "list");
-  const [ranges, setRanges] = useState<DesktopRangeValues>(start.ranges ?? {});
-  const [verifiedOnly, setVerifiedOnly] = useState(start.verifiedOnly ?? false);
-  const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
-  const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
-  const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
   const [orderOpen, setOrderOpen] = useState(start.orderOpen ?? false);
   // The key stays with its position, so order and keys change as one state.
   const [{ order, keys }, setArrangement] = useState(() => {
@@ -55,20 +50,7 @@ export function TabsRowExample(start: TabsRowStart) {
       <DesktopTabs keys={keys} tab={tab} tabs={order} unread={start.unread} view={tab === "launches" || trending ? view : null} viewKey="G"
         onTab={setTab} onView={setView}
         search={<DesktopSearch hotkey="/" onOpenChange={setSearchOpen} onQueryChange={setQuery} open={searchOpen} query={query} />}
-        // Launches as a grid reaches the chosen lane's own filters from the same slot; as a list, each lane has its own.
-        filters={tab === "launches" && view === "grid" ? (
-          <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />
-        ) : tab !== "trending" && tab !== "following" ? null : (
-          <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : []} values={ranges}
-            sort={trending ? { options: TRENDING_SORTS, value: sort, onChange: setSort } : undefined}
-            verifiedOnly={trending ? undefined : verifiedOnly} onVerifiedOnlyChange={setVerifiedOnly}
-            onRangeChange={(id, end, text) => setRanges((now) => ({ ...now, [id]: { ...now[id], [end]: text } }))}
-            onReset={() => {
-              setRanges({});
-              setVerifiedOnly(false);
-              if (trending) setSort("trending");
-            }} />
-        )}
+        filters={<TabsRowFilters start={start} tab={tab} view={view} />}
         order={{
           changed,
           open: orderOpen,
@@ -86,6 +68,33 @@ export function TabsRowExample(start: TabsRowStart) {
         }} />
     </div>
   );
+}
+
+/**
+ * The tabs row's Filters slot, as the screen fills it: Launches as a grid gets the chosen lane's
+ * own filters; Trending and Following get theirs; anything else leaves the slot empty.
+ */
+function TabsRowFilters({ start, tab, view }: Readonly<{ start: TabsRowStart; tab: DesktopHomeTab; view: DesktopView }>) {
+  const [ranges, setRanges] = useState<DesktopRangeValues>(start.ranges ?? {});
+  const [verifiedOnly, setVerifiedOnly] = useState(start.verifiedOnly ?? false);
+  const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
+  const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
+  const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
+  if (tab === "launches" && view === "grid") {
+    return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
+  }
+  if (tab !== "trending" && tab !== "following") return null;
+  const trending = tab === "trending";
+  const reset = () => {
+    setRanges({});
+    setVerifiedOnly(false);
+    if (trending) setSort("trending");
+  };
+  return <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : []} values={ranges}
+    sort={trending ? { options: TRENDING_SORTS, value: sort, onChange: setSort } : undefined}
+    verifiedOnly={trending ? undefined : verifiedOnly} onVerifiedOnlyChange={setVerifiedOnly}
+    onRangeChange={(id, end, text) => setRanges((now) => ({ ...now, [id]: { ...now[id], [end]: text } }))}
+    onReset={reset} />;
 }
 
 /** Trending's sort on a button of its own, open. */

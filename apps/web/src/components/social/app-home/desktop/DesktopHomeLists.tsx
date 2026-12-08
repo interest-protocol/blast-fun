@@ -18,7 +18,8 @@ import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
-import { DesktopTrending, trendingShape, type TrendingColumn, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
+import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
@@ -333,9 +334,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
-  const kept = entries.filter((row) => "activity" in row
-    ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true)
-    : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false));
+  const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
   // Gainers ranks by the move the change column shows: a coin with no move in this window (its
   // figure is the 24 h fallback, or it did not trade) sorts last, never above the "—" it reads.
   const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window) : null);
@@ -362,11 +361,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
       quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
     };
   });
-  // The table's shape as the reader last saw it: a new sort or timeframe waits in that shape.
-  const [lastShape, setLastShape] = useState<TrendingWait | null>(null);
-  const shape = tableRows.length > 0 ? trendingShape(tableRows, true) : null;
-  if (shape && JSON.stringify(shape) !== JSON.stringify(lastShape)) setLastShape(shape);
-  const wait = view === "list" && tableRows.length === 0 && page.loading && lastShape ? lastShape : undefined;
+  const wait = useTrendingWait(tableRows, view === "list" && page.loading);
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
     sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
@@ -378,12 +373,36 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     </div>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     {tableRows.length > 0 || wait ? table() : (
-      <CoinList ctx={ctx} empty={entries.length > 0 ? "No match" : page.failed && !page.shownRank ? "Trending did not load" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
+      <CoinList ctx={ctx} empty={trendingEmpty(entries.length > 0, page.failed && !page.shownRank)} figuresOf={figuresOf} label="Trending"
         loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
   </div>;
+}
+
+/** Whether a Trending entry passes the tab's Filters; a ranked-only entry has only its volume. */
+function passesTrendingFilter(filter: TabFilter, row: ReturnType<typeof useTrendingPage>["entries"][number], figuresOf: (coin: AppHomeCoin) => LiveFigures): boolean {
+  return "activity" in row
+    ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true)
+    : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false);
+}
+
+/** An empty Trending list's one line. */
+function trendingEmpty(filtered: boolean, failed: boolean): string {
+  if (filtered) return "No match";
+  return failed ? "Trending did not load" : "Nothing trending yet";
+}
+
+/**
+ * The table's shape as the reader last saw it. While a new sort or timeframe loads with no rows,
+ * the table waits in that shape, so its header and height hold still.
+ */
+function useTrendingWait(rows: readonly DesktopTrendingRow[], loading: boolean): TrendingWait | undefined {
+  const [lastShape, setLastShape] = useState<TrendingWait | null>(null);
+  const shape = rows.length > 0 ? trendingShape(rows, true) : null;
+  if (shape && JSON.stringify(shape) !== JSON.stringify(lastShape)) setLastShape(shape);
+  return rows.length === 0 && loading && lastShape ? lastShape : undefined;
 }
 
 /** An empty Following list's one line: sign in, retry, no verified match, or follow someone. */

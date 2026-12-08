@@ -4,7 +4,8 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
-import { DesktopTrending, trendingShape, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
+import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
+import { trendingShape } from "./trending-shape.ts";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import styles from "./example-home.module.css";
 
