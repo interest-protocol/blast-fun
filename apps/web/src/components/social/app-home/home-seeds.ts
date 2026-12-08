@@ -1,5 +1,6 @@
 import { dehydrate, hashKey, hydrate, isCancelledError, QueryClient, type DehydratedState, type Query, type QueryKey } from "@tanstack/react-query";
 import { HOME_PAGE_DEFAULT, socialHomePath, withHomeDiscoverDetails, type HomeCoinsPage, type HomeQuery } from "@blast/core/modules/social/contracts/home.ts";
+import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { withoutTestCoins } from "#web/lib/test-launches.ts";
@@ -46,6 +47,7 @@ export function trendingReadOptions(query: HomeQuery, visible: boolean) {
 }
 
 const POSTS_HASH = hashKey(queryKeys.feed.list(HOME_FEED_ENDPOINT));
+const trendingCut = homeCoinsPageReadSchema.pick({ clock_ms: true, as_of: true }).loose();
 
 /**
  * Puts the seeds into the cache for lists it does not hold yet, so they paint in the first render on
@@ -102,13 +104,23 @@ export function followSeeds(client: QueryClient, state: DehydratedState | null, 
 const sameKey = (a: QueryKey, b: QueryKey | null): boolean => b !== null && hashKey(a) === hashKey(b);
 const isOld = (at: number, nowMs: number): boolean => nowMs - at > SEED_REPLAY_MS;
 
+function canAdoptTrendingSeed(held: unknown, seed: unknown): boolean {
+  const current = trendingCut.safeParse(held);
+  if (!current.success) return true;
+  const next = trendingCut.safeParse(seed);
+  // The document can be newer than the browser read while carrying an older source cut.
+  return next.success && next.data.clock_ms >= current.data.clock_ms &&
+    next.data.as_of.checkpoint >= current.data.as_of.checkpoint;
+}
+
 /** Fill missing pages and merge fresh Trending seed rows before the visible observer can fetch. */
 export function prepareSeedPages(client: QueryClient, state: DehydratedState, renderedAt: number, nowMs: number): void {
   fillSeeds(client, state, "effect");
   if (isOld(renderedAt, nowMs)) return;
   for (const seed of state.queries) {
     const held = client.getQueryState(seed.queryKey);
-    if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt) {
+    if (seed.queryHash !== POSTS_HASH && held && held.dataUpdatedAt < seed.state.dataUpdatedAt &&
+      canAdoptTrendingSeed(held.data, seed.state.data)) {
       client.setQueryData(seed.queryKey, seed.state.data, { updatedAt: seed.state.dataUpdatedAt });
     }
   }

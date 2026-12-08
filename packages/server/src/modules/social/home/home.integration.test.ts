@@ -40,10 +40,11 @@ import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { homeLanesSnapshotKey, homeLanesSnapshotSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import { readCoinFacts, readHomeDiscover, readHomeDiscoverBase, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
-import { createHomeRankPublisher } from "./rank-publisher.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { createHomeRankPublisher, devTrendingSeedKey } from "./rank-publisher.ts";
 import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
@@ -469,15 +470,35 @@ test("one leased publisher reads the replica, advances quiet source floors, and 
       const { snapshot: initial, asOf } = await withTransaction(replicaPool, tx =>
         readDiscoverRankSource(tx.forModule("social"), { nowMs: now, terms, hiddenKinds: [] }, 1),
       { isolationLevel: "REPEATABLE READ" });
-      const readDay = () => withTransaction(replicaPool, tx =>
-        readDiscoverRankSource(tx.forModule("social"), { nowMs: now, terms, hiddenKinds: [] }, 1, "24h"),
-      { isolationLevel: "REPEATABLE READ" });
+      let includeSeed = true;
+      const readDay = () => withTransaction(replicaPool, async (tx) => {
+        const db = tx.forModule("social");
+        const context = { nowMs: now, terms, hiddenKinds: [], includePresales: true, includeDexVolume: true };
+        const query = HOME_TRENDING_SEED_QUERY;
+        const base = await readHomeDiscoverBase(db, query.window, query.stage, context);
+        const rank = await readDiscoverRankSource(db, context, 1, query.window, base);
+        if (!includeSeed) return rank;
+        const trendingSeed = await readHomeDiscover(db, query, context, async () => base);
+        return { ...rank, trendingSeed };
+      }, { isolationLevel: "REPEATABLE READ" });
       const dayPublisher = createHomeRankPublisher({ redis, namespace, window: "24h", visible: () => true, read: readDay });
       try {
         assert.equal(await dayPublisher.tick(), "published");
         const day = homeRankSnapshotSchema.parse(JSON.parse(String(await redis.execute(["GET", homeRankSnapshotKey(namespace, "24h")]))));
         assert.equal(day.kind, "home_discover_24h");
         assert.ok(day.rows.length > 0);
+        const seedKey = devTrendingSeedKey(namespace);
+        const seed = homeCoinsPageReadSchema.parse(JSON.parse(String(await redis.execute(["GET", seedKey]))));
+        assert.deepEqual(seed.coins.slice(0, day.rows.length).map((coin) => coin.coin_type), day.rows.map((row) => row.coin_type));
+        assert.equal(seed.total, day.total);
+        assert.equal(seed.clock_ms, day.clock_ms);
+        await redis.execute(["PEXPIRE", seedKey, "5000"]);
+        includeSeed = false;
+        assert.equal(await dayPublisher.tick(), "unchanged");
+        assert.ok(Number(await redis.execute(["PTTL", seedKey])) <= 5_000, "a pass without page details does not renew the seed");
+        includeSeed = true;
+        assert.equal(await dayPublisher.tick(), "unchanged");
+        assert.ok(Number(await redis.execute(["PTTL", seedKey])) > 5_000, "a fresh page can replace the seed while ranks stay quiet");
         assert.equal(await redis.execute(["GET", key]), null, "24h publication does not overwrite the 1h cache");
       } finally {
         await dayPublisher.stop();
