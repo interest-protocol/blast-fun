@@ -191,8 +191,8 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.evaluate(recordHeader);
       const settled = await settledFrame(page);
       if (frame === "desktop") {
-        // Launch is the rail's pink 48px tile under the helmet; the header row holds the wallet and the account.
-        assert.equal(settled.launch?.height, 48);
+        // Launch is the rail's pink 48 x 40 tile under the helmet; the header row holds the wallet and the account.
+        assert.equal(settled.launch?.height, 40);
         assert.equal(settled.launch?.width, 48);
         assert.equal(settled.wallet?.height, 36);
         assert.equal(settled.profile?.height, 36);
