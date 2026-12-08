@@ -20,7 +20,7 @@ type RailItemBase = Readonly<{
   id: string;
   /** One word: the name beside the icon in the open rail, and the accessible name ("Home", "Swap"). */
   label: string;
-  /** A 24 px line icon; the rail draws it at 20 px. */
+  /** A 24 px line icon; the rail draws it at 18 px. */
   icon: ReactNode;
   /** The key chip beside the name in the open rail ("S"). */
   hotkey?: string;
