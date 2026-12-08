@@ -87,6 +87,8 @@ test("a signer the account does not list: background rechecks keep it steady; th
     gate = Promise.withResolvers<void>();
     await act(async () => { void start(); });
     await waitFor(() => client.isFetching() > 0, "a signer read is in flight");
+    // Let the screen hear of the read in flight before the caller checks what it shows.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     return gate;
   };
   // A reconnect: its own signer read is asked and answered, and the screen has heard the answer.
@@ -97,7 +99,7 @@ test("a signer the account does not list: background rechecks keep it steady; th
     await settle();
   };
   await act(async () => root.render(tree));
-  // `settle` alone can pass before the first signer read starts; wait for that read to have answered.
+  // Wait for the first signer read's answer to be on screen.
   await waitFor(() => client.isFetching() === 0 && latest.seen?.walletPending === false, "the first signer read answers");
   assert.equal(latest.seen?.address, undefined, "an unlisted signer never buys");
   assert.equal(latest.seen?.unavailable, true);
