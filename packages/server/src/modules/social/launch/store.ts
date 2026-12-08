@@ -105,10 +105,17 @@ export async function readLaunchCreatorXRecipient(db: ReadableDatabase, launchId
   return rows[0] ?? null;
 }
 
-const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
-    (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms
-  FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND ${acceptedRecipient(3)}
+const UNPUBLISHED_DRAFTS = `FROM ${TABLE} WHERE account_id = $1 AND published_launch_id IS NULL AND ${acceptedRecipient(3)}
   ORDER BY updated_at DESC, draft_id DESC LIMIT $2`;
+const LIST_SQL = `SELECT draft_id::text AS id, version, COALESCE(body->>'name', '') AS name, COALESCE(body->>'symbol', '') AS symbol, logo_url,
+    (extract(epoch FROM updated_at) * 1000)::bigint::text AS updated_at_ms ${UNPUBLISHED_DRAFTS}`;
+const LATEST_SQL = `SELECT ${COLUMNS} ${UNPUBLISHED_DRAFTS}`;
+
+/** The full draft selected by the same ordering and visibility as the legacy list. */
+export async function readLatestLaunchDraft(db: ReadableDatabase, accountId: string, supportsRecipient: boolean): Promise<LaunchDraftRow | null> {
+  const { rows } = await db.read<RawRow>(LATEST_SQL, [accountId, 1, supportsRecipient]);
+  return rows[0] ? toRow(rows[0]) : null;
+}
 
 /** The account's unpublished drafts, most recently saved first. */
 export async function listLaunchDrafts(db: ReadableDatabase, accountId: string, limit: number, supportsRecipient: boolean): Promise<LaunchDraftSummary[]> {

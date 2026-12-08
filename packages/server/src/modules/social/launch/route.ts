@@ -22,6 +22,7 @@ import {
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
   LAUNCH_DRAFT_LIMIT,
+  LAUNCH_DRAFT_RESUME_PARAMETER,
   LAUNCH_PUBLISH_STEPS,
   SOCIAL_LAUNCH_DRAFT_COVER_DELETE_ROUTE,
   SOCIAL_LAUNCH_DRAFT_COVER_ROUTE,
@@ -54,6 +55,7 @@ import {
   deleteLaunchDraft,
   listLaunchDrafts,
   readLaunchDraft,
+  readLatestLaunchDraft,
   recordLaunchCoin,
   recordLaunchPublished,
   reopenLaunchDraft,
@@ -371,7 +373,16 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
-        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsCreatorRecipient(context.request))), { operation: "list" }, { sampleRate: 0.1 });
+        const { request } = context;
+        const supportsRecipient = supportsCreatorRecipient(request);
+        if (request.method === "GET" && new URL(request.url).searchParams.get(LAUNCH_DRAFT_RESUME_PARAMETER) === "true") {
+          const draft = await timed("social.launch", async () => {
+            const row = await read(context, "social.launch_resume", (db) => readLatestLaunchDraft(db, context.account!.account_id, supportsRecipient));
+            return row ? respond(row) : null;
+          }, { operation: "resume" }, { sampleRate: 0.1 });
+          return context.json({ draft });
+        }
+        const drafts = await timed("social.launch", () => read(context, "social.launch_list", (db) => listLaunchDrafts(db, context.account!.account_id, LAUNCH_DRAFT_LIMIT, supportsRecipient)), { operation: "list" }, { sampleRate: 0.1 });
         return context.json({ drafts } satisfies LaunchDraftList);
       }),
     }),

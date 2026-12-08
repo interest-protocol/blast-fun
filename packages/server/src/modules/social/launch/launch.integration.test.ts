@@ -20,7 +20,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_DRAFT_RESUME_PARAMETER, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -201,6 +201,41 @@ async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = na
 }
 
 const commands = (plan: LaunchPublishPlan) => Transaction.from(plan.steps[0].transaction).getData();
+
+test("resume reads the newest eligible draft in the signed-in account", { skip }, () =>
+  withDatabase(async ({ admin, routes: make }) => {
+    const routes = make();
+    const olderTie = uuid(0x171);
+    const newestTie = uuid(0x172);
+    const recipientDraft = uuid(0x173);
+    const publishedDraft = uuid(0x174);
+    for (const [id, draft, updatedAt, launchId] of [
+      [olderTie, named({ name: "Older tie" }), 1, null],
+      [newestTie, named({ name: "Newest tie" }), 1, null],
+      [recipientDraft, named({ creator_fee_recipient: MIRA.wallet }), 2, null],
+      [publishedDraft, named({ name: "Published" }), 3, OBJECT("1a")],
+    ] as const) {
+      await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, updated_at, coin_type, published_launch_id, published_at)
+        VALUES ($1, $2, 4, $3::jsonb, to_timestamp($4), $5, $6, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)`,
+      [id, KAI.id, JSON.stringify(draft), updatedAt, launchId ? COIN : null, launchId]);
+    }
+
+    const resumePath = (supportsRecipient = true) => {
+      const url = new URL(path("", "", supportsRecipient));
+      url.searchParams.set(LAUNCH_DRAFT_RESUME_PARAMETER, "true");
+      return url.href;
+    };
+    await refusal(await routes.list.GET(new Request(resumePath()), testClient()), 401, "unauthorized");
+    const resume = await ok<{ draft: LaunchDraftResponse | null }>(await routes.list.GET(request(KAI.did, resumePath()), testClient()));
+    const detail = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(recipientDraft)), testClient()));
+    assert.deepEqual(resume.draft, detail);
+    const legacy = await ok<{ draft: LaunchDraftResponse | null }>(await routes.list.GET(request(KAI.did, resumePath(false)), testClient()));
+    assert.equal(legacy.draft?.draft_id, newestTie);
+    assert.deepEqual(await ok(await routes.list.GET(request(MIRA.did, resumePath()), testClient())), { draft: null });
+
+    const list = await ok<{ drafts: Array<{ draft_id: string }> }>(await routes.list.GET(request(KAI.did, path()), testClient()));
+    assert.deepEqual(list.drafts.map((draft) => draft.draft_id), [recipientDraft, newestTie, olderTie]);
+  }));
 
 test("drafts save, resume and answer their issues against the deployed rules", { skip }, () =>
   withDatabase(async ({ admin, routes: make, logos, png }) => {
