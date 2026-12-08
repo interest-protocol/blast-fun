@@ -176,14 +176,22 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   }));
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
-  let listener: CoinTradeListener;
+  // Every observer of the coin hears each frame, as on the real hub.
+  const subscribers = new Set<CoinTradeListener>();
+  const listener: CoinTradeListener = {
+    live: (...args) => { for (const subscriber of subscribers) subscriber.live(...args); },
+    trade: (frame) => { for (const subscriber of subscribers) subscriber.trade(frame); },
+  };
   let observing = false;
   t.mock.method(MarketStreamHub.prototype, "observe", (coin: string, subscriber: CoinTradeListener) => {
     assert.equal(coin, read.data.launch.coinType);
     observing = true;
-    listener = subscriber;
+    subscribers.add(subscriber);
     subscriber.live(true);
-    return () => { observing = false; };
+    return () => {
+      subscribers.delete(subscriber);
+      observing = subscribers.size > 0;
+    };
   });
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -612,11 +620,11 @@ test("a streamed trade newer than the page ends the opening market cap before th
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
-  let listener: CoinTradeListener;
+  const subscribers = new Set<CoinTradeListener>();
   t.mock.method(MarketStreamHub.prototype, "observe", (_coin: string, subscriber: CoinTradeListener) => {
-    listener = subscriber;
+    subscribers.add(subscriber);
     subscriber.live(true);
-    return () => {};
+    return () => subscribers.delete(subscriber);
   });
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -642,10 +650,10 @@ test("a streamed trade newer than the page ends the opening market cap before th
   const lead = () => container.querySelector('[class*="marketPrice"]')!.querySelector("strong")?.textContent;
   assert.equal(lead(), "$2M");
   // The activity stream saw a trade the chart has not priced yet: the opening no longer holds.
-  await act(async () => listener.trade({
+  await act(async () => subscribers.forEach((subscriber) => subscriber.trade({
     checkpoint: checkpoint + 1, poolKey: CURVE_POOL_KEY, summary: curvePoolSummary("live"),
     trade: { cursor: `${checkpoint + 1}:0:0:0`, timestampMs: Date.now(), side: "buy", kind: "buy", price: "2", quoteAmount: 1_000_000_000n } as MarketTrade["trade"],
-  }));
+  })));
   assert.equal(lead(), "—");
 });
 

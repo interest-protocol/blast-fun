@@ -53,6 +53,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
+import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
 import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -495,7 +496,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
   // The best known price at once; after the viewer's own trade, only one that includes it. A trade
   // newer than the page means the curve has left its opening price.
-  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, tick !== null));
+  const traded = useTradedSince(snapshot.identity.coinType, poolKey, checkpoint);
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, traded));
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);
