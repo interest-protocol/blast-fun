@@ -38,9 +38,10 @@ outcome without the user's own evidence stays wallet-only.
 
 ## Settings
 
-`LAUNCHPAD_OUTCOME_COMMITMENT_WINDOW_MINUTES` (web, optional, default 60) is
-how long the maintenance cleanup keeps a commitment no report decided; see
-`apps/web/.env.example`. The rate buckets `launchpad_telemetry`,
+`LAUNCHPAD_OUTCOME_COMMITMENT_WINDOW_MINUTES` (optional, default 60) is how
+long the maintenance cleanup keeps a commitment no report decided. The cleanup
+reads it from its own environment, so set it on the process that runs the
+cleanup (the backend API), not only on web; see `apps/web/.env.example`. The rate buckets `launchpad_telemetry`,
 `launchpad_outcome` and `launchpad_outcome_commitment` are in
 `packages/core/src/lib/web-security/rate-limits.ts`; the two outcome buckets
 are provisional copies of the first.

@@ -2,7 +2,9 @@
 
 The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `packages/server/src/modules/presale/bridge/` (activation and routes) and `packages/core/src/modules/presale/bridge/`.
 
-> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode until a relayer exists again. Removing the relayer does not turn the bridge off: run `status` (see [Check and operate](#check-and-operate)), and if it shows an active `blast` activation, record a deactivation.
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode until a relayer exists again. Do not make `blast`-mode test burns either: each pins `destinationCaller` to the relayer address and cannot mint until that address submits it. Removing the relayer does not turn the bridge off: run `status` (see [Check and operate](#check-and-operate)), and if it shows an active `blast` activation, record a deactivation.
+>
+> A deactivation stops new quotes, not burns already made. In `blast` mode only `PRESALE_BRIDGE_RELAYER_ADDRESS` can receive those on Sui, so keep that key: never rotate or discard it while a transfer is open. List them with `SELECT id, source, tx_hash, status, error FROM presale_bridge_transfers WHERE status IN ('sent', 'attested') OR error = 'attestation_timeout';` and escalate to the owner. Each needs one Sui CCTP receive signed by that address with Circle's message and attestation (`GET /v2/messages/{source domain}?transactionHash=`); the USDC mints to the burn's own `mintRecipient`, and the key pays only gas. Check first that the message's nonce is still unused on Sui CCTP. The removed relayer's builder is in Git history: `git log --all -- apps/workers/src/modules/presale/bridge/relayer.ts`.
 
 ## What "off" means
 

@@ -54,6 +54,8 @@ tx.add(calls.migrateCetus({
 }));
 ```
 
+**Aftermath DAO reservation.** A sale whose venue is the Aftermath DAO presale venue (the keeper's `kares-migrate` intent) is built only by `karesMigration` in `apps/workers/src/modules/blast-keeper/kares.ts`; neither build here fits it. Build that transaction (`settle` true only while the sale is still `Open`), dry-run it, and pass its events to `karesPoolSimulated` from the same file. Send it only when that returns true: it checks every payout byte for byte and the pool's `Migrated` event. If it returns false, do not send; ask the owner, because the sale no longer matches the reservation.
+
 **Bluefin.** Pay exactly Bluefin's current SUI pool-creation fee (`config::get_pool_creation_fee_amount<SUI>`). Read it just before you build. Bluefin aborts on any other amount.
 
 1. **Read the fee** from the identity's Bluefin `GlobalConfig`, with nothing but the SDK and `@mysten/sui`:
