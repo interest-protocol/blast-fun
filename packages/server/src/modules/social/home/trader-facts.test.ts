@@ -10,10 +10,10 @@ const wallet = `0x${"a".repeat(64)}`;
 
 test("a creator keeps what the schema accepts and drops the rest, never the row", () => {
   const creator = creatorOf({ coin_type: "0x1::a::A", creator: wallet, launches: 4, graduated: 1,
-    callsign: "degen", x_handle: "@blast_fun", avatar_url: "data:image/png;base64,xx", x_subject: "123" }, 9_100);
+    account_id: "acct", callsign: "degen", x_handle: "@blast_fun", avatar_url: "data:image/png;base64,xx" }, 9_100);
   assert.deepEqual(creator, { address: wallet, callsign: "degen", x_handle: "blast_fun", avatar_url: null, x_followers: 9_100, launches: 4, graduated: 1 });
   const unnamed = creatorOf({ coin_type: "0x1::a::A", creator: wallet, launches: 0, graduated: 0,
-    callsign: null, x_handle: "not a handle!", avatar_url: null, x_subject: null }, null);
+    account_id: null, callsign: null, x_handle: "not a handle!", avatar_url: null }, null);
   assert.equal(unnamed.x_handle, null);
   // Older clients and the new fields: the row still parses with or without them.
   const shape = appHomeCoinSchema.shape;

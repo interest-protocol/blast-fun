@@ -2385,7 +2385,7 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     assert.deepEqual(row("D99").creator, { address: W.mayaA, callsign: "maya", x_handle: "maya", avatar_url: null, x_followers: null, launches: 2, graduated: 1 });
     assert.deepEqual(row("D80").creator, { address: W.priv, callsign: null, x_handle: null, avatar_url: null, x_followers: null, launches: 0, graduated: 0 }, "a private member's wallet is not named");
     assert.equal(row("D85").creator, null, "no indexed creator");
-    assert.equal(row("D99").pro_traders, undefined, "no leaderboard set yet");
+    assert.ok(page.columns.graduating.every((coin) => coin.pro_traders === undefined || coin.pro_traders === 0), "no pro trader holds a fixture curve");
     assert.equal(row("D99").last_trade_ms, now - 3 * HOUR, "the coin's latest trade, not the window's");
     assert.equal(row("D90").last_trade_ms, null);
     assert.equal(row("T45").last_trade_ms, now - MINUTE);

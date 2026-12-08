@@ -343,7 +343,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
           picked.map(({ facts }) => facts), oldest.bounds, visible), { window })
       : undefined,
     // Creator and pro-trader facts are additions to the row: a failed read leaves them out, never the board.
-    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db.replica, pickedTypes), NO_CREATORS), { window }),
+    readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), NO_CREATORS), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {

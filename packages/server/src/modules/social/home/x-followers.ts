@@ -50,6 +50,28 @@ export function createXFollowerCache(options: Readonly<{
   let day = "";
   let spent = 0;
 
+  /** One request for `ids`; false when it failed (the caller then pauses). */
+  async function send(ids: readonly string[]): Promise<boolean> {
+    try {
+      const url = `${X_USERS_URL}?ids=${ids.join(",")}&user.fields=public_metrics`;
+      const response = await fetcher(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(5_000) });
+      if (!response.ok) throw new Error(`x_users_${response.status}`);
+      const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
+      const readMs = now();
+      for (const user of body.data ?? []) {
+        const followers = user.public_metrics?.followers_count;
+        if (typeof user.id === "string" && typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0) {
+          entries.set(user.id, { followers, readMs });
+        }
+      }
+      observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length });
+      return true;
+    } catch (error) {
+      observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
+      return false;
+    }
+  }
+
   async function refresh(): Promise<void> {
     while (queued.size > 0 && now() >= retryAfterMs) {
       const today = new Date(now()).toISOString().slice(0, 10);
@@ -59,22 +81,8 @@ export function createXFollowerCache(options: Readonly<{
       const ids = [...queued].slice(0, room);
       for (const id of ids) queued.delete(id);
       spent += ids.length;
-      try {
-        const url = `${X_USERS_URL}?ids=${ids.join(",")}&user.fields=public_metrics`;
-        const response = await fetcher(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(5_000) });
-        if (!response.ok) throw new Error(`x_users_${response.status}`);
-        const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
-        const readMs = now();
-        for (const user of body.data ?? []) {
-          const followers = user.public_metrics?.followers_count;
-          if (typeof user.id === "string" && typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0) {
-            entries.set(user.id, { followers, readMs });
-          }
-        }
-        observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length });
-      } catch (error) {
+      if (!(await send(ids))) {
         retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
-        observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
         return;
       }
     }
