@@ -53,7 +53,8 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
-import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
+import { ChartPriceLaunch, openingCurvePrice, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -208,7 +209,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const currency = useCoinPriceCurrency();
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
-  const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
+  const asOf = read?.coveredByLive ? undefined : read?.provenance.timestampMs;
   return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
@@ -493,8 +494,10 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const graduated = snapshot.lifecycle === "migrated";
   const view = !graduated && tick ? coinView(page, tick) : snapshot;
   const tradeId = tick?.showCue ? tick.trade.cursor : null;
-  // The best known price at once; after the viewer's own trade, only one that includes it.
-  const priceRead = useChartPriceRead(poolKey, null, page.launchId);
+  // The best known price at once; after the viewer's own trade, only one that includes it. A trade
+  // newer than the page means the curve has left its opening price.
+  const traded = useTradedSince(snapshot.identity.coinType, poolKey, checkpoint);
+  const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, traded));
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, liveOn && poolKey !== null);

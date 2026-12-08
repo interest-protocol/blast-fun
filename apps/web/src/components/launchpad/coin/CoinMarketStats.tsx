@@ -4,7 +4,8 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { StreamedPrice } from "./StreamedPrice";
-import { coinDay, newerThanRead, useTradeFigures } from "../trade-figures";
+import { openingCurvePrice } from "../chart/chart-live-price";
+import { coinDay, newerThanRead, useTradeFigures, useTradedSince } from "../trade-figures";
 
 import { Glyph } from "../primitives/Glyph";
 import styles from "./Coin.module.css";
@@ -29,10 +30,11 @@ function PriceStat({ page, expected }: Readonly<{ page: CoinPage; expected?: Exp
   const checkpoint = (page.source.kind === "venue" ? page.venue : page.curve)?.provenance?.checkpoint ?? null;
   const fallbackPrice = price ?? (known ? <span className={styles.missing}>No price yet</span> : unavailable);
   const quoteDecimals = economics?.inputs.quoteDecimals ?? (identity.quoteDecimals === null ? null : BigInt(identity.quoteDecimals));
+  const traded = useTradedSince(expected === undefined ? null : identity.coinType, page.source.poolKey, checkpoint);
   const streamed = expected !== undefined && page.confirmed && page.source.poolKey !== null && economics && quoteDecimals !== null;
   return (
     <Stat term="Price">{streamed ? (
-      <StreamedPrice key={`${page.source.poolKey}:${expected?.deployment ?? ""}`} poolKey={page.source.poolKey!} expected={expected} checkpoint={checkpoint} memeDecimals={Number(economics.inputs.memeDecimals)} quoteDecimals={Number(quoteDecimals)} quoteSymbol={identity.quoteSymbol} />
+      <StreamedPrice key={`${page.source.poolKey}:${expected?.deployment ?? ""}`} poolKey={page.source.poolKey!} expected={expected} checkpoint={checkpoint} opening={openingCurvePrice(page, traded)} memeDecimals={Number(economics.inputs.memeDecimals)} quoteDecimals={Number(quoteDecimals)} quoteSymbol={identity.quoteSymbol} />
     ) : fallbackPrice}</Stat>
   );
 }

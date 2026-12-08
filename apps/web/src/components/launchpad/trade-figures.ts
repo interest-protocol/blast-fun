@@ -46,6 +46,15 @@ export function newerThanRead(latest: TradeFigures | null, checkpoint: number | 
   return latest && (checkpoint === null || latest.checkpoint > checkpoint) ? latest : null;
 }
 
+/**
+ * Whether the tab's market stream carried a trade on `poolKey` newer than a read at `checkpoint`: an
+ * untraded curve has then left its opening price. Any frame counts, even one whose summary is malformed.
+ */
+export function useTradedSince(coinType: string | null, poolKey: string | null, checkpoint: number | null): boolean {
+  const latest = newerThanRead(useTradeFigures(coinType), checkpoint);
+  return latest !== null && latest.poolKey === poolKey;
+}
+
 /** The figures' 24 h window as the coin's: only while the coin trades on that one pool, else null. */
 export function coinDay(figures: TradeFigures | null, pools: readonly string[]): TradeWindow | null {
   return figures && pools.length === 1 && pools[0] === figures.poolKey ? figures.day : null;
