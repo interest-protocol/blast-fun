@@ -8,21 +8,21 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
+const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
+const { BOARD_NEW, BOARD_GRADUATED } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
 const { popView } = await import("./desktop/coin.ts");
 const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
-const { NEW_GRID } = await import("./desktop/example-coins.ts");
+const { NEW_GRID, EDGE_COINS, QUICK_BUY_2_SUI } = await import("./desktop/example-coins.ts");
 
 /**
- * No money cell is ever left blank, and Home never draws a dash (Jose, 2026-12-08). A blank reads
- * as zero, and on a launchpad "nobody has traded this" and "it did not move" are different facts
- * that must not look the same — nor may either be confused with a coin too young to have a 24-hour
- * figure at all, which is not an absence but a wait. A figure still loading or unknown keeps its
- * place with a same-size placeholder; a reason with a word shows the word ("New"); nobody trading
- * is the First buy cue. The reason is spoken, and opens on a press where the cell is outside the
- * link, because a `title` never reaches a touch screen.
+ * Home never draws a dash (Jose, 2026-12-08). A missing figure keeps its cell, so rows stay
+ * aligned, and tells its case apart: still loading is a same-size placeholder, known to be missing
+ * is nothing, and a reason with a word shows the word ("New"); nobody trading is the First buy
+ * cue. The reason is always spoken, and a shown word opens it on a press where the cell is outside
+ * the link, because a `title` never reaches a touch screen.
  */
 async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   const container = document.createElement("div");
@@ -33,7 +33,7 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   const result = {
     placeholders: end.querySelectorAll("[data-figure-placeholder]").length,
     text: (end.textContent ?? "").replace(/\s+/g, " ").trim(),
-    notes: [...end.querySelectorAll("[title]")].map((node) => node.getAttribute("title")),
+    notes: [...end.querySelectorAll(".vh")].map((node) => node.textContent).filter((note) => note?.startsWith("No ") || note?.startsWith("Launched")),
     cells: end.childElementCount,
   };
   await act(async () => root.unmount());
@@ -123,13 +123,42 @@ test("a removed rank keeps its slot while another coin's Quick Buy is under the 
   assert.equal(slot!.isConnected, false);
 });
 
-test("a coin with no figures still fills every money cell, and says why each is missing", async () => {
+test("a coin with no figures keeps every money cell, draws nothing for a known gap, and says why", async () => {
   const full = await row(priced);
   const empty = await row({ ...bare, young: false });
   assert.equal(empty.cells, full.cells, "the column keeps its shape, so rows stay aligned");
-  assert.ok(!empty.text.includes("—"), `no dash on Home, got "${empty.text}"`);
-  assert.ok(empty.placeholders > 0, "an unknown figure keeps its place with the placeholder, never a blank");
+  assert.equal(empty.placeholders, 0, "known to be missing is not loading: no placeholder bar that never fills");
   assert.deepEqual(empty.notes, ["No market cap read for Paper Moon yet", "No trades in the last 24 hours"]);
+});
+
+test("Home's blocks never draw a dash, whatever data they get", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  type TrendingRows = Parameters<typeof DesktopTrending>[0]["rows"];
+  const blankRow = (coin: (typeof NEW_GRID)[number], rank: number, pending: boolean): TrendingRows[number] => ({
+    coin, rank, sub: coin.symbol, blast: false, price: null, c1: null, c2: null, chartSay: "", volume: null,
+    holders: null, liquidity: null, trades: null, quickBuy: null, detailsPending: pending,
+  });
+  const gaps = [{ ...bare, young: false }, { ...bare, young: true }, { ...bare, change: null, holders: null, activity: undefined, stats: undefined, creator: undefined }];
+  const desktop = [...NEW_GRID, ...EDGE_COINS, ...gaps];
+  const phone = [...BOARD_NEW, ...BOARD_GRADUATED, ...gaps.map((coin) => ({ ...coin, links: {} }))];
+  await act(async () => root.render(<>
+    <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, key: `card-${index}`, statsPending: index % 2 === 0 }} key={`c${index}`} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
+    {desktop.map((coin, index) => <DesktopCoinRow coin={coin} key={`r${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    {phone.map((coin, index) => <PhoneCoinCard coin={coin} key={`p${index}`} quickBuy={{ amount: "5", coin: "SUI", enough: false }} onQuickBuy={() => {}} />)}
+    {phone.map((coin, index) => <PhoneCoinRow coin={coin} key={`q${index}`} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
+    <DesktopTrending label="Trending coins" liquidity other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[...BOARD_TRENDING, ...desktop.map((coin, index) => blankRow({ ...coin, key: `t-${index}` }, 100 + index, index % 2 === 0))]} />
+  </>));
+  const text = container.textContent ?? "";
+  assert.ok(text.length > 0);
+  assert.equal(text.includes("—"), false, `a dash on Home: "${text.slice(Math.max(0, text.indexOf("—") - 60), text.indexOf("—") + 20)}"`);
+  assert.equal(text.includes("–"), false, "no en dash standing in for a missing move either");
+  const cardMoves = [...container.querySelectorAll(".gc-mc")].map((cell) => cell.textContent ?? "");
+  assert.equal(cardMoves.some((move) => /(^|[^\d.,])0(\.0)?%/.test(move)), false, "a card never shows a 0% move");
 });
 
 test("a coin too young for a 24-hour figure says New, not that nobody traded it", async () => {
@@ -140,7 +169,7 @@ test("a coin too young for a 24-hour figure says New, not that nobody traded it"
   assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
 });
 
-test("desktop card reasons are reachable separately from the coin link", async (t) => {
+test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -150,24 +179,20 @@ test("desktop card reasons are reachable separately from the coin link", async (
     container.remove();
   });
   await act(async () => root.render(
-    <ul><DesktopCoinCard coin={{ ...bare, young: false }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
+    <ul><DesktopCoinCard coin={{ ...bare, young: true }} quickBuy={null} onQuickBuy={() => {}} /></ul>,
   ));
+  const reason = "Launched less than 24 hours ago, so it has no full-window move yet";
   const link = container.querySelector("a.gc-a");
-  const marketCap = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No market cap read for Paper Moon yet"]');
-  const change = container.querySelector<HTMLButtonElement>('.gc-mc button[aria-label="No trades in the last 24 hours"]');
-  assert.ok(link && marketCap && change);
-  assert.equal(link.contains(marketCap), false);
+  const change = container.querySelector<HTMLButtonElement>(`.gc-mc button[aria-label="${reason}"]`);
+  assert.ok(link && change);
   assert.equal(link.contains(change), false);
+  assert.equal(change.textContent, "New");
 
-  await act(async () => marketCap.focus());
-  assert.equal(document.activeElement, marketCap);
-  await act(async () => marketCap.click());
-  const popup = await waitFor(
-    () => document.querySelector('[role="dialog"][aria-label="No market cap read for Paper Moon yet"]'),
-    "the market cap explanation",
-    1_000,
-  );
-  assert.equal(popup.textContent, "No market cap read for Paper Moon yet");
+  await act(async () => change.focus());
+  assert.equal(document.activeElement, change);
+  await act(async () => change.click());
+  const popup = await waitFor(() => document.querySelector(`[role="dialog"][aria-label="${reason}"]`), "the move explanation", 1_000);
+  assert.equal(popup.textContent, reason);
 });
 
 test("desktop Trending omits empty optional columns and keeps confirmed zeros aligned", async (t) => {
@@ -213,20 +238,19 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 
-test("a missing phone figure opens from a separate button without navigating", async (t) => {
+test("a missing phone figure's word opens from a separate button without navigating", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  await act(async () => root.render(<PhoneCoinRow coin={{ ...bare, age: null, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  await act(async () => root.render(<PhoneCoinRow coin={{ ...bare, young: true, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const link = container.querySelector("a[href]");
-  const reason = "No market cap read for Paper Moon yet";
+  const reason = "Launched less than 24 hours ago, so it has no full-window move yet";
   const button = [...container.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === reason);
   assert.ok(link && button);
   assert.equal(button.closest("a"), null);
-  assert.equal(button.textContent, "", "no dash");
-  assert.ok(button.querySelector("[data-figure-placeholder]"), "the placeholder holds the figure's place");
+  assert.equal(button.textContent, "New");
   button.focus();
   assert.equal(document.activeElement, button);
   await act(async () => { button.dispatchEvent(testEvent("click", { bubbles: true })); });

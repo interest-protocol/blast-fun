@@ -14,9 +14,9 @@ import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { tileTone } from "../../../kit/Tile.tsx";
 import { HolderCount } from "../HolderCount.tsx";
 import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
-import { CoinActivity } from "../CoinActivity.tsx";
-import { phoneStatLines } from "../coin-stats.ts";
-import { CreatorBall } from "../desktop/DesktopCoinCard.tsx";
+import { CoinActivity, FirstBuyCue } from "../CoinActivity.tsx";
+import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
+import { phoneStatLines, type StatLine } from "../coin-stats.ts";
 import { StatIcon } from "../StatIcon.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
@@ -75,17 +75,11 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
           <span className={styles.identity}>{coin.symbol}</span>
           <HolderCount change={coin.holderChange} count={coin.holders} />
         </span>
-        {coin.creator ? (
-          <span className={`lg-sub ${styles.creator}`}>
-            <CreatorBall creator={coin.creator} />
-            <span aria-hidden="true" className={styles.identity}>{coin.creator.name}</span>
-            <span className="vh">{coin.creator.say ?? `by ${coin.creator.name}`}</span>
-          </span>
-        ) : null}
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
-        <CoinActivity activity={coin.activity} />
+        <CoinActivity activity={coin.activity} firstBuyCue={false} />
       </Link>
-      <CardStats coin={coin} />
+      <CardCreator coin={coin} />
+      <CardStats coin={coin} firstBuy={coin.activity?.firstBuy ? { quickBuy, onPress: () => { if (!busy) onQuickBuy(coin); } } : undefined} />
       {quickBuy ? <CardQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} /> : null}
     </div>
   );
@@ -116,37 +110,57 @@ function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
 }
 
 /**
- * The card's `Stats` toggle and the list it opens in place, one line per stat. It sits outside the
- * card's link, like the bolt, and is left out when the coin has nothing to show. No height
- * animation: the list simply appears, so Reduce Motion needs no special case.
+ * The creator line, outside the card's link so a wallet creator's copy control is its own press.
+ * It always holds its 22 px row (empty for an unknown creator, a placeholder while loading).
  */
-function CardStats({ coin }: Readonly<{ coin: PhoneCoin }>) {
+function CardCreator({ coin }: Readonly<{ coin: PhoneCoin }>) {
+  if (coin.statsPending) return <CreatorPlaceholder className={styles.creator} />;
+  return coin.creator ? <CreatorLine className={styles.creator} creator={coin.creator} /> : <span aria-hidden="true" className={styles.creator} />;
+}
+
+function StatItem({ line }: Readonly<{ line: StatLine }>) {
+  return (
+    <li data-sold={line.sold || undefined}>
+      <StatIcon kind={line.icon} />
+      {line.sold || !line.word ? <span aria-hidden="true">{line.text}</span> : <>
+        <span aria-hidden="true">{line.word}</span>
+        <b aria-hidden="true" data-tone={line.tone}><LiveRollText text={line.text} />{line.old ? <span className={styles.old}> old</span> : null}</b>
+      </>}
+      <span className="vh">{line.say}</span>
+    </li>
+  );
+}
+
+/**
+ * The card's bottom slot, always 44 px tall so every card in the two-column grid ends on the same
+ * line: the `Stats` toggle, the `First buy` cue for a coin nobody has traded, or nothing. The
+ * open list draws over the card in place, so opening it moves neither this card nor its
+ * neighbour; closed, it is not rendered at all, so no hidden figure rolls.
+ */
+function CardStats({ coin, firstBuy }: Readonly<{ coin: PhoneCoin; firstBuy?: Readonly<{ quickBuy: PhoneQuickBuy | null; onPress: () => void }> }>) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const lines = phoneStatLines(coin);
-  if (lines.length === 0) return null;
+  if (firstBuy) {
+    const press = firstBuy.quickBuy ? { label: `First buy: ${quickBuyLabel(firstBuy.quickBuy, coin.name)}`, onPress: firstBuy.onPress } : undefined;
+    return <span className={styles.slot}><FirstBuyCue className={styles.firstBuy} press={press} /></span>;
+  }
+  if (lines.length === 0) return <span aria-hidden="true" className={styles.slot} />;
   return (
-    <>
-      <button aria-controls={id} aria-expanded={open} aria-label={`Stats for ${coin.name}`} className={styles.statsToggle} type="button" onClick={() => setOpen((was) => !was)}>
+    <span className={styles.slot}>
+      <Button aria-controls={open ? id : undefined} aria-expanded={open} aria-label={`Stats for ${coin.name}`} className={styles.statsToggle} onClick={() => setOpen((was) => !was)}>
         <StatIcon kind="top10" />
         <span>Stats</span>
         <svg aria-hidden="true" className={styles.chevron} fill="none" height="10" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 12 12" width="10">
           <path d="m3 4.5 3 3 3-3" />
         </svg>
-      </button>
-      <ul className={`num ${styles.statList}`} hidden={!open} id={id}>
-        {lines.map((line) => (
-          <li data-sold={line.sold || undefined} key={line.key}>
-            <StatIcon kind={line.icon} />
-            {line.sold ? <span aria-hidden="true">{line.text}</span> : <>
-              <span aria-hidden="true">{line.word}</span>
-              <b aria-hidden="true" data-tone={line.tone}><LiveRollText text={line.text} /></b>
-            </>}
-            <span className="vh">{line.say}</span>
-          </li>
-        ))}
-      </ul>
-    </>
+      </Button>
+      {open ? (
+        <ul className={`num ${styles.statList}`} id={id}>
+          {lines.map((line) => <StatItem key={line.key} line={line} />)}
+        </ul>
+      ) : null}
+    </span>
   );
 }
 

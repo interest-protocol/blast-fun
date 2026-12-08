@@ -2,14 +2,13 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useState, type HTMLAttributes, type ReactNode, type RefCallback } from "react";
+import type { HTMLAttributes, ReactNode, RefCallback } from "react";
 
-import { avatarSource } from "../../../avatar-source.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
+import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -23,8 +22,9 @@ import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCo
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import { CoinActivity } from "../CoinActivity.tsx";
-import { CARD_STAT_KEYS, shownStats, STAT_WORD, type CoinCreator, type CoinStats } from "../coin-stats.ts";
+import { CoinActivity, type FirstBuyPress } from "../CoinActivity.tsx";
+import { CreatorLaunches, CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
+import { CARD_STAT_KEYS, shownStats, STAT_WORD, type CoinStat, type StatKey } from "../coin-stats.ts";
 import { StatIcon } from "../StatIcon.tsx";
 
 export type DesktopCoinCardProps = Readonly<{
@@ -41,16 +41,6 @@ export type DesktopCoinCardProps = Readonly<{
   inactive?: boolean;
   watch?: Readonly<{ key: string; ref: RefCallback<HTMLLIElement> }>;
 }>;
-
-/** The four creator tints the board gives the byline's ball (`gc-av`), picked by the creator's name. */
-export type CreatorTone = "violet" | "cyan" | "gold" | "pink";
-const CREATOR_TONES: readonly CreatorTone[] = ["violet", "cyan", "gold", "pink"];
-
-export function creatorTone(name: string): CreatorTone {
-  let hash = 7;
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return CREATOR_TONES[(Math.imul(hash, 2654435761) >>> 0) % CREATOR_TONES.length]!;
-}
 
 /** The stretched coin link sits beneath its separate social, copy and buy controls. */
 export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch }: DesktopCoinCardProps) {
@@ -75,19 +65,24 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
             <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
           </span>
         </span>
-        {coin.creator ? <CreatorLine creator={coin.creator} /> : null}
-        <CardMarket coin={coin} onFirstBuy={quickBuy?.amount && quickBuy.enough ? () => onQuickBuy(coin, true) : undefined} />
+        <CardCreator coin={coin} />
+        <CardMarket coin={coin} onFirstBuy={quickBuy ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) } : undefined} />
         {coin.progress === null ? null : <BondingTrack progress={coin.progress} />}
       </span>
     </li>
   );
 }
 
-function CardMarket({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy?: () => void }>) {
-  const noTrades = coin.changeMissing === "no-trades";
+/**
+ * The market block. The change cell shows nothing when there is no move to show (never "0%"):
+ * the period word goes too, and the reason is spoken. The window's trades are the TX figure in
+ * the stats below, so the activity line leaves its own swap and buy/sell counts out (one count,
+ * which holds when the live tape lapses).
+ */
+function CardMarket({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy?: FirstBuyPress }>) {
   const period = coin.changePeriod ?? "24 hours";
   const movePeriod = period === "24 hours" ? "24h" : period.replace(" minutes", "m").replace(/ hours?$/, "h");
-  const noMove = noTrades ? { text: "0%", note: `No trades in the last ${period}` } : missingChange(coin);
+  const noMove = missingChange(coin);
   return (
     <>
       <span className={clsx("gc-mc", "num", styles.stats)}>
@@ -95,18 +90,21 @@ function CardMarket({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstB
           <span aria-hidden="true">Market cap</span>
           {coin.marketCap
             ? <strong aria-hidden="true">{coin.marketCap}</strong>
-            : <NoFigure explain {...missingMarketCap(coin)} />}
+            : <NoFigure {...missingMarketCap(coin)} />}
         </span>
         <span className={styles.holders}><HolderCount change={coin.holderChange} count={coin.holders} hidden /></span>
         <span className={styles.metric}>
-          <span aria-hidden="true">{movePeriod}</span>
-          {coin.change
-            ? <Delta dir={coin.change.dir} hidden text={coin.change.text} />
-            : <NoFigure explain {...noMove} />}
+          {coin.change?.dir === "flat" ? <span className="vh">{`Flat over ${period}`}</span> : coin.change ? <>
+            <span aria-hidden="true">{movePeriod}</span>
+            <Delta dir={coin.change.dir} hidden text={coin.change.text} />
+          </> : noMove.text ? <>
+            <span aria-hidden="true">{movePeriod}</span>
+            <NoFigure explain {...noMove} />
+          </> : <span className="vh">{noMove.note}</span>}
         </span>
       </span>
-      <CoinActivity activity={coin.activity} onFirstBuy={onFirstBuy} />
-      <CardStats stats={coin.stats} />
+      <CoinActivity activity={coin.activity} className={styles.activity} counts={false} onFirstBuy={onFirstBuy} />
+      <CardStats coin={coin} />
       <span aria-hidden="true" className={styles.chart}>
         {hasSpark(coin.spark) ? (
           <>
@@ -192,58 +190,46 @@ function CardImage({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }
 
 /**
- * Who launched it, under the byline: the ball, the @handle (or the short wallet with the copy
- * control), followers and earlier launches. Each figure is left out when there is none.
+ * Who launched it, under the byline: the creator line (the copy control for a wallet) and their
+ * earlier launches. Both rows always hold their place, empty when there is nothing to say and a
+ * placeholder while the read is on the way, so the picture above never changes size.
  */
-function CreatorLine({ creator }: Readonly<{ creator: CoinCreator }>) {
-  const wallet = creator.named === false && creator.address;
+function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  if (coin.statsPending) return <span className={styles.creator}><CreatorPlaceholder /><span className={styles.launches} /></span>;
   return (
     <span className={styles.creator}>
-      <CreatorBall creator={creator} />
-      <b aria-hidden="true" className={clsx(wallet && "num")}>{creator.name}</b>
-      {wallet ? <CopyControl aria-label={`Copy creator wallet ${creator.name}`} value={wallet} /> : null}
-      {creator.followers ? <span aria-hidden="true" className={styles.fact}><StatIcon kind="followers" />{creator.followers}</span> : null}
-      {creator.launches ? <span aria-hidden="true" className={styles.fact}><StatIcon kind="launches" />{creator.launches}</span> : null}
+      {coin.creator ? <CreatorLine creator={coin.creator} followers /> : <span className={styles.creatorRow} />}
+      <span className={styles.launches}>{coin.creator ? <CreatorLaunches creator={coin.creator} /> : null}</span>
     </span>
   );
 }
 
-/** The card's four trader stats, two by two: TX, Top 10, Dev (or "Dev sold" in red) and Net. */
-function CardStats({ stats }: Readonly<{ stats?: CoinStats }>) {
-  const shown = shownStats(stats, CARD_STAT_KEYS);
-  if (shown.length === 0) return null;
+/** One stat cell: icon, word and figure; "Dev sold" in red; "old" beside a held share. */
+function StatCell({ name, stat }: Readonly<{ name: StatKey; stat: CoinStat }>) {
+  return (
+    <span className={styles.stat} data-sold={stat.sold || undefined}>
+      <StatIcon kind={name} />
+      <span aria-hidden="true">
+        {stat.sold ? stat.text : <>{STAT_WORD[name]} <b data-tone={stat.tone}><LiveRollText text={stat.text} /></b></>}
+        {stat.old ? <span className={styles.old}> old</span> : null}
+      </span>
+      <span className="vh">{stat.say}</span>
+    </span>
+  );
+}
+
+/**
+ * The card's four trader stats, two by two: TX, Net, Top 10 and Dev, packed in that order. The
+ * block is always two rows tall: a stat with nothing to say leaves its place empty, and while the
+ * read is on the way each place holds a placeholder.
+ */
+function CardStats({ coin }: Readonly<{ coin: DesktopCoin }>) {
+  const shown = shownStats(coin.stats, CARD_STAT_KEYS);
   return (
     <span className={clsx("num", styles.statGrid)}>
-      {shown.map(([key, stat]) => (
-        <span className={styles.stat} data-sold={stat.sold || undefined} key={key} title={stat.say}>
-          <StatIcon kind={key} />
-          <span aria-hidden="true">{stat.sold ? stat.text : <>{STAT_WORD[key]} <b data-tone={stat.tone}><LiveRollText text={stat.text} /></b></>}</span>
-          <span className="vh">{stat.say}</span>
-        </span>
-      ))}
+      {coin.statsPending
+        ? CARD_STAT_KEYS.map((key) => <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>)
+        : shown.map(([key, stat]) => <StatCell key={key} name={key} stat={stat} />)}
     </span>
   );
-}
-
-/** The creator's ball in the byline: their picture, or their initial on a creator tint. */
-export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
-  const url = avatarSource(creator.avatar);
-  const [failed, setFailed] = useState<string | null>(null);
-  return (
-    <span className={`gc-av ${styles.av}`} data-tone={creatorTone(creator.name)}>
-      {url && failed !== url ? (
-        // A remote picture of any host; a failure falls back to the initial.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} decoding="async" key={url} referrerPolicy="no-referrer" src={url} onError={() => setFailed(url)} ref={(image) => settledImage(image, url, setFailed)} />
-      ) : (
-        <span>{creatorInitial(creator)}</span>
-      )}
-    </span>
-  );
-}
-
-/** The ball's letter: the name's first ("@shib" gives S), or "0x" for a wallet with no name. */
-export function creatorInitial(creator: Pick<CoinCreator, "name" | "named">): string {
-  if (creator.named === false) return "0x";
-  return [...creator.name.replace(/^@/, "")][0]?.toUpperCase() ?? "";
 }

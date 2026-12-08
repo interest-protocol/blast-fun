@@ -6,7 +6,7 @@ import type { StatGlyph } from "./StatIcon.tsx";
  * or a stat that does not apply draws no line at all (trader-arcade BULL-1).
  */
 
-/** The stats, in the order the phone's Stats list and the List view's columns show them. */
+/** The stats, in the order the phone's Stats list shows them. */
 export const STAT_KEYS = ["tx", "net", "top10", "dev", "snipers", "insiders", "bundled", "liq", "fees", "pros"] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 
@@ -35,11 +35,13 @@ export type CoinStat = Readonly<{
   tone?: "up" | "down";
   /** The dev wallet has sold: the item reads "Dev sold" in red, without a share. */
   sold?: true;
+  /** A held holder share from before the live feed stopped: the item says "old" beside it. */
+  old?: true;
 }>;
 
 export type CoinStats = Readonly<Partial<Record<StatKey, CoinStat>>>;
 
-/** Who launched the coin, as the card's creator line draws it. */
+/** Who launched the coin, as the creator line draws it. */
 export type CoinCreator = Readonly<{
   /** "@handle", else the Blast callsign, else the wallet shortened ("0x3f2a…9c1d"). */
   name: string;
@@ -48,10 +50,9 @@ export type CoinCreator = Readonly<{
   address?: string;
   /** False when `name` is the shortened wallet: the line then offers a copy control. */
   named?: boolean;
-  /** X followers, short ("48K"); absent when unknown. */
+  /** X followers with their word ("48K followers", "1 follower"); absent when unknown or none. */
   followers?: string;
-  followersValue?: number;
-  /** Earlier Blast launches: "4", or "4 · 1 grad"; absent when none. */
+  /** Earlier Blast launches in words ("4 launches · 1 graduated", "1 launch"); absent when none. */
   launches?: string;
   /** The line as a screen reader hears it. */
   say?: string;
@@ -72,7 +73,7 @@ export function shareText(bps: number | null | undefined): string | null {
   return `${Math.floor(bps / 100)}%`;
 }
 
-/** The stats that exist, in `STAT_KEYS` order. */
+/** The stats that exist, in `keys` order. */
 export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[] = STAT_KEYS): readonly (readonly [StatKey, CoinStat])[] {
   if (!stats) return [];
   return keys.flatMap((key) => {
@@ -81,16 +82,25 @@ export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[
   });
 }
 
-/** The desktop card's four: busy, who holds it, the dev, and the money flow. */
-export const CARD_STAT_KEYS: readonly StatKey[] = ["tx", "top10", "dev", "net"];
+/**
+ * The card's four, which are also the List view's four stat columns: busy, money flow, who holds
+ * it, and the dev. The List carries only these by decision (proposal PR 5, 2026-12-08): all eight
+ * stats do not fit beside the table's own columns at 1280 px.
+ */
+export const CARD_STAT_KEYS = ["tx", "net", "top10", "dev"] as const satisfies readonly StatKey[];
+export type CardStatKey = (typeof CARD_STAT_KEYS)[number];
 
-export type StatLine = Readonly<{ key: string; icon: StatGlyph; word: string; text: string; say: string; tone?: "up" | "down"; sold?: true }>;
+/** The phone Stats list: every stat but Liq, which the card's activity line already shows. */
+const PHONE_STAT_KEYS: readonly StatKey[] = STAT_KEYS.filter((key) => key !== "liq");
+
+export type StatLine = Readonly<{ key: string; icon: StatGlyph; word: string; text: string; say: string; tone?: "up" | "down"; sold?: true; old?: true }>;
 
 /** The Stats list's lines, in the order a trader reads them; each one is left out when it has nothing to say. */
 export function phoneStatLines(coin: Readonly<{ stats?: CoinStats; creator?: CoinCreator }>): readonly StatLine[] {
-  const lines: StatLine[] = shownStats(coin.stats).map(([key, stat]) => ({ key, icon: key, word: STAT_WORD[key], ...stat }));
+  const lines: StatLine[] = shownStats(coin.stats, PHONE_STAT_KEYS).map(([key, stat]) => ({ key, icon: key, word: STAT_WORD[key], ...stat }));
+  // The creator's two facts are already words ("48K followers", "4 launches · 1 graduated"), so they need no label.
   const creator = coin.creator;
-  if (creator?.followers) lines.push({ key: "followers", icon: "followers", word: "Followers", text: creator.followers, say: `${creator.followers} followers on X` });
-  if (creator?.launches) lines.push({ key: "launches", icon: "launches", word: "Launches", text: creator.launches, say: `Earlier launches: ${creator.launches.replace("grad", "graduated")}` });
+  if (creator?.followers) lines.push({ key: "followers", icon: "followers", word: "", text: creator.followers, say: `${creator.followers} on X` });
+  if (creator?.launches) lines.push({ key: "launches", icon: "launches", word: "", text: creator.launches, say: `Earlier launches: ${creator.launches}` });
   return lines;
 }

@@ -25,7 +25,7 @@
   white-space: nowrap;
 }
 
-/* The First buy cue: the pink of the ⚡, a word and the bolt; as a button it is the card's buy. */
+/* The First buy cue: the bolt's pink, the ⚡ and the words; as a button it is the card's ⚡ press. */
 [data-blast-ui] .firstBuy {
   display: inline-flex;
   align-items: center;
@@ -38,11 +38,16 @@
   font: inherit;
   font-weight: 600;
 }
-[data-blast-ui] button.firstBuy {
+[data-blast-ui] .firstBuyButton {
   position: relative;
   z-index: 2;
   pointer-events: auto;
   cursor: pointer;
+  touch-action: manipulation;
 }
-[data-blast-ui] button.firstBuy::after { content: ""; position: absolute; inset: -.375rem -.25rem; }
-[data-blast-ui] button.firstBuy:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: 2px; border-radius: var(--rd-xs, 4px); }
+/* A 44 px tall hit area around the one-line cue, wider than the words too. */
+[data-blast-ui] .firstBuyButton::after { content: ""; position: absolute; inset: calc((1rem - 2.75rem) / 2) -.5rem; }
+[data-blast-ui] .firstBuyButton:focus-visible { outline: 2px solid var(--c-pink-text, #FF80B8); outline-offset: 2px; border-radius: var(--rd-xs, 4px); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .firstBuyButton:hover { text-decoration: underline; text-underline-offset: 2px; }
+}

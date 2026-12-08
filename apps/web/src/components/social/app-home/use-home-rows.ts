@@ -15,8 +15,8 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { statKey } from "./app-home-live";
-import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
-import { type HomeTradeHistory, useHomeTrades } from "./use-home-board";
+import { homeQuoteUsd, liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { type HomeTradeHistory, useHomeSuiUsd, useHomeTrades } from "./use-home-board";
 import { usePoolStats } from "./use-following-live";
 
 /** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
@@ -30,12 +30,14 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   const stats = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
   const trades = useHomeTrades(rows, rows.length > 0, tradeHistory);
   const prices = useHomePrices(rows as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
+  const suiUsd = useHomeSuiUsd();
   /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
   const figuresOf = (coin: AppHomeCoin, over: TrendingWindow | typeof HOME_DEFAULT_WINDOW = window) => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     stat: stats.get(statKey(coin.coin_type)),
     rank: rankMetrics?.get(homeCoinKey(coin)),
     window: over,
+    quoteUsd: homeQuoteUsd(coin, suiUsd),
     nowMs,
   });
   return { figuresOf, pops: trades.state.pops, latestTrade: trades.state.latestTrade };

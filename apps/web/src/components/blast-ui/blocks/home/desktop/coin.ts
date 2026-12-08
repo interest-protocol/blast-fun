@@ -41,13 +41,15 @@ export type DesktopCoin = Readonly<{
   verified: boolean;
   spark?: readonly number[];
   sparkPeriod?: "24h" | "Live";
-  /** Who launched it: the card's creator line and the List view's Creator column. */
+  /** Who launched it: the card's creator line and the List row's byline. */
   creator?: CoinCreator;
   /** Counts live updates; each new value rolls the changed digits and flashes the change once. */
   tick?: number;
   activity?: CoinActivityView;
-  /** Trader stats; the card shows TX, Top 10, Dev and Net, the List view a column each. */
+  /** Trader stats; the card and the List view show TX, Net, Top 10 and Dev. */
   stats?: CoinStats;
+  /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
+  statsPending?: boolean;
 }>;
 
 /**
@@ -98,11 +100,10 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 /**
  * What a money cell shows where its figure is missing, as `NoFigure` props.
  *
- * No cell is ever left blank. A blank reads as zero — "nobody traded this" and "it did not move"
- * look identical on a row, and on a launchpad the first is the common case. The dash says the
- * figure is unknown, the tooltip says why, and a reason with a word of its own gets the word: a
- * coin launched an hour ago has no 24-hour move because the day has not happened yet, which is
- * "New", not an absence.
+ * Home never draws a dash (Jose, 2026-12-08). A figure that is known to be missing shows nothing
+ * and its reason is spoken; a reason with a word of its own gets the word: a coin launched an
+ * hour ago has no 24-hour move because the day has not happened yet, which is "New", not an
+ * absence. A coin nobody has ever traded gets the `First buy` cue on its volume line instead.
  *
  * Both Home blocks draw these cells from the same mapper, so the wording lives here once rather
  * than being retyped in each row and card.

@@ -147,16 +147,18 @@ export function nextTableSort(now: TableSort, key: string): TableSort {
   return now.asc ? null : { key, asc: true };
 }
 
-/** Rows by one figure, unknown figures last either way; ties keep the read's order. */
+/**
+ * Rows by one figure, unknown figures last either way; ties keep the read's order. Each row's
+ * figure is worked out once, not once per comparison (a stat figure builds the row's stats).
+ */
 export function sortByFigure<T>(rows: readonly T[], sort: TableSort, figure: (row: T, key: string) => number | null): readonly T[] {
   if (!sort) return rows;
   const sign = sort.asc ? 1 : -1;
-  return rows.toSorted((a, b) => {
-    const x = figure(a, sort.key);
-    const y = figure(b, sort.key);
+  const keyed = rows.map((row) => ({ row, value: figure(row, sort.key) }));
+  return keyed.toSorted(({ value: x }, { value: y }) => {
     if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
     return (x - y) * sign;
-  });
+  }).map(({ row }) => row);
 }
 
 /** What a key press runs on Home. */

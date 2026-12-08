@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
@@ -15,83 +15,29 @@ import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
-import { RecentVolume } from "../CoinActivity.tsx";
+import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
+import { CreatorLine } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
-import { STAT_WORD, type StatKey } from "../coin-stats.ts";
+import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
 import styles from "./DesktopTrending.module.css";
 
+/**
+ * The List's trader-stat columns after Trades (which is TX): the card's four, Net, Top 10 and Dev.
+ * The List carries only the card's four by decision (proposal PR 5): all eight stats do not fit
+ * beside the table's own columns at 1280 px. The columns are always there at desktop list widths,
+ * blank where a coin has none, so the headers never come and go with the data.
+ */
+export const LIST_STATS = ["net", "top10", "dev"] as const satisfies readonly Exclude<CardStatKey, "tx">[];
+export type ListStat = (typeof LIST_STATS)[number];
+
 /** A column the table sorts by. */
-export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hold" | "tx" | ExtraStat;
+export type TrendingColumn = "price" | "c1" | "c2" | "vol" | "mc" | "liq" | "hold" | "tx" | ListStat;
 
-/** The trader-stat columns after Trades, in the order shown; each appears only when a shown row has it. */
-export const EXTRA_STATS = ["net", "top10", "dev", "snipers", "insiders", "bundled", "fees", "pros"] as const satisfies readonly StatKey[];
-export type ExtraStat = (typeof EXTRA_STATS)[number];
+const LIST_STAT_SPOKEN: Readonly<Record<ListStat, string>> = { net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share" };
 
-const EXTRA_SPOKEN: Readonly<Record<ExtraStat, string>> = {
-  net: "Net buy", top10: "Top 10 holders' share", dev: "Dev share", snipers: "Snipers' share",
-  insiders: "Insiders' share", bundled: "Bundled share", fees: "Fees paid", pros: "Pro traders holding",
-};
-
-/** An extra column's track and the coin column's floor, in px (the module CSS uses the same rem). */
-const STAT_TRACK = 68;
-const CREATOR_TRACK = 128;
-const TRACK_GAP = 10;
-const COIN_FLOOR = 220;
-
-/**
- * Which extra columns fit: they are dropped from the end (Creator first, then the last stat) until
- * the coin column keeps its floor. `room` is the coin column's width with no extra column shown.
- */
-export function fittingExtras(stats: readonly ExtraStat[], creator: boolean, room: number | null): Readonly<{ stats: readonly ExtraStat[]; creator: boolean }> {
-  if (room === null) return { stats, creator };
-  let spare = room - COIN_FLOOR;
-  const kept: ExtraStat[] = [];
-  for (const key of stats) {
-    if (spare < STAT_TRACK + TRACK_GAP) break;
-    spare -= STAT_TRACK + TRACK_GAP;
-    kept.push(key);
-  }
-  return { stats: kept, creator: creator && kept.length === stats.length && spare >= CREATOR_TRACK + TRACK_GAP };
-}
-
-/** The extra columns' grid tracks after the kit's own. */
-function extraTracks(stats: number, creator: boolean): string {
-  return [stats > 0 ? `repeat(${stats}, ${STAT_TRACK / 16}rem)` : "", creator ? `${CREATOR_TRACK / 16}rem` : ""].join(" ").trim();
-}
-
-function extrasWidth(stats: number, creator: boolean): number {
-  return stats * (STAT_TRACK + TRACK_GAP) + (creator ? CREATOR_TRACK + TRACK_GAP : 0);
-}
-
-/**
- * Fits the extra columns to the table: measures the coin column, adds back what the extras shown
- * now take, and keeps as many as leave it its floor. The tracks are set through the CSSOM (the
- * page's CSP drops server-rendered style attributes).
- */
-function useExtraColumns(table: RefObject<HTMLDivElement | null>, coinHead: RefObject<HTMLSpanElement | null>, stats: readonly ExtraStat[], creator: boolean) {
-  const [room, setRoom] = useState<number | null>(null);
-  const fit = fittingExtras(stats, creator, room);
-  const shownWidth = extrasWidth(fit.stats.length, fit.creator);
-  const tracks = extraTracks(fit.stats.length, fit.creator);
-  useLayoutEffect(() => {
-    table.current?.style.setProperty("--tr-x", tracks);
-  }, [table, tracks]);
-  useLayoutEffect(() => {
-    const head = coinHead.current;
-    if (!head || (stats.length === 0 && !creator)) return;
-    const measure = () => setRoom(Math.round(head.getBoundingClientRect().width) + shownWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(head);
-    return () => observer.disconnect();
-  }, [coinHead, shownWidth, stats.length, creator]);
-  return fit;
-}
-
-/** A change cell: what it shows ("+4.2%", "–" for a coin younger than the window) and says. */
 /** A move over one window. `note` is set only when there is no move to show, and says why. */
 export type TrendingChange = Readonly<{ text: string; dir: "up" | "down" | "flat"; say: string; note?: string }>;
 
@@ -145,13 +91,8 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
   const showLiquidity = liquidity && shown.some((row) => row.liquidity != null);
   const hasBuy = shown.some((row) => row.quickBuy !== null);
   const showHolders = shown.some((row) => row.holders !== null);
-  const table = useRef<HTMLDivElement>(null);
-  const coinHead = useRef<HTMLSpanElement>(null);
-  const extras = useExtraColumns(table, coinHead,
-    EXTRA_STATS.filter((key) => shown.some((row) => row.coin.stats?.[key] !== undefined)),
-    shown.some((row) => row.coin.creator !== undefined));
   const heads: readonly Head[] = [
-    { key: "price", label: "Price", cls: "" },
+    { key: "price", label: "Price", cls: " tr-pr" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
     { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
     { key: null, label: "Chart 24h", cls: " tr-sp" },
@@ -160,25 +101,25 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
     ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
     { key: "tx", label: "Trades", cls: " tr-tx" },
-    ...extras.stats.map((key) => ({ key, label: STAT_WORD[key], cls: "", spoken: EXTRA_SPOKEN[key] })),
+    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: " tr-st", spoken: LIST_STAT_SPOKEN[key] })),
   ];
-  const hasExtras = extras.stats.length > 0 || extras.creator;
+  // A sort on a column this table does not draw (one the data left out) shows no arrow.
+  const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return (
     // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
-    <div aria-label={label} className={clsx("tr-tbl", !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy, hasExtras && styles.extras)} ref={table} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
-        <span ref={coinHead} role="columnheader">Coin</span>
+        <span role="columnheader">Coin</span>
         {heads.map((head) => head.key === null
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
-          : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />)}
-        {extras.creator ? <span className={`tr-h ${styles.creatorHead}`} role="columnheader">Creator</span> : null}
+          : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={shownSort} />)}
       </div>
       <RankMotion group={`${timeframe}:${motionVersion}`} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
-            <TrendingRow extras={extras} timeframe={timeframe} holders={showHolders} liquidity={showLiquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
+            <TrendingRow timeframe={timeframe} holders={showHolders} liquidity={showLiquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
               rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
           </div>;
         })}
@@ -196,33 +137,33 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, rank, liquidity, holders, extras, onQuickBuy, timeframe }: Readonly<{
+function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: Readonly<{
   row: DesktopTrendingRow; rank: number; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress; timeframe: string;
-  extras: Readonly<{ stats: readonly ExtraStat[]; creator: boolean }>;
 }>) {
   const { coin } = row;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
-      <Figure note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} say={row.price?.say} text={row.price?.text} />
+      <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
       </span>
-      <Figure empty={coin.activity?.firstBuy ? "First buy" : undefined} key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume}>
-        {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
-      </Figure>
-      <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} text={coin.marketCap} />
+      {coin.activity?.firstBuy ? <span className="tr-n tr-vol" role="cell"><FirstBuyCue press={firstBuyPress(row, onQuickBuy)} /></span> : (
+        <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} pending={row.detailsPending} say={row.volumeLabel} text={row.volume}>
+          {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
+        </Figure>
+      )}
+      <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
       </span> : null}
       {holders ? <HoldersCell change={coin.holderChange} count={coin.holders} text={row.holders} /> : null}
       <TradesCell key={`trades-${timeframe}`} trades={row.trades} />
-      {extras.stats.map((key) => <StatCell key={key} stat={coin.stats?.[key]} />)}
-      {extras.creator ? <CreatorCell creator={coin.creator} /> : null}
+      {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
     </div>
   );
 }
@@ -242,6 +183,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         </span>
         <span className={`k-row-sub ${styles.coinSub}`}>
           <span className={styles.identity}>{row.sub}</span>
+          {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} /> : null}
           <span className={styles.inlineHolders}><HolderCount change={coin.holderChange} count={coin.holders} /></span>
         </span>
         <CompactTrendingActivity row={row} />
@@ -308,7 +250,7 @@ function ChangeCell({ change, className, window }: Readonly<{ change: TrendingCh
 }
 
 /** A live figure cell: the digits that moved roll; the plain figure is what is spoken. */
-function Figure({ text, say, className, note, empty, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note: string; empty?: string; children?: ReactNode }>): ReactNode {
+function Figure({ text, say, className, note, pending, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note: string; pending?: boolean; children?: ReactNode }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">
       {text ? (
@@ -316,33 +258,31 @@ function Figure({ text, say, className, note, empty, children }: Readonly<{ text
           <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : <NoFigure note={note} text={empty} />}
+      ) : <NoFigure note={note} pending={pending} />}
       {children}
     </span>
   );
 }
 
-/** A trader-stat cell. Blank means none: a share column has nothing to say for a coin without that share. */
-function StatCell({ stat }: Readonly<{ stat: NonNullable<DesktopCoin["stats"]>[StatKey] }>) {
-  if (!stat) return <span className="tr-n" role="cell" />;
+/**
+ * A trader-stat cell. Blank means none (a share column has nothing to say for a coin without that
+ * share); a placeholder while the row's full read is on the way. A sold dev reads "Sold" in red.
+ */
+function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: CoinStat | undefined; pending?: boolean }>) {
+  if (!stat) return <span className="tr-n tr-st" role="cell">{pending ? <NoFigure note={`${STAT_WORD[name]} loading`} pending /> : null}</span>;
+  const text = stat.sold ? "Sold" : stat.text;
   return (
-    <span className={clsx("tr-n", styles.stat)} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell" title={stat.say}>
-      <span aria-hidden="true"><LiveRollText text={stat.text} /></span>
+    <span className={clsx("tr-n tr-st", styles.stat)} data-sold={stat.sold || undefined} data-tone={stat.tone} role="cell">
+      <span aria-hidden="true"><LiveRollText text={text} />{stat.old ? <span className={styles.old}> old</span> : null}</span>
       <span className="vh">{stat.say}</span>
     </span>
   );
 }
 
-function CreatorCell({ creator }: Readonly<{ creator: DesktopCoin["creator"] }>) {
-  return (
-    <span className={styles.creatorCell} role="cell" title={creator?.say}>
-      {creator ? <>
-        <span aria-hidden="true" className={clsx(styles.creatorName, creator.named === false && "num")}>{creator.name}</span>
-        {creator.followers ? <span aria-hidden="true" className={styles.creatorFollowers}>{creator.followers}</span> : null}
-        <span className="vh">{creator.say ?? creator.name}</span>
-      </> : null}
-    </span>
-  );
+/** The `First buy` cue's press in a row: the row's own ⚡ press, so it buys or opens Quick Buy as the ⚡ does. */
+function firstBuyPress(row: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
+  if (!row.quickBuy) return undefined;
+  return { label: `First buy: ${quickBuyLabel(row.quickBuy, row.coin.name)}`, onPress: () => onQuickBuy(row.coin, false) };
 }
 
 function BlastTag() {

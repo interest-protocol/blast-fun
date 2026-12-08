@@ -316,7 +316,7 @@ test("change follows the picked window and names it; volume too", () => {
   const six = liveFigures(row, { window: "6h" });
   assert.deepEqual([six.changeBps, six.changeWindow], [100, "24h"], "without a 6 h figure the 24 h move shows, labelled 24h");
   assert.equal(changeText(1_200), "+12.0%");
-  assert.equal(changeText(null), "—");
+  assert.equal(changeText(null), "");
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
   assert.equal(changeText(3), "0.0%");
   assert.equal(changeText(123_456), "+1235%");

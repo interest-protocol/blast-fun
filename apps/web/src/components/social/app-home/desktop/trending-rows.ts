@@ -9,7 +9,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, currentPoolLiquidity, rowStats, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, windowHasTrades } from "../home-coin-view";
+import { changeView, currentPoolLiquidity, rowStats, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades, windowTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -39,12 +39,6 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
 /** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */
 export function countText(value: number): string {
   return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
-}
-
-/** Activity events give the scoped tape count when the physical swap count is unknown. */
-function trackedTrades(row: AppHomeCoin, window: TrendingWindow): number | null {
-  const { events, backers, claimers } = row.activity;
-  return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
 }
 
 function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {
@@ -152,9 +146,8 @@ export function trendingFigure(row: AppHomeCoin, timeframe: TrendingWindow, figu
     case "liq": return number(currentPoolLiquidity(row)?.usd ?? null);
     case "mc": return number(marketCapOf(row, figures));
     case "hold": return figures.holders;
-    case "tx": return figures.dexTrades ?? (figures.tapeTrades ? figures.tapeTrades.buys + figures.tapeTrades.sells : trackedTrades(row, timeframe));
-    case "net": case "top10": case "dev": case "snipers": case "insiders": case "bundled": case "fees": case "pros":
-      return rowStats(row, figures)[key]?.value ?? null;
+    case "tx": return windowTrades(row, figures, timeframe)?.total ?? null;
+    case "net": case "top10": case "dev": return rowStats(row, figures)[key]?.value ?? null;
     default: return null;
   }
 }

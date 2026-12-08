@@ -25,13 +25,15 @@ export type TraderHealth = Readonly<{
   netUsd?: number | null;
   /** Bonding-curve trading fees, in dollars. */
   feesUsd?: number | null;
+  /** The shares are held from before the live feed went stale or down: Dev and Top 10 say "old". */
+  old?: boolean;
 }>;
 
 /**
  * The lane feed's holder-health fields, by the names the lane-feed session fixed (blast-fun#375 and
- * its follow-up). `LiveStat` in this base has none of them, so they are read as optional extras and
- * each one is absent until the feed sends it. Shares are basis points; quote amounts are decimal
- * strings of quote atoms (SUI mist), converted to dollars here.
+ * its follow-up). `LiveStat` in this base carries only `dev`, so the rest are read as optional
+ * extras and each one is absent until the feed sends it. Shares are basis points; quote amounts
+ * are decimal strings of quote atoms (SUI mist), converted to dollars here.
  */
 export type FeedHealth = Readonly<{
   dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
@@ -52,83 +54,117 @@ function quoteUsd(atoms: string | undefined, rate: QuoteRate): number | null {
   return Number.isFinite(usd) ? usd : null;
 }
 
-/**
- * The one place the live feed's holder health enters Home. Each field is optional: a missing one
- * shows nothing. Net flow and fees need the quote's dollar rate (`rate`); without one they stay
- * hidden rather than show a guess.
- */
-export function traderHealthOf(stat: (LiveStat & FeedHealth) | undefined, window: HomeWindow, rate: QuoteRate = null): TraderHealth {
-  if (!stat) return {};
+/** The feed's holder shares that are present; a field the feed has not sent stays absent. */
+function feedShares(stat: FeedHealth): TraderHealth {
   return {
     ...(stat.dev && { devBps: stat.dev.bps, devSold: stat.dev.sold }),
     ...(stat.top10Bps !== undefined && { top10Bps: stat.top10Bps }),
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
+  };
+}
+
+/**
+ * The one place the live feed's holder health enters Home. Each field is optional: a missing one
+ * shows nothing. Net flow and fees need the quote's dollar rate (`rate`); without one they stay
+ * hidden rather than show a guess. `old` marks shares held while the feed is not live.
+ */
+export function traderHealthOf(stat: (LiveStat & FeedHealth) | undefined, window: HomeWindow, rate: QuoteRate = null, old = false): TraderHealth {
+  if (!stat) return {};
+  return {
+    ...feedShares(stat),
     netUsd: quoteUsd(stat.netQuote?.[window], rate),
     feesUsd: quoteUsd(stat.feesQuote, rate),
+    ...(old && { old: true }),
   };
 }
 
 const SPOKEN: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
 
-type StatFigures = Readonly<{
+/** A window's trade count: the total, and its buys and sells when they are known. */
+export type WindowTrades = Readonly<{ total: number; buys?: number; sells?: number }>;
+
+export type StatFigures = Readonly<{
   window: HomeWindow;
-  /** Physical DEX swaps in the window, when counted. */
-  dexTrades: number | null;
-  /** Buys and sells in the window (DEX sides, else the tracked tape). */
-  sides?: Readonly<{ buys: number; sells: number }>;
+  /** Trades in the window (`windowTrades`), the same count the List's Trades column shows. */
+  trades?: WindowTrades | null;
   health?: TraderHealth;
   /** The pool liquidity as shown, with its dollars for sorting. */
   liquidity?: Readonly<{ text: string; label: string; usd: number }>;
 }>;
 
-function share(bps: number | null | undefined, say: (text: string) => string): CoinStat | undefined {
-  const text = shareText(bps);
-  return text === null || bps == null ? undefined : { text, value: bps, say: say(text) };
+const counted = (count: number) => count.toLocaleString("en-US");
+
+function txStat(trades: WindowTrades | null | undefined, period: string): CoinStat | undefined {
+  if (!trades || trades.total <= 0) return undefined;
+  const said = `${counted(trades.total)} trades in the last ${period}`;
+  const sides = trades.buys !== undefined && trades.sells !== undefined ? `: ${counted(trades.buys)} buys, ${counted(trades.sells)} sells` : "";
+  return { text: shortQty(trades.total), value: trades.total, say: `${said}${sides}` };
 }
 
+/** Whole dollars or cents, short; nothing for nothing, and a sub-cent amount is nothing too, never "$0". */
 function dollars(usd: number | null | undefined): string | null {
-  if (usd == null || !Number.isFinite(usd) || usd === 0) return null;
+  if (usd == null || !Number.isFinite(usd) || Math.abs(usd) < 0.01) return null;
   const text = readableUsd(Math.abs(usd).toFixed(2));
-  return text === "—" ? null : text;
+  return text.startsWith("$") ? text : null;
+}
+
+function netStat(usd: number | null | undefined, period: string): CoinStat | undefined {
+  const net = dollars(usd);
+  if (net === null || usd == null) return undefined;
+  const up = usd > 0;
+  return { text: `${up ? "+" : "−"}${net}`, value: usd, tone: up ? "up" : "down", say: `Net ${up ? "buying" : "selling"} ${net} in the last ${period}` };
+}
+
+function share(bps: number | null | undefined, say: (text: string) => string, old = false): CoinStat | undefined {
+  const text = shareText(bps);
+  if (text === null || bps == null) return undefined;
+  return { text, value: bps, say: old ? `${say(text)}, an older figure while the feed syncs` : say(text), ...(old && { old: true as const }) };
+}
+
+function devStat(health: TraderHealth): CoinStat | undefined {
+  if (health.devSold === true) return { text: "Dev sold", value: health.devBps ?? 0, sold: true, say: "The dev has sold" };
+  return share(health.devBps, (text) => `The dev holds ${text}`, health.old);
+}
+
+/** The rest of the phone Stats list: risk shares, liquidity, fees and pros. */
+function extraStats(row: Pick<AppHomeCoin, "pro_traders">, health: TraderHealth, liquidity: StatFigures["liquidity"]): CoinStats {
+  const fees = dollars(health.feesUsd);
+  const pros = row.pro_traders;
+  return {
+    snipers: share(health.sniperBps, (text) => `Snipers hold ${text}`),
+    insiders: share(health.insiderBps, (text) => `Insiders hold ${text}`),
+    bundled: share(health.bundledBps, (text) => `Bundled wallets hold ${text}`),
+    liq: liquidity && liquidity.usd > 0 ? { text: liquidity.text, value: liquidity.usd, say: liquidity.label } : undefined,
+    fees: fees !== null && health.feesUsd != null && health.feesUsd > 0 ? { text: fees, value: health.feesUsd, say: `${fees} in trading fees` } : undefined,
+    pros: pros != null && pros > 0 ? { text: shortQty(pros), value: pros, say: `${counted(pros)} top traders hold it` } : undefined,
+  };
+}
+
+/** Only the stats that have something to say. */
+function present(stats: CoinStats): CoinStats {
+  return Object.fromEntries(Object.entries(stats).filter(([, stat]) => stat !== undefined)) as CoinStats;
 }
 
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
-export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, dexTrades, sides, health = {}, liquidity }: StatFigures): CoinStats {
+export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
   const period = SPOKEN[window];
-  const stats: Partial<Record<keyof CoinStats, CoinStat>> = {};
-  const total = sides ? sides.buys + sides.sells : dexTrades;
-  if (total !== null && total > 0) {
-    const counted = `${total.toLocaleString("en-US")} trades in the last ${period}`;
-    stats.tx = {
-      text: shortQty(total), value: total,
-      say: sides ? `${counted}: ${sides.buys.toLocaleString("en-US")} buys, ${sides.sells.toLocaleString("en-US")} sells` : counted,
-    };
-  }
-  const net = dollars(health.netUsd);
-  if (net !== null && health.netUsd != null) {
-    const up = health.netUsd > 0;
-    stats.net = { text: `${up ? "+" : "−"}${net}`, value: health.netUsd, tone: up ? "up" : "down", say: `Net ${up ? "buying" : "selling"} ${net} in the last ${period}` };
-  }
-  const top10 = share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
-  if (top10) stats.top10 = top10;
-  const dev = health.devSold === true
-    ? { text: "Dev sold", value: health.devBps ?? 0, sold: true as const, say: "The dev has sold" }
-    : share(health.devBps, (text) => `The dev holds ${text}`);
-  if (dev) stats.dev = dev;
-  const snipers = share(health.sniperBps, (text) => `Snipers hold ${text}`);
-  if (snipers) stats.snipers = snipers;
-  const insiders = share(health.insiderBps, (text) => `Insiders hold ${text}`);
-  if (insiders) stats.insiders = insiders;
-  const bundled = share(health.bundledBps, (text) => `Bundled wallets hold ${text}`);
-  if (bundled) stats.bundled = bundled;
-  if (liquidity && liquidity.usd > 0) stats.liq = { text: liquidity.text, value: liquidity.usd, say: liquidity.label };
-  const fees = dollars(health.feesUsd);
-  if (fees !== null && health.feesUsd != null && health.feesUsd > 0) stats.fees = { text: fees, value: health.feesUsd, say: `${fees} in trading fees` };
-  const pros = row.pro_traders;
-  if (pros != null && pros > 0) stats.pros = { text: shortQty(pros), value: pros, say: `${pros.toLocaleString("en-US")} top traders hold it` };
-  return stats;
+  return present({
+    tx: txStat(trades, period),
+    net: netStat(health.netUsd, period),
+    top10: share(health.top10Bps, (text) => `Top 10 holders own ${text}`, health.old),
+    dev: devStat(health),
+    ...extraStats(row, health, liquidity),
+  });
+}
+
+const plural = (count: number, one: string, many: string) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+
+/** "4 launches · 1 graduated", "1 launch"; absent with no earlier launch. */
+function launchesText(launches: number, graduated: number): string | undefined {
+  if (launches <= 0) return undefined;
+  return graduated > 0 ? `${plural(launches, "launch", "launches")} · ${graduated.toLocaleString("en-US")} graduated` : plural(launches, "launch", "launches");
 }
 
 /**
@@ -139,21 +175,16 @@ export function creatorView(creator: AppHomeCoin["creator"]): CoinCreator | unde
   if (!creator) return undefined;
   const handle = creator.x_handle ? `@${creator.x_handle}` : creator.callsign;
   const name = handle ?? shortAddress(creator.address);
-  const followers = creator.x_followers != null && creator.x_followers > 0 ? shortQty(creator.x_followers) : undefined;
-  const launches = creator.launches > 0
-    ? creator.graduated > 0 ? `${creator.launches} · ${creator.graduated} grad` : String(creator.launches)
-    : undefined;
-  const said = [
-    `by ${handle ?? "wallet " + name}`,
-    ...(followers ? [`${followers} followers`] : []),
-    ...(creator.launches > 0 ? [`${creator.launches} earlier ${creator.launches === 1 ? "launch" : "launches"}${creator.graduated > 0 ? `, ${creator.graduated} graduated` : ""}`] : []),
-  ];
+  const count = creator.x_followers;
+  const followers = count != null && count > 0 ? `${count < 10_000 ? count.toLocaleString("en-US") : shortQty(count)} ${count === 1 ? "follower" : "followers"}` : undefined;
+  const launches = launchesText(creator.launches, creator.graduated);
+  const said = [`by ${handle ?? `wallet ${name}`}`, ...(followers ? [followers] : []), ...(launches ? [`earlier ${launches.replace(" · ", ", ")}`] : [])];
   return {
     name,
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
-    ...(followers ? { followers, followersValue: creator.x_followers ?? 0 } : {}),
+    ...(followers ? { followers } : {}),
     ...(launches ? { launches } : {}),
     say: said.join(", "),
   };

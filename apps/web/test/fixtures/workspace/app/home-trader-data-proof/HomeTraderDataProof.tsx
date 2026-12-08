@@ -1,9 +1,10 @@
 "use client";
 
 /*
- * Home trader data (proposal PR 5) on the real blocks, with sample data: the eight fixture cases as
- * desktop cards, the Trending List with its stat columns, phone cards with the Stats toggle, and
- * the window chooser with 1m forced on. Local evidence only; not a page of the app.
+ * Home trader data (proposal PR 5) on the real blocks, with sample data: the eight fixture cases,
+ * plus a loading card and a stale-feed card, as desktop cards, the Trending List with its stat
+ * columns (at the real main column widths), and phone cards with the Stats slot. Local evidence
+ * only; not a page of the app.
  */
 import type { AppHomeCoin } from "../../../../../../../packages/core/src/modules/social/contracts/app-home.ts";
 import { BlastUiRoot } from "../../../../../src/components/blast-ui/BlastUiRoot.tsx";
@@ -12,8 +13,6 @@ import { DesktopCoinCard, DesktopCoinGrid } from "../../../../../src/components/
 import { DesktopTrending, type DesktopTrendingRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NEW_LANE, QUICK_BUY_2_SUI } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-coins.ts";
 import { PhoneCoinCard } from "../../../../../src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
-import { TrendingBar } from "../../../../../src/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
-import { homeWindowChoices } from "../../../../../src/components/social/app-home/app-home-model.ts";
 import { coinStatsOf, creatorView, type TraderHealth } from "../../../../../src/components/social/app-home/trader-stats.ts";
 
 const WALLET = `0x3f2a${"0".repeat(56)}9c1d`;
@@ -24,7 +23,7 @@ const creator = (over: Partial<Creator>): Creator => ({
 
 type Case = Readonly<{
   label: string; base: DesktopCoin; over: Partial<DesktopCoin>; creator: Creator | null;
-  sides?: Readonly<{ buys: number; sells: number }>; health?: TraderHealth; pros?: number; liq?: number;
+  sides?: Readonly<{ buys: number; sells: number }>; health?: TraderHealth; pros?: number; liq?: number; pending?: boolean;
 }>;
 
 const BASE = NEW_LANE[4]!;
@@ -51,44 +50,59 @@ const CASES: readonly Case[] = [
 
 function coinOf(entry: Case): DesktopCoin {
   const made = creatorView(entry.creator);
-  const coin: DesktopCoin = { ...entry.base, ...entry.over, href: "#", stats: coinStatsOf({ pro_traders: entry.pros }, {
-    window: "1h", dexTrades: null, sides: entry.sides, health: entry.health,
+  const trades = entry.sides ? { total: entry.sides.buys + entry.sides.sells, ...entry.sides } : null;
+  const stats = coinStatsOf({ pro_traders: entry.pros }, {
+    window: "1h", trades, health: entry.health,
     liquidity: entry.liq ? { text: entry.over.activity?.liquidity?.text ?? `$${entry.liq}`, label: "Pool liquidity", usd: entry.liq } : undefined,
-  }) };
-  return made ? { ...coin, creator: made } : coin;
+  });
+  const coin: DesktopCoin = { ...entry.base, ...entry.over, href: "#", ...(entry.pending ? { statsPending: true } : { stats }) };
+  return made && !entry.pending ? { ...coin, creator: made } : coin;
 }
 
-const COINS = CASES.map(coinOf);
-/** The busy coin as dev draws it today: no creator line, no stats, the full square. */
-const BEFORE: DesktopCoin = { ...COINS[1]!, key: "SHIBS-BEFORE", creator: undefined, stats: undefined };
+const EXTRA: readonly Case[] = [
+  { ...CASES[1]!, label: "Loading", over: { ...CASES[1]!.over, key: "SHIBS-LOADING" }, pending: true },
+  { ...CASES[2]!, label: "Stale feed", over: { ...CASES[2]!.over, key: "OTTR-STALE" }, health: { ...CASES[2]!.health, old: true } },
+];
+
+const COINS = [...CASES, ...EXTRA].map(coinOf);
 
 const ROWS: readonly DesktopTrendingRow[] = [...COINS].sort((a, b) => (b.stats?.net?.value ?? -Infinity) - (a.stats?.net?.value ?? -Infinity)).map((coin, index) => ({
-  coin, rank: index + 1, sub: `${coin.symbol} · ${coin.age}`, blast: true,
+  coin, rank: index + 1, detailsPending: coin.statsPending, sub: `${coin.symbol} · ${coin.age}`, blast: true,
   price: { text: "$0.0₄41", say: "price" }, c1: coin.change ? { ...coin.change, say: coin.change.text } : null, c2: null,
   chartSay: "chart", volume: coin.activity?.volume.text ?? null, liquidity: coin.activity?.liquidity?.text ?? null, holders: "1,184",
   trades: coin.stats?.tx ? { text: coin.stats.tx.text, buyPct: 60, say: coin.stats.tx.say } : null, quickBuy: QUICK_BUY_2_SUI,
 }));
 
+const heading = { fontSize: 12, color: "var(--c-muted)", textTransform: "uppercase", marginTop: 24 } as const;
+
+/** The List inside a column as wide as Home's main column: 920 px at 1280 and up, 576 px in a 900 px window. */
+function List({ width, title }: Readonly<{ width: number; title: string }>) {
+  return (
+    <div data-proof-section={`list-${width}`} style={{ maxWidth: width }}>
+      <h2 style={heading}>{title}</h2>
+      <div className="tr">
+        <DesktopTrending label="Trending coins, 1 hour" liquidity other="24h" rows={ROWS} sort={{ key: "net", asc: false }} timeframe="1h" onQuickBuy={() => {}} onSort={() => {}} />
+      </div>
+    </div>
+  );
+}
+
 export function HomeTraderDataProof() {
   return (
     <BlastUiRoot nonce={null}>
       <main data-proof="home-trader-data" style={{ padding: 16, background: "var(--c-bg)", color: "var(--c-ink)", minHeight: "100vh" }}>
-        <section className="proof-desktop" data-proof-section="desktop">
-          <h2 style={{ fontSize: 12, color: "var(--c-muted)", textTransform: "uppercase" }}>Desktop cards · the 8 cases, then the busy coin as dev draws it today</h2>
+        <section data-proof-section="desktop" style={{ maxWidth: 920 }}>
+          <h2 style={{ ...heading, marginTop: 0 }}>Desktop cards · the 8 cases, then loading and a stale feed</h2>
           <DesktopCoinGrid label="Cards">
-            {[...COINS, BEFORE].map((coin) => (
+            {COINS.map((coin) => (
               <DesktopCoinCard coin={coin} key={coin.key} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />
             ))}
           </DesktopCoinGrid>
-          <h2 style={{ fontSize: 12, color: "var(--c-muted)", textTransform: "uppercase", marginTop: 24 }}>List view · sorted by Net</h2>
-          <div className="tr">
-            <DesktopTrending label="Trending coins, 1 hour" liquidity other="24h" rows={ROWS} sort={{ key: "net", asc: false }} timeframe="1h" onQuickBuy={() => {}} onSort={() => {}} />
-          </div>
         </section>
+        <List title="List view · sorted by Net · main column 920 px" width={920} />
+        <List title="List view · main column 576 px (900 px window)" width={576} />
         <section data-proof-section="phone">
-          <h2 style={{ fontSize: 12, color: "var(--c-muted)", textTransform: "uppercase", marginTop: 24 }}>Window chooser, 1m forced on (today: {homeWindowChoices().join(", ")})</h2>
-          <TrendingBar onTimeframe={() => {}} timeframe="1h" timeframes={homeWindowChoices(["5m", "1h", "6h", "24h"], true)} />
-          <h2 style={{ fontSize: 12, color: "var(--c-muted)", textTransform: "uppercase", marginTop: 24 }}>Phone cards</h2>
+          <h2 style={heading}>Phone cards</h2>
           <div className="ln-page lg-on" style={{ maxWidth: 420 }}>
             {COINS.map((coin) => <PhoneCoinCard coin={{ ...coin, tone: undefined }} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: true }} onQuickBuy={() => {}} />)}
           </div>

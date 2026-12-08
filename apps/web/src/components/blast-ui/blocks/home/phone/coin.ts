@@ -50,6 +50,8 @@ export type PhoneCoin = Readonly<{
   activity?: CoinActivityView;
   /** Trader stats, behind the card's Stats toggle. */
   stats?: CoinStats;
+  /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
+  statsPending?: boolean;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;
 }>;

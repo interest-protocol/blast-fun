@@ -1,6 +1,5 @@
 "use client";
 
-import { FigurePlaceholder } from "../../../kit/Figures.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -34,8 +33,6 @@ export type DesktopMove = Readonly<{
   /** Which way the last update went (the flash's colour); `dir` when absent. */
   fx?: DeltaDir;
 }>;
-
-/** The one glyph for a figure that is not known, as the board draws it. */
 
 /** One coin you hold, for the portfolio sheet. Every figure is already formatted. */
 export type DesktopPortfolioCoin = Readonly<{
@@ -339,13 +336,13 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   );
 }
 
-/** Your gain, or the same-size placeholder that stands in for it (the row speaks the reason). */
+/** Your gain, or its word when the reason has one; a gain known to be missing shows nothing (the row speaks the reason). */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
   const { gain } = coin;
   if (!gain) {
     return (
       <span aria-hidden="true" className="pf-g num" title={missing.note}>
-        <b className={styles.none}>{missing.text ?? <FigurePlaceholder />}</b>
+        {missing.text ? <b className={styles.none}>{missing.text}</b> : null}
       </span>
     );
   }

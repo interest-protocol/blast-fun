@@ -4,7 +4,7 @@ import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contra
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
-import { NO_VALUE } from "@blast/core/web/format.ts";
+import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 import { LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
@@ -34,30 +34,6 @@ export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
 export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
 export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
-
-/**
- * Every window the Home chooser can offer, in order. Jose (2026-12-08) set the chooser to 1m, 5m,
- * 1h, 6h and 24h; his ruling overrides trader-arcade's limit of four choices for this one control.
- */
-export const HOME_WINDOW_CHOICES = ["1m", "5m", "1h", "6h", "24h"] as const;
-export type HomeWindowChoice = (typeof HOME_WINDOW_CHOICES)[number];
-
-/**
- * Whether the live feed reports the 1-minute window. Nothing computes it yet (the indexer and the
- * lane feed own it), so 1m stays hidden; flip this to the feed's own signal when it ships.
- */
-export function feedHasOneMinute(): boolean {
-  return false;
-}
-
-/** The chooser's windows: those the reads answer, plus 1m once the feed reports it. */
-export function homeWindowChoices(available: readonly string[] = TRENDING_WINDOWS, oneMinute = feedHasOneMinute()): readonly HomeWindowChoice[] {
-  return HOME_WINDOW_CHOICES.filter((window) => window === "1m" ? oneMinute : available.includes(window));
-}
-
-export function isTrendingWindow(value: string): value is TrendingWindow {
-  return (TRENDING_WINDOWS as readonly string[]).includes(value);
-}
 
 /** The tabs with Filters: every list but Posts. */
 export const FILTER_TABS = ["launches", "trending", "following"] as const;
@@ -328,8 +304,10 @@ export type LiveInputs = Readonly<{
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
   window?: HomeWindow;
-  /** Dollars per whole quote coin (SUI), which turns the feed's net flow and fees into dollars; absent hides them. */
+  /** Dollars per whole quote coin (`homeQuoteUsd`), which turns the feed's net flow and fees into dollars; absent hides them. */
   quoteUsd?: number | null;
+  /** False while the live feed is stale or down: held holder shares then say they are old. */
+  feedLive?: boolean;
   nowMs?: number;
   rank?: Readonly<{ window: TrendingWindow; clockMs: number; dexClockMs: number | null; marketCheckpoint: number; metrics: HomeRankRow }>;
 }>;
@@ -471,11 +449,24 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withStat(row, figures, live.stat);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume, health: traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, quoteRate(row, live.quoteUsd)) };
+  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, quoteRate(row, live.quoteUsd), live.feedLive === false);
+  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume, health };
 }
 
 function quoteRate(row: AppHomeCoin, usd: number | null | undefined): QuoteRate {
   return usd != null && usd > 0 && row.quote ? { decimals: row.quote.decimals, usd } : null;
+}
+
+/**
+ * Dollars per whole quote coin for a row, from the tab's SUI rate (`useQuoteUsd`): SUI and test
+ * SUI take it, the USDC quote is at par, any other quote has no rate (its net and fees hide).
+ */
+export function homeQuoteUsd(row: Pick<AppHomeCoin, "quote">, suiUsd: string | null): number | null {
+  const type = row.quote ? quotePriceType(row.quote.type) : null;
+  if (type === CREATE_QUOTE_TYPE) return 1;
+  if (type !== CREATE_SUI_QUOTE_TYPE || suiUsd === null) return null;
+  const usd = Number(suiUsd);
+  return Number.isFinite(usd) && usd > 0 ? usd : null;
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {
@@ -580,7 +571,7 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
 
 /** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
 export function changeText(bps: number | null): string {
-  if (bps === null) return NO_VALUE;
+  if (bps === null) return "";
   const pct = Math.abs(bps) / 100;
   const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
   if (Number(digits) === 0) return `${digits}%`;

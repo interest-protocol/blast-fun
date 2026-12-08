@@ -1,5 +1,9 @@
+import { Button } from "@base-ui/react/button";
+import clsx from "clsx";
+import type { MouseEvent } from "react";
+
+import { BOLT_PATH } from "../../kit/icons-coin.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import { FigurePlaceholder } from "../../kit/Figures.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
@@ -10,7 +14,7 @@ export type CoinActivityView = Readonly<{
   liquidity?: Readonly<{ text: string; label: string }>;
   dexSwaps?: Readonly<{ text: string; label: string }>;
   tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
-  /** Nobody has traded it in the window (counted, not unknown): the volume line becomes the First buy cue. */
+  /** Nobody has ever traded it (a lifetime fact, `neverTraded`): the volume line becomes the First buy cue. */
   firstBuy?: boolean;
 }>;
 
@@ -21,40 +25,57 @@ export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActi
   </span>;
 }
 
+/** What pressing `First buy` does: the card's own ⚡ press, with its spoken name. */
+export type FirstBuyPress = Readonly<{ label: string; onPress: (event: MouseEvent<HTMLButtonElement>) => void }>;
+
 /**
- * The volume line. No dash: a coin nobody has traded gets the `First buy` cue (a button that opens
- * the buy when the card gives `onFirstBuy`, else the words), and a volume still loading keeps its
- * place with the placeholder.
+ * The `First buy` cue for a coin nobody has ever traded: the ⚡ and the words, in the bolt's pink.
+ * With `press` it is a real opener: the same press as the card's ⚡, so it buys, or opens Quick
+ * Buy when the amount is not set or not affordable, exactly as the ⚡ does. Its hit area is 44 px
+ * tall. Without `press` (no ⚡ on this surface) it is the words alone.
  */
-function VolumeLine({ volume, firstBuy, onFirstBuy }: Readonly<{ volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: () => void }>) {
-  if (volume.text === null && firstBuy) {
-    const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z" /></svg>First buy</>;
-    return onFirstBuy
-      ? <button className={styles.firstBuy} type="button" onClick={onFirstBuy}>{cue}</button>
-      : <span className={styles.firstBuy}>{cue}</span>;
-  }
+export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPress; className?: string }>) {
+  const cue = <><svg aria-hidden="true" fill="currentColor" height="10" viewBox="0 0 24 24" width="10"><path d={BOLT_PATH} /></svg>First buy</>;
+  if (!press) return <span className={clsx(styles.firstBuy, className)}>{cue}</span>;
+  return <Button aria-label={press.label} className={clsx(styles.firstBuy, styles.firstBuyButton, className)} onClick={press.onPress}>{cue}</Button>;
+}
+
+/**
+ * The volume line: the cue for an untraded coin (unless the surface draws it elsewhere, `cue`
+ * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
+ */
+function VolumeLine({ volume, firstBuy, onFirstBuy, cue }: Readonly<{ volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean }>) {
+  if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
+  if (volume.text === null) return <span className="vh">{volume.label}</span>;
   return <>
     <span aria-hidden="true" className="num" title={volume.label}>
-      Vol {volume.window} {volume.text === null ? <FigurePlaceholder /> : <LiveRollText key={volume.window} text={volume.text} />}
+      Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} />
     </span>
     <span className="vh">{volume.label}</span>
   </>;
 }
 
-export function CoinActivity({ activity, holderChange, onFirstBuy }: Readonly<{ activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: () => void }>) {
+/**
+ * The activity line. `counts={false}` leaves out the DEX swap count and the buys and sells, for a
+ * surface that shows the window's trades as its own TX figure (the desktop card);
+ * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card).
+ */
+export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, className }: Readonly<{
+  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; className?: string;
+}>) {
   if (!activity && !holderChange) return null;
-  return <span className={styles.activity}>
+  return <span className={clsx(styles.activity, className)}>
     <HolderChange change={holderChange} />
     {activity ? <>
-      <VolumeLine firstBuy={activity.firstBuy} onFirstBuy={onFirstBuy} volume={activity.volume} />
+      <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} onFirstBuy={onFirstBuy} volume={activity.volume} />
       {activity.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-      {activity.dexSwaps ? <>
+      {counts && activity.dexSwaps ? <>
         <span aria-hidden="true" className="num" title={activity.dexSwaps.label}>
           <LiveRollText key={`dex-${activity.volume.window}`} text={activity.dexSwaps.text} /> DEX
         </span>
         <span className="vh">{activity.dexSwaps.label}</span>
       </> : null}
-      {activity.tradeSides ? <>
+      {counts && activity.tradeSides ? <>
         <span aria-hidden="true" className="num" title={activity.tradeSides.label}>
           <LiveRollText key={`buys-${activity.volume.window}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${activity.volume.window}`} text={activity.tradeSides.sells} /> sells
         </span>

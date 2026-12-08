@@ -258,7 +258,7 @@ function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 
-/** One held coin as a wallet line; without its decimals the amount is unknown, so it reads as a dash. */
+/** One held coin as a wallet line; without its decimals the amount is unknown, so it shows nothing (never a dash). */
 function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBalance {
   const units = typeof coin.decimals === "number" ? atomsNumber(coin.balance, coin.decimals) : null;
   const usd = heldUsd(coin);
@@ -267,7 +267,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
     key: coin.coin_type,
     symbol: coin.symbol,
     icon: coin.icon_url ?? null,
-    amount: hidden ? HIDDEN_AMOUNT : units === null ? "—" : coinUnits(units),
+    amount: hidden ? HIDDEN_AMOUNT : units === null ? "" : coinUnits(units),
     usd: hidden || usd === null ? null : cents(usd),
     ...(gain ? { gain: { pct: gain.pct, dir: gain.dir } } : {}),
   };

@@ -4,16 +4,7 @@
   padding: 0;
 }
 
-/*
- * Glue for the grid card. The board paints each creator ball with inline colours; the server
- * renders no inline style, so the board's four creator tints are rules. The picture's art is the
- * kit's `tileFace`.
- */
-.av { position: relative; overflow: hidden; }
-.av[data-tone="violet"] { background: #3B2F66; color: #CFC4FF; }
-.av[data-tone="cyan"] { background: #164A55; color: #9BE5F7; }
-.av[data-tone="gold"] { background: #5C4318; color: #F4D08F; }
-.av[data-tone="pink"] { background: #5A1F3A; color: #FFB3CF; }
+/* Glue for the grid card. The picture's art is the kit's `tileFace`; the creator ball lives in `CoinCreatorLine`. */
 
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
@@ -112,51 +103,49 @@
 .track::-moz-progress-bar { background: var(--ring, #98989F); }
 
 /*
- * Trader data. The creator line and the stat block are new rows, so the picture gives back
- * exactly their height and the card keeps its size: the square loses one creator line and one or
- * two stat rows (each 1rem plus the column's .125rem gap, the block's .25rem top margin).
+ * Trader data. The creator block (the creator line, the copy control's 22 px, then the launches
+ * line) and the two-row stat block are always drawn at a fixed height, filled or not, and the
+ * picture gives back exactly that height. So every card is the same size, and nothing arriving,
+ * loading or going changes the picture: the ⚡ on its foot and the name under it never move.
  */
-.body { container-type: inline-size; }
-.body:has(> .creator) { --creator-row: 1.125rem; }
-.body:has(> .statGrid) { --stat-rows: 1.375rem; }
-.body:has(> .statGrid > :nth-child(3)) { --stat-rows: 2.4375rem; }
+.body {
+  container-type: inline-size;
+  --creator-block: calc(1.375rem + 1rem);
+  --stat-block: calc(.25rem + 2rem + .0625rem);
+  /* Each new block adds one of the body's 2 px gaps. */
+  --trader-area: calc(var(--creator-block) + var(--stat-block) + 4px);
+}
 .body > .art.art {
   aspect-ratio: auto;
-  block-size: calc(100cqi - var(--creator-row, 0rem) - var(--stat-rows, 0rem));
+  block-size: calc(100cqi - var(--trader-area));
 }
 
 .creator {
+  display: grid;
+  grid-template-rows: 1.375rem 1rem;
+  min-inline-size: 0;
+}
+.creatorRow { display: block; block-size: 1.375rem; }
+.launches {
   display: flex;
   align-items: center;
-  gap: .3125rem;
   min-inline-size: 0;
+  block-size: 1rem;
   overflow: hidden;
   color: var(--c-muted, #98989F);
   font-size: .75rem;
   line-height: 1rem;
   white-space: nowrap;
 }
-.creator > b {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--c-ink-2, #D1D1D6);
-  font-weight: 500;
-}
-.creator > :global(.lr2-cp) { flex: none; }
+.launches > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.fact {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: .1875rem;
-}
-.fact > svg,
-.stat > svg { flex: none; opacity: .85; }
+/* One line, so a long activity line never makes this card taller than its neighbours. */
+.body > .activity.activity { flex-wrap: nowrap; overflow: hidden; block-size: 1rem; }
 
 .statGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 1rem);
   column-gap: .5rem;
   row-gap: .0625rem;
   margin-block-start: .25rem;
@@ -172,8 +161,10 @@
   min-inline-size: 0;
   white-space: nowrap;
 }
+.stat > svg { flex: none; opacity: .85; }
 .stat > [aria-hidden] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .stat b { color: var(--c-ink-2, #D1D1D6); font-weight: 500; }
 .stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
 .stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
 .stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
+.old { color: var(--c-muted, #98989F); font-weight: 400; }

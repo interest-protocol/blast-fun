@@ -32,7 +32,7 @@ import { followingColumn, followingHasMore, followingNeedsMore, followingRows } 
 import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
-import { homeWindowChoices, isTrendingWindow, LANE_WORD, type HomeWindowChoice, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
@@ -308,7 +308,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
 }
 
 /** Trending's table name: "Trending coins, 1 hour". */
-const SPOKEN_TIMEFRAME: Readonly<Record<HomeWindowChoice, string>> = { "1m": "1 minute", "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
+const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
 
 /**
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
@@ -369,8 +369,8 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   };
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
-      <Seg<HomeWindowChoice> aria-label="Timeframe" fit onValueChange={(next) => { if (isTrendingWindow(next)) onWindow(next); }} size="sm" value={window}
-        items={homeWindowChoices().map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+      <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
+        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
     </div>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     {view === "list" && ordered.length > 0 ? table() : (
