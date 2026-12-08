@@ -102,23 +102,23 @@
 .nav[aria-current="page"] > svg { stroke: var(--pink-accent); }
 
 /*
- * Launch (Jose, 2026-12-08): the rail's one pink action, so it calls for attention on every desktop
- * page. It reads the shell's primary-action tokens, so the tile is the same pink in both rails and
- * themes. Flat, with no glow, so the open rail shows a row and not a slab. Its margin keeps Home's
- * row at the shell rail's height (116px, 124px on touch screens).
+ * Launch (Jose, 2026-12-08): a quiet outlined pill whose plus is the one pink in the rail, so hover
+ * lifts it instead of looking pressed. The tints are the page's foreground colour (white in dark, the
+ * spec's values), so the pill still shows in light. Its margin keeps Home's row at the shell rail's
+ * height (116px, 124px on touch screens). The shell's rail (`AppShell.module.css`) draws the same pill.
  */
 .rail .launch {
   margin-bottom: .375rem;
-  color: var(--on-action, #FFFFFF);
+  color: var(--c-ink, #F5F5F7);
   font-weight: 600;
-  background: var(--action-fill, linear-gradient(180deg, #E3307F, #D1196B));
-  box-shadow: var(--control-action-inset, inset 0 1px 0 rgba(255, 255, 255, .22));
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), .07);
+  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .09), inset 0 1px 0 rgba(var(--c-fg-rgb, 255, 255, 255), .06);
+  transition: background-color 150ms cubic-bezier(.23, 1, .32, 1);
 }
-.rail .launch > svg { stroke-width: 2.4; }
+.rail .launch > svg { stroke: var(--pink-accent, #FF4C98); stroke-width: 2.4; }
 @media (hover: hover) {
-  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
   /* Doubled class: beats the kit's `.nav:hover` tint whatever the stylesheet order. */
-  .rail .launch.launch:hover { background: var(--action-press, #BF1463); }
+  .rail .launch.launch:hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), .11); }
 }
 
 /* The profile ball: the account ball's material at 28 px. */

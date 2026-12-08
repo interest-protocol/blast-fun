@@ -37,7 +37,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
   );
 }
 
-test("the rail is the helmet, the pink Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
+test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and More, then feedback, theme and the bell at its foot, each named beside its icon", () => {
   const html = shell();
   const document = new JSDOM(html).window.document;
   const rail = document.querySelector('nav[aria-label="Primary"]')!;
@@ -89,7 +89,7 @@ test("the account bar puts the bell, then the wallet pill and the account; Launc
   const html = shell();
   const rail = html.slice(html.indexOf('<nav aria-label="Primary"'), html.indexOf("</nav>"));
   assert.ok(!rail.includes("data-nav-bal"));
-  // Launch is the rail's pink tile, straight under the helmet and above Home (Jose, 2026-12-08).
+  // Launch is the rail's outlined pill, straight under the helmet and above Home (Jose, 2026-12-08).
   assert.match(rail, /aria-label="Blast home"[\s\S]*?<\/a><a(?=[^>]*aria-label="Launch")(?=[^>]*class="navItem railLaunch")(?=[^>]*href="\/launch")[^>]*><svg[\s\S]*?>Launch<\/span><\/a><a(?=[^>]*aria-label="Home")/);
   const bar = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   assert.doesNotMatch(bar, /Total balance/);

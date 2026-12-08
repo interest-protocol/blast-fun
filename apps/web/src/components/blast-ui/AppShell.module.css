@@ -286,16 +286,17 @@
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
 /*
- * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
- * pink so it calls for attention on every desktop page. Flat, with no glow, so it reads as a row and
- * not a slab once the rail opens. The pink is a layer behind the row, so the current and pending row
- * fills cannot wash it out; its margin puts Home's row where Home's rail does (116px, 124px on touch).
- * Home's rail (`DesktopRail.module.css`) draws the same tile.
+ * Launch (Jose, 2026-12-08): a quiet outlined pill under the helmet whose plus is the one pink in the
+ * rail, so hover lifts it instead of looking pressed. The tints are the page's foreground colour
+ * (white in dark), so the pill still shows in light. The pill is a layer behind the row, so the
+ * current and pending row fills cannot wash it out; its margin puts Home's row where Home's rail does
+ * (116px, 124px on touch). Home's rail (`DesktopRail.module.css`) draws the same pill.
  */
 .rail .railLaunch {
   isolation: isolate;
   margin-bottom: 0.5rem;
   font-weight: 600;
+  --launch-edge: inset 0 0 0 1px rgba(var(--tint-rgb), .09), inset 0 1px 0 rgba(var(--tint-rgb), .06);
 }
 .rail .railLaunch::before {
   content: "";
@@ -303,19 +304,19 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--action-fill);
-  box-shadow: var(--control-action-inset);
+  background: rgba(var(--tint-rgb), .07);
+  box-shadow: var(--launch-edge);
   transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
-.rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
+.rail .navItem.railLaunch.railLaunch { color: var(--ink); background: none; box-shadow: none; }
 /* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
 .rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
-/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
-.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
-/* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
+/* Three classes: the plus keeps its pink and weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--pink-accent); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a stronger edge marks it as the current place (not on a missing page). */
 .shell:not(:has([data-missing-page])) .rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
 .rail .railLaunch:has([data-pending])::before {
-  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6);
+  box-shadow: var(--launch-edge), inset 0 0 0 0.125rem rgba(var(--tint-rgb), .6);
 }
 
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
@@ -727,8 +728,8 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
-  .rail .railLaunch:hover::before { background: var(--action-press); }
+  /* Hover lifts the pill a step; it never darkens, so it does not read as pressed. */
+  .rail .railLaunch:hover::before { background: rgba(var(--tint-rgb), .11); }
   .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
