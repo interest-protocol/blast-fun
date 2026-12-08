@@ -2,14 +2,14 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { encodeHomeRankSnapshot, homeRankKind, type HomeRankSnapshot, type HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
-import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { addDecimal, totalsOf } from "./aggregate.ts";
-import { isFillingCurve, readHomeDiscoverBase, selectHomeDiscoverPage, type HomeReadContext } from "./coins.ts";
+import { isFillingCurve, readHomeDiscoverBase, selectHomeDiscoverPage, type HomeDiscoverBase, type HomeReadContext } from "./coins.ts";
 import { readHomeRecentVolumes } from "./dex-volume.ts";
 
 export const encodeDiscoverShadow = encodeHomeRankSnapshot;
 
-export type HomeRankSource = Readonly<{ snapshot: HomeRankSnapshot; asOf: AsOf }>;
+export type HomeRankSource = Readonly<{ snapshot: HomeRankSnapshot; asOf: AsOf; trendingSeed?: HomeCoinsPage }>;
 
 /** Read rank and Home's slowest committed pipeline time from the same replica snapshot. */
 export async function readDiscoverRankSource(
@@ -17,11 +17,12 @@ export async function readDiscoverRankSource(
   context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume">,
   revision: number,
   window: HomeRankWindow = "1h",
+  sharedBase?: HomeDiscoverBase,
 ): Promise<HomeRankSource> {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new RangeError("Invalid Discover shadow revision");
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
   const query = { ...HOME_DEFAULT_QUERY, window, presales: true };
-  const base = await readHomeDiscoverBase(db, window, query.stage, {
+  const base = sharedBase ?? await readHomeDiscoverBase(db, window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeCurve: true,
   });
