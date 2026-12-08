@@ -27,7 +27,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .wrap :global(.tk-in) {
+  [data-blast-ui] .wrap :global(.tk-in):not(:global(.tk-out)) {
     transition: none;
   }
 }
