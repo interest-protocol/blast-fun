@@ -16,7 +16,7 @@
   }
 }
 
-[data-blast-ui] .actions {
+[data-blast-ui] .actions:global(.hd-r) {
   --header-action-height: 2.25rem;
   --header-gap: 0.5rem;
   gap: var(--header-gap);
