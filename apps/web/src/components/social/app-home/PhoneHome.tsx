@@ -62,7 +62,7 @@ import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
-import { useQuickBuy } from "./use-quick-buy";
+import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
@@ -91,6 +91,7 @@ export type PhoneHomeProps = Readonly<{
   trading: boolean;
   unreadPosts: boolean;
   home: HomeController;
+  tap: QuickBuyTap;
   /** False until the width is known to be a phone's: the lane stream waits for it. */
   live: boolean;
 }>;
@@ -100,10 +101,9 @@ export type PhoneHomeProps = Readonly<{
  * Trending, Following or Posts) and the floating tab bar. Only the open tab is mounted, so only its
  * reads and live streams run.
  */
-export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts }: PhoneHomeProps) {
+export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const tradeHistory = useHomeTradeHistory();
-  const { tap, runner } = useQuickBuy(home);
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
@@ -136,7 +136,6 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
-    {runner}
     {portfolio.runner}
   </>;
 }
