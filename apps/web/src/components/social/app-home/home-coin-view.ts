@@ -114,8 +114,9 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number): boolean
   const hour = row.dex_swaps_1h;
   if (!hour) return null;
   if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
-  // The count starts at the hour's first whole minute, so a swap in the hour's first seconds can go uncounted.
-  return hour.count === 0 && isDexMarket(row) && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
+  // The count starts at its first whole minute, so a zero says nothing unless that minute covers the hour's start.
+  const coversHour = volumeWindowStartMs(hour.to_ms, "1h") <= start + DEX_COUNT_START_SLACK_MS;
+  return hour.count === 0 && isDexMarket(row) && coversHour && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
 }
 
 function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle">): boolean {
