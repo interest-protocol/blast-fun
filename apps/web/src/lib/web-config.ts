@@ -64,6 +64,8 @@ export type WebConfig = Readonly<{
   searchIndexingAllowed: boolean;
   /** New filters can use the published board until the shared Home API accepts them. */
   legacyDevLaunchFilters: boolean;
+  /** The canonical Dev backend currently serves the base 24-hour board only. */
+  legacyDevHomeBoard: boolean;
   /** `NODE_ENV` is development: the CSP allows the dev server's eval and websocket. */
   development: boolean;
   /** The direct market socket, or null when it is off and tabs have no live stream. */
@@ -85,7 +87,7 @@ export type LiveSocketConfig = Readonly<{ url: string; origin: string }>;
 type TimingDrainConfig = Readonly<{ secret: string; project: string; endpoint: string; user: string; token: string }>;
 
 export function parseWebConfig(environment: Environment): WebConfig {
-  const { production, target } = deploymentIdentity(environment);
+  const { branch, production, target } = deploymentIdentity(environment);
   const liveEnvironment = target === "dev" && !production ? devLiveEnvironment(environment) : environment;
   const relay = parseRelayConfig(liveEnvironment);
   const presale = readPresaleConfig(environment);
@@ -107,6 +109,7 @@ export function parseWebConfig(environment: Environment): WebConfig {
     catalog: !production,
     searchIndexingAllowed: target !== "dev",
     legacyDevLaunchFilters: target === "dev" && !production,
+    legacyDevHomeBoard: target === "dev" && branch === "dev" && !production,
     development: environment.NODE_ENV === "development",
     liveSocket: liveSocketConfig(liveEnvironment, relay),
     timingDrain: timingDrainConfig(environment),

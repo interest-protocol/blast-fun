@@ -56,3 +56,25 @@ test("Dev relay preserves native results, invalid queries and production respons
     assert.equal(response, result);
   }
 });
+
+test("the canonical Dev default board reaches the upstream once without unsupported metrics flags", async () => {
+  const preferred = request("window=24h&dex_swaps=1&dex_sides=1&live_metrics=1");
+  const plain = `${origin}/api/app/home?window=24h`;
+  const urls: string[] = [];
+  const board = new Board().read("24h");
+  const relay = async (incoming: Request) => {
+    urls.push(incoming.url);
+    return incoming.url === plain ? Response.json(board) : rejected("dex_swaps");
+  };
+
+  const response = await readDevLaunchFilters(preferred, relay, dev, true);
+  assert.deepEqual(urls.splice(0), [plain]);
+  assert.deepEqual(await response.json(), board);
+
+  assert.equal((await readDevLaunchFilters(preferred, relay, () => false, false)).status, 400);
+  assert.deepEqual(urls.splice(0), [preferred.url]);
+
+  const filtered = request("window=24h&dex_swaps=1&new_min_holders=2");
+  await readDevLaunchFilters(filtered, relay, dev, true);
+  assert.deepEqual(urls, [filtered.url, plain], "custom filters still use their existing compatibility path");
+});
