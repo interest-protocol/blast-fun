@@ -29,7 +29,6 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     if (!accountId || !source) return;
     const controller = new AbortController();
     const query = settingsQuery(source, accountId);
-    const startedAt = Date.now();
     // Reuse a fresh or in-flight menu read. A stale record can stay visible while it refreshes.
     void client.fetchQuery(query).then(
       () => {
@@ -37,10 +36,9 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         const settings = client.getQueryData(query.queryKey);
         if (!settings) return;
         setLoaded({ accountId, status: "ready", settings });
-        // A warmed read with no account sound may predate a choice made on another device:
-        // read it again before this device's choice is saved over it.
-        const warmed = (client.getQueryState(query.queryKey)?.dataUpdatedAt ?? 0) < startedAt;
-        const recheck = warmed && settings.sound === null && soundSavePending()
+        // A read with no account sound may predate a choice made on another device, even one
+        // that finished after this screen joined it: read again before this device's choice is saved.
+        const recheck = settings.sound === null && soundSavePending()
           ? client.fetchQuery({ ...query, staleTime: 0 }).then(() => true, () => false)
           : Promise.resolve(true);
         void recheck.then((fresh) => {

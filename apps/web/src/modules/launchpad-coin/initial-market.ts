@@ -42,41 +42,33 @@ async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Prom
   }
 }
 
-const MAX_OUTSTANDING_LOOKUPS = 2;
-const MAX_TRACKED_PATHS = 500;
-const LOOKUP_WINDOW_MS = 5_000;
-type Lookup = Readonly<{ read: Promise<string> }>;
-const outstandingLookups = new Map<string, Lookup[]>();
+const MAX_LOOKUPS_PER_PATH = 2;
+const MAX_LOOKUPS = 50;
+const runningLookups = new Map<string, number>();
+let runningTotal = 0;
 
 /**
- * A later visit may retry a hung cache lookup, but a path starts at most two
- * lookups per 5 s while earlier ones are unsettled; past that, visits join the
- * newest. Each lookup is forgotten when it settles or 5 s after it started,
- * whichever is first, and at most 500 paths are tracked.
+ * A later visit may retry a hung cache lookup, but each path runs at most two
+ * lookups and the process at most 50 until they end. Past that a visit skips
+ * the seed at once and the page loads its market in the browser, so a stalled
+ * cache costs neither more work nor the visit's wait.
  */
 function boundedLookup(path: string, lookup: () => Promise<string>): Promise<string> {
-  const open = outstandingLookups.get(path) ?? [];
-  const newest = open.at(-1);
-  if (newest && open.length >= MAX_OUTSTANDING_LOOKUPS) return newest.read;
-  const entry: Lookup = { read: lookup() };
-  const forget = () => {
-    const left = (outstandingLookups.get(path) ?? []).filter((other) => other !== entry);
-    if (left.length > 0) outstandingLookups.set(path, left);
-    else outstandingLookups.delete(path);
-  };
-  const expiry = setTimeout(forget, LOOKUP_WINDOW_MS);
-  if (typeof expiry === "object") expiry.unref?.();
-  const settle = () => {
-    clearTimeout(expiry);
-    forget();
-  };
-  entry.read.then(settle, settle);
-  if (open.length === 0 && outstandingLookups.size >= MAX_TRACKED_PATHS) {
-    const oldest = outstandingLookups.keys().next().value;
-    if (oldest !== undefined) outstandingLookups.delete(oldest);
+  const running = runningLookups.get(path) ?? 0;
+  if (running >= MAX_LOOKUPS_PER_PATH || runningTotal >= MAX_LOOKUPS) {
+    return Promise.reject(new Error("Initial market cache is busy"));
   }
-  outstandingLookups.set(path, [...open, entry]);
-  return entry.read;
+  runningLookups.set(path, running + 1);
+  runningTotal += 1;
+  const release = () => {
+    runningTotal -= 1;
+    const left = (runningLookups.get(path) ?? 1) - 1;
+    if (left > 0) runningLookups.set(path, left);
+    else runningLookups.delete(path);
+  };
+  const read = lookup();
+  read.then(release, release);
+  return read;
 }
 
 /** One public read's body, shared across viewers by path for 5 s. */
