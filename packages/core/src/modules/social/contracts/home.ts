@@ -106,6 +106,11 @@ export const HOME_DEX_SWAPS_PARAM = "dex_swaps";
 /** With `HOME_DEX_SWAPS_PARAM`, also carry the verified buy/sell split (`HomeCoin.dex_swaps.sides`). */
 export const HOME_DEX_SIDES_PARAM = "dex_sides";
 /**
+ * With `dex_swaps=1` on a 24h read, opts into `HomeCoin.dex_swaps_1h`. A tab loaded before the field
+ * shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_DEX_HOUR_PARAM = "dex_hour";
+/**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
  * before the fields shipped rejects a field it does not know, so only a
  * client that sends this receives them.
