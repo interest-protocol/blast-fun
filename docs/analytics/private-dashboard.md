@@ -41,8 +41,8 @@ rejects anonymous calls. `GET /live` checks process liveness.
 ## Prepared standalone artifact
 
 `npm run prepare` copies the one authored strict Zod4 contract from
-`apps/workers/src/modules/analytics/contract.ts` unchanged into gitignored
-`generated/aggregate-contract.ts`. Only the HTTP envelope lives in dashboard
+`apps/workers/src/modules/analytics/contract.ts` unchanged into a gitignored
+generated file. Only the HTTP envelope lives in dashboard
 source. A new source import beyond Zod stops preparation for review. The schema
 is never a public asset. Runtime modules import only their local generated copy.
 The contract test byte-compares the authored and generated modules, then uses the

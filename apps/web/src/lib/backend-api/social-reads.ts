@@ -17,7 +17,7 @@ async function socialRead<Result>(path: string, dependencies?: BackendPageReadDe
   return await response.json() as Result;
 }
 
-/** Reads for a shared page copy's render: no visitor, so no request headers (docs/security/page-cache.md). */
+/** Reads for a shared page copy's render: no visitor, so no request headers (apps/web/src/lib/web-security/page-cache.ts). */
 export const SHARED_PAGE_READ: BackendPageReadDependencies = {
   origin: SITE_ORIGIN,
   headers: async () => new Headers(),

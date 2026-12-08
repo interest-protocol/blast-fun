@@ -8,7 +8,8 @@ import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
 import { readFeedPageFromBackend, readHomeFromBackend, readHomeTradersFromBackend, SHARED_PAGE_READ } from "./social-reads.ts";
 
 /**
- * Home for the shared copy of `/` and `/feed` (docs/security/page-cache.md):
+ * Home for the shared copy of `/` and `/feed` (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts):
  * the default view, sections and rows a visitor with no Home cookie gets, read
  * with no visitor. Every read finishes before the copy is stored, and
  * `failed` names any read that failed, so the twin can keep its last good copy.

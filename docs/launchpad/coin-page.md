@@ -133,7 +133,7 @@ pool's swaps into the classified list.
 The chart slot (`apps/web/src/components/launchpad/chart/`) reads each source pool's
 own candles in the browser, through the candles route
 (`GET /v1/pools/{venue}/{pool_id}/candles` through the validated `/v1` client,
-`launchpad-contract/browser-chart.ts`): the curve pool `blast_curve:<launch_id>`
+`chart/chart-client.ts`): the curve pool `blast_curve:<launch_id>`
 and, after migration, the venue pool the committed migration recorded. The
 coin-merged `/v1/coins/{coin_type}/candles` is never read, and nothing is
 computed from SQL or on the server.
@@ -210,7 +210,7 @@ blast-infra origin.
 
 The Activity destination (`apps/web/src/components/launchpad/activity/`; on mobile it
 sits in the Theses view) reads, in the browser, through the market routes and
-the validated `/v1` client (`launchpad-contract/browser-activity.ts`):
+the validated `/v1` client (`activity/activity-client.ts`):
 
 1. `GET /v1/launches/{launch_id}/activity?view=classified`: the launch's
    completed events, newest first by chain position, 25 a page with
@@ -454,7 +454,7 @@ classified activity (`activity-fixtures.ts`: every kind, an equal-time group
 across the first page's end, a settlement with its curve effects) follows
 `indexed`, and after migration it serves the Bluefin pool's trades
 (`venue: down` refuses them). The same server is the outcomes route's fixture
-node ([telemetry.md](telemetry.md)). Only the app's server reads the fixture
+node (`packages/server/src/modules/launchpad-telemetry/outcomes.ts`). Only the app's server reads the fixture
 `/v1` (it sends no CORS headers); the browser reads it through the market
 routes. Start both with the same `BLAST_INFRA_API_KEY` and the fixture refuses
 a `/v1` request without it (401), as a keyed blast-infra does. A production server

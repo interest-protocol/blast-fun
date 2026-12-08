@@ -287,7 +287,7 @@ test("OA-45: the page's states — signed out, loading, failed, empty", () => {
 
 test("OA-45: Portfolio's rewards side card", () => {
   // The Portfolio board: the title, the figure, what it is and how many payouts, the last payout, Open rewards.
-  // Holder rewards arrive on their own, so there is no Claim rewards (REDESIGN-DATA-GAPS).
+  // Holder rewards arrive on their own, so there is no Claim rewards (blast-ui skill).
   assert.match(
     text(renderToStaticMarkup(<Side />)),
     /^Rewards \$21\.23 Received · \d+ payouts? \+\$2\.10 USDC Last payout · Kestrel · 18 h ago Queued for automatic delivery Open rewards$/,

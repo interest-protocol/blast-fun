@@ -1,6 +1,8 @@
 # Bridge activation (5 October checklist)
 
-The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `apps/web/src/modules/presale/bridge/` (activation and routes), `apps/workers/src/modules/presale/bridge/` (the relayer) and `packages/core/src/modules/presale/bridge/` (T-020).
+The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `packages/server/src/modules/presale/bridge/` (activation and routes) and `packages/core/src/modules/presale/bridge/`.
+
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode until a relayer exists again.
 
 ## What "off" means
 
@@ -93,7 +95,7 @@ npm run presale:bridge-activation -w @blast/web -- register-test <source> <tx_ha
 
 **Dependency on T-021.** The bridge relayer worker processes every registered transfer, whatever the gate state. That is how the test burns are minted before activation, and how burns in flight finish after a deactivation.
 
-The relayer (`bridge-relay` in the `presale-bridge` process) mints through the Sui CCTP version that `PRESALE_BRIDGE_CCTP_VERSION` selects (`SUI_CCTP_RECEIVE_BUILDERS` in `bridge/sui-cctp.ts`). Only V1, Sui's published CCTP, is written. A test burn mints only through a version whose builder exists, and whose message version matches the burn. A V2 burn needs the V2 builder, which activation completes. Stuck transfers: [bridge-stuck-transfers.md](bridge-stuck-transfers.md).
+The relayer (`bridge-relay` in the `presale-bridge` process) mints through the Sui CCTP version that `PRESALE_BRIDGE_CCTP_VERSION` selects (`SUI_CCTP_RECEIVE_BUILDERS`). Only V1, Sui's published CCTP, is written. A test burn mints only through a version whose builder exists, and whose message version matches the burn. A V2 burn needs the V2 builder, which activation completes.
 
 ## Record it
 

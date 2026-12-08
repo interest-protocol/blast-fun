@@ -1,10 +1,10 @@
 import type { StaleTime } from "@tanstack/react-query";
 
 /**
- * Shared page copies in the browser (docs/security/page-cache.md, "Live
- * numbers on a shared copy"). A twin page renders `SharedCopyMark` with the
- * time it was built; while that mark is mounted, the page on screen is a
- * stored copy that many visitors share. Three rules follow:
+ * Shared page copies in the browser (why: the header of
+ * apps/web/src/lib/web-security/page-cache.ts). A twin page renders
+ * `SharedCopyMark` with the time it was built; while that mark is mounted,
+ * the page on screen is a stored copy that many visitors share. Three rules follow:
  *
  * 1. A copy older than `SEED_STALE_MS` paints no seeded number: the boot
  *    script marks the root before first paint, and CSS (globals.css) holds

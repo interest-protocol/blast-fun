@@ -1,13 +1,15 @@
 ---
 name: blast-ui
-description: Blast web UI standard. Load it before building, changing or reviewing any user-facing UI or CSS in apps/web (pages, components, sheets, styles, copy), so new work composes the shared library and keeps the approved 2026-10-27 identity.
+description: Blast web UI standard. Load it before building, changing or reviewing any user-facing UI or CSS in apps/web (pages, components, sheets, styles, copy), so new work composes the shared library and its tokens.
 ---
 
 # Blast UI standard
 
 Every Blast screen is **composed** from one library in `apps/web/src/components/blast-ui` and one token set in `blast-ui.css`. A page decides content and order. It never decides how a tab, field, button, empty state, pager or colour looks.
 
-The decisions and their provenance live in [`docs/design-system/BLAST-DESIGN-SYSTEM.md`](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md), which is the single source of truth. Read its "Approved direction and provenance" (2026-10-27) and "Page-level parts" sections before your first UI change in a session. The approved canvas is https://claude.ai/artifact/AYvi7UAZ6AFkbVKgPRnGMk.
+The code owns the values. Read the owning file instead of copying numbers: colours, radii, layout and motion tokens in [`blast-ui.css`](../../../apps/web/src/components/blast-ui/blast-ui.css) and [`motion-tokens.ts`](../../../apps/web/src/components/blast-ui/motion-tokens.ts); control sizes, focus and states in [`Controls.module.css`](../../../apps/web/src/components/blast-ui/Controls.module.css); the shell frame in [`AppShell.module.css`](../../../apps/web/src/components/blast-ui/AppShell.module.css), [`nav.ts`](../../../apps/web/src/components/blast-ui/nav.ts) and [`prefs.ts`](../../../apps/web/src/components/blast-ui/prefs.ts).
+
+For motion, colour, sound, copy and celebration, the workspace's trader-arcade skill decides, and it wins over any calmer wording here (Jose, 2026-11-28). This skill decides components, tokens and the checks below.
 
 For a site-wide pass on concise dates, icons, and semantic color, use [Blast frontend review](../../../.agents/skills/blast-frontend-review/SKILL.md).
 
@@ -68,7 +70,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
    - Colours: `var(--ink|--ink-2|--muted|--card|--raised|--chip|--track|--action|--up|--down|--warn|--info…)`.
    - Corners: `--r-inner` 7, `--r-button` 10, `--r-sm` 14, `--r-md` 22.
    - Lengths use rem (board px ÷ 16). Desktop keeps the browser's root size. At widths up to 760px, the root uses `clamp(1rem, 4.1026vw, 1.125rem)`. Use px for hairlines (≤ 1.5px), media queries and touch rules (44px targets, 16px input text).
-   - Motion: `--t1`…`--t4` with `--ease-std` (`--ease-io` for on-screen movement, `--ease-drawer` for sheets); script imports `blast-ui/motion-tokens.ts`.
+   - Motion: `--t1`…`--t4` with `--ease-std` (`--ease-io` for on-screen movement, `--ease-drawer` for sheets); script imports `blast-ui/motion-tokens.ts`. Frame motion (press feedback, disclosures, sheets) stays at 300 ms or less and is interruptible; effects for market events follow trader-arcade's heat tiers.
    - If a visual need is missing, add a variant to the shared primitive instead of local CSS.
    - Done when the diff has no new hex colour, px radius or ad-hoc shadow outside `blast-ui/`.
 4. **Check every state.** Cover loading (shared skeletons), empty only after a confirmed read (`EmptyState`), error with recovery (`EmptyState role="alert"` plus a retry Button), and the data itself. Missing optional figures are omitted together with their label. Done when each state renders, or is proven by a test.
@@ -112,7 +114,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
 
 - **Selection and focus.** Use a neutral thumb or tonal fill with ink text. Use `var(--focus-color)` for focus rings.
 - **Primary action.** Reserve pink (`--action` with white text) for the primary action in each context. Use neutral tokens for persistent controls and badges.
-- **Data series.** Use ink for the main series. Use `splitShades` in visible segment order and repeat those shades in the legend. Keep segments 2px apart and at least 0.5rem wide.
+- **Splits.** A split (token, fee) uses ink shades, never a hue: take `splitShades` in visible segment order and repeat them in the legend. Keep segments 2px apart and at least 0.5rem wide.
 - **A box has a fill or a border, never both.** Cards are a fill (plus the dark lit top edge), with no hairline ring. Rows in a card are set apart by space, not hairlines. No box inside a card where space works: figure tiles (curve, token split) and fold bodies are unboxed.
 - **Groups are spaced 2× their inner gap:** a step's cards 2rem apart around 1rem field gaps; the swap money sentence at least 16px below the field above it.
 - **No repeated facts:** a card and the summary beside it never state the same figure twice. Readiness lists only the to-do items. A note is at most about 16 words; under 40 explanatory words per phone screen.
@@ -143,7 +145,7 @@ before release; a gap must be fixed or explicitly accepted by the user.
 - **Covers** are stored at 3:1 (1536 × 512) and shown at 3:1, or 2:1 on phones. Keep logos inside the centre safe area.
 - **Layout:**
   - Views align to one left content edge: the rail (248px) plus the 40px page gutter (18px on phones). The page is at most 1180px; a right column is 300px, 20px from the view.
-  - The shell owns the frame (Rail, Topbar and Mobile boards): the 64px top bar (52px header row on phones), the title block 26px under it with 20px before the first card (`--page-title-top`, `--page-title-gap`; a board with another gap sets the variable on its page root), and the docked phone tab bar. Pages never redraw any of it. Follow the design system’s [shell geometry](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#approved-direction-and-provenance) for navigation. Collapsed, the rail keeps a 12px label under every icon; it is never icons only, except the Blast links (X, Telegram, map, docs) at its foot (owner, 2026-11-20). No text under 12px, key hints included.
+  - The shell owns the frame (Rail, Topbar and Mobile boards): the 64px top bar (52px header row on phones), the title block 26px under it with 20px before the first card (6px and 12px on phones; `--page-title-top`, `--page-title-gap`; a board with another gap sets the variable on its page root), and the docked phone tab bar. Pages never redraw any of it; navigation changes go in `AppShell.tsx` and `nav.ts`. Collapsed, the rail keeps a 12px label under every icon; it is never icons only, except the Blast links (X, Telegram, map, docs) at its foot (owner, 2026-11-20). No text under 12px, key hints included.
   - Group with tonal cards and whitespace, not divider lines.
   - Below 760px, toolbars wrap and segmented rows stretch. A stretched row that can't fit its labels scrolls sideways; never shrink or abbreviate labels to fit.
 - **Honest lists:** a failed read never says "no coins". While service health says lists are late, Home and Bonding show `ListsLate` (one page-level line with Try again) and hide sections with no rows (an `EmptyState` with `listEmpty`, or a `PendingPanel`); an empty the person caused (a search, a filter, their own launches) keeps its own words. One failed health poll after a fresh healthy read is not late. A list with no rows drops rows per page, the count, sort, Live, the pager and unused filters; the window, an active filter and a live search stay. A hero value slot holds the value or nothing, and the range switch and chart appear only when some range has a line (or the chosen range is loading or failed). One primary per sheet: on a coin, Trade.
@@ -152,7 +154,21 @@ before release; a gap must be fixed or explicitly accepted by the user.
   - A rail destination has no back bar. A popover has one leading action and a ghost Close.
   - An error or an empty result says what happened in one sentence, and offers a retry only when a retry can help.
   - A row that opens nothing is plain text, not a dead button or link.
-- **Data gaps:** when the server lacks data a design needs, omit the element. Add a row to [`docs/design-system/REDESIGN-DATA-GAPS.md`](../../../docs/design-system/REDESIGN-DATA-GAPS.md) and add no new backend read from a UI change.
+- **Data gaps:** when the server lacks data a design needs, omit the element, add no new backend read from a UI change, and name the missing read in the PR. Holder rewards are paid by the relay, so the rewards card shows what came in and never a Claim button.
+- **Truth in figures:**
+  - A priced subtotal says it is partial and what it leaves out.
+  - An unknown permission or a failed check never reads as a confirmed no.
+  - A chart trade marker sits at its time but never claims an execution price the feed lacks.
+  - Vesting: fully unlocked is not fully claimed, and authority is never inferred from a recipient address.
+  - Write "PnL", never "P&L".
+- **Inspect, don't expand:** a full address, exact amount or alternate timestamp opens in `InspectValue`; never expand it inline.
+- **Primitives stay generic:** `Button`, the fields, `Segmented`, `EmptyState` and `Pager` take presentation props and callbacks, and never import queries, wallets, transaction code or feature components. The feature computes permissions, pending state and facts.
+- **Control internals:**
+  - `Controls.module.css` owns control height, corners, focus and insets. A layout class may place or stretch a control, never change those. Its `!important` rules guard against legacy page selectors; add no more.
+  - Compose Base UI triggers and closes as `render={<Button … />}` (or `IconButton`) with the label inside the rendered control. Never hand-build menu focus management.
+  - Native `disabled` is the default. Use `focusableDisabled` only when a keyboard user needs the reason; keep money guards in the feature too.
+  - Build error text with `diagnosticMessage` or `publicErrorMessage` (`apps/web/src/lib/errors.ts`).
+- **Test aids:** a test that pins geometry reads stylesheets through `apps/web/test/css-design-px.ts`, which turns rem back into board px. The `/controls-proof` fixture (`apps/web/test/fixtures/workspace/app/controls-proof/page.tsx`) shows every shared control state. Visual evidence never justifies a live signature, a gate removal or a data change.
 
 
 Chart context is judged by the visible move, never a candle-count target. Historical

@@ -4,7 +4,8 @@ import test, { before } from "node:test";
 import { promisify } from "node:util";
 
 /**
- * Shared page copies through the proxy (docs/security/page-cache.md). The
+ * Shared page copies through the proxy (see the header of
+ * lib/web-security/page-cache.ts). The
  * switch is read once per process, so each setting runs in its own Node
  * process, which sends every case below through `proxy`.
  */

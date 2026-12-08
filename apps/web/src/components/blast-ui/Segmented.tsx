@@ -38,7 +38,7 @@ type SegmentedProps<Key extends string | number | boolean> = Readonly<{
 /**
  * The one segmented control (`.seg`) for every page-level choice: a track
  * whose selected segment carries the neutral sliding thumb. Selection is
- * never the accent colour (BLAST-DESIGN-SYSTEM.md). Features pass the choice
+ * never the accent colour (blast-ui skill). Features pass the choice
  * and a callback; the track, thumb, sizes and keyboard model live here.
  */
 export function Segmented<Key extends string | number | boolean>({

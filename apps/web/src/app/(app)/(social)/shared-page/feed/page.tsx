@@ -7,7 +7,8 @@ import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 
 /**
- * The shared copy of Home, `/` and `/feed` (docs/security/page-cache.md). The
+ * The shared copy of Home, `/` and `/feed` (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts). The
  * proxy sends an anonymous visit here only while `BLAST_PAGE_CACHE` lists
  * `home`, and answers 404 to anyone else asking for this address. Built with
  * no request: it must read no viewer data, cookie or request header. It shows

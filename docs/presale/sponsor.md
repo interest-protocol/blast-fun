@@ -2,7 +2,7 @@
 
 `POST /api/presale/sponsor` gives a signed-in user's page full transaction bytes for its own wallet: a Privy account's embedded wallet, or the address of an outside wallet's sign-in session (Slush, Nightly and the others; owner ruling 2026-11-20, which reverses OA-17). Blast's sponsor is the gas owner, and the sponsor's **address balance** pays: the bytes list no gas coins (an empty payment) and carry a `ValidDuring` expiration, as Sui requires for address-balance gas. There is no coin pool, no Redis and no reservation outside this table. The page has the user sign the bytes. The web app signs nothing: the sponsor service ([blast-gas-pool](https://github.com/interest-protocol/blast-gas-pool) `server.ts`, Render service `gas-pool`) re-checks the bytes and co-signs inside execute ([Execute](#execute), T-018). The design follows [Onara](https://github.com/unconfirmedlabs/onara). This comes from T-016 of the presale backend workflow. It builds on the foundation in [`foundation.md`](foundation.md).
 
-Code: `packages/server/src/modules/sponsor/` (`service.ts`, `chain.ts`, `reservations.ts`, `runtime.ts`; execute: `execute.ts`, `executions.ts`, `pool-execute.ts`) and `apps/web/src/app/api/presale/sponsor/route.ts`, `apps/web/src/app/api/presale/sponsor/[reservation_id]/execute/route.ts`.
+Code: `packages/server/src/modules/sponsor/` (`service.ts`, `chain.ts`, `reservations.ts`, `runtime.ts`; execute: `execute.ts`, `executions.ts`, `pool-execute.ts`) and `apps/web/src/app/api/presale/sponsor/[reservation_id]/execute/route.ts`.
 
 ## Contract
 

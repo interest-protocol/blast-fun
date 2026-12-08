@@ -85,7 +85,8 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
 
 /**
  * After explicit partner requests authenticate and count in their own read
- * boundary, the first-party API gate (docs/security/bot-protection.md) runs:
+ * boundary, the first-party API gate (see the header of
+ * apps/web/src/lib/web-security/api-gate.ts) runs:
  * an `/api/*` request without a valid gate cookie, and not on the
  * gate's allowlist, is refused here (401 `gate_required`), so neither a route,
  * a rate-limit write nor the CDN cache sees it. Every page response the proxy
@@ -167,7 +168,8 @@ function pnlCardRedirect(request: NextRequest): NextResponse | null {
 const PAGE_DECISIONS: ReadonlySet<MissionControlRouteDecision> = new Set(["allow", "rewrite-social", "rewrite-profile"]);
 
 /**
- * Shared page copies (docs/security/page-cache.md). An anonymous request for
+ * Shared page copies (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts). An anonymous request for
  * a page whose family is switched on goes to the family's stored twin, with
  * only allowlisted request headers and the nonce-free policy (a stored page
  * cannot carry a per-visit nonce). The twins' internal addresses answer 404

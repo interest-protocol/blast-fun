@@ -1,3 +1,27 @@
+/**
+ * The direct browser socket: `wss://<live host>/v1/socket` on the hints process. Each message is
+ * one SSE event block from the market relay. Wire protocol, close codes and operator settings:
+ * docs/architecture/live-data-delivery.md.
+ *
+ * It is the only unsigned route on the hints service that does work, so it must not become a free
+ * fan-out, an amplifier or a way to starve other tabs. It carries only public market data the pages
+ * already show, with no account, wallet or write path, so a leaked frame discloses nothing.
+ *
+ * - The ticket is a cost, not authentication: the web app mints it behind its first-party gate, and
+ *   it lives 60 s and is single use. The per-IP and process limits below are the real bound.
+ * - The ticket rides in `Sec-WebSocket-Protocol`, never in the URL, so request logs, history and
+ *   Referer never see it, and no refusal echoes it.
+ * - Admission runs cheapest first and Redis last, so an unauthenticated request never writes to
+ *   Redis and a refusal never burns a ticket. Redis down fails closed. Only a wrong origin is refused
+ *   before the upgrade: a browser cannot read a pre-upgrade status, so later refusals accept, then
+ *   close with a code the client can act on.
+ * - Per-IP socket and open counts live in Redis, so they hold at any instance count. Pool, coin and
+ *   churn limits are per instance, because they guard that process's own tables and reader.
+ * - A `set` changes what an open socket streams without a new ticket or socket. It makes no Redis
+ *   call, so its own rate, the per-IP limits and the process tables bound it.
+ * - Sockets close at a random 30 to 60 minutes, so turning the socket off, rotating the secret or
+ *   changing a limit reaches every socket within an hour.
+ */
 import { isDeepStrictEqual } from "node:util";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
@@ -32,11 +56,7 @@ import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { TrustedSite } from "./contracts.ts";
 import { randomUUID } from "node:crypto";
 
-/**
- * The direct browser socket: `wss://<live host>/v1/socket`. Each message is one
- * SSE event block from the market relay. Admission and limits follow
- * docs/architecture/live-data-delivery.md ("Direct browser socket: security review").
- */
+/** Limits of the direct browser socket (see the header above). */
 export const LIVE_SOCKET = Object.freeze({
   path: "/v1/socket",
   protocol: "blast-live.v1",

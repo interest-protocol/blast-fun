@@ -96,8 +96,8 @@ function readStatus(dependencies: MarketDataDependencies): Promise<Fetched> {
 /**
  * Reads a blast-infra `/v1` route: from the server with the defaults of
  * `blast-infra.ts` (server-only), or from a browser
- * through `launchpad-contract/browser-holders.ts`, `browser-chart.ts` or
- * `browser-activity.ts` with `browserMarketDependencies()`, whose fetch reads
+ * through the launchpad components' clients (`chart/chart-client.ts`,
+ * `activity/activity-client.ts`) with `browserMarketDependencies()`, whose fetch reads
  * the same-origin `/api/launchpad/market` route that relays it. Every answer
  * body carries its `provenance` (network, SDK deployment fingerprint,
  * committed checkpoint, observation time, lag), which decides fresh or stale;

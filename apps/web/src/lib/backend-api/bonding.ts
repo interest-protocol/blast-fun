@@ -153,7 +153,7 @@ export const readBondingHeroFromBackend = bondingHeroRead({
   deadlineMs: 2_000,
 });
 
-/** The hero of the shared `/bonding` copy: no visitor, so no request headers (docs/security/page-cache.md). */
+/** The hero of the shared `/bonding` copy: no visitor, so no request headers (apps/web/src/lib/web-security/page-cache.ts). */
 export const readSharedBondingHero = bondingHeroRead({
   origin: SITE_ORIGIN,
   headers: async () => new Headers(),

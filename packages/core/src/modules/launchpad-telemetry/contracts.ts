@@ -12,6 +12,13 @@ import { z } from "zod";
  * none can become an event name, a label, or a stored value. Visitors are
  * correlated only by a first-party opaque ID (`parseVisitorId`, minted by
  * `route.ts`).
+ *
+ * The outcome and commitment tables are personal data: a linked row ties a
+ * visitor, and that visitor's first views, to a wallet. Only the web runtime
+ * role reads them, aggregates return counts only (no visitor, coin or wallet),
+ * no volume is stored to rank by, and every record is deleted after the
+ * reporting policy's retention. The rules for verifying an outcome and linking
+ * a visitor live in `@blast/server/modules/launchpad-telemetry/outcomes.ts`.
  */
 
 import { parseLaunchId } from "@blast/core/lib/launchpad/launch-id.ts";
@@ -98,7 +105,7 @@ const OPAQUE_VISITOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{
  * The only visitor correlation value: a first-party random ID minted by the
  * ingestion route. It is never derived from a wallet, Privy subject, profile
  * or provider ID. An outcome links it to its sender wallet only through the
- * visitor's own evidence (`VisitorLink`; docs/launchpad/telemetry.md).
+ * visitor's own evidence (`VisitorLink`).
  */
 export function parseVisitorId(value: unknown): string {
   if (!z.string().regex(OPAQUE_VISITOR_ID).safeParse(value).success) {

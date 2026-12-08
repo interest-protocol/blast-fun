@@ -33,7 +33,7 @@ import {
 } from "@blast/core/modules/web-security/route-limits.ts";
 
 /**
- * WP3 (docs/security/bot-protection.md): the first-party API gate, its
+ * WP3 (see the header of api-gate.ts): the first-party API gate, its
  * allowlist, the proxy's refusal and cookie issuance, the `/api/gate`
  * re-issue, and the rate limits added for routes that had none.
  */
@@ -384,7 +384,7 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
       "vercel-timing-drain",
       "gate-refresh",
     ],
-    "the allowlist is exactly the documented one",
+    "the allowlist is exactly these entries; add a case above for each new one",
   );
 });
 

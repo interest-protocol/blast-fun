@@ -1,5 +1,5 @@
 /**
- * `blast_member` (docs/security/page-cache.md, "Signing and shared copies").
+ * `blast_member` (see the header of apps/web/src/lib/web-security/page-cache.ts).
  * A browser that has signed in carries it, so every later page load and
  * navigation gets the strict page (per-visit nonce) instead of a shared copy,
  * even when its session lives only in local storage and sends no cookie of

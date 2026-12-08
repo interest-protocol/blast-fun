@@ -14,9 +14,8 @@ Follow the [customer-facing interaction guidance](../../AGENTS.md#customer-facin
 
 For UI or CSS changes and reviews, use the
 [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,
-states, the lint guard, browser captures and independent review. Read the
-[design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md) for design
-decisions.
+states, the lint guard, browser captures and independent review. Use the
+trader-arcade skill for motion, colour, sound and copy.
 
 For inline address and creator bylines, use
 [`CopyAddress`](src/components/blast-ui/CopyAddress.tsx). Its leading icon, label,
