@@ -96,8 +96,8 @@ test("a quote or execution can use only the displayed paid and received coin typ
 
 test("dollars: the quote amount at its rate, the dash without one", () => {
   assert.equal(curveUsd(10_000_000_000n, 9, "3.2"), "≈ $32.00");
-  assert.equal(curveUsd(null, 9, "3.2"), "—");
-  assert.equal(curveUsd(1n, 9, null), "—");
+  assert.equal(curveUsd(null, 9, "3.2"), "");
+  assert.equal(curveUsd(1n, 9, null), "");
 });
 
 const editing: ActionState<unknown> = { phase: "editing", input: {}, attempt: 0, notice: null };
@@ -123,7 +123,7 @@ test("off: no amount, not enough, reading, closed curve", () => {
   assert.equal(actionView(pair, curveControls({ ...input, balance: 1n })).action.label, "Not enough SUI");
   const reading = curveControls({ ...input, curve: { status: "reading" }, estimate: null });
   assert.equal(reading.cta.enabled, false);
-  assert.deepEqual(reading.out, { text: "—", muted: true });
+  assert.deepEqual(reading.out, { text: "", muted: true });
   assert.deepEqual(actionView(pair, curveControls({ ...input, curve: { status: "ok", live: false }, estimate: null })).line, { text: CURVE_CLOSED, strong: true });
 });
 

@@ -384,7 +384,7 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, the live market cap with its change, and the volume when there was any.
+A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, who launched it, the live market cap with its change, the activity line and the four trader stats.
 
 | Example | Title | Frame |
 | --- | --- | --- |

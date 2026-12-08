@@ -12,7 +12,6 @@ import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/mark
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
@@ -26,10 +25,9 @@ import { homeCoinKey } from "../coin-home/home-model";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
-import { useQuoteUsd } from "../prices/use-quote-usd";
 import { appHomeQuery } from "./app-home-client";
 import { laneBoard, laneStats, liveBoard, reconcileHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type LiveStats } from "./app-home-live";
-import { homeQuoteUsd, LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
+import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
 
@@ -211,17 +209,15 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
-  const suiUsd = useHomeSuiUsd();
   const feedLive = live.health === "live";
   const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
     stat: stats.get(statKey(coin.coin_type)),
     window: LAUNCHES_WINDOW,
-    quoteUsd: homeQuoteUsd(coin, suiUsd),
     feedLive,
     nowMs,
-  }), [prices, laneless, curves, stats, suiUsd, feedLive, nowMs]);
+  }), [prices, laneless, curves, stats, feedLive, nowMs]);
 
   return {
     read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,
@@ -475,10 +471,4 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
   return glow;
 }
 
-/**
- * The tab's SUI dollar rate, which turns the live feed's net flow and fees into dollars. One
- * stream subscription per tab, shared with every other reader of the SUI price.
- */
-export function useHomeSuiUsd(): string | null {
-  return useQuoteUsd(SUI_COIN_TYPE, { live: true });
-}
+

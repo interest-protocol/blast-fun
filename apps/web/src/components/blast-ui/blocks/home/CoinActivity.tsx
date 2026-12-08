@@ -50,7 +50,8 @@ function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty }: Readonly<{
   volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean;
 }>) {
   if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
-  if (volume.text === null || (hideEmpty && !hasVolume(volume))) return <span className="vh">{volume.label}</span>;
+  if (hideEmpty && !hasVolume(volume)) return null;
+  if (volume.text === null) return <span className="vh">{volume.label}</span>;
   return <Figure label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Figure>;
 }
 

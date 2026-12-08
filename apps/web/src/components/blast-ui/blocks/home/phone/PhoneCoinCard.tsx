@@ -133,7 +133,7 @@ function StatItem({ line }: Readonly<{ line: StatLine }>) {
   return (
     <li data-sold={line.sold || undefined}>
       <StatIcon kind={line.icon} />
-      {line.sold || !line.word ? <span aria-hidden="true">{line.text}</span> : <>
+      {line.sold || !line.word ? <span aria-hidden="true">{line.text}{line.old ? <span className={styles.old}> old</span> : null}</span> : <>
         <span aria-hidden="true">{line.word}</span>
         <b aria-hidden="true" data-tone={line.tone}><LiveRollText text={line.text} />{line.old ? <span className={styles.old}> old</span> : null}</b>
       </>}

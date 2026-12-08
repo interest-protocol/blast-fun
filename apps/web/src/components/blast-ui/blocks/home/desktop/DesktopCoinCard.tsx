@@ -23,7 +23,6 @@ import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCo
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CreatorLaunches, CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { CARD_STAT_KEYS, STAT_WORD, type CoinStat, type StatKey } from "../coin-stats.ts";
 import { StatIcon } from "../StatIcon.tsx";

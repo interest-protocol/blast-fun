@@ -39,6 +39,8 @@
   font-weight: 600;
 }
 [data-blast-ui] .firstBuyButton {
+  /* A global 44 px floor for coarse-pointer buttons would make the line taller: the hit area is the ::after below. */
+  min-block-size: 0;
   position: relative;
   z-index: 2;
   pointer-events: auto;

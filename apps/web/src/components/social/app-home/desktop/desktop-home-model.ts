@@ -3,7 +3,7 @@
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
  * dock and its sheet show, and the header's latest buy.
  */
-import { atomsValue, HIDDEN_AMOUNT, MINUS, NO_VALUE } from "@blast/core/lib/format.ts";
+import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
@@ -296,9 +296,9 @@ function heldAmount(coin: PortfolioCoin): string | null {
   return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;
 }
 
-/** The dash (or the hidden mark) a Gain cell shows in place of a gain, and why there is none. */
+/** The hidden mark a Gain cell shows in place of a gain, or nothing with the reason there is none. */
 function gainMissingOf(coin: PortfolioCoin, hidden: boolean): DesktopPortfolioCoin["gainMissing"] {
-  return hidden ? { text: HIDDEN_AMOUNT } : { text: NO_VALUE, note: gainNote(coin) };
+  return hidden ? { text: HIDDEN_AMOUNT } : { note: gainNote(coin) };
 }
 
 /** One held coin for the sheet. Buying opens the coin (the shell read has no Home row to buy on in one tap). */
@@ -316,7 +316,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
     href: coinPagePath(coin.coin_type),
-    value: hidden ? HIDDEN_AMOUNT : value === null ? NO_VALUE : sheetValue(value),
+    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     gain,
@@ -343,10 +343,10 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
     name: core?.name ?? pay,
     logo: PAY_COIN_ICON[pay],
     toneKey: type,
-    value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? NO_VALUE : sheetValue(wallet.usd),
+    value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
     gain: null,
-    gainMissing: { text: hidden ? HIDDEN_AMOUNT : NO_VALUE, ...(hidden ? {} : { note: "Cash in your wallet, so there is no gain to measure." }) },
+    gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." },
   };
 }
 

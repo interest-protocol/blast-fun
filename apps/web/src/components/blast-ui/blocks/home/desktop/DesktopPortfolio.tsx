@@ -303,7 +303,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
-  const holding = `${coin.name}, ${amount}worth ${coin.value}`;
+  const holding = coin.value ? `${coin.name}, ${amount}worth ${coin.value}` : `${coin.name}${amount ? `, ${amount.slice(0, -2)}` : ""}, value not known yet`;
   if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount} (${gain.pct}).`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
 }

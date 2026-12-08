@@ -2,7 +2,7 @@
  * Trending's table rows from the Home read and its live figures.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { shortQty } from "@blast/core/lib/format.ts";
+import { holdersText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopTrendingRow, TrendingChange, TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
@@ -38,7 +38,7 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
 
 /** A count the way the board writes it: grouped to 9,999 ("1,184"), then short ("18.4K", "2.1M"). */
 export function countText(value: number): string {
-  return value < 10_000 ? value.toLocaleString("en-US") : shortQty(value);
+  return holdersText(value);
 }
 
 function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {

@@ -16,6 +16,8 @@ const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
 const { popView } = await import("./desktop/coin.ts");
 const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
 const { NEW_GRID, EDGE_COINS, QUICK_BUY_2_SUI } = await import("./desktop/example-coins.ts");
+const { cashCoinOf, portfolioCoinOf } = await import("../../../social/app-home/desktop/desktop-home-model.ts");
+const { curveUsd } = await import("../../../social/app-home/swap/swap-curve-model.ts");
 
 /**
  * Home never draws a dash (Jose, 2026-12-08). A missing figure keeps its cell, so rows stay
@@ -164,8 +166,6 @@ test("Home's blocks never draw a dash, whatever data they get", async (t) => {
   assert.ok(text.length > 0);
   assert.equal(text.includes("—"), false, `a dash on Home: "${text.slice(Math.max(0, text.indexOf("—") - 60), text.indexOf("—") + 20)}"`);
   assert.equal(text.includes("–"), false, "no en dash standing in for a missing move either");
-  const cardMoves = [...container.querySelectorAll(".gc-mc")].map((cell) => cell.textContent ?? "");
-  assert.equal(cardMoves.some((move) => /(^|[^\d.,])0(\.0)?%/.test(move)), false, "a card never shows a 0% move");
 });
 
 test("a list row keeps the figures that carry signal in its gray line and drops zeros", async (t) => {
@@ -269,7 +269,7 @@ test("a desktop card's word for a missing move opens its reason outside the coin
   assert.equal(popup.textContent, reason);
 });
 
-test("desktop Trending omits empty optional columns and keeps confirmed zeros aligned", async (t) => {
+test("desktop Trending keeps its optional columns before their figures arrive, and confirmed zeros aligned", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -291,7 +291,8 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   ));
 
   await render([sparse]);
-  assert.equal(container.querySelector(".tr-hold, .tr-liq"), null);
+  assert.ok(container.querySelector('[role="columnheader"].tr-hold'), "Holders keeps its column, so it never pops in");
+  assert.ok(container.querySelector('[role="columnheader"].tr-liq'), "and so does Liquidity");
 
   await render([sparse, confirmedZero]);
   assert.ok(container.querySelector('[role="columnheader"].tr-hold'));
@@ -353,4 +354,17 @@ test("the compact phone row announces the actual period of its price change", as
   const labels = link?.getAttribute("aria-labelledby")?.split(" ").map((id) => document.getElementById(id)?.textContent).join(" ");
   assert.match(labels ?? "", /1 hour \+3\.8%/);
   assert.doesNotMatch(labels ?? "", /24 hours/);
+});
+
+test("the portfolio sheet and the swap's curve figures never stand a dash in for a missing figure", () => {
+  const holding = {
+    coin_type: "0x1::stone::STONE", symbol: "STONE", name: "Stone", icon_url: null, decimals: null, balance: "1",
+    value_usd: null, value_usd_exact: null, basis_usd: null, basis_complete: true, basis_unavailable_reason: null, pnl_usd: null, pnl_multiple: null,
+  } as unknown as Parameters<typeof portfolioCoinOf>[0];
+  const rows = [portfolioCoinOf(holding, false), cashCoinOf("SUI", { units: 1, usd: null }, false), cashCoinOf("USDC", { units: 1, usd: null }, false)];
+  const drawn = JSON.stringify(rows);
+  assert.equal(drawn.includes("\u2014"), false, `a dash in the portfolio: ${drawn}`);
+  for (const row of rows) assert.ok(row.gainMissing?.note, "each missing gain still says why");
+  assert.equal(curveUsd(null, 9, "3.2"), "");
+  assert.equal(curveUsd(1n, 9, null), "");
 });

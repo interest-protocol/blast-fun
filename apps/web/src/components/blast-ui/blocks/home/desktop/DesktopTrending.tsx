@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
+import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -16,7 +16,7 @@ import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
-import { CreatorLine } from "../CoinCreatorLine.tsx";
+import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
@@ -90,9 +90,10 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, onSort, onQuickBuy }: DesktopTrendingProps) {
   const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
-  const showLiquidity = liquidity && shown.some((row) => row.liquidity != null);
+  // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
+  // when the first figure arrives.
+  const showLiquidity = liquidity;
   const hasBuy = shown.some((row) => row.quickBuy !== null);
-  const showHolders = shown.some((row) => row.holders !== null);
   const heads: readonly Head[] = [
     { key: "price", label: "Price", cls: " tr-pr" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
@@ -101,7 +102,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
     { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
     ...(showLiquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
-    ...(showHolders ? [{ key: "hold", label: "Holders", cls: " tr-hold" } as const] : []),
+    { key: "hold", label: "Holders", cls: " tr-hold" },
     { key: "tx", label: "Trades", cls: " tr-tx" },
     ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: " tr-st", spoken: LIST_STAT_SPOKEN[key] })),
   ];
@@ -109,10 +110,16 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
   const shownSort = sort && heads.some((head) => head.key === sort.key) ? sort : null;
   return (
     // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- Responsive grid rows and cells keep explicit table semantics when tracks disappear.
-    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, !showHolders && styles.noHold, hasBuy && styles.withBuy)} role="table">
+    <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !showLiquidity && styles.noLiq, hasBuy && styles.withBuy)} role="table">
       <div className="tr-hd" role="row">
         <span className="tr-h0" role="columnheader">#</span>
-        <span role="columnheader">Coin</span>
+        <span className={styles.coinHead} role="columnheader">
+          Coin
+          {/* Where Holders ride the byline (a 740-960 px list), their sort rides the Coin header. */}
+          <span className={styles.bylineSort}>
+            <SortButton label="Holders" onSort={() => onSort("hold")} sort={shownSort?.key === "hold" ? (shownSort.asc ? "asc" : "desc") : null} />
+          </span>
+        </span>
         {heads.map((head) => head.key === null
           ? <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>
           : <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={shownSort} />)}
@@ -121,7 +128,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
-            <TrendingRow timeframe={timeframe} other={other} holders={showHolders} liquidity={showLiquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
+            <TrendingRow timeframe={timeframe} other={other} liquidity={showLiquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
               rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
           </div>;
         })}
@@ -139,17 +146,18 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe, other }: Readonly<{
-  row: DesktopTrendingRow; rank: number; liquidity: boolean; holders: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
+function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Readonly<{
+  row: DesktopTrendingRow; rank: number; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
 }>) {
+  const pending = row.detailsPending ?? false;
   const { coin } = row;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
-      <ChangeCell change={row.c1} className="tr-n" window={timeframe} />
-      <ChangeCell change={row.c2} className="tr-n tr-c2" window={other} />
+      <ChangeCell change={row.c1} className="tr-n" pending={pending} window={timeframe} />
+      <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
         {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
@@ -161,10 +169,10 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe, oth
       )}
       <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
-        {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
+        {row.liquidity ? <LiveRollText text={row.liquidity} /> : pending ? <FigurePlaceholder /> : null}
       </span> : null}
-      {holders ? <HoldersCell change={coin.holderChange} count={coin.holders} text={row.holders} /> : null}
-      <TradesCell key={`trades-${timeframe}`} trades={row.trades} />
+      <HoldersCell change={coin.holderChange} count={coin.holders} pending={pending} text={row.holders} />
+      <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
     </div>
   );
@@ -185,10 +193,12 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         </span>
         <span className={`k-row-sub ${styles.coinSub}`}>
           <span className={styles.identity}>{row.sub}</span>
-          {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} /> : null}
-          <span className={styles.inlineHolders}><HolderCount change={coin.holderChange} count={coin.holders} /></span>
+          {coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
+            : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null}
+          <span className={styles.inlineHolders}>
+            {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
+          </span>
         </span>
-        <CompactTrendingActivity row={row} />
         {coin.activity?.recentVolume ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
       {pop && bubble ? <span aria-hidden="true" className={`hm-pop ${styles.pop}`} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
@@ -208,22 +218,11 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   );
 }
 
-function CompactTrendingActivity({ row }: Readonly<{ row: DesktopTrendingRow }>) {
-  if (!row.detailsPending || (!row.volume && !row.trades)) return null;
-  return <span className={`k-row-sub ${styles.compactActivity}`}>
-    {row.volume ? <span className={styles.compactVolume} title={row.volumeLabel}>
-      <span aria-hidden={row.volumeLabel ? "true" : undefined}>Vol {row.coin.activity?.volume.window} <LiveRollText text={row.volume} /></span>
-      {row.volumeLabel ? <span className="vh">{row.volumeLabel}</span> : null}
-    </span> : null}
-    {row.trades ? <span className={styles.compactTrades} title={row.trades.say}><LiveRollText text={row.trades.text} /></span> : null}
-  </span>;
-}
-
-function HoldersCell({ change, count, text }: Readonly<{ change?: RecentHolderChange; count?: number | null; text: string | null }>) {
+function HoldersCell({ change, count, text, pending }: Readonly<{ change?: RecentHolderChange; count?: number | null; text: string | null; pending: boolean }>) {
   const label = count == null ? undefined : holdersLabel(count);
   return (
     <span className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
-      {text === null ? null : <>
+      {text === null ? (pending ? <FigurePlaceholder /> : null) : <>
         <span className={styles.holderTotal}>
           <HolderIcon />
           <span aria-hidden={label ? "true" : undefined}><LiveRollText text={text} /></span>
@@ -235,9 +234,9 @@ function HoldersCell({ change, count, text }: Readonly<{ change?: RecentHolderCh
   );
 }
 
-function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] }>) {
-  // Show nothing for nothing: a missing count leaves the cell empty, never a dash.
-  if (!trades) return <span className="tr-n tr-tx" role="cell" />;
+function TradesCell({ trades, pending }: Readonly<{ trades: DesktopTrendingRow["trades"]; pending: boolean }>) {
+  // Show nothing for nothing: a missing count leaves the cell empty, never a dash; a placeholder while the read is on the way.
+  if (!trades) return <span className="tr-n tr-tx" role="cell">{pending ? <FigurePlaceholder /> : null}</span>;
   return <span className="tr-n tr-tx" role="cell">
     <span title={trades.say}><span aria-hidden="true"><LiveRollText text={trades.text} /></span><span className="vh">{trades.say}</span></span>
     {trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(trades.buyPct, 0), 100))} /></span>}
@@ -245,13 +244,13 @@ function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] 
 }
 
 /**
- * The move over one window, or the dash (or "New") with its reason when there is none to show. Change is a required
- * comparison figure (design system, "Missing optional metrics"), so it keeps its place and explains a missing reading.
+ * The move over one window, or "New" (or nothing) with its reason when there is none to show. Change is a required
+ * comparison figure, so it keeps its place and says why a reading is missing; a placeholder while the read is on the way.
  */
-function ChangeCell({ change, className, window }: Readonly<{ change: TrendingChange | null; className: string; window: string }>) {
+function ChangeCell({ change, className, window, pending }: Readonly<{ change: TrendingChange | null; className: string; window: string; pending: boolean }>) {
   return (
     <span className={className} role="cell">
-      {change === null ? <NoFigure note={`No ${window} move read yet`} />
+      {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
           : <Delta dir={change.dir} label={change.say} text={change.text} />}
     </span>

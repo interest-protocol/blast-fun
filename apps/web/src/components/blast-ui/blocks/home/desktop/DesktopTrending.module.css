@@ -70,24 +70,17 @@
 
 /* Keep column tracks aligned with the optional headers and cells. The kit hides
  * holders at 840px, trades at 940px and liquidity at 1040px. */
-.noLiq,
-.noHold {
+.noLiq {
   --tr-main-columns: 2.5rem minmax(0, 1fr) 6rem 4.25rem 4.25rem 5rem 5.25rem 5.25rem;
-}
-
-@container (width > 840px) {
-  .noHold.noHold.noHold { --tr: var(--tr-main-columns); }
-}
-
-@container (width > 940px) {
-  .noHold.noHold.noHold { --tr: var(--tr-main-columns) 5.25rem; }
 }
 
 @container (width > 1040px) {
   .noLiq.noLiq.noLiq { --tr: var(--tr-main-columns) 4.5rem 5.25rem; }
-  .noHold.noHold.noHold { --tr: var(--tr-main-columns) 5rem 5.25rem; }
-  .noHold.noHold.noLiq { --tr: var(--tr-main-columns) 5.25rem; }
 }
+
+/* The Coin header's Holders sort shows only where the Holders column rides the byline. */
+.coinHead { display: flex; align-items: center; gap: .5rem; }
+.bylineSort { display: none; }
 
 .holdersCell {
   display: flex;
@@ -107,19 +100,6 @@
 
 .inlineHolders,
 .inlineRecentVolume { display: none; }
-
-.compactActivity,
-.compactVolume,
-.compactTrades { display: none; }
-
-@container (max-width: 940px) {
-  .compactActivity { display: flex; flex-wrap: wrap; column-gap: .375rem; }
-  .compactTrades { display: inline; }
-}
-
-@container (max-width: 640px) {
-  .compactVolume { display: inline; }
-}
 
 @container (max-width: 840px) {
   .coinSub {
@@ -258,7 +238,6 @@
   --t-st: 3.75rem;
 }
 :global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
-:global([data-blast-ui]) .withStats.noHold { --t-hold: ; }
 
 @container (width > 740px) {
   .withStats.withStats.withStats.withStats {
@@ -269,7 +248,6 @@
   :global([data-blast-ui]) .withStats.withStats :global(.tr-hold) { display: flex; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-n.tr-c2) { display: block; }
   :global([data-blast-ui]) .withStats.withStats :global(.tr-h.tr-c2) { display: flex; }
-  :global([data-blast-ui]) .withStats .compactTrades { display: none; }
 }
 @container (740px < width <= 1300px) {
   :global([data-blast-ui]) .withStats { --t-sp: ; --t-liq: ; }
@@ -291,6 +269,7 @@
   :global([data-blast-ui]) .withStats { --t-hold: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-hold) { display: none; }
   :global([data-blast-ui]) .withStats .inlineHolders:not(:empty) { display: inline-flex; }
+  :global([data-blast-ui]) .withStats .bylineSort { display: inline-flex; }
 }
 /* Narrower than a desktop list: the kit's own columns, without the stat columns. */
 @container (width <= 740px) {

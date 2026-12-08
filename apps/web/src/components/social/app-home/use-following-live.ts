@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 
-import { mergeStat, statKey, type LiveStat } from "./app-home-live";
+import { mergeStat, statKey, streamHealth, type LiveStat } from "./app-home-live";
+import type { MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
 /** Frames are applied in one batch per flush, as on the board. */
 const FLUSH_MS = 250;
@@ -13,9 +14,10 @@ const FLUSH_MS = 250;
  * Live `coin_stats` for the given pools (the Following rows in view, at most the board's cap), through
  * the tab's one market socket. An empty list subscribes to nothing.
  */
-export function usePoolStats(pools: readonly string[]): ReadonlyMap<string, LiveStat> {
+export function usePoolStats(pools: readonly string[]): Readonly<{ stats: ReadonlyMap<string, LiveStat>; feedLive: boolean }> {
   const key = pools.join(",");
   const [stats, setStats] = useState<ReadonlyMap<string, LiveStat>>(() => new Map());
+  const [state, setState] = useState<MarketStreamState | null>(null);
   // Outlives subscriptions, so a resubscribed pool's frame keeps the holders and progress already carried.
   const latestRef = useRef(new Map<string, LiveStat>());
   useEffect(() => {
@@ -27,7 +29,7 @@ export function usePoolStats(pools: readonly string[]): ReadonlyMap<string, Live
       pools: key.split(","),
       expected: null,
       listener: {
-        state: () => {},
+        state: setState,
         stats: (frame) => {
           const at = statKey(frame.coin);
           latest.set(at, mergeStat(latest.get(at), frame));
@@ -49,5 +51,6 @@ export function usePoolStats(pools: readonly string[]): ReadonlyMap<string, Live
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [key]);
-  return stats;
+  // Until the socket reports, the figures are the read's own, which are not held from a stopped feed.
+  return { stats, feedLive: state === null || streamHealth([state]) === "live" };
 }

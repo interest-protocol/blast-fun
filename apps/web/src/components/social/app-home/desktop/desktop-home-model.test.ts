@@ -186,7 +186,7 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
   assert.equal(hidden.gain, null);
   assert.notEqual(hidden.value, shown.value);
   assert.deepEqual(portfolioCoinOf({ ...COIN, pnl_usd: "-10.00", pnl_multiple: "0.9000" }, false).gain, { amount: "$10.00", dir: "down", pct: "−10.0%" });
-  assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "—");
+  assert.equal(portfolioCoinOf({ ...COIN, pnl_usd: null, pnl_multiple: null, value_usd: null }, false).value, "");
 });
 
 test("the dock shows the dollar amount available when some holdings have no price", () => {
@@ -194,10 +194,10 @@ test("the dock shows the dollar amount available when some holdings have no pric
   assert.deepEqual(dockFigures({ status: "ready", summary }, false), { total: "$226.77", compactTotal: "$226.77", today: null });
 });
 
-test("a row with no gain shows a dash and says why, never a blank cell", () => {
+test("a row with no gain draws no dash and says why", () => {
   const noBasis = portfolioCoinOf({ ...COIN, basis_usd: null, pnl_usd: null, pnl_multiple: null }, false);
   assert.equal(noBasis.gain, null);
-  assert.deepEqual(noBasis.gainMissing, { text: "\u2014", note: "What you paid for this isn\u2019t known yet, so there is no gain." });
+  assert.deepEqual(noBasis.gainMissing, { note: "What you paid for this isn\u2019t known yet, so there is no gain." });
   const unclassified = portfolioCoinOf({
     ...COIN, basis_usd: null, basis_complete: false, basis_unavailable_reason: "missing_trade_classification", pnl_usd: null, pnl_multiple: null,
   }, false);
@@ -238,7 +238,7 @@ test("the wallet's cash is a row of its own: an amount, no gain, no coin page an
   const usdc = cashCoinOf("USDC", { units: 0.0004, usd: 0.0004 }, false);
   assert.equal(usdc.amount, "<0.01 USDC");
   assert.equal(usdc.value, "<$0.01");
-  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "\u2014");
+  assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");
 });
 
 test("the header's buy pill reads the phone ticker's buy", () => {
