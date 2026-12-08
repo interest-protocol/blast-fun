@@ -1,7 +1,7 @@
 "use client";
 
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
-import { useCallback, useEffect, useRef } from "react";
+import { createContext, useCallback, useEffect, useRef } from "react";
 
 import { adoptAccountSound } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
@@ -11,6 +11,8 @@ import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.
 import { settingsQuery, settingsSoundReadMark } from "../queries";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { keepDeviceSound } from "./use-sound-switch";
+
+export const WarmAccountSettingsContext = createContext<() => void>(() => undefined);
 
 const SYNCED_KEY = "blast.settingsSynced";
 /**

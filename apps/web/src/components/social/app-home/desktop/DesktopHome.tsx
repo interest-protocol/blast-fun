@@ -8,7 +8,7 @@
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -35,6 +35,7 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
+import { WarmAccountSettingsContext } from "../../settings/use-account-settings-sync";
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
@@ -94,6 +95,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const router = useRouter();
   const run = useShellActions();
   const viewer = useSocialViewer();
+  const warmSettings = useContext(WarmAccountSettingsContext);
   const avatar = useViewerAvatar();
   const activeWallet = useHomeWallet();
   const gate = useSignInGate();
@@ -184,7 +186,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           guestMenu={preferences}
           account={viewer.signedIn ? {
             avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
-            onMenuOpenChange: setMenuOpen, onLogOut: () => void viewer.signOut?.(),
+            onMenuOpenChange: (open) => {
+              setMenuOpen(open);
+              if (open) warmSettings();
+            },
+            onLogOut: () => void viewer.signOut?.(),
           } : null}
         />
       </div>

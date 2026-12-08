@@ -27,7 +27,7 @@ import { FollowedBuyAlerts } from "./buy-alerts/FollowedBuyAlerts";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { useSoundSwitch } from "./settings/use-sound-switch";
-import { useAccountSettingsSync } from "./settings/use-account-settings-sync";
+import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
 import { useHeaderSession, type HeaderSession } from "./use-header-session";
@@ -155,7 +155,7 @@ function SocialShellContent({
       subscribeNotificationArrivals={subscribeNotificationArrivals}
       {...headerSession}
     >
-      {children}
+      <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
     </HeldBalanceProvider>
     </FeedOverlaysProvider>
