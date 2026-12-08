@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingFigure, trendingRow } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, windowHasTrades } from "./home-coin-view.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -297,4 +297,11 @@ test("view: Home shows a partly priced volume without its +, and the label still
   const view = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.activity?.volume.text, "$5.8K");
   assert.match(view.activity?.volume.label ?? "", /partial/);
+});
+
+test("view: a rank-only row shows a partly priced volume without its +, as the full row will", () => {
+  const ranked = { window: "1h", coin_type: "0xr::c::C", symbol: "R", name: "r coin", icon_url: null, presale_id: null, lifecycle: "migrated",
+    metrics: { volume_usd: "5849.2", volume_complete: false, trades: null, trade_sides: null, volume_5m: null } };
+  const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
+  assert.equal(view.activity?.volume.text, "$5.8K");
 });

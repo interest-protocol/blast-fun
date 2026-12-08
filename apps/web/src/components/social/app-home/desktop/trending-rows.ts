@@ -72,7 +72,8 @@ function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingW
 
 /**
  * The line's colour and words follow the period it really covers: the timeframe's change when the
- * line spans the timeframe, the day's change when it is the day line, and its own shape when live.
+ * line spans the timeframe; drawn neutral when it is the day line beside a shorter timeframe, as
+ * on Home's rows, since the 24h column it matches can be hidden at narrow widths; its own shape when live.
  */
 function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChange, dayChange: ReturnType<typeof changeView>): Pick<DesktopTrendingRow, "chartSay" | "chartTrend"> {
   if (coin.sparkPeriod === "Live") return { chartSay: "Live price", chartTrend: undefined };
@@ -81,7 +82,7 @@ function chartOf(coin: DesktopCoin, timeframe: TrendingWindow, c1: TrendingChang
   const spoken = SPOKEN_WINDOW[period];
   return {
     chartSay: change ? `Price ${change.text} over ${spoken}` : `Price over ${spoken}`,
-    chartTrend: change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
+    chartTrend: period !== timeframe ? "flat" : change?.dir === "up" || change?.dir === "down" ? change.dir : undefined,
   };
 }
 

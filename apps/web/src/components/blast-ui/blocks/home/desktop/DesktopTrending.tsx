@@ -45,7 +45,7 @@ export type DesktopTrendingRow = Readonly<{
   /** What the chart column says, e.g. "+12% over 24 hours". */
   chartSay: string;
   /** The line's colour: the change over the period the line covers, else its own shape. */
-  chartTrend?: SparkTrend;
+  chartTrend?: SparkTrend | "flat";
   volume: string | null;
   volumeLabel?: string;
   liquidity?: string | null;

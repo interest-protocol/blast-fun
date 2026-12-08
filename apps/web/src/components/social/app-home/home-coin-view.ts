@@ -235,7 +235,7 @@ export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"]
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  // The label says "partial coverage"; the row shows no trailing `+` (`volumeFigure`).
+  // The label says "partial coverage"; the row shows no trailing `+` (`homeVolume`).
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete })?.replace(/\+$/, "");
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
@@ -324,7 +324,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     hot: false,
     verified: false,
     activity: {
-      volume: rankVolume(row.metrics, window),
+      volume: homeVolume(rankVolume(row.metrics, window)),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
       dexSwaps: trades === null ? undefined : {
         text: shortQty(trades),

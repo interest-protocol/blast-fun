@@ -739,7 +739,8 @@ explain a missing reading: a grid card shows the muted `—` with its reason; a
 list row leaves the reserved column empty and speaks the reason in its label,
 because a dash in a list's number column reads as a broken board (Home audit,
 2026-12-08). A list row's gray detail line also omits zero counts (0 holders,
-0 DEX, 0 sells, `$0`); its spoken label keeps the whole fact. Preserve
+0 DEX, 0 sells, `$0`), and its spoken label omits the same zeros; a buys and
+sells pair is spoken whole when either side is above zero. Preserve
 confirmed zero elsewhere, exact-value inspection,
 private-value masks, loading skeletons and actionable errors with retries. A
 displayed partial valuation must identify itself as a priced subtotal and
