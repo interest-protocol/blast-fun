@@ -416,8 +416,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     buyButton: (symbol) => buyButtonOf(page, symbol),
     async quickBuy(symbol) {
       const pill = buyButtonOf(page, symbol);
-      // Signed in, the pill stays aria-disabled until the wallet balance covers the amount.
-      await pill.and(page.locator(':not([aria-disabled="true"])')).waitFor();
+      // Wait until activating the pill buys instead of explaining the pending wallet.
+      await pill.and(page.locator(':not([aria-disabled="true"]):not([aria-describedby])')).waitFor();
       if (frame === "desktop") await rowOf(page, symbol).hover();
       await pill.click();
     },

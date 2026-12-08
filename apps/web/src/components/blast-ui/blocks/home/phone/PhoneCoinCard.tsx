@@ -7,7 +7,7 @@ import { useContext, useEffect, useRef, type RefObject } from "react";
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { RollText } from "../../../kit/Delta.tsx";
 import { NoFigure } from "../../../kit/Figures.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "../../../kit/QuickBuy.tsx";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending, showQuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -42,14 +42,11 @@ export type PhoneCoinCardProps = Readonly<{
  * link; the bolt in its corner buys.
  */
 export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
-  const walletPendingDescription = useContext(QuickBuyWalletPending);
-  const walletPending = walletPendingDescription !== null;
   const wrap = useRef<HTMLDivElement>(null);
   const before = useBefore(coin);
   const images = useCoinImages();
   const logo = coinLogoUrl(coin.logo, undefined, images.failed);
   useShake(wrap, bought);
-  const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
   return (
     <div className="lg-cw" ref={wrap}>
       <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
@@ -80,20 +77,34 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, busy = false, pop, b
         <CardMarketCap before={before.marketCap} coin={coin} pop={pop} />
         <CoinActivity activity={coin.activity} />
       </Link>
-      {quickBuy ? (
-        <Button aria-busy={busy} aria-disabled={walletPending || undefined} aria-describedby={walletPendingDescription ?? undefined}
-          aria-label={buyLabel} className={`lg-qb ${styles.buy}`} data-unavailable={walletPending || !quickBuy.enough || undefined}
-          onClick={() => {
-            if (!busy && !walletPending) onQuickBuy(coin);
-          }} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : buyLabel}>
-          <span>
-            <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
-              <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />
-            </svg>
-          </span>
-        </Button>
-      ) : null}
+      {quickBuy ? <CardQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} /> : null}
     </div>
+  );
+}
+
+function CardQuickBuy({ busy, coin, onQuickBuy, quickBuy }: Readonly<{
+  busy: boolean;
+  coin: PhoneCoin;
+  onQuickBuy: PhoneCoinCardProps["onQuickBuy"];
+  quickBuy: PhoneQuickBuy;
+}>) {
+  const walletPendingDescription = useContext(QuickBuyWalletPending);
+  const walletPending = walletPendingDescription !== null;
+  const label = quickBuyLabel(quickBuy, coin.name);
+  return (
+    <Button aria-busy={busy} aria-describedby={walletPendingDescription ?? undefined}
+      aria-label={label} className={`lg-qb ${styles.buy}`} data-unavailable={walletPending || !quickBuy.enough || undefined}
+      onClick={() => {
+        if (busy) return;
+        if (walletPending) showQuickBuyWalletPending();
+        else onQuickBuy(coin);
+      }} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : label}>
+      <span>
+        <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
+          <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />
+        </svg>
+      </span>
+    </Button>
   );
 }
 

@@ -4,7 +4,7 @@ import type { DehydratedState } from "@tanstack/react-query";
 import { useId } from "react";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
-import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "#web/components/blast-ui/kit/QuickBuy.tsx";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
 import type { AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";

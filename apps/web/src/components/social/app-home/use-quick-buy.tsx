@@ -7,6 +7,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -19,7 +20,7 @@ import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
 import { quickBuyStep, type HomeController } from "./use-home-controller";
-import { useHomeWalletPortfolio } from "./use-trading-portfolio";
+import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
 type Runner = typeof QuickBuyRunner;
@@ -49,7 +50,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
-  const { address, walletPending } = useHomeWalletPortfolio();
+  const { address, walletPending } = useHomeWalletIdentity();
   const captureViewer = useCaptureViewerScope();
   const gate = useSignInGate();
   const router = useRouter();
@@ -141,7 +142,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   };
 
   return {
-    tap: walletPending ? () => undefined : tap,
+    tap: walletPending ? showQuickBuyWalletPending : tap,
     walletPending,
     runner: Runner ? <Runner jobs={jobs} onDone={onDone} onSettled={onSettled} /> : null,
   };
