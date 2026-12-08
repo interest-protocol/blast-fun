@@ -109,9 +109,7 @@ export function useHomeTradeHistory() {
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  // `latestTrade` goes when its timer runs out; `lastTrade` stays (and still takes a late wallet or venue)
-  // so the phone pill keeps showing it across tab switches.
-  return { latestTrade: key === expired ? null : latest, lastTrade: latest, setTrade, seen, groups };
+  return { latestTrade: key === expired ? null : latest, setTrade, seen, groups };
 }
 
 export type HomeBoardInput = Readonly<{

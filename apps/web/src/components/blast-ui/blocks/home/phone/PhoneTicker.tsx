@@ -70,8 +70,10 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
  * and buys flash green or gold. kit.css respects reduced motion. Before the
  * first trade the slot stays empty, at the pill's height, so the tabs never move.
  */
-export function PhoneTicker({ buy: latest, fresh = true, nowMs }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: PhoneTickerProps) {
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
+  // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
+  const fresh = latestFresh && buy?.id === latest?.id;
   const { current, previous, count } = useRoll(buy);
   const live = count > 0;
   const ab = count % 2 ? "a" : "b";

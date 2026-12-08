@@ -59,6 +59,7 @@ import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
+import { useKeptTrade } from "./use-kept-trade";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
@@ -125,7 +126,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   // One ticker for every tab, from the history that outlives a tab switch, so the tabs row never moves.
-  const ticker = <PhoneTicker buy={tickerTrade(tradeHistory.lastTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
+  const keptTrade = useKeptTrade(tradeHistory.latestTrade);
+  const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
