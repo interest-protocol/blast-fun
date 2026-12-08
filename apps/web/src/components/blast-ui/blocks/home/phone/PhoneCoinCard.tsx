@@ -2,9 +2,10 @@
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useRef, type RefObject } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { QUICK_BUY_WALLET_PENDING_TEXT, QuickBuyWalletPending } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
@@ -89,15 +90,19 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   busy: boolean;
   onQuickBuy: (coin: PhoneCoin) => void;
 }>) {
+  // While the signing wallet loads, the bolt says so instead of buying (see `quick-buy-wallet.ts`).
+  const walletPendingDescription = useContext(QuickBuyWalletPending);
+  const walletPending = walletPendingDescription !== null;
   if (!quickBuy && !sell) return null;
   const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
   return (
     <span className={styles.actions}>
       {quickBuy ? (
-        <Button aria-busy={busy} aria-label={buyLabel} className={`lg-qb ${styles.buy}`} data-unavailable={!quickBuy.enough || undefined}
+        <Button aria-busy={busy} aria-describedby={walletPendingDescription ?? undefined} aria-label={buyLabel} className={`lg-qb ${styles.buy}`}
+          data-unavailable={walletPending || !quickBuy.enough || undefined}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
-          }} title={buyLabel}>
+          }} title={walletPending ? QUICK_BUY_WALLET_PENDING_TEXT : buyLabel}>
           <span>
             <svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" viewBox="0 0 24 24" width="16">
               <path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z" />
