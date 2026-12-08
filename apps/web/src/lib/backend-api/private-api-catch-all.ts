@@ -1,3 +1,4 @@
+import { APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
 import { webConfig } from "#web/lib/server-config.ts";
@@ -26,6 +27,11 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: { Allow: match.allow } });
     }
-    return readDevLaunchFilters(request, backendPrivateRequest, () => webConfig().legacyDevLaunchFilters);
+    return readDevLaunchFilters(
+      request,
+      backendPrivateRequest,
+      () => webConfig().legacyDevLaunchFilters,
+      pathname === APP_HOME_PATH && webConfig().legacyDevHomeBoard,
+    );
   };
 }
