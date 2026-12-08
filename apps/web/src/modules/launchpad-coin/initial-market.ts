@@ -44,14 +44,22 @@ async function withinMarketTimeout<T>(read: Promise<T>, remaining: number): Prom
 
 const MAX_LOOKUPS_PER_PATH = 2;
 const MAX_LOOKUPS = 50;
+/** A lookup still running after this is written off, so a stall that ended can be seen. */
+const ABANDON_LOOKUP_MS = 30_000;
+/** Written-off lookups the process tolerates; past this the seed stays off until they end. */
+const MAX_ABANDONED = MAX_LOOKUPS;
 const runningLookups = new Map<string, number>();
 let runningTotal = 0;
+let abandonedTotal = 0;
 
 /**
  * A later visit may retry a hung cache lookup, but each path runs at most two
- * lookups and the process at most 50 until they end. Past that a visit skips
- * the seed at once and the page loads its market in the browser, so a stalled
- * cache costs neither more work nor the visit's wait.
+ * lookups and the process at most 50 at once. Past that a visit skips the seed
+ * at once and the page loads its market in the browser, so a stalled cache
+ * costs neither more work nor the visit's wait. A lookup still running after
+ * 30 s gives its slot back, so the seed recovers once the cache does; at most
+ * 50 such lookups are ever written off, so a stall that never ends keeps the
+ * work at 100 lookups at most.
  */
 function boundedLookup(path: string, lookup: () => Promise<string>): Promise<string> {
   const running = runningLookups.get(path) ?? 0;
@@ -60,14 +68,30 @@ function boundedLookup(path: string, lookup: () => Promise<string>): Promise<str
   }
   runningLookups.set(path, running + 1);
   runningTotal += 1;
-  const release = () => {
+  let held = true;
+  const freeSlot = () => {
+    held = false;
     runningTotal -= 1;
     const left = (runningLookups.get(path) ?? 1) - 1;
     if (left > 0) runningLookups.set(path, left);
     else runningLookups.delete(path);
   };
+  let abandoned = false;
+  const abandon = setTimeout(() => {
+    if (!held || abandonedTotal >= MAX_ABANDONED) return;
+    abandoned = true;
+    abandonedTotal += 1;
+    console.warn("[coin-initial-market] cache lookup abandoned", { path, abandonedTotal });
+    freeSlot();
+  }, ABANDON_LOOKUP_MS);
+  abandon.unref?.();
+  const settle = () => {
+    clearTimeout(abandon);
+    if (abandoned) abandonedTotal -= 1;
+    else if (held) freeSlot();
+  };
   const read = lookup();
-  read.then(release, release);
+  read.then(settle, settle);
   return read;
 }
 

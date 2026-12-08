@@ -36,6 +36,8 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         const settings = client.getQueryData(query.queryKey);
         if (!settings) return;
         setLoaded({ accountId, status: "ready", settings });
+        // The first read's mark guards the whole visit, so a change made during it still wins after a recheck.
+        const mark = settingsSoundReadMark(settings);
         // A read with no account sound may predate a choice made on another device, even one
         // that finished after this screen joined it: read again before this device's choice is saved.
         const recheck = settings.sound === null && soundSavePending()
@@ -47,7 +49,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
           const latest = client.getQueryData(query.queryKey) ?? settings;
           if (latest !== settings) setLoaded({ accountId, status: "ready", settings: latest });
           // Without a fresh read, keep the explorer but hand over no sound.
-          adoptAccountSettings(latest, fresh ? settingsSoundReadMark(latest) : undefined, source);
+          adoptAccountSettings(latest, fresh ? mark : undefined, source);
         });
       },
       (error: unknown) => {

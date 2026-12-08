@@ -87,7 +87,7 @@ test("a hung shared cache read releases the quote fallback and later visits can 
 });
 
 // This fails if a sustained cache stall lets visits start more than two hung lookups for one path,
-// or makes a visit past that limit wait out the timeout instead of skipping the seed.
+// makes a visit past that limit wait out the timeout instead of skipping the seed, or never recovers.
 test("a sustained cache stall runs at most two lookups per path and later visits skip at once", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let cacheReads = 0;
@@ -106,4 +106,11 @@ test("a sustained cache stall runs at most two lookups per path and later visits
   assert.equal(cacheReads, 2);
   assert.equal(await initialQuoteRate(coinType, new Headers()), null);
   assert.equal(cacheReads, 2);
+  // Once the hung lookups are written off, a visit may try the cache again.
+  t.mock.timers.tick(30_000);
+  const retry = initialQuoteRate(coinType, new Headers());
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1_200);
+  assert.equal(await retry, null);
+  assert.equal(cacheReads, 3);
 });
