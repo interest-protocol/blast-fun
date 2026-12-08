@@ -4,6 +4,8 @@
   container: trending-coin-title / inline-size;
 }
 
+.paired { composes: pair from "./DesktopQuickTrade.module.css"; }
+
 :global([data-blast-ui]) .coinTitle .buyDock {
   --quick-trade-height: 1.625rem;
   display: inline-flex;
@@ -17,12 +19,12 @@
 }
 
 :global([data-blast-ui]) .buyDock > :global(.k-qbuy) {
-  block-size: var(--quick-trade-height);
+  height: var(--quick-trade-height);
   min-inline-size: 2rem;
   padding-inline: .5rem;
 }
 
-:global([data-blast-ui]) .buyDock > :global(.k-qbuy):not(:active) {
+:global([data-blast-ui]) .buyDock:not(.paired) > :global(.k-qbuy):not(:active) {
   transform: none;
 }
 
