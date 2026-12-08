@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
-import { HeaderProfilePreview } from "#web/components/blast-ui/HeaderAccountSlots.tsx";
+import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
 import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
@@ -71,6 +71,38 @@ export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><SocialShellContent {...props} /></CurveTradeSetupContext></ToastProvider>;
 }
 
+function useSocialHeader({
+  pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity,
+}: Readonly<{
+  pathname: string | null;
+  initialSession: HeaderSession | null;
+  initialProfile: HeaderProfileSeed | null;
+  viewer: ReturnType<typeof useSocialViewer>;
+  shellViewer: HeaderSession["viewer"];
+  status: ReturnType<typeof useSocialAccount>["status"];
+  sessionIdentity: ReturnType<typeof useSocialAccount>["sessionIdentity"];
+}>) {
+  const stable = pathname === LAUNCH_PATH;
+  const state = useHeaderAccountState();
+  const switchingWallet = useAccountSwitchPending();
+  const headerSession = useHeaderSession(stable ? null : initialSession, {
+    signedIn: viewer.signedIn,
+    viewer: shellViewer,
+    viewerLoading: status === "loading",
+    viewerError: status === "error",
+  }, viewer.signOut);
+  const initialAvatar = usePendingHeaderAvatar(initialProfile, {
+    loading: status === "loading",
+    signingOut: viewer.signingOut,
+    sessionIdentity,
+  });
+  return {
+    headerSession,
+    headerActions: stable ? { state, switchingWallet } : undefined,
+    previewAvatar: viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar,
+  };
+}
+
 function SocialShellContent({
   banner,
   initialSession = null,
@@ -86,22 +118,7 @@ function SocialShellContent({
   const { account, status, sessionIdentity, refresh: refreshAccount } = useSocialAccount();
   const shellViewer = viewer.signedIn && account ? shellViewerOf(account) : null;
   const watchlistViewerKey = viewerStoreKey(viewer.signedIn, shellViewer?.accountId ?? viewer.callsign, viewer.sessionIdentity);
-  const stableHeader = pathname === LAUNCH_PATH;
-  const headerAccountState = useHeaderAccountState();
-  const switchingWallet = useAccountSwitchPending();
-  const liveHeaderSession: HeaderSession = {
-    signedIn: viewer.signedIn,
-    viewer: shellViewer,
-    viewerLoading: status === "loading",
-    viewerError: status === "error",
-  };
-  const headerSession = useHeaderSession(stableHeader ? null : initialSession, liveHeaderSession, viewer.signOut);
-  const initialAvatar = usePendingHeaderAvatar(initialProfile, {
-    loading: status === "loading",
-    signingOut: viewer.signingOut,
-    sessionIdentity,
-  });
-  const previewAvatar = viewer.signingOut ? null : shellViewer?.avatarUrl ?? initialAvatar;
+  const { headerActions, headerSession, previewAvatar } = useSocialHeader({ pathname, initialSession, initialProfile, viewer, shellViewer, status, sessionIdentity });
   useAccountSettingsSync(shellViewer?.accountId ?? null, viewer.getAccessToken);
   const setSound = useSoundSwitch();
   const portfolio = useShellPortfolio({
@@ -140,7 +157,7 @@ function SocialShellContent({
     <HeaderProfilePreview value={previewAvatar}>
     <AppShell
       homeHeader={isHomePath(pathname)}
-      headerActions={stableHeader ? { state: headerAccountState, switchingWallet } : undefined}
+      headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
       renderAvatar={renderAccountAvatar}
       aside={isHomePath(pathname) ? null : rail}

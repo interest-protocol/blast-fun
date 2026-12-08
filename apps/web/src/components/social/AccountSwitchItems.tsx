@@ -263,8 +263,16 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
       {active === "privy" && !walletSignedIn && (
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
       )}
-      {home && <BlastMenuLinkItem className={choice} aria-disabled={pending || undefined} href={pending ? undefined : "/settings#settings-wallets"}>Link wallet</BlastMenuLinkItem>}
-      {home && multiple && <BlastMenuLinkItem className={choice} aria-disabled={pending || undefined} href={pending ? undefined : "/portfolio"}>All wallets</BlastMenuLinkItem>}
+      {home && <HomeWalletLinks className={choice} multiple={multiple} pending={pending} />}
+    </>
+  );
+}
+
+function HomeWalletLinks({ className, multiple, pending }: Readonly<{ className: string; multiple: boolean; pending: boolean }>) {
+  return (
+    <>
+      <BlastMenuLinkItem className={className} aria-disabled={pending || undefined} href={pending ? undefined : "/settings#settings-wallets"}>Link wallet</BlastMenuLinkItem>
+      {multiple && <BlastMenuLinkItem className={className} aria-disabled={pending || undefined} href={pending ? undefined : "/portfolio"}>All wallets</BlastMenuLinkItem>}
     </>
   );
 }

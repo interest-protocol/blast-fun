@@ -1,6 +1,6 @@
 "use client";
 
-import { balanceAmount, balanceNote, compactBalanceAmount, todayText, walletRows } from "./account-balance-model.ts";
+import { balancePresentation, todayText, walletRows } from "./account-balance-model.ts";
 
 import { Popover } from "@base-ui/react/popover";
 
@@ -21,17 +21,12 @@ export type WalletActions = Readonly<{ onDeposit: () => void; onWithdraw: () => 
 /** The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves. The top bar's chip by default; phones' page wallet passes `sm`. */
 export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip", headerSlot = false, switchingWallet = false }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; headerSlot?: boolean; switchingWallet?: boolean; size?: Extract<ControlSize, "chip" | "sm"> }>) {
   const container = usePortalContainer();
-  const summary = portfolio.status === "ready" ? portfolio.summary : null;
-  const amount = balanceAmount(portfolio, hidden);
-  const compactAmount = compactBalanceAmount(summary, hidden, amount);
-  const note = balanceNote(portfolio, hidden);
-  const partialNote = note?.retry === false ? note.text : null;
-  const showLoading = !hidden && portfolio.status === "loading";
+  const { amount, compactAmount, note, partialNote, showLoading, showPartial } = balancePresentation(portfolio, hidden);
   const retry = note?.retry ? onRetry : undefined;
   return (
     <Popover.Root>
       <Popover.Trigger
-        render={<DisclosureButton focusableDisabled={switchingWallet} size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} partial={partialNote !== null && amount !== "Portfolio"} />{switchingWallet ? <LoadingIndicator className={styles.balanceSwitching} label="Switching wallets" /> : null}</DisclosureButton>}
+        render={<DisclosureButton focusableDisabled={switchingWallet} size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} partial={showPartial} />{switchingWallet ? <LoadingIndicator className={styles.balanceSwitching} label="Switching wallets" /> : null}</DisclosureButton>}
         title={partialNote === null ? undefined : "Some coins have no USD price"}
         aria-label={balanceTriggerLabel(amount, hidden, partialNote)}
         disabled={switchingWallet}

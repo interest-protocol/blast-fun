@@ -387,6 +387,16 @@ function themeAfter(theme: ThemeSetting): ThemeSetting {
   return dark ? "light" : "dark";
 }
 
+function shellHeaderViewer({
+  viewer, signedIn, viewerLoading, headerActions, signInHref,
+}: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
+  return {
+    account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
+    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
+    phoneLoading: Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending",
+  };
+}
+
 function ShellFrame({
   accountMenuItems,
   headerActions,
@@ -437,7 +447,7 @@ function ShellFrame({
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
-  const ownProfile = viewer?.callsign ? profilePath(viewer.callsign) : signInHref;
+  const { account, ownProfile, phoneLoading } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
   // Search shortcut: `/`.
   useEffect(() => {
@@ -464,7 +474,6 @@ function ShellFrame({
     if (run("openSignIn")) event.preventDefault();
   };
 
-  const account = signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null;
   const actions: WalletActions = { onDeposit: runOr("openDeposit"), onWithdraw: runOr("openWithdraw"), onBridge: bridge ? runOr("openBridge") : undefined };
   const wallet = { pathname, hidden: prefs.amountsHidden, portfolio, onRetry: onRetryPortfolio, actions };
 
@@ -557,7 +566,7 @@ function ShellFrame({
           {aside}
         </PageAside>
 
-        <PhoneTabs account={account} current={current} home={home} headerActions={headerActions} loading={viewerLoading || headerActions?.state === "loading" || headerActions?.state === "guest-pending"} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
+        <PhoneTabs account={account} current={current} home={home} headerActions={headerActions} loading={phoneLoading} onSignIn={signIn} profileHref={ownProfile} run={run} signedIn={signedIn} />
       </div>
       <AccountMenu
         handle={accountMenu}

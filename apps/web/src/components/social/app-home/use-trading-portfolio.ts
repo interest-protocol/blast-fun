@@ -23,14 +23,15 @@ function useHomeWalletIdentity(enabled: boolean) {
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
   const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
   const walletCount = wallets?.length ?? 0;
+  const lookUpSigner = active && !embedded && walletCount > 0;
   const identity = useQuery({
     ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? noToken),
-    enabled: active && !embedded && walletCount > 0,
+    enabled: lookUpSigner,
   }, client);
   const signer = identity.isError ? undefined : identity.data?.address;
   const verified = wallets?.find((wallet) => wallet.address === signer)?.address;
   const address = active ? embedded ?? verified : undefined;
-  const pending = active && !embedded && walletCount > 0 && identity.isPending;
+  const pending = lookUpSigner && identity.isPending;
   return {
     address,
     pending,

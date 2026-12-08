@@ -69,3 +69,19 @@ export function compactBalanceAmount(summary: Extract<PortfolioSummaryState, { s
   if (value > 0 && value < 0.005) return fallback;
   return compactUsd.format(value);
 }
+
+/** The trigger and its popup use the same presentation of the current balance. */
+export function balancePresentation(portfolio: PortfolioSummaryState, hidden: boolean) {
+  const summary = portfolio.status === "ready" ? portfolio.summary : null;
+  const amount = balanceAmount(portfolio, hidden);
+  const note = balanceNote(portfolio, hidden);
+  const partialNote = note?.retry === false ? note.text : null;
+  return {
+    amount,
+    compactAmount: compactBalanceAmount(summary, hidden, amount),
+    note,
+    partialNote,
+    showLoading: !hidden && portfolio.status === "loading",
+    showPartial: partialNote !== null && amount !== "Portfolio",
+  };
+}
