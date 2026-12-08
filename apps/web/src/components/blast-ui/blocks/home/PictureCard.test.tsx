@@ -110,3 +110,14 @@ test("a recent holder change is spoken on both cards", async () => {
     await card.done();
   }
 });
+
+test("a confirmed 0.0% shows with its window, and a missing change keeps its explained dash", async () => {
+  const slide = byKey("SLIDE");
+  const flat = await draw(<PhoneCoinCard coin={{ ...slide, change: { text: "0.0%", dir: "flat" } }} onQuickBuy={() => {}} quickBuy={null} />);
+  assert.match(flat.text, /0\.0%\s?\d+[mhd]/, `flat change shows, got "${flat.text}"`);
+  assert.equal(flat.container.querySelector(".k-spark")?.getAttribute("data-trend"), "down", "a flat change leaves the colour to the line");
+  await flat.done();
+  const missing = await draw(<ul><DesktopCoinCard coin={{ ...slide, change: null, young: false, changeMissing: "no-baseline" }} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+  assert.ok(missing.container.querySelector('.gc-mc button[aria-label*="Price comparison"]'), "the missing change explains itself");
+  await missing.done();
+});

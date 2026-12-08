@@ -11,9 +11,9 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
 import { CardActivity, CardBonding, CardHeadline, CardSub } from "../CardFigures.tsx";
-import { changeTrend, holderSell, shownChange } from "../card-figures.ts";
+import { changeTrend, holderSell } from "../card-figures.ts";
 import { holdersLabel } from "../holder-count-text.ts";
-import { missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
+import { missingChange, missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
@@ -74,7 +74,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
         <CardSub age={coin.age} creator={coin.creator ? <span>@{coin.creator.name}</span> : undefined} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
-        <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
+        <CardHeadline before={before} change={coin.change} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
         <span className="vh">{spokenCard(coin)}</span>
         <CardActivity activity={coin.activity} />
       </Link>
@@ -123,8 +123,7 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.holders != null && coin.holders > 0) parts.push(holdersLabel(coin.holders));
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  const moved = shownChange(coin.change);
-  if (moved) parts.push(`${spokenChange(moved)} in ${coin.changePeriod ?? "24 hours"}`);
+  if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(`by @${coin.creator.name}`);
   // The activity line under it speaks its own figures.

@@ -8,7 +8,6 @@ import { NoFigure } from "../../kit/Figures.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
 import { CoinActivity, type CoinActivityView } from "./CoinActivity.tsx";
-import { shownChange } from "./card-figures.ts";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import styles from "./CardFigures.module.css";
@@ -16,8 +15,8 @@ import styles from "./CardFigures.module.css";
 /**
  * The picture card's shared pieces, drawn the same on the phone and desktop grids: the bonding
  * bar under the picture, the `SYMBOL · holders · age` line, the market cap headline with its
- * change, and the volume line. Empty pieces drop out (no zero holders, no flat or missing change,
- * no empty volume); the market cap is required, so a missing read keeps its explained dash.
+ * change, and the volume line. Empty pieces drop out (no zero holders, no empty volume); market cap
+ * and change are required, so a confirmed zero shows and a missing read keeps its explained dash.
  */
 
 /** "24 hours" → "24h", "5 minutes" → "5m": the change's window beside its figure. */
@@ -82,10 +81,10 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
 
 /**
  * The headline: the live market cap in ink (a size, not a gain), and on the right the green or
- * red change with its window. A missing or flat change is left out. Market cap is a required comparison
- * figure: a missing read keeps its place with its explained dash.
+ * red change with its window (a confirmed 0.0% shows, neutral). Both are required comparison
+ * figures: a missing read keeps its place with its explained dash.
  */
-export function CardHeadline({ marketCap, change, period, before, tick, missing, explain = false, className }: Readonly<{
+export function CardHeadline({ marketCap, change, period, before, tick, missing, missingChange, explain = false, className }: Readonly<{
   marketCap: string | null;
   change: Change | null;
   period: string | undefined;
@@ -93,22 +92,23 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
   tick: number;
   /** The explained dash for a coin with no market cap read yet. */
   missing: Readonly<{ note: string }>;
+  /** The explained dash (or "New") for a change with no reading. */
+  missingChange: Readonly<{ text?: string; note: string }>;
   /** The dash opens its reason on a press: only where the headline sits outside the card's link. */
   explain?: boolean;
   className?: string;
 }>) {
-  const moved = shownChange(change);
   return (
     <span className={clsx("num", styles.headline, className)}>
       {marketCap
         ? <b aria-hidden="true" className={styles.marketCap}><RollText before={before.marketCap} text={marketCap} tick={tick} /></b>
         : <NoFigure explain={explain} {...missing} />}
-      {moved ? (
+      {change ? (
         <span aria-hidden="true" className={styles.change}>
-          <Delta before={before.change} digits dir={moved.dir} text={moved.text} tick={tick} />
+          <Delta before={before.change} digits dir={change.dir} text={change.text} tick={tick} />
           <span className={styles.window}>{shortPeriod(period)}</span>
         </span>
-      ) : null}
+      ) : <NoFigure explain={explain} {...missingChange} />}
     </span>
   );
 }

@@ -14,11 +14,11 @@ import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { CardActivity, CardBonding, CardHeadline, CardSub } from "../CardFigures.tsx";
-import { changeTrend, holderSell, shownChange, shownVolume } from "../card-figures.ts";
+import { changeTrend, holderSell, shownVolume } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
-import { missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
@@ -63,7 +63,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
         <CardSub age={coin.age} creator={coin.creator ? <CreatorName creator={coin.creator} /> : undefined}
           end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />} holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
         <CardHeadline before={before} change={coin.change} className={clsx("gc-mc", styles.headline)} explain marketCap={coin.marketCap}
-          missing={missingMarketCap(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
+          missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
         <CardActivity activity={coin.activity} />
       </span>
     </li>
@@ -85,8 +85,7 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.holders != null && coin.holders > 0) parts.push(holdersLabel(coin.holders));
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
-  const moved = shownChange(coin.change);
-  if (moved) parts.push(`${moved.text} in ${coin.changePeriod ?? "24 hours"}`);
+  if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(`by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
