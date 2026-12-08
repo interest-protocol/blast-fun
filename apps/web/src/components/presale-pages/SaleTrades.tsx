@@ -257,8 +257,10 @@ function useSaleTradeFeed(sale: SocialPresaleDetail["presale"], hideSmallTrades:
 
 const SaleTradeRead = createContext<(ReturnType<typeof useSaleTradeFeed> & Readonly<{
   filter: readonly [boolean, (hide: boolean) => void];
-  /** The trader has used the switch, so a read with nothing to hold yet still waits under it. */
+  /** The trader has used the controls (the switch or Try again), so a read with nothing to hold yet still waits under them. */
   touched: boolean;
+  /** Reads again after a failure, keeping the controls on screen. */
+  retry: () => void;
 }>) | null>(null);
 
 const NO_FILTER = [true, () => {}] as const;
@@ -271,7 +273,12 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
     setHideSmallTrades(hide);
   }, []);
   const feed = useSaleTradeFeed(sale, hideSmallTrades);
-  const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, changeFilter] as const, touched }), [feed, hideSmallTrades, changeFilter, touched]);
+  const { refetch } = feed;
+  const retry = useCallback(() => {
+    setTouched(true);
+    void refetch();
+  }, [refetch]);
+  const read = useMemo(() => ({ ...feed, filter: [hideSmallTrades, changeFilter] as const, touched, retry }), [feed, hideSmallTrades, changeFilter, touched, retry]);
   const { data } = read;
   const people = useMemo(() => data?.rows.flatMap(({ actor, event, position }): PersonTrade[] => {
     if (isHomeTradeUnderDollar(event.quote, tradeFloor(hideSmallTrades))) return [];
@@ -330,11 +337,11 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const visibility = useTradeVisibility(rows, data?.rows, (row, floor) => isHomeTradeUnderDollar(row.event.quote, floor), read?.filter ?? NO_FILTER);
 
   if (!read) return null;
-  const { error, isPending, isPlaceholderData, refetch, touched } = read;
-  // The first read holds the list's place; after the switch, even a read with nothing to hold waits under it.
+  const { error, isPending, isPlaceholderData, retry, touched } = read;
+  // The first read holds the list's place; once the trader used the controls, even a read with nothing to hold waits under them.
   if (isPending && !touched) return <TradeListSkeleton count={LIMIT} />;
   const switching = isPlaceholderData || isPending;
-  const failure = { retry: () => void refetch(), error };
+  const failure = { retry, error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
   if (view === "quiet") return <EmptyState title={NO_TRADES} />;
 
