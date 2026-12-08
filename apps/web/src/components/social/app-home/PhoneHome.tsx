@@ -130,6 +130,10 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: gridHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
+  // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
+  // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
+  const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
+  const postsHistory = { ...tradeHistory, seen: postsSeen };
   // One ticker for every tab, so the tabs row keeps its place across tabs.
   const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
@@ -139,7 +143,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : home.tab === "following" ? <FollowingTab {...shared} />
           : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
-            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={tradeHistory} trading={trading} />
+            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
           </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
