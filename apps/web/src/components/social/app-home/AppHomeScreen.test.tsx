@@ -19,6 +19,9 @@ const hooks = registerHooks({
     if (specifier === "./use-home-seeds") {
       return { shortCircuit: true, url: "data:text/javascript,export const useHomeSeeds = () => true" };
     }
+    if (specifier === "./use-quick-buy") {
+      return { shortCircuit: true, url: "data:text/javascript,export const useQuickBuy = () => ({ tap: () => {}, runner: null, walletPending: false })" };
+    }
     if (specifier === "./PhoneHome" || specifier === "./desktop/DesktopHome") {
       const name = specifier === "./PhoneHome" ? "PhoneHome" : "DesktopHome";
       const stub = `import { createElement as h } from ${JSON.stringify(reactUrl)};

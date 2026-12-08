@@ -31,6 +31,7 @@ export type HomeOptions = {
   theme?: "dark" | "light";
   signedIn?: boolean;
   explorer?: SocialExplorer;
+  holdWalletIdentity?: Promise<void>;
   reducedMotion?: boolean;
   /** localStorage seeded before the first load (a returning visitor's choices). */
   storage?: Record<string, string>;
@@ -307,6 +308,14 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     return route.fulfill({ status: answer.status, headers: reply, body: Buffer.from(await answer.arrayBuffer()) });
   }
 
+  const holdWalletIdentity = options.holdWalletIdentity;
+  if (holdWalletIdentity) {
+    await context.route((url) => url.origin === APP_ORIGIN && url.pathname === "/api/social/me/wallet" && url.searchParams.get("identity") === "1", async (route) => {
+      await holdWalletIdentity;
+      return route.fallback().catch(ignoreClosed);
+    });
+  }
+
   if (options.explorer) {
     await context.route(`${APP_ORIGIN}/api/social/me/settings`, async (route) => {
       const response = await fetch(`${STUB_URL}/api/social/me/settings`, { headers: { cookie: `__Host-blast_wallet=${VIEWER.sessionToken}` } });
@@ -407,8 +416,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     buyButton: (symbol) => buyButtonOf(page, symbol),
     async quickBuy(symbol) {
       const pill = buyButtonOf(page, symbol);
-      // Signed in, the pill stays aria-disabled until the wallet balance covers the amount.
-      await pill.and(page.locator(':not([aria-disabled="true"])')).waitFor();
+      // Wait until activating the pill buys instead of explaining the pending wallet.
+      await pill.and(page.locator(':not([aria-disabled="true"]):not([aria-describedby])')).waitFor();
       if (frame === "desktop") await rowOf(page, symbol).hover();
       await pill.click();
     },

@@ -31,7 +31,7 @@ export type HomePools = Readonly<{
 }>;
 
 /** Stats are applied in one batch per flush, so a burst of frames renders the Home once. */
-const FLUSH_MS = 250;
+const FLUSH_MS = 50;
 const MAX_LAUNCHES = 20;
 const MAX_RETAINED_COINS = APP_HOME_COLUMNS.length * APP_HOME_COLUMN_ROWS;
 
