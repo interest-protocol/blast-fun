@@ -340,7 +340,6 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
   return { empty, loading };
 }
 
-/** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
 /**
  * Posts: the posts list under the same live board desktop Posts keeps, so the ticker carries every
  * board trade (not only trades on coins a post names) and each post finds its coin's row.
@@ -359,6 +358,7 @@ function PostsTab({ home, nowMs, trading, onBuy, balances, portfolio, unreadPost
 
 const NO_LANES: readonly AppHomeColumn[] = [];
 
+/** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
 function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
