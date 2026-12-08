@@ -51,7 +51,7 @@ export function DesktopCoinRow({ coin, lane, quickBuy, quickSell, busy = false, 
   const tick = coin.tick ?? 0;
   const bubble = pop ? popView(pop) : null;
   return (
-    <div className={clsx("k-qb", quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
+    <div className={clsx("k-qb", tradeStyles.dock, quickSell && tradeStyles.row)} data-t={coin.symbol} ref={wrap}>
       {pop && bubble ? (
         // Keyed by the trade, so each new trade replays the bubble and an unrelated render never does.
         <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span>
@@ -67,7 +67,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
   return (
     <QuickBuyDock place="row">
       <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
-        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)}
+        disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
         onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>

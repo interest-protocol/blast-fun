@@ -79,8 +79,8 @@ const examples: KitExample[] = [
       <TrendingExample liquidity={false} rows={[
         { ...BOARD_TRENDING[0]!, price: null, trades: null, c2: null, coin: { ...BOARD_TRENDING[0]!.coin, spark: [] } },
         { ...BOARD_TRENDING[2]!, coin: { ...BOARD_TRENDING[2]!.coin, name: "A very long coin name that runs past its column" },
-          quickBuy: { amount: "500", coin: "SUI", enough: false } },
-        { ...BOARD_TRENDING[6]!, quickBuy: { amount: null, coin: "SUI", enough: false } },
+          quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
+        { ...BOARD_TRENDING[6]!, quickBuy: { amount: null, coin: "SUI", enough: false, signs: true } },
       ]} />
     ),
   },

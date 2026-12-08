@@ -37,6 +37,11 @@
   opacity: 1;
 }
 
+/* A busy Buy that also cannot pay keeps the grey face on press: outranks the kit's busy press gradient. */
+:global([data-blast-ui]) .button.button.button[data-unavailable="true"]:active {
+  background: var(--c-fill, #1d1d23);
+}
+
 :global([data-blast-ui]) .button[data-unavailable="true"] .glyph {
   color: inherit;
 }
