@@ -580,16 +580,16 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
 }
 
 /**
- * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"); 10,000 % and over, in K or M,
- * cut down and never up ("+12K%", "+9.9M%"). Its window is said around it.
+ * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1234%"); 10,000 % and over, in K or M.
+ * Every step is cut down, never rounded up: 99.96 % reads "+99.9%", not "+100.0%". Its window is said around it.
  */
 export function changeText(bps: number | null): string {
   if (bps === null) return NO_VALUE;
-  const pct = Math.abs(bps) / 100;
-  const millions = pct / 1e6;
-  const digits = pct >= 1e6 ? `${millions < 10 ? Math.floor(millions * 10) / 10 : Math.floor(millions)}M`
-    : pct >= 1e4 ? `${Math.floor(pct / 1e3)}K`
-    : pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
+  const tenths = Math.floor(Math.abs(bps) / 10);
+  const whole = Math.floor(tenths / 10);
+  const digits = whole >= 1e6 ? `${whole < 1e7 ? Math.floor(whole / 1e5) / 10 : Math.floor(whole / 1e6)}M`
+    : whole >= 1e4 ? `${Math.floor(whole / 1e3)}K`
+    : whole >= 100 ? `${whole}` : `${whole}.${tenths % 10}`;
   if (Number(digits) === 0) return `${digits}%`;
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }

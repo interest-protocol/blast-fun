@@ -155,8 +155,9 @@ def block(L): return '\n'.join(css for x in L for css in emit(x))
 
 # The phone wallet flow sheet (Mobile.dc.html #ws-sheet) renders the desktop wallet panels: Deposit, Withdraw
 # and Bridge (WalletDeposit, WalletWithdraw, BridgeView, the amount Field). The phone board draws only the sheet
-# around them, so the phone also takes the desktop board's rules for the panel parts below. They lead the phone
-# block, so the phone board's own rules after them still win a tie, and each keeps only the selectors that name one
+# around them, so the phone also takes the desktop board's rules for the panel parts below, and the keyframes they
+# name. They follow the phone block, so they win the same ties they win on desktop (`.ws-tk` after `.k-btn`); the
+# phone board's own sheet overrides name `#ws-sheet` and still win. Each keeps only the selectors that name one
 # of these parts: a selector list that also styles desktop-only chrome is cut down, never borrowed whole.
 # A panel class the phone sheet shows unstyled belongs in this list; check a new panel at 390px.
 PHONE_BORROWS = (
@@ -180,7 +181,13 @@ def borrow(item):
     return f"{','.join(keep)}{{{body}" if keep else None
 
 borrowed = [kept for item in main if (kept := borrow(item))]
-phone_css, desk_css = block(borrowed + mob), block(main)
+# The keyframes the borrowed rules animate with, which only the desktop board defines.
+KEYFRAMES = re.compile(r'@keyframes\s+([\w-]+)')
+own = {m.group(1) for item in mob if (m := KEYFRAMES.match(item))}
+named = ''.join(borrowed)
+borrowed += [item for item in main if (m := KEYFRAMES.match(item)) and m.group(1) not in own
+             and re.search(r'(?<![\w-])' + re.escape(m.group(1)) + r'(?![\w-])', named)]
+phone_css, desk_css = block(mob + borrowed), block(main)
 light = standalone_tokens(tokens['light'])
 shared = ''.join(f'{name}:{value};' for name, value in SHARED_PALETTE.items())
 mixed = ''.join(f'{name}:{value};' for name, value in MIXED_PALETTE.items())

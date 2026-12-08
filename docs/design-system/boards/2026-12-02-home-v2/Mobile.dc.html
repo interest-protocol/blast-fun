@@ -225,6 +225,9 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:10px;margin-top:-14px;touch-action:manipulation;transform:none}
 .k-qbuy.m-qb svg{width:12px;height:12px}
 .m-qb::after{content:"";position:absolute;inset:-8px -6px}
+/* The wallet sheet's round close and back (.k-x, 36px, borrowed from the desktop board) reach 44px on a finger. */
+.k-x{position:relative}
+.k-x::after{content:"";position:absolute;inset:-4px}
 .k-qbuy.m-qb{min-width:48px}
 /* The row keeps the Quick buy pill's room, measured in the browser at 320 to 430px: its amount is at most
    four characters, or "<0.01" (quick-buy-row-amount.ts). The widest pill is "999M" at 52.1px ("<0.01" 50.4,

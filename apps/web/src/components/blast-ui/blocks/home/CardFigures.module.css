@@ -118,17 +118,22 @@
    second line that is clipped away; the change itself stays whole. The card's label still says the window. */
 .change {
   display: inline-flex;
+  align-items: baseline;
+  gap: .25rem;
+  flex: none;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+/* Not the explained dash: it is a button whose 44px touch area (its ::after) the clip would cut. */
+.change:not(.missing) {
   flex-wrap: wrap;
   justify-content: flex-end;
-  align-items: baseline;
-  gap: 0 .25rem;
+  row-gap: 0;
   flex: 0 1 auto;
   /* As narrow as the change alone (the widest item), never narrower. */
   min-inline-size: min-content;
   block-size: 1.25rem;
   overflow: hidden;
-  font-size: .8125rem;
-  font-weight: 600;
 }
 
 /* A missing reading is muted on both grids, at the size of the figure it stands in for. */
