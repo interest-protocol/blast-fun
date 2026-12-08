@@ -40,6 +40,7 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
+import { readWalletOnce } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -197,7 +198,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       if (signal?.aborted) return null;
       if (identityOnly) {
         const identity = walletIdentityQuery(accountId ?? "", api.getAccessToken);
-        return queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+        return readWalletOnce(() => queries.fetchQuery({ ...identity, ...(fresh ? { staleTime: 0 } : {}) }), signal);
       }
       const query = walletQuery(api.getAccessToken, listing);
       // A shared read started before this return can settle, but cannot supply this session's capabilities.
@@ -205,7 +206,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         await queries.fetchQuery(query).catch(() => null);
       }
       if (signal?.aborted) return null;
-      return queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }).catch(() => null);
+      return readWalletOnce(() => queries.fetchQuery({ ...query, ...(fresh ? { staleTime: 0 } : {}) }), signal);
     },
     [accountId, api, identityOnly, queries, listing],
   );
@@ -219,7 +220,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         ? walletIdentityQuery(accountId ?? "", api.getAccessToken).queryKey
         : walletQuery(api.getAccessToken, listing).queryKey;
       if (answer === null) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load. Try again.", "service_unavailable") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load.", "service_unavailable") });
         return null;
       }
       let wallet = answer;
@@ -236,7 +237,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       }
       if (activeSignal.aborted) return null;
       if (wallet.address === null || (!identityOnly && wallet.coins === null)) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready. Reload and try again.", "blast_wallet_missing") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your Blast wallet is not ready yet.", "blast_wallet_missing") });
         return null;
       }
       setRead((current) => {
@@ -268,7 +269,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     let before = read.status === "ready" ? walletCoinViews(read.wallet) : null;
     const timer = setInterval(async () => {
       if (Date.now() - started > DEPOSIT_POLL_LIMIT_MS || document.visibilityState !== "visible") return;
-      const wallet = await readWallet(true);
+      const wallet = await readWallet(true, controller.signal);
       if (controller.signal.aborted || wallet === null || !wallet.coins) return;
       // The first read only seeds the comparison when the sheet had none yet.
       const currentCoins = walletCoinViews(wallet);
@@ -452,7 +453,7 @@ function coinSheetWallet(
 ): CoinSheetWallet {
   if (viewer.sessionPending) return { status: "loading" };
   if (!viewer.signedIn) return { status: "visitor" };
-  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load. Refresh and try again.", "service_unavailable") };
+  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load.", "service_unavailable") };
   if (read.status !== "ready") return read;
   return { status: "ready", address: read.wallet.address!, fee: read.wallet.fee, coins: walletCoinViews(read.wallet), total: read.wallet.listing?.total, value: read.wallet.listing?.value_usd };
 }
