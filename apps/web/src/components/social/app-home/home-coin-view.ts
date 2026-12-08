@@ -13,6 +13,7 @@ import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
+import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 
 import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
@@ -44,6 +45,8 @@ export type HomeCoinView = Readonly<{
    * formatted age, which is a display string and would break the moment its wording changed.
    */
   young: boolean;
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  standout?: Standouts | undefined;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
@@ -153,7 +156,43 @@ export type HomeCoinViewContext = Readonly<{
   tick?: number;
   /** The coin's live market-cap line, when the read has no sparkline. */
   trail?: Trail;
+  /** The figures that stand out in the coin's lane (`laneStandouts`), drawn pink on a row. */
+  standout?: Standouts;
 }>;
+
+/**
+ * Which values stand out in one lane: at least twice the median of the lane's positive values. The
+ * median, not the mean, so one whale coin does not make every other coin look ordinary. Two values
+ * cannot clear twice their own median, so a lane needs three to compare. Pink stays rare, so it
+ * keeps meaning something.
+ */
+export function standoutValues(values: readonly (number | string | null | undefined)[]): boolean[] {
+  const numbers = values.map(Number);
+  const positive = numbers.filter((value) => value > 0).sort((a, b) => a - b);
+  if (positive.length < 2) return values.map(() => false);
+  const middle = positive.length >> 1;
+  const median = positive.length % 2 ? positive[middle]! : (positive[middle - 1]! + positive[middle]!) / 2;
+  return numbers.map((value) => value >= 2 * median);
+}
+
+/**
+ * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
+ * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ */
+export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
+  const of = (pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
+    standoutValues(rows.map((row, index) => pick(row, figures[index]!)));
+  const marketCap = of((row, figure) => marketCapOf(row, figure));
+  const change = of((_, figure) => figure.changeBps);
+  const holders = of((_, figure) => figure.holders);
+  const volume = of((_, figure) => figure.volume.usd);
+  const buys = of((_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
+  const liquidity = of((row) => currentPoolLiquidity(row)?.usd);
+  return rows.map((_, index) => ({
+    marketCap: marketCap[index], change: change[index], holders: holders[index],
+    volume: volume[index], buys: buys[index], liquidity: liquidity[index],
+  }));
+}
 
 /**
  * Read points a shorter window needs before it draws its own line. The read's day line steps every
@@ -223,20 +262,11 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
   };
 }
 
-/**
- * The window's volume as Home's rows and Trending show it. A partly priced total keeps "partial" in
- * its label (the tooltip and the spoken row) but shows no trailing `+`: on a row, `$5.8K+` reads as a
- * typo (Home audit, 2026-12-08). The coin pages keep the `+` (`volumeFigure`).
- */
-export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"] {
-  return volume.text?.endsWith("+") ? { ...volume, text: volume.text.slice(0, -1) } : volume;
-}
-
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  // The label says "partial coverage"; the row shows no trailing `+` (`homeVolume`).
-  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete })?.replace(/\+$/, "");
+  // A partly priced total shows no `+`; the label says "partial coverage".
+  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
   return {
@@ -245,7 +275,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   };
 }
 
-export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
+export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
   const shownCap = cap === null ? null : readableUsdWhole(cap);
   const links = row.links;
@@ -278,7 +308,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     hot,
     verified: row.verified_team === true,
     activity: {
-      volume: homeVolume(figures.volume),
+      volume: figures.volume,
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),
@@ -287,6 +317,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
       },
     },
+    standout,
     ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
   };
@@ -324,7 +355,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     hot: false,
     verified: false,
     activity: {
-      volume: homeVolume(rankVolume(row.metrics, window)),
+      volume: rankVolume(row.metrics, window),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
       dexSwaps: trades === null ? undefined : {
         text: shortQty(trades),

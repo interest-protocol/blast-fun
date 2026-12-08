@@ -5,7 +5,7 @@
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -14,7 +14,7 @@ import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
-import type { DesktopCoin, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
@@ -33,7 +33,7 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
 import { rowBuy, trendingRows, trendingSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -105,6 +105,7 @@ type CoinContext = DesktopListContext & Readonly<{
   arrival?: number;
   inactive?: boolean;
   observe?: Board["observe"];
+  standout?: Standouts;
 }>;
 
 function sellable(buy: RowBuy | null): boolean {
@@ -112,8 +113,8 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe }: CoinContext): ReactNode {
-  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe, standout }: CoinContext): ReactNode {
+  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
     busy: home.buys.busy.has(homeCoinKey(row)),
@@ -143,6 +144,43 @@ function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows"
   return failed ? "failed" : "loading";
 }
 
+/**
+ * Picks a lane from the switch in the Launches grid. When the switch is pinned under the toolbar
+ * (the trader has scrolled into the grid), the new lane starts at its first card instead of
+ * keeping the old lane's scroll depth.
+ */
+function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
+  pick();
+  const bar = panel?.firstElementChild;
+  if (!panel || !bar) return;
+  // Unpinned, the switch sits at the panel's top; pinned, the panel has scrolled up past it.
+  if (bar.getBoundingClientRect().top - panel.getBoundingClientRect().top < 1) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  panel.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+}
+
+/**
+ * Keeps a keyboard-focused card control clear of the pinned toolbar and lane switch. The cards'
+ * `scroll-margin` covers a control the browser scrolls in from off screen; a browser may not scroll one
+ * that is already inside the viewport but under the pinned bars (Firefox and Safari may skip the margin
+ * there), so this corrects the scroll after theirs. It measures the focused control itself and scrolls
+ * only enough to clear the bars, with up to 16px of room that never pushes the control off the bottom.
+ * Pointer focus is left alone: what was pressed is already in sight.
+ */
+function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
+  const focused = target instanceof Element && target.matches(":focus-visible") && target.closest(".gc") ? target : null;
+  const bar = panel.firstElementChild;
+  if (!focused || !bar) return;
+  requestAnimationFrame(() => {
+    const box = focused.getBoundingClientRect();
+    const hidden = bar.getBoundingClientRect().bottom - box.top;
+    // A control under the bars only; nothing for a sub-pixel overlap or a control that is off screen or detached.
+    if (hidden <= 1 || box.bottom <= 0) return;
+    const room = Math.min(16, Math.max(0, window.innerHeight - box.bottom - hidden));
+    window.scrollBy({ top: -(hidden + room), behavior: "instant" });
+  });
+}
+
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
 export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
   read: Board["read"];
@@ -157,6 +195,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
   const { choices } = home;
+  const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read }, choices, filter);
   const { lanes } = filtered;
@@ -178,12 +217,18 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
-    return rows.map((row) => {
+    // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
+    // first `limit`, so an index into the lane is an index into `rows`.
+    const lane = shown[column] ?? rows;
+    const figures = lane.map(figuresOf);
+    const standout = laneStandouts(lane, figures);
+    return rows.map((row, index) => {
       const key = homeCoinKey(row);
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
-        ...ctx, column, figures: figuresOf(row), hot: row.hot ?? false, trail: live.trails.get(stat),
+        ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
+        standout: standout[index],
       });
     });
   };
@@ -194,9 +239,9 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     const cards = rowsOf(lane, "grid", rows);
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current, status.failed);
-    return <div aria-label="Launches" role="tabpanel">
-      <div className="gc-tabs">
-        <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
+    return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowLaneSwitch(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
+      <div className={`gc-tabs ${styles.laneSwitch}`}>
+        <Seg aria-label="Lane" fit onValueChange={(next) => pickPinnedLane(lanePanel.current, () => home.pickLane(next))} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
       {staleNotice}

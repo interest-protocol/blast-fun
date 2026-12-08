@@ -2,6 +2,7 @@ import { HOME_DEFAULT_QUERY, socialHomePath, withHomeDiscoverDetails } from "./h
 
 export const HOME_TRENDING_SEED_QUERY = {
   ...HOME_DEFAULT_QUERY,
+  sort: "trending",
   limit: 12,
   presales: true,
 } as const;

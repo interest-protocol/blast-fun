@@ -100,8 +100,6 @@
   min-inline-size: 10rem;
   padding: .625rem .75rem;
   border-radius: var(--r-sm);
-  background: var(--card);
-  box-shadow: var(--sh-pop);
   color: var(--ink);
   font-size: .8125rem;
 }

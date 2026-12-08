@@ -385,7 +385,7 @@
 
 /* Scope and ordering remain separate at every width. */
 :global([data-blast-ui]) .discovery-option svg { width: 1rem; height: 1rem; flex: none; }
-:global([data-blast-ui]) .discovery-menu { min-width: 12.5rem; max-width: calc(100vw - 1.5rem); padding: 0.3125rem; border-radius: var(--r-sm); background: var(--card); box-shadow: var(--sh-pop); }
+:global([data-blast-ui]) .discovery-menu { min-width: 12.5rem; max-width: calc(100vw - 1.5rem); padding: 0.3125rem; border-radius: var(--r-sm); }
 :global([data-blast-ui]) .discovery-option { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: max(44px, 2.75rem); padding: 0.625rem 0.75rem; border-radius: var(--r-button); font-size: 0.8125rem; color: var(--ink-2); }
 :global([data-blast-ui]) .discovery-option[aria-checked="true"] { color: var(--ink); font-weight: 600; background: var(--bg); }
 @media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .discovery-option:hover { background: var(--hair); } }
