@@ -81,7 +81,7 @@
 .card:has(> .explained) > :global(.lg-card) { position: static; }
 .card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; }
 .card:has(> .explained) > :global(.lg-card):focus-visible { outline: none; }
-.card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--c-pink-text, #FF80B8); outline-offset: .125rem; }
+.card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink, var(--c-ink, #F5F5F7))); outline-offset: .125rem; }
 
 /* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
    inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
