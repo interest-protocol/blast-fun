@@ -28,3 +28,9 @@
 @media (hover: hover) and (pointer: fine) {
   .trader:hover { background: var(--chip); }
 }
+
+/* The receipt occupies the ticker's space while keeping Home's layout reserved. */
+:global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast]))
+  :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+  visibility: hidden;
+}

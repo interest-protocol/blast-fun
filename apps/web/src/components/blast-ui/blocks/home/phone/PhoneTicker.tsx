@@ -73,7 +73,7 @@ export function PhoneTicker({ buy: latest }: PhoneTickerProps) {
   const leaving = live && previous ? <Line buy={previous} className={`tk-in tk-out tk-${ab}`} key={previous.id} /> : null;
   const pill = live && buy && buy.verb !== "sold" ? `tk ${buy.big ? "au" : "g"}-${ab}` : "tk";
   return (
-    <div className={`${styles.wrap} ${styles.live}`} ref={ticker} tabIndex={-1}>
+    <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="" ref={ticker} tabIndex={-1}>
       {buy && current ? (
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
