@@ -934,6 +934,6 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   assert.doesNotMatch(container.textContent ?? "", /Created/);
   assert.match(container.querySelector('a[aria-label="Open coin on Suiscan"]')?.getAttribute("href") ?? "", /suiscan\.xyz\/mainnet\/coin\//);
   // "V1" is how Blast built the coin, not something a trader decides on.
-  assert.doesNotMatch(container.querySelector("h1")?.textContent ?? "", /V1/);
+  assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
   assert.doesNotMatch(container.textContent ?? "", /—/);
 });

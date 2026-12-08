@@ -541,21 +541,41 @@ function HeaderMetadata({ coinType, createdAt, description, creator = null, byli
   coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
   dateLabel?: "Created" | "Launched"; createdPending?: boolean; descriptionPending?: boolean;
 }>) {
-  const information = [creator && `Created by ${creator}`, createdAt != null && `${dateLabel} ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
   const createdHeld = createdPending && createdAt == null;
   const descriptionHeld = descriptionPending && !description;
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
-    {byline || createdAt != null || createdHeld ? <span className={styles.headerExtra}>{byline}
-      {createdAt != null && <span className={styles.createdDate}>{dateLabel} <DateStamp at={createdAt} label={`${dateLabel.toLowerCase()} date`} /></span>}
-      {createdHeld && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>{dateLabel} 13 Aug ’25</SkeletonText></span>}
-    </span> : null}
+    <HeaderDate byline={byline} createdAt={createdAt} dateLabel={dateLabel} held={createdHeld} />
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
     {descriptionHeld && <span className={styles.headerDescription} aria-hidden="true"><SkeletonText>Description</SkeletonText></span>}
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
-    {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel={creator ? `Token details: creator, ${dateLabel.toLowerCase()} date and description` : `Token details: ${dateLabel.toLowerCase()} date and description`}><InfoIcon /></InspectValue></span>}
-    {!information && !description && (createdHeld || descriptionHeld) && <span className={styles.headerInfo} aria-hidden="true"><span className={styles.heldInfo}><SkeletonText>i</SkeletonText></span></span>}
+    <HeaderInfo creator={creator} createdAt={createdAt} dateLabel={dateLabel} description={description} held={createdHeld || descriptionHeld} />
   </>;
+}
+
+/** The creator byline and the coin's date, or the date's held place while its read is on its way. */
+function HeaderDate({ byline, createdAt, dateLabel, held }: Readonly<{
+  byline: ReactNode; createdAt: number | null | undefined; dateLabel: "Created" | "Launched"; held: boolean;
+}>) {
+  if (!byline && createdAt == null && !held) return null;
+  return <span className={styles.headerExtra}>{byline}
+    {createdAt != null && <span className={styles.createdDate}>{dateLabel} <DateStamp at={createdAt} label={`${dateLabel.toLowerCase()} date`} /></span>}
+    {held && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>{dateLabel} 13 Aug ’25</SkeletonText></span>}
+  </span>;
+}
+
+/** The narrow layouts' one info button for the creator, date and description; its place is held while one is on its way. */
+function HeaderInfo({ creator, createdAt, dateLabel, description, held }: Readonly<{
+  creator: string | null; createdAt: number | null | undefined; dateLabel: "Created" | "Launched"; description: string | null | undefined; held: boolean;
+}>) {
+  const date = dateLabel.toLowerCase();
+  const information = [creator && `Created by ${creator}`, createdAt != null && `${dateLabel} ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
+  if (!information && !description) {
+    return held ? <span className={styles.headerInfo} aria-hidden="true"><span className={styles.heldInfo}><SkeletonText>i</SkeletonText></span></span> : null;
+  }
+  return <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined}
+    copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details"
+    triggerLabel={creator ? `Token details: creator, ${date} date and description` : `Token details: ${date} date and description`}><InfoIcon /></InspectValue></span>;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
