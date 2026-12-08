@@ -95,7 +95,11 @@ export class HomeLaneFeed {
       if (reply === 1) return this.#seen();
       const [revision, json] = Array.isArray(reply) ? reply : ["", reply];
       // The key lapsed, or was never written: the publisher has not written for `HOME_LANES_FRESH_MS`.
-      if (typeof json !== "string" || !json) return this.#setStale(true);
+      if (typeof json !== "string" || !json) {
+        // A key written again later may reuse the revision (a Redis flush restarts it): read its body then.
+        this.#revision = "";
+        return this.#setStale(true);
+      }
       if (json !== this.#latest?.json) {
         const result = homeLanesSnapshotSchema.safeParse(JSON.parse(json));
         // An unreadable key counts as no publisher: it ages like a Redis error, and is read again next poll.
@@ -278,9 +282,13 @@ export class HomeLanes {
 
   /** The API's lanes: coins keep their ids; new ones are added, gone ones dropped, numbers merged. */
   apply(snapshot: HomeLanesSnapshot): void {
+    const graduating = this.#lanes.graduating;
+    const { order, orderChanged } = graduating;
     for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms);
-    // The read ranked with its own numbers; streamed ones may be newer.
-    this.#rankGraduating = true;
+    // The read ranked with its own numbers; streamed ones may be newer. Ranked now, so a tab joining
+    // before the flush and the next delta both carry the live order, and an order tabs have is not resent.
+    this.#rank(graduating);
+    if (sameOrder(graduating.order, order)) Object.assign(graduating, { order, orderChanged });
     this.#syncPools();
     const early = this.#earlyLaunches;
     this.#earlyLaunches = undefined;
