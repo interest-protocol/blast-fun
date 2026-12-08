@@ -265,7 +265,7 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending, Following): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false, tableWait = 0 }: Readonly<{
   label: string;
   rows: readonly TrendingCoin[];
   view: DesktopView;
@@ -276,6 +276,8 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   empty: string | null;
   showEmptyDance?: boolean;
   rankGroup?: string;
+  /** The table's row count just before this read (a new sort or timeframe): the wait keeps its size. */
+  tableWait?: number;
 }>) {
   const held = useRankHold(rows, homeCoinKey);
   const rankedGrid = view === "grid" && rankGroup !== undefined;
@@ -296,6 +298,9 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
+    // A re-read of a table the reader was just looking at (a new sort or timeframe) waits at the
+    // table's own size, header included, so the rows and the end of the list hold still.
+    if (loading && tableWait > 0) return <div className={styles.tableWait}><SkeletonRows count={tableWait} label={`Loading ${label}`} /></div>;
     return loading
       ? <SkeletonRows label={`Loading ${label}`} />
       : <p className={`k-row-sub ${styles.note}`} role="status">{empty}</p>;
@@ -337,6 +342,10 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     ? passesTabFilter(filter, rangeFigures(row, figuresOf(row)), true)
     : passesTabFilter(filter, { mc: null, vol: row.metrics.volume_complete ? row.metrics.volume_usd : null }, false));
   const ordered = trendingRows(kept, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
+  // How many table rows the reader last saw, so a new sort or timeframe waits at the table's size.
+  const [lastTableRows, setLastTableRows] = useState(0);
+  const shownTableRows = view === "list" ? ordered.length : 0;
+  if (shownTableRows > 0 && shownTableRows !== lastTableRows) setLastTableRows(shownTableRows);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);
@@ -364,7 +373,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     return <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-      onSort={(key) => { if (key in HEADER_SORTS) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
+      onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setSort(sortOfHeader(sort, key as HeaderSortColumn)); }} />;
   };
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
@@ -374,7 +383,8 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     {view === "list" && ordered.length > 0 ? table() : (
       <CoinList ctx={ctx} empty={entries.length > 0 ? "No match" : page.failed && !page.shownRank ? "Trending did not load" : "Nothing trending yet"} figuresOf={figuresOf} label="Trending"
-        loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending} view={view} />
+        loading={page.loading} pops={pops} rankGroup={`${window}:${sort}:${page.motionVersion}`} rows={cards} showEmptyDance={!page.retry && !page.pending}
+        tableWait={view === "list" ? lastTableRows : 0} view={view} />
     )}
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
