@@ -533,49 +533,48 @@ function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; 
 }
 
 /**
- * The coin's address, creator, date, Explorer link and description, each only where the coin has it. `dateLabel` names
- * the date: a pool coin's is the day it reached its DEX. `createdPending` and `descriptionPending`: that value is still
- * on its way from its own client read, so its place is held at its size and nothing beside it moves when it lands.
+ * The coin's address, creator, creation date, Explorer link and description, each only where the coin has it (a pool
+ * coin's creation date is its package's publish time, from Home). `createdPending` and `descriptionPending`: that value
+ * is still on its way from its own client read, so its place is held at its size and nothing beside it moves when it lands.
  */
-function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null, dateLabel = "Created", createdPending = false, descriptionPending = false }: Readonly<{
+function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null, createdPending = false, descriptionPending = false }: Readonly<{
   coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
-  dateLabel?: "Created" | "Launched"; createdPending?: boolean; descriptionPending?: boolean;
+  createdPending?: boolean; descriptionPending?: boolean;
 }>) {
   const createdHeld = createdPending && createdAt == null;
   const descriptionHeld = descriptionPending && !description;
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
-    <HeaderDate byline={byline} createdAt={createdAt} dateLabel={dateLabel} held={createdHeld} />
+    <HeaderDate byline={byline} createdAt={createdAt} held={createdHeld} />
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
     {descriptionHeld && <span className={styles.headerDescription} aria-hidden="true"><SkeletonText>Description</SkeletonText></span>}
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
-    <HeaderInfo creator={creator} createdAt={createdAt} dateLabel={dateLabel} description={description} held={createdHeld || descriptionHeld} />
+    <HeaderInfo creator={creator} createdAt={createdAt} description={description} held={createdHeld || descriptionHeld} />
   </>;
 }
 
 /** The creator byline and the coin's date, or the date's held place while its read is on its way. */
-function HeaderDate({ byline, createdAt, dateLabel, held }: Readonly<{
-  byline: ReactNode; createdAt: number | null | undefined; dateLabel: "Created" | "Launched"; held: boolean;
+function HeaderDate({ byline, createdAt, held }: Readonly<{
+  byline: ReactNode; createdAt: number | null | undefined; held: boolean;
 }>) {
   if (!byline && createdAt == null && !held) return null;
   return <span className={styles.headerExtra}>{byline}
-    {createdAt != null && <span className={styles.createdDate}>{dateLabel} <DateStamp at={createdAt} label={`${dateLabel.toLowerCase()} date`} /></span>}
-    {held && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>{dateLabel} 13 Aug ’25</SkeletonText></span>}
+    {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
+    {held && <span className={styles.createdDate} aria-hidden="true"><SkeletonText>Created 13 Aug ’25</SkeletonText></span>}
   </span>;
 }
 
 /** The narrow layouts' one info button for the creator, date and description; its place is held while one is on its way. */
-function HeaderInfo({ creator, createdAt, dateLabel, description, held }: Readonly<{
-  creator: string | null; createdAt: number | null | undefined; dateLabel: "Created" | "Launched"; description: string | null | undefined; held: boolean;
+function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
+  creator: string | null; createdAt: number | null | undefined; description: string | null | undefined; held: boolean;
 }>) {
-  const date = dateLabel.toLowerCase();
-  const information = [creator && `Created by ${creator}`, createdAt != null && `${dateLabel} ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
+  const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
   if (!information && !description) {
     return held ? <span className={styles.headerInfo} aria-hidden="true"><span className={styles.heldInfo}><SkeletonText>i</SkeletonText></span></span> : null;
   }
   return <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined}
     copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details"
-    triggerLabel={creator ? `Token details: creator, ${date} date and description` : `Token details: ${date} date and description`}><InfoIcon /></InspectValue></span>;
+    triggerLabel={creator ? "Token details: creator, creation date and description" : "Token details: creation date and description"}><InfoIcon /></InspectValue></span>;
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
@@ -836,7 +835,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
                 metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
-                  dateLabel="Launched" createdPending={homeMarket.launchPending} descriptionPending={discovery.isLoading} />} showCurrency={!major} />}
+                  createdPending={homeMarket.launchPending} descriptionPending={discovery.isLoading} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
             </ChartMarketCapSupply>
             <Card title="Trades">

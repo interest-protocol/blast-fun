@@ -918,7 +918,7 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
     <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
   } />)));
   // While Home's read is on its way, the launch date's place is held at its size: the Explorer link beside it stays put.
-  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Launched/.test(node.textContent ?? ""));
+  const held = () => [...container.querySelectorAll('[aria-hidden="true"]')].find((node) => /Created/.test(node.textContent ?? ""));
   assert.ok(held(), "the launch date's place is held");
   // The description has its own read: it shows while Home's read is still on its way.
   await waitFor(() => container.querySelector('[aria-label="Read token description"]') !== null, "the description, not held behind Home's read");
@@ -930,8 +930,9 @@ test("a graduated DEX coin's header shows Home's 24h move, its launch date and E
   await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
   assert.equal(change()?.getAttribute("data-direction"), "up");
   // What the data has: the launch date and the Explorer link. The creator is not in any read: nothing drawn for it.
-  assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Launched .*Mar.*24/);
-  assert.doesNotMatch(container.textContent ?? "", /Created/);
+  // A pool coin's date is its package's publish time: when the coin was created.
+  assert.match(container.querySelector('[class*="createdDate"]')?.textContent ?? "", /^Created .*Mar.*24/);
+  assert.doesNotMatch(container.textContent ?? "", /Created by/);
   assert.match(container.querySelector('a[aria-label="Open coin on Suiscan"]')?.getAttribute("href") ?? "", /suiscan\.xyz\/mainnet\/coin\//);
   // "V1" is how Blast built the coin, not something a trader decides on.
   assert.doesNotMatch(container.textContent ?? "", /\bV1\b/);
