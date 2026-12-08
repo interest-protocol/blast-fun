@@ -1,4 +1,5 @@
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
+import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
@@ -9,35 +10,52 @@ import {
   isLiveLaunchesBoard,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { SOCIAL_HOME_ROUTE, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
+import {
+  HOME_TRENDING_SEED_QUERY,
+  isLiveTrendingSeed,
+} from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import {
   APP_GRADUATING_BASE,
+  readHomeDiscover,
   readHomeDiscoverBase,
   type HomeReadContext,
 } from "@blast/server/modules/social/home/coins.ts";
 import { readDiscoverRankSource } from "@blast/server/modules/social/home/discover-shadow.ts";
 import { devHomeBoardKey } from "@blast/server/modules/social/home/lanes-publisher.ts";
+import { devTrendingSeedKey } from "@blast/server/modules/social/home/rank-publisher.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import type { PrivateHandler } from "@blast/server/private/handler.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
+const TRENDING_SEED_INTERVAL_MS = 10_000;
+const TRENDING_SEED_BUDGET_MS = 1_200;
+const MAX_RANK_BEFORE_SEED_MS = 3_500;
 
-export function withDevHomeBoard(
+export function withDevHomeSnapshot(
   redis: RedisCommands,
   namespace: string,
+  board: "launches" | "trending",
   fallback: PrivateHandler,
 ): PrivateHandler {
-  const key = devHomeBoardKey(namespace);
+  const [name, key, matches] =
+    board === "launches"
+      ? ([APP_HOME_ROUTE, devHomeBoardKey(namespace), isLiveLaunchesBoard] as const)
+      : ([SOCIAL_HOME_ROUTE, devTrendingSeedKey(namespace), isLiveTrendingSeed] as const);
   const liveBoard = sharedSocialRouteKit().route(
-    { name: APP_HOME_ROUTE, auth: "none", bucket: "social_read", cache: "private" },
+    { name, auth: "none", bucket: "social_read", cache: "private" },
     async (ctx) => {
       if (!isSocialEnabled() || !ctx.trading) {
         throw new SocialRouteError("service_unavailable");
       }
-      const value = await redis.execute(["GET", key]);
-      if (typeof value !== "string" || Buffer.byteLength(value) > DEV_HOME_BOARD_MAX_BYTES) {
+      const value = await redis.execute(["GETRANGE", key, "0", String(DEV_HOME_BOARD_MAX_BYTES)]);
+      if (
+        typeof value !== "string" ||
+        !value ||
+        Buffer.byteLength(value) > DEV_HOME_BOARD_MAX_BYTES
+      ) {
         throw new SocialRouteError("service_unavailable");
       }
       return new Response(ctx.request.method === "HEAD" ? null : value, {
@@ -54,7 +72,7 @@ export function withDevHomeBoard(
     context.proof.purpose === "ssr-read" &&
     context.proof.namespace === namespace &&
     context.proof.siteOrigin === "https://dev.blast.fun" &&
-    isLiveLaunchesBoard(new URL(request.url))
+    matches(new URL(request.url))
       ? liveBoard(request, context.client)
       : fallback(request, context);
 }
@@ -120,17 +138,63 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     includeLiveMetrics: true,
     includeRecentVolume: true,
   });
+  let nextTrendingSeedAt = 0;
   return {
-    readRank: (signal: AbortSignal, window: HomeRankWindow) =>
-      withTransaction(
+    async readRank(signal: AbortSignal, window: HomeRankWindow) {
+      const read = { ...context(signal), includePresales: true };
+      const started = performance.now();
+      const { source, base } = await withTransaction(
         pool,
-        (tx) => readDiscoverRankSource(tx.forModule("social"), context(signal), 1, window),
+        async (tx) => {
+          const replica = tx.forModule("social");
+          const base = await readHomeDiscoverBase(
+            replica,
+            window,
+            HOME_TRENDING_SEED_QUERY.stage,
+            read,
+          );
+          const source = await readDiscoverRankSource(replica, read, 1, window, base);
+          return { source, base };
+        },
         {
           isolationLevel: "REPEATABLE READ",
           label: "social.home.dev_rank",
           signal,
         },
-      ),
+      );
+      if (
+        window !== HOME_TRENDING_SEED_QUERY.window ||
+        performance.now() < nextTrendingSeedAt ||
+        performance.now() - started > MAX_RANK_BEFORE_SEED_MS
+      ) {
+        return source;
+      }
+
+      // Reuse the ranked cut and the single reader pool. A detail query that
+      // times out can roll back independently of the already-read live rank.
+      nextTrendingSeedAt = performance.now() + TRENDING_SEED_INTERVAL_MS;
+      const seedSignal = AbortSignal.any([signal, AbortSignal.timeout(TRENDING_SEED_BUDGET_MS)]);
+      const trendingSeed = await withTransaction(
+        pool,
+        (tx) =>
+          readHomeDiscover(
+            tx.forModule("social"),
+            HOME_TRENDING_SEED_QUERY,
+            { ...read, signal: seedSignal },
+            async () => base,
+          ),
+        {
+          isolationLevel: "REPEATABLE READ",
+          label: "social.home.dev_trending_seed",
+          signal: seedSignal,
+          timeouts: { statementTimeoutMs: TRENDING_SEED_BUDGET_MS },
+        },
+      ).catch((error: unknown) => {
+        observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
+        return null;
+      });
+      return trendingSeed ? { ...source, trendingSeed } : source;
+    },
     readLanes: (window: HomeWindow) => {
       const signal = AbortSignal.timeout(6_000);
       return withTransaction(

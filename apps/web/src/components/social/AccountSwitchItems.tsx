@@ -26,24 +26,27 @@ import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { LoadingIndicator, Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { signInMethodName, useWalletSuiName, walletCookie, walletSessionName } from "./account-wallets";
-import { switchAccountSession, type AccountSession } from "./account-selection";
+import { accountSwitchPending, setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
 import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
+import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 
+const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
 const switchNotice = { id: "account-switch", tone: "error" } as const;
 const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
@@ -73,8 +76,9 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
   const toast = useToast();
+  const switching = useAccountSwitchPending();
 
-  if (!viewer.signedIn || viewer.sessionPending || !wallet.available) return null;
+  if (!wallet.available) return null;
 
   const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
   const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(privy.user);
@@ -96,16 +100,17 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   return (
     <BlastMenu actionsRef={menu} anchored={!phone} className={clsx(styles.menu, styles.accountSubmenu, walletStyles.picker)}
       label="Wallets" placement={accountMenuPlacement} trigger={
-        <BlastMenuTrigger aria-label={activeWallet ? `Wallets, active: ${activeWallet.label}` : "Wallets"}
+        <BlastMenuTrigger data-header-wallet="" aria-label={activeWallet ? `Wallets, active: ${activeWallet.label}` : "Wallets"}
           aria-description={description} className={walletStyles.trigger} title={activeWallet?.address ?? name}
-          render={<DisclosureButton leadingIcon={<ProviderMark name={name} />} size="sm">
+          render={<DisclosureButton leadingIcon={switching ? <span className={walletStyles.mark}><Spinner /></span> : <ProviderMark name={name} />} size="chip">
             <span className={walletStyles.label}>{label}</span>
+            {switching ? <span className={walletStyles.switchStatus} role="status">Switching wallets</span> : null}
           </DisclosureButton>} />
       }>
       <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
       {activeWallet && <>
         <BlastMenuSeparator className={styles.menuSep} />
-        <BlastMenuItem className={clsx(styles.mitem, walletStyles.copy)} onClick={() => { void copyAddress(activeWallet.address); }}>
+        <BlastMenuItem className={clsx(styles.mitem, walletStyles.copy)} disabled={switching} onClick={() => { void copyAddress(activeWallet.address); }}>
           <CopyIcon /> Copy address
         </BlastMenuItem>
       </>}
@@ -144,7 +149,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const run = useShellActions();
   const toast = useToast();
   const [pendingSession, setPendingSession] = useState<AccountSession | null>(null);
-  const pending = pendingSession !== null;
+  const pending = useAccountSwitchPending();
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
@@ -173,7 +178,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   }
 
   function signIn(session: AccountSession) {
-    if (reportWithdrawalBlock()) {
+    if (accountSwitchPending() || reportWithdrawalBlock()) {
       return;
     }
     if (!wallet.keepAccount(active)) {
@@ -185,22 +190,26 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   }
 
   function select(session: AccountSession) {
-    if (session === active || pending || reportWithdrawalBlock()) {
+    if (session === active || accountSwitchPending() || reportWithdrawalBlock()) {
       return;
     }
     setPendingSession(session);
-    const verified = session === "wallet"
-      ? client.fetchQuery({ ...walletQuery, staleTime: 0 })
-      : verifyPrivyAccount(privy.getAccessToken);
+    setAccountSwitchVerifying(true);
+    const getAccessToken = session === "wallet" ? walletCookie : () => requirePrivyAccessToken(privy.getAccessToken);
+    const verified = verifyAccountSwitch(async (signal) => {
+      unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal }));
+    });
     void verified.then(() => {
       if (!switchAccountSession(session)) {
         setPendingSession(null);
+        setAccountSwitchVerifying(false);
         if (!reportWithdrawalBlock()) {
           reportSwitchFailure();
         }
       }
     }).catch((cause: unknown) => {
       setPendingSession(null);
+      setAccountSwitchVerifying(false);
       if (session === "wallet" && cause instanceof PublicError && cause.httpStatus === 401) {
         wallet.refresh();
         signIn("wallet");
@@ -214,10 +223,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     <>
       <BlastMenuRadioGroup value={active}>
         {(privy.authenticated || active === "privy") && (
-          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} showProvider={home} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="privy" name={signInMethodName(privy.user)} address={privyAddress} showProvider={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
         )}
         {wallet.active && (
-          <AccountRow session="wallet" name={walletName} address={walletAddress} showProvider={home} pendingSession={pendingSession} onSelect={select} />
+          <AccountRow session="wallet" name={walletName} address={walletAddress} showProvider={home} pending={pending} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending} privyReady={privyAvailable && privy.ready}
@@ -257,24 +266,42 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
       {active === "privy" && !walletSignedIn && (
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>{home ? "Connect wallet" : "Sign in with Slush"}</BlastMenuItem>
       )}
-      {home && <BlastMenuLinkItem className={choice} href="/settings#settings-wallets">Link wallet</BlastMenuLinkItem>}
-      {home && multiple && <BlastMenuLinkItem className={choice} href="/portfolio">All wallets</BlastMenuLinkItem>}
+      {home && <HomeWalletLinks className={choice} multiple={multiple} pending={pending} />}
     </>
   );
 }
 
-async function verifyPrivyAccount(getAccessToken: () => Promise<string | null>): Promise<void> {
-  const result = await fetchWalletIdentity({ getAccessToken: () => requirePrivyAccessToken(getAccessToken) });
-  if (result.status !== "ok") {
-    throw new Error("Privy could not verify this account.");
+function HomeWalletLinks({ className, multiple, pending }: Readonly<{ className: string; multiple: boolean; pending: boolean }>) {
+  return (
+    <>
+      <BlastMenuLinkItem className={className} aria-disabled={pending || undefined} href={pending ? undefined : "/settings#settings-wallets"}>Link wallet</BlastMenuLinkItem>
+      {multiple && <BlastMenuLinkItem className={className} aria-disabled={pending || undefined} href={pending ? undefined : "/portfolio"}>All wallets</BlastMenuLinkItem>}
+    </>
+  );
+}
+
+async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  let deadline: number | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    deadline = window.setTimeout(() => {
+      reject(new Error("Account verification timed out."));
+      controller.abort();
+    }, VERIFICATION_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([verify(controller.signal), timedOut]);
+  } finally {
+    window.clearTimeout(deadline);
   }
 }
 
-function AccountRow({ session, name, address, showProvider, pendingSession, onSelect }: Readonly<{
+function AccountRow({ session, name, address, showProvider, pending, pendingSession, onSelect }: Readonly<{
   session: AccountSession;
   name: string;
   address?: string | null;
   showProvider: boolean;
+  pending: boolean;
   pendingSession: AccountSession | null;
   onSelect: (session: AccountSession) => void;
 }>) {
@@ -284,7 +311,7 @@ function AccountRow({ session, name, address, showProvider, pendingSession, onSe
     <BlastMenuRadioItem
       className={clsx(styles.mitem, styles.accountChoice)}
       closeOnClick={false}
-      disabled={pendingSession !== null}
+      disabled={pending}
       onClick={() => onSelect(session)}
       title={address ?? undefined}
       value={session}

@@ -27,6 +27,7 @@ export function AccountMenu({
   handle,
   children,
   viewer,
+  switchingWallet = false,
   theme,
   onProfile,
   onSettings,
@@ -38,6 +39,7 @@ export function AccountMenu({
   handle: MenuHandle<undefined>;
   children?: ReactNode;
   viewer: ShellViewer | null;
+  switchingWallet?: boolean;
   theme: ThemeSetting;
   onProfile: () => void;
   onSettings: () => void;
@@ -58,7 +60,7 @@ export function AccountMenu({
       // Keyboard closes return to the avatar; pointer closes keep the clicked target's focus.
       finalFocus={(closeType) => closeType === "keyboard"}
     >
-      <BlastMenuItem nativeButton aria-label={`View ${handleText ?? "your"} profile`} className={clsx(styles.mitem, styles.acctMe)} onClick={onProfile} render={<button type="button" />}>
+      <BlastMenuItem nativeButton aria-label={`View ${handleText ?? "your"} profile`} className={clsx(styles.mitem, styles.acctMe)} disabled={switchingWallet} onClick={onProfile} render={<button type="button" />}>
         <ShellAvatar size={40} viewer={viewer} />
         <span className={styles.mtext}>
           <b>
@@ -70,10 +72,10 @@ export function AccountMenu({
         <ChevronIcon />
       </BlastMenuItem>
       {children}
-      <BlastMenuItem nativeButton className={styles.mitem} onClick={onInvites} render={<button type="button" />}>
+      <BlastMenuItem nativeButton className={styles.mitem} disabled={switchingWallet} onClick={onInvites} render={<button type="button" />}>
         <span className={styles.mtext}><b>Invites</b></span>
       </BlastMenuItem>
-      <BlastMenuItem nativeButton className={styles.mitem} onClick={onSettings} render={<button type="button" />}>
+      <BlastMenuItem nativeButton className={styles.mitem} disabled={switchingWallet} onClick={onSettings} render={<button type="button" />}>
         <span className={styles.mtext}>
           <b>Settings</b>
         </span>
@@ -93,7 +95,7 @@ export function AccountMenu({
       <BlastMenuItem className={styles.mitem} onClick={onFeedback}>
         <span className={styles.mtext}><b>Send feedback</b></span>
       </BlastMenuItem>
-      <BlastMenuItem nativeButton className={clsx(styles.mitem, styles.danger)} onClick={onLogOut} render={<button type="button" />}>
+      <BlastMenuItem nativeButton className={clsx(styles.mitem, styles.danger)} disabled={switchingWallet} onClick={onLogOut} render={<button type="button" />}>
         Log out
       </BlastMenuItem>
     </BlastMenu>
