@@ -56,6 +56,11 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket,
     trackedPoolLaunches: readTrackedPoolLaunches,
+    boundedRead: (statementTimeoutMs, read) => withTransaction(
+      socialFeedPool(),
+      (tx) => read(tx.forModule("social")),
+      { label: "social.home.bounded_read", timeouts: { statementTimeoutMs } },
+    ),
     shared: publicReadCache("social"),
     caches: homeReadCaches(),
   }));
