@@ -26,6 +26,22 @@ function privateJson(source: Response, body: unknown, status = source.status): R
   return Response.json(body, { status, headers });
 }
 
+async function relayJson(response: Response, signal: AbortSignal): Promise<{ body: unknown } | Response> {
+  try {
+    signal.throwIfAborted();
+    const body: unknown = await response.json();
+    signal.throwIfAborted();
+    return { body };
+  } catch (error) {
+    if (signal.aborted || (error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError"))) {
+      const unavailable = privateJson(response, { error: { code: "service_unavailable" } }, 503);
+      unavailable.headers.set("retry-after", "5");
+      return unavailable;
+    }
+    return privateJson(response, { error: { code: "invalid_response" } }, 502);
+  }
+}
+
 /** Resume in one browser round trip using the existing backend routes. */
 export async function readLatestLaunchDraft(request: Request, relay: Relay): Promise<Response> {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(35_000)]);
@@ -35,11 +51,12 @@ export async function readLatestLaunchDraft(request: Request, relay: Relay): Pro
   const first = await relay(new Request(listUrl, { headers: request.headers, signal }));
   if (!first.ok) return privateResponse(first);
 
-  const list = launchDraftListSchema.safeParse(await first.json().catch(() => undefined));
+  const firstJson = await relayJson(first, signal);
+  if (firstJson instanceof Response) return firstJson;
+  const list = launchDraftListSchema.safeParse(firstJson.body);
   if (!list.success) return privateJson(first, { error: { code: "invalid_response" } }, 502);
   const id = list.data.drafts[0]?.draft_id;
   if (!id) return privateJson(first, { draft: null });
-  if (signal.aborted) return privateJson(first, { error: { code: "service_unavailable" } }, 503);
 
   const url = new URL(socialLaunchDraftPath(id), request.url);
   const capability = listUrl.searchParams.get(LAUNCH_RECIPIENT_CAPABILITY);
@@ -50,7 +67,9 @@ export async function readLatestLaunchDraft(request: Request, relay: Relay): Pro
   const detail = await relay(new Request(url, { headers, signal }));
   if (!detail.ok) return privateResponse(detail);
 
-  const draft = launchDraftResponseSchema.safeParse(await detail.json().catch(() => undefined));
+  const detailJson = await relayJson(detail, signal);
+  if (detailJson instanceof Response) return detailJson;
+  const draft = launchDraftResponseSchema.safeParse(detailJson.body);
   if (!draft.success || draft.data.draft_id !== id) return privateJson(detail, { error: { code: "invalid_response" } }, 502);
   return privateJson(detail, { draft: draft.data });
 }
