@@ -13,6 +13,9 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { useAccountSettingsSync } = await import("./use-account-settings-sync.ts");
 const { useSettingsRecord } = await import("./use-settings-record.ts");
 const { useSettingsSaver } = await import("./use-settings-saver.ts");
+const { useSoundSwitch } = await import("./use-sound-switch.ts");
+const { FeelProvider, useFeelSound } = await import("#web/components/blast-feel/FeelProvider.tsx");
+const { resetSoundEnabledCache } = await import("#web/components/blast-feel/feel-sound-pref.ts");
 const { Switch } = await import("./Switch.tsx");
 
 const ANSWER = {
@@ -109,4 +112,65 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
   await act(async () => { requests[3]?.resolve(Response.json(ANSWER)); });
   await act(async () => { requests[2]?.resolve(Response.json({ ...ANSWER, blast_mode_confirm_actions: false })); });
   assert.equal(confirmation()?.getAttribute("aria-checked"), "true", "the older read cannot overwrite the saved switch");
+});
+
+test("a menu-warmed settings read preserves a later device sound choice during and after a failed save", async (t) => {
+  const requests: { method: string | undefined; resolve(response: Response): void }[] = [];
+  t.mock.method(globalThis, "fetch", (url: string, init?: RequestInit) => {
+    assert.equal(url, "/api/social/me/settings");
+    return new Promise<Response>((resolve) => { requests.push({ method: init?.method, resolve }); });
+  });
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  window.localStorage.setItem("blast.sound", "true");
+  window.sessionStorage.setItem("blast.settingsSynced", "alice:3");
+  resetSoundEnabledCache();
+  t.after(async () => {
+    await act(async () => { root.unmount(); });
+    client.clear();
+  });
+
+  function Page({ onSettings }: { onSettings: boolean }) {
+    const { getAccessToken } = useSocialViewer();
+    const warm = useAccountSettingsSync("alice", getAccessToken);
+    const toggle = useSoundSwitch();
+    const { soundEnabled } = useFeelSound();
+    return <>
+      <button onClick={warm}>Open account menu</button>
+      <Switch label="Sound" on={soundEnabled} onChange={toggle} busy={false} />
+      {onSettings && <SettingsPage />}
+    </>;
+  }
+  function SettingsPage() {
+    const { getAccessToken } = useSocialViewer();
+    const { current } = useSettingsRecord(client, "alice", getAccessToken);
+    return current?.status === "ready" ? <span>Settings loaded</span> : null;
+  }
+  const show = (onSettings: boolean) => act(async () => {
+    root.render(withQueryClient(client,
+      <SocialViewerProvider signedIn accountId="alice" callsign="alice" getAccessToken={async () => "alice"}>
+        <FeelProvider><Page onSettings={onSettings} /></FeelProvider>
+      </SocialViewerProvider>,
+    ));
+  });
+  const sound = () => container.querySelector<HTMLButtonElement>('button[aria-label="Sound"]');
+
+  await show(false);
+  await act(async () => { container.querySelector("button")?.click(); });
+  assert.equal(requests[0]?.method, "GET");
+  await act(async () => { requests[0]?.resolve(Response.json(ANSWER)); });
+
+  await act(async () => { sound()?.click(); });
+  assert.equal(sound()?.getAttribute("aria-checked"), "false");
+  assert.equal(requests[1]?.method, "PUT");
+  await show(true);
+  assert.match(container.textContent ?? "", /Settings loaded/);
+  assert.equal(requests.length, 2, "Settings reuses the warmed GET while the PUT is pending");
+  assert.equal(sound()?.getAttribute("aria-checked"), "false");
+
+  await act(async () => { requests[1]?.resolve(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })); });
+  await show(false);
+  await show(true);
+  assert.equal(sound()?.getAttribute("aria-checked"), "false", "a failed save still keeps the device choice");
 });

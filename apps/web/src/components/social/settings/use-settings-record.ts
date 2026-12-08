@@ -2,13 +2,12 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { soundChangeMark } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
-import { settingsQuery } from "../queries";
+import { settingsQuery, settingsSoundReadMark } from "../queries";
 import { adoptAccountSettings } from "./use-account-settings-sync";
 
 export type SettingsRecord =
@@ -28,7 +27,6 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
     const source = tokens.current;
     if (!accountId || !source) return;
     const controller = new AbortController();
-    const mark = soundChangeMark();
     const query = settingsQuery(source, accountId);
     // Reuse a fresh or in-flight menu read. A stale record can stay visible while it refreshes.
     void client.fetchQuery(query).then(
@@ -38,7 +36,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         if (!settings) return;
         setLoaded({ accountId, status: "ready", settings });
         // Use the current cache value if a save completed just after this read.
-        adoptAccountSettings(settings, mark, source);
+        adoptAccountSettings(settings, settingsSoundReadMark(settings), source);
       },
       (error: unknown) => {
         if (controller.signal.aborted || client.getQueryData(query.queryKey)) return;

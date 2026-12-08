@@ -3,12 +3,12 @@
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { useCallback, useEffect, useRef } from "react";
 
-import { adoptAccountSound, soundChangeMark } from "#web/components/blast-feel/index.ts";
+import { adoptAccountSound } from "#web/components/blast-feel/index.ts";
 import { setDevicePref } from "#web/components/blast-ui/device-prefs.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
-import { settingsQuery } from "../queries";
+import { settingsQuery, settingsSoundReadMark } from "../queries";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { keepDeviceSound } from "./use-sound-switch";
 
@@ -44,10 +44,11 @@ function markSynced(accountId: string): void {
  */
 export function adoptAccountSettings(
   settings: Pick<SocialSettingsResponse, "explorer" | "sound">,
-  soundMark: number,
+  soundMark: number | undefined,
   getAccessToken: TokenSource,
 ): void {
   setDevicePref("explorer", settings.explorer);
+  if (soundMark === undefined) return;
   const unsaved = adoptAccountSound(settings.sound, soundMark);
   if (unsaved !== null) void keepDeviceSound(getAccessToken, unsaved);
 }
@@ -67,12 +68,14 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
     const source = tokens.current;
     if (!accountId || !source || syncedAccount() === `${accountId}:${SYNC_VERSION}`) return;
     const controller = new AbortController();
-    const mark = soundChangeMark();
+    const query = settingsQuery(source, accountId);
     // The shared settings query (OA-38): on the settings page this is the page's own read.
-    void client.fetchQuery(settingsQuery(source, accountId)).then(
-      (settings) => {
+    void client.fetchQuery(query).then(
+      () => {
         if (controller.signal.aborted) return;
-        adoptAccountSettings(settings, mark, source);
+        const settings = client.getQueryData(query.queryKey);
+        if (!settings) return;
+        adoptAccountSettings(settings, settingsSoundReadMark(settings), source);
         markSynced(accountId);
       },
       () => undefined,

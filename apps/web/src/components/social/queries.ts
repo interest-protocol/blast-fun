@@ -1,3 +1,4 @@
+import { soundChangeMark } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import {
   socialPresaleListPageSchema,
@@ -23,6 +24,7 @@ import {
   type SocialPresaleViewerRequest,
 } from "@blast/core/web/contracts/presales.ts";
 import { socialRewardsPath } from "@blast/core/web/contracts/rewards.ts";
+import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
 import { fetchCreatorCommitment } from "./claim/creator-caps-client";
 import { fetchAllowlistLeaf } from "./commit/commit-client";
@@ -300,11 +302,24 @@ export function unreadQuery(getAccessToken: Token) {
   });
 }
 
+const settingsSoundReadMarks = new WeakMap<SocialSettingsResponse, number>();
+
+export function settingsSoundReadMark(settings: SocialSettingsResponse): number | undefined {
+  return settingsSoundReadMarks.get(settings);
+}
+
 /** `GET /api/social/me/settings`. */
 export function settingsQuery(getAccessToken: Token, accountId?: string, principal?: string) {
   return queryOptions({
     queryKey: queryKeys.me.settings(accountId, principal),
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchSettings({ getAccessToken, signal })),
+    queryFn: async ({ signal }) => {
+      const soundMark = soundChangeMark();
+      const settings = unwrapApiResult(await fetchSettings({ getAccessToken, signal }));
+      settingsSoundReadMarks.set(settings, soundMark);
+      return settings;
+    },
+    // The response's identity carries the mark from its own read, including when a later screen reuses it.
+    structuralSharing: false,
     staleTime: VIEWER_STALE_MS,
   });
 }
