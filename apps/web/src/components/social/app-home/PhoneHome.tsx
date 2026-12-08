@@ -125,7 +125,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     home, tap, board, balances, trading, nowMs,
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  // One ticker for every tab, from the history that outlives a tab switch, so the tabs row never moves.
+  // One ticker for every tab, so the tabs row never moves; the kept trade is held here, above the tabs.
   const keptTrade = useKeptTrade(tradeHistory.latestTrade);
   const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, unreadPosts, onSwap, tradeHistory, ticker } as const;
