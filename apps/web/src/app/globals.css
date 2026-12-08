@@ -28,6 +28,12 @@ body {
   line-height: 1.5;
 }
 
+/* A Blast UI page reads in Geist end to end: text portalled outside its [data-blast-ui] root (a
+   popup, a toast, a tooltip) would otherwise fall back to Mission Control's pixel font. */
+body:has([data-blast-ui]) {
+  font-family: var(--font-geist, "Geist"), -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
 /* Next's development issue badge is not part of the Mission Control fiction. */
 script[data-nextjs-dev-overlay] {
   display: none !important;

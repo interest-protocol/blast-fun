@@ -3,18 +3,14 @@
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
-import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
-import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
-import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { CoinActivity } from "../CoinActivity.tsx";
-import { HolderCount } from "../HolderCount.tsx";
-import { missingChange, missingMarketCap, missingPrice, popView, type TradePop } from "../desktop/coin.ts";
+import { hasSpark, shownTrend } from "../../../kit/sparkline-data.ts";
+import { CoinMeta } from "../CoinMeta.tsx";
+import { popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
@@ -55,7 +51,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     enter === undefined ? "" : `k-new ${styles.enter}`,
     arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
   ].filter(Boolean).join(" ");
-  const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" values={coin.spark} /> : null;
+  const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={shownTrend(coin.change?.dir)} values={coin.spark} /> : null;
   const link = { coin, className: row, enter, pop, chart };
 
   return (
@@ -73,7 +69,10 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
 
-/** The rich row's link: tile with its bonding ring, ticker line, price line, live figures. */
+/**
+ * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
+ * cap and change. The price lives on the coin page: at this size it is a row of zeros nobody can say.
+ */
 function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & Readonly<{ showAge: boolean }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
@@ -85,19 +84,14 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
         <span className="lr-l1">
           <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount className={styles.holderCount} count={coin.holders} />
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <span className="k-row-sub lr-l2">
-          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
-          <Links links={coin.links} />
-          {showAge && coin.age ? <span className="num">{coin.age}</span> : null}
-        </span>
-        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} />
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders}
+          lead={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
-        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
+        {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
         {chart}
       </span>
@@ -106,7 +100,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge }: LinkProps & R
   );
 }
 
-/** The graduated line row's link: plain tile, name, ticker and price, live figures. */
+/** The graduated line row's link: plain tile, name, `TICKER · 👥 31 · Vol $87`, live figures. */
 function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
@@ -118,17 +112,8 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount className={styles.holderCount} count={coin.holders} />
         </span>
-        <span className="k-row-sub">
-          <span className="lr-tk">{coin.symbol}</span>
-          {/* The separator carries its own class: the line is a flex row, which drops the spaces
-              written around a child, and under 361px it goes with the ticker it separates. */}
-          <span aria-hidden="true" className="k-sep">·</span>
-          {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
-          {coin.priceUsd ? <Price form="phone" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" explain />}
-        </span>
-        <CoinActivity activity={coin.activity} holderChange={coin.holderChange} />
+        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="lr-tk">{coin.symbol}</span>} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
@@ -138,7 +123,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
             <span aria-hidden="true">{marketCap}</span>
             <span className="vh">{coin.marketCap}</span>
           </span>
-        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" explain />}
+        ) : null}
         {change}
         {chart}
       </span>
@@ -147,13 +132,16 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   );
 }
 
-/** The market cap and change, rolling only the digits a live update changed. */
+/**
+ * The market cap and change, rolling only the digits a live update changed. A figure nobody knows yet
+ * shows nothing: a dash or a "New" in a number column reads as a broken board.
+ */
 function useFigures(coin: PhoneCoin) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
     marketCap: coin.marketCap ? <RollText before={before.marketCap} text={coin.marketCap} tick={tick} /> : null,
-    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : <NoFigure {...missingChange(coin)} explain />,
+    change: coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 
@@ -162,6 +150,10 @@ function Pop({ pop }: Readonly<{ pop?: TradePop | null }>) {
   if (!pop) return null;
   const { tier, text } = popView(pop);
   return <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={tier} key={pop.id}>{text}</i>;
+}
+
+function hasLinks(links: PhoneCoin["links"]): boolean {
+  return Boolean(links.x || links.web || links.telegram);
 }
 
 /** The coin's links as small glyphs; the row's label names them, the coin page opens them. */

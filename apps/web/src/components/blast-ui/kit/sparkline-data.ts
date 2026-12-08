@@ -2,6 +2,11 @@
 export type SparkTrend = "up" | "down";
 
 /** The line and its filled area in the sparkline's 100 x 30 view, and which way it went. */
+/** The line's colour from the change shown beside it; a flat or missing change leaves the line to colour itself. */
+export function shownTrend(dir: "up" | "down" | "flat" | undefined): SparkTrend | undefined {
+  return dir === "up" || dir === "down" ? dir : undefined;
+}
+
 export type SparkPaths = Readonly<{ line: string; area: string; trend: SparkTrend }>;
 
 /**

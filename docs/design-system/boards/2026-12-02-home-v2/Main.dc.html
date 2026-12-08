@@ -980,9 +980,9 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    reading as "coins launched in the last 24 hours" beside a lane whose filter says exactly
    that. */
 .lane-tf{flex:0 0 auto;font-size:13px;line-height:18px;color:var(--c-muted,#98989F);white-space:nowrap}
-.lane-h[data-lane="new"]{color:var(--c-lane-new)}
-.lane-h[data-lane="almost"]{color:var(--c-lane-mid)}
-.lane-h[data-lane="grad"]{color:var(--c-lane-done)}
+/* Lane titles are white like every heading (Jose's Home audit, 2026-12-08): on a list, colour means a
+   move (green, red) or heat (pink), so a blue, pink or gold title competed with the figures. */
+.lane-h{color:var(--c-ink,#F5F5F7)}
 .lane-h[data-glow="a"]{animation:lane-glow-a 1s cubic-bezier(.23,1,.32,1)}
 .lane-h[data-glow="b"]{animation:lane-glow-b 1s cubic-bezier(.23,1,.32,1)}
 @keyframes lane-glow-a{0%{text-shadow:0 0 0 transparent}25%{text-shadow:0 0 14px currentColor,0 0 4px currentColor}100%{text-shadow:0 0 0 transparent} }

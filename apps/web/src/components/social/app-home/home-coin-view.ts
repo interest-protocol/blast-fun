@@ -7,7 +7,7 @@ import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
@@ -48,7 +48,8 @@ export type HomeCoinView = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
-  sparkPeriod?: "24h" | "Live";
+  /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
+  sparkPeriod?: HomeWindow | "Live";
   tick?: number;
   activity?: CoinActivityView;
 }>;
@@ -139,12 +140,19 @@ export type HomeCoinViewContext = Readonly<{
   trail?: Trail;
 }>;
 
+/**
+ * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
+ * 24h line. The read's points cover the day; a shorter window keeps the points inside it, and when
+ * too few remain the screen's own observed trail stands in, else there is no line.
+ */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
-  const history = row.spark.map(([, price]) => Number(price));
+  const window = figures.changeWindow;
   const last = row.spark.at(-1);
+  const from = last ? last[0] - WINDOW_MS[window] : 0;
+  const history = row.spark.filter(([at]) => at >= from).map(([, price]) => Number(price));
   const price = Number(figures.priceUsd);
   if (last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0) history.push(price);
-  if (hasSpark(history)) return { spark: history, sparkPeriod: "24h" };
+  if (hasSpark(history)) return { spark: history, sparkPeriod: window };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
 }
@@ -176,7 +184,8 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
+  // The label says "partial coverage"; the row shows no trailing `+` (`volumeFigure`).
+  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete })?.replace(/\+$/, "");
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
   return {
@@ -187,7 +196,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
 
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
-  const shownCap = cap === null ? null : readableUsd(cap);
+  const shownCap = cap === null ? null : readableUsdWhole(cap);
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;

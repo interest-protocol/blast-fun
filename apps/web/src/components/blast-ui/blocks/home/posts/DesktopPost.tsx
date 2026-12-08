@@ -53,12 +53,12 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
           {post.replies ? (
             <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count)} className="hp-n hp-rk" onClick={() => handlers.onToggle(post.id)}>
               <ReplyIcon className="i" />
-              <span className="num">{post.replies.count}</span>
+              {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
             </Button>
           ) : null}
           <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-n hp-rk" onClick={() => handlers.onRocket(post.id)}>
             <RocketIcon className="i" />
-            <span className="num">{post.rockets.count}</span>
+            {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
           </Button>
           <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-n hp-rk hp-sh" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
             {post.shared ? <SharedIcon className="i ok-in" /> : <ShareIcon className="i" form="desktop" />}

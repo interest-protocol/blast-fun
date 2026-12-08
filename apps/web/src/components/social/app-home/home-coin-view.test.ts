@@ -67,7 +67,7 @@ test("view: the latest five-minute volume is dated, discloses partial coverage a
   assert.ok(stat);
   assert.deepEqual(stat.recentVolume, figures.recentVolume);
   const view = (nowMs: number) => homeCoinView(row, figures, { column: "new", hot: false, nowMs }).activity?.recentVolume;
-  assert.equal(view(NOW)?.text, "$14+");
+  assert.equal(view(NOW)?.text, "$14", "no trailing +: the label says the coverage is partial");
   assert.match(view(NOW)?.label ?? "", /partial coverage.*first full minute.*UTC/);
   assert.equal(view(NOW + 60_000), undefined);
   assert.equal(view(NOW - 60_000), undefined);

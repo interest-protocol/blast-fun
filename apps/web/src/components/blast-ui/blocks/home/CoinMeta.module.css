@@ -1,0 +1,34 @@
+/* The row's gray detail line, 13px. It wraps rather than cutting a figure off: every part stays readable. */
+[data-blast-ui] .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.3125rem;
+  min-width: 0;
+  color: var(--c-muted, #98989F);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  white-space: normal;
+}
+
+[data-blast-ui] .meta > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .dot {
+  color: var(--c-muted, #98989F);
+}
+
+[data-blast-ui] .holders {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* How many hold it is the line's one white figure, so it reads at a glance. */
+[data-blast-ui] .strong {
+  color: var(--c-ink, #F5F5F7);
+  font-weight: 600;
+}

@@ -4,22 +4,18 @@ import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { Delta, RollText } from "../../../kit/Delta.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
-import { Price } from "../../../kit/Price.tsx";
 import { QuickBuy, QuickBuyDock } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { hasSpark, shownTrend } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
-import { HolderCount } from "../HolderCount.tsx";
+import { CoinMeta } from "../CoinMeta.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { missingChange, missingMarketCap, missingPrice, popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import { CoinActivity } from "../CoinActivity.tsx";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -44,8 +40,8 @@ export type DesktopCoinRowProps = Readonly<{
 
 /**
  * A desktop Home lane row. New and Graduating draw the rich row (`k-row lr2`): one stretched
- * link to the coin, the ringed tile, ticker, copy, verified and HOT, price, age and links, and
- * the live market cap and change. Graduated draws the line row with its day chart and chevron;
+ * link to the coin, the ringed tile, ticker, copy, verified and HOT, one gray meta line (links, age,
+ * holders, volume), and the live market cap and change. No price: at this size it is a row of zeros. Graduated draws the line row with its day chart and chevron;
  * both links say one label (name, ticker, price, market cap, change, age); the line row keeps the
  * board's hidden text so its markup matches the board.
  * The quick buy floats in on hover or keyboard focus (kit.css).
@@ -97,23 +93,15 @@ function RichRow({ coin, before, tick, arrived, showAge }: RowProps & Readonly<{
           <b><span>{coin.symbol}</span></b>
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           {coin.verified ? <VerifiedMark size="s" /> : null}
-          <HolderCount change={coin.holderChange} count={coin.holders} hidden />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
-        <span className="lr2-l2">
-          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
-          {showAge && coin.age ? <span className="num"><span>{coin.age}</span></span> : null}
-          <CoinLinks className="lr2-so" coin={coin} />
-        </span>
-        <CoinActivity activity={coin.activity} />
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders}
+          lead={Object.values(coin.links).some(Boolean) ? <span className="lr2-l2"><CoinLinks className="lr2-so" coin={coin} /></span> : null} />
       </span>
       <span aria-hidden="true" className="num lr-end">
-        {coin.marketCap
-          ? <span className="lr-mc"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span>
-          : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
-        {coin.change
-          ? <Delta before={before.change} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} />
-          : <NoFigure {...missingChange(coin)} />}
+        {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
+        {coin.marketCap ? <span className="lr-mc"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
+        {coin.change ? <Delta before={before.change} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
       </span>
     </div>
   );
@@ -127,19 +115,10 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
         <span className="k-row-title k-name">
           <span><span>{coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          <HolderCount change={coin.holderChange} count={coin.holders} hidden />
         </span>
-        <span className="k-row-sub ps-sub">
-          <span className="ps-tk"><span>{coin.symbol}</span></span>
-          {/* The separator carries its own class: the line is a flex row, which drops the
-              spaces written around a child in the markup. */}
-          <span aria-hidden="true" className="k-sep">·</span>
-          {/* A graduated coin has a price like any other, and its row already spoke one; only the eye was missing it. */}
-          {coin.priceUsd ? <Price form="desktop" text={readableUsdPrice(coin.priceUsd)} /> : <NoFigure {...missingPrice(coin)} className="num" />}
-        </span>
-        <CoinActivity activity={coin.activity} />
+        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} lead={<span className="ps-tk"><span>{coin.symbol}</span></span>} />
       </span>
-      {hasSpark(coin.spark) ? <Sparkline form="row" values={coin.spark} /> : null}
+      {hasSpark(coin.spark) ? <Sparkline form="row" trend={shownTrend(coin.change?.dir)} values={coin.spark} /> : null}
       <span className="num lr-end">
         {coin.marketCap ? (
           <span className="lr-mc">
@@ -147,10 +126,8 @@ function LineRow({ coin, before, tick, arrived }: RowProps) {
             <span aria-hidden="true"><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span>
             <span className="vh"><span>{coin.marketCap}</span></span>
           </span>
-        ) : <NoFigure {...missingMarketCap(coin)} className="lr-mc" />}
-        {coin.change
-          ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} />
-          : <NoFigure {...missingChange(coin)} />}
+        ) : null}
+        {coin.change ? <Delta before={before.change} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null}
       </span>
       {coin.change || coin.age ? (
         <span className="vh">

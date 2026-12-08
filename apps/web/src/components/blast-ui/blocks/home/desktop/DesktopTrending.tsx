@@ -10,7 +10,7 @@ import { NoFigure } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { hasSpark, shownTrend } from "../../../kit/sparkline-data.ts";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { RankMotion } from "../RankMotion.tsx";
@@ -132,7 +132,7 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
       <ChangeCell change={row.c1} className="tr-n" window="this window" />
       <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
       <span className="tr-sp" role="cell">
-        {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
+        {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.c1?.note ? undefined : shownTrend(row.c1?.dir)} values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
       </span>
       <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume}>

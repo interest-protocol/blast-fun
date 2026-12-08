@@ -347,9 +347,10 @@ test("volume distinguishes a ranking placeholder, a covered zero and a partial s
   const zero = coin("b", { dex_volume: { usd: "0", usd_complete: true } });
   assert.equal(liveFigures(zero, { window: "1h" }).volume.text, "$0");
   const partial = coin("c", { dex_volume: { usd: "3.08", usd_complete: false } });
-  assert.equal(liveFigures(partial, { window: "1h" }).volume.text, "$3+");
+  assert.equal(liveFigures(partial, { window: "1h" }).volume.text, "$3");
+  assert.match(liveFigures(partial, { window: "1h" }).volume.label, /partial/, "the + left the text; the label keeps it");
   const pool = stat({ windows: { "1h": { volumeUsd: "2.01", changeBps: null } } });
-  assert.equal(liveFigures(partial, { window: "1h", stat: pool }).volume.text, "$3+", "single-pool figures cannot replace the wider total");
+  assert.equal(liveFigures(partial, { window: "1h", stat: pool }).volume.text, "$3", "single-pool figures cannot replace the wider total");
   assert.equal(liveFigures(row, { window: "1h", stat: pool }).volume.label, "1h volume: $2 (partial, tracked trades)");
   assert.equal(liveFigures(partial, { window: "24h" }).volume.text, null, "an hourly sum cannot stand in for the day");
 });
@@ -360,7 +361,7 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   const dayVolume = { usd: "723.45", complete: false, checkpoint: 51, atMs: NOW };
   const flow = stat({ checkpoint: 100, atMs: NOW + 100, dayVolume });
   const live = liveFigures(row, { window: "24h", stat: flow });
-  assert.equal(live.volume.text, "$723+");
+  assert.equal(live.volume.text, "$723");
   assert.equal(live.liveTradeWindow, "24h");
   assert.equal(live.dexTrades, 16, "volume does not invent a trade count");
   for (const old of [{ ...dayVolume, checkpoint: 49 }, { ...dayVolume, atMs: NOW - 200 }]) {
@@ -377,9 +378,9 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   assert.equal(belowCent.liveTradeWindow, "24h");
   const curve = coin("a", { activity: { ...coin("a").activity, window: "24h", to_ms: NOW - 100 },
     live_inputs: { price_checkpoint: 52 } });
-  assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723+", "a price-only checkpoint cannot fence a curve volume");
+  assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723", "a price-only checkpoint cannot fence a curve volume");
   const socialOnly = { ...curve, activity: { ...curve.activity, to_ms: NOW + 1 } };
-  assert.equal(liveFigures(socialOnly, { window: "24h", stat: flow }).volume.text, "$723+", "a newer social summary has no indexed volume of its own");
+  assert.equal(liveFigures(socialOnly, { window: "24h", stat: flow }).volume.text, "$723", "a newer social summary has no indexed volume of its own");
 });
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {

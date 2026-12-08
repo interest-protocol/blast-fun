@@ -66,6 +66,17 @@ export function readableUsd(raw: string): string {
   return `$${atLeastPow10(value, 3) ? numShortExact(value) : atLeastPow10(value, 0) ? groupedExact(value, 2) : readablePrice(raw)}`;
 }
 
+/**
+ * A headline dollar figure such as a market cap: `readableUsd`, in whole dollars from $10 to $1K, so
+ * `$457.97` reads `$458` beside `$1.3K`. It never rounds up to the $1K milestone: `$999.60` reads `$999`.
+ */
+export function readableUsdWhole(raw: string): string {
+  const value = exactDecimal(raw);
+  if (!value || !atLeastPow10(value, 1) || atLeastPow10(value, 3)) return readableUsd(raw);
+  const whole = groupedExact(value, 0);
+  return `$${whole === "1,000" ? groupedExact(value, 0, "floor") : whole}`;
+}
+
 /** A unit price in dollars: `$1,234.56`, `$0.36`, `$0.0₄812`. */
 export function readableUsdPrice(raw: string): string {
   const price = readablePrice(raw);
