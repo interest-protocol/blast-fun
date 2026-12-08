@@ -375,7 +375,7 @@ export function recentVolumeOf(observation: HomeRecentVolume | undefined): LiveV
 /**
  * A lane coin the read does not hold (a launch, or a coin the lanes' fresher read added) as a Home
  * row: the fields a row and a card show, with the lane's numbers. A streamed stat is newer than the row.
- * The lane carries no `hot`, so such a coin wears no flame until the next board read decides.
+ * The lane carries the read's `hot` as `f`; a coin without it wears no flame until the next board read decides.
  */
 export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin | null {
   const known = typeof coin.q === "number" ? CREATE_QUOTES[coin.q] : null;
@@ -388,6 +388,7 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
   return {
     presale_id: coin.sale ?? null, coin_type: coin.coin, symbol: coin.sym, name: coin.name, icon_url: coin.icon ?? null,
     ...(coin.v ? { verified_team: true } : {}),
+    ...(coin.f === undefined ? {} : { hot: coin.f === 1 }),
     decimals: coin.dec, lifecycle: coin.x, venue: coin.venue, tradable: coin.tr, opened_ms: coin.born, launched_ms: coin.born, launch_id: homeLaneLaunchId(coin),
     curve: coin.cl ? { lifecycle: coin.cl, progress_bps: s.p, quote_remaining: null } : null,
     graduated_ms: coin.g ?? null, quote,
@@ -408,7 +409,9 @@ function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): 
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
   const traded = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
   // A lane can carry a count over from a previous frame. Its price time cannot date that count.
-  const row = s.k === 0 && traded.holders === null && !traded.holder_observation && s.h !== null ? { ...traded, holders: s.h } : traded;
+  const counted = s.k === 0 && traded.holders === null && !traded.holder_observation && s.h !== null ? { ...traded, holders: s.h } : traded;
+  // The lanes' flame comes from a newer read than the tab's (it is the publisher's, every pass).
+  const row = coin.f === undefined ? counted : { ...counted, hot: coin.f === 1 };
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
     ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: s.p ?? row.progress_bps,

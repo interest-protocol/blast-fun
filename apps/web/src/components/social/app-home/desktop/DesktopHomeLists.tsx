@@ -337,7 +337,7 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
   // Gainers ranks by the move the change column shows: a coin with no move in this window (its
   // figure is the 24 h fallback, or it did not trade) sorts last, never above the "—" it reads.
-  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window) : null);
+  const ordered = trendingRows(kept, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, ctx.nowMs) : null);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);

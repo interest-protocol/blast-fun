@@ -57,7 +57,7 @@ test("a sale's own post is headed by its news and signed by the sale's team", ()
   assert.ok(view.text);
 });
 
-test("the coin shows Home's live figures and quick buy when Home reads the coin, else the sale's last price only", () => {
+test("the coin shows Home's live figures and quick buy when Home reads the coin, else no figures", () => {
   const live: LiveCoin = { marketCap: "$48.2K", price: null, change: { text: "+12.4%", dir: "up" }, spark: [1, 2], curve: 92, tick: 7, buy: { label: "Quick buy 2 SUI of Stone", busy: true } };
   const onHome = post(feedItem(), { live: (sale) => (sale.presale_id === SALE.presale_id ? live : undefined) }).view;
   assert.equal(onHome.coin?.marketCap, "$48.2K");
@@ -65,7 +65,7 @@ test("the coin shows Home's live figures and quick buy when Home reads the coin,
   assert.deepEqual(onHome.quickBuy, { label: "Quick buy 2 SUI of Stone", busy: true });
   const off = post(feedItem({ presale: migrated("0.0064", "0.002") })).view;
   assert.equal(off.coin?.marketCap, null);
-  assert.equal(off.coin?.price, "$0.0064");
+  assert.equal(off.coin?.price, null);
   assert.equal(off.coin?.change, null);
   assert.equal(off.quickBuy, null);
 });

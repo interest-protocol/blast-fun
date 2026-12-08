@@ -261,13 +261,22 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(row.market_cap_usd, "5.00");
   assert.equal(row.volume_usd, "7.00");
   assert.equal(row.known_deployer, false);
-  assert.equal(row.hot, undefined, "the lane carries no `hot`: a lane-only coin wears no flame until the read decides");
+  assert.equal(row.hot, undefined, "a lane coin without a flame wears none until the read decides");
   assert.equal(row.last_trade_ms, null);
   const known = laneRowOf(laneCoin(4, 0, { kd: 1, s: stat({ k: 0, a: NOW - 5 }) }), "1h")!;
   assert.equal(known.known_deployer, true, "the read's known deployer rides the lane, so the filter keeps it");
   assert.equal(known.last_trade_ms, NOW - 5, "and its last trade, for the traded-within filter");
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
+});
+
+test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
+  const read = coin(1, { hot: false });
+  const lit = laneBoard({ new: [read], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0, { f: 1 })]) }, "1h");
+  assert.equal(lit.new[0]!.hot, true);
+  assert.equal(laneRowOf(laneCoin(4, 0, { f: 0 }), "1h")!.hot, false);
+  const kept = laneBoard({ new: [coin(1, { hot: true })], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0)]) }, "1h");
+  assert.equal(kept.new[0]!.hot, true);
 });
 
 test("lane board: the lane's newer trade time reaches a read row, even under streamed numbers, so Traded keeps it", () => {

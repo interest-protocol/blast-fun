@@ -7,7 +7,7 @@ import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
-import { readableUsd } from "#web/lib/market-format.ts";
+import { readableUsd, readableUsdWhole } from "#web/lib/market-format.ts";
 import { ANY, LANE_FILTERS } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { hasSpark } from "#web/components/blast-ui/kit/sparkline-data.ts";
@@ -48,7 +48,10 @@ export type HomeCoinView = Readonly<{
   hot: boolean;
   verified: boolean;
   spark?: readonly number[];
-  sparkPeriod?: "24h" | "Live";
+  /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
+  sparkPeriod?: HomeWindow | "Live";
+  /** The line's colour: the change's when both cover one window, neutral over another window. */
+  sparkTrend?: "up" | "down" | "flat";
   tick?: number;
   activity?: CoinActivityView;
 }>;
@@ -83,21 +86,39 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
  * also establishes activity in a longer window. Only full-pool counts from the exact period can
  * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
-export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): boolean | null {
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow, nowMs?: number): boolean | null {
   const duration = WINDOW_MS[window];
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
   const selectedDex = WINDOW_MS[figures.volume.window] <= duration ? figures.dexAsOfMs : null;
-  const start = Math.max(activity.to_ms, selectedDex ?? 0) - duration;
+  const end = windowEnd(activity.to_ms, selectedDex, nowMs);
+  if (end === null) return null;
+  const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
+  return noTradesVerdict(row, figures, window);
+}
+
+/** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
+function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): false | null {
+  const { activity } = row;
   const dexMarket = isMigratorVenue(row.venue) || row.lifecycle === "migrated";
   if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
-  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= duration;
+  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= WINDOW_MS[window];
   return fullPoolWindow ? false : null;
+}
+
+/**
+ * Where the window ends. A lane-only row carries an undated activity window (`to_ms` 0). Measured
+ * from 0 the window reaches back to 1970, any old trade vouches for today, and a curve that sat
+ * still all day shows SUI's own move as its change. Date it at the screen's clock, or say nothing.
+ */
+function windowEnd(activityTo: number, selectedDex: number | null, nowMs: number | undefined): number | null {
+  const end = Math.max(activityTo > 0 ? activityTo : nowMs ?? 0, selectedDex ?? 0);
+  return end > 0 ? end : null;
 }
 
 function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
@@ -134,14 +155,48 @@ export type HomeCoinViewContext = Readonly<{
   trail?: Trail;
 }>;
 
+/**
+ * Read points a shorter window needs before it draws its own line. The read's day line steps every
+ * 30 minutes, so an hour holds 3 or 4 of them, and a live tick on top would reach the drawing
+ * minimum and flip the line between the day and a 4-point stub on every tick. Six read points is
+ * more than a 30-minute line can put in an hour, so the choice comes from the read alone.
+ */
+const WINDOW_LINE_POINTS = 6;
+
+/**
+ * The row's line over the same window as the change beside it, so a +0.1% 1h never sits on a red
+ * 24h line. The read's points cover the day; a shorter window draws its own line only when the read
+ * holds enough points inside it (`WINDOW_LINE_POINTS`), else the whole day's line stands in with
+ * its own period, then the screen's observed trail, else there is no line. The live price, when it
+ * is newer than the read, ends whichever line was chosen, and the window ends at it.
+ */
 function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefined): Pick<HomeCoinView, "spark" | "sparkPeriod"> {
-  const history = row.spark.map(([, price]) => Number(price));
+  const window = figures.changeWindow;
   const last = row.spark.at(-1);
   const price = Number(figures.priceUsd);
-  if (last && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0) history.push(price);
-  if (hasSpark(history)) return { spark: history, sparkPeriod: "24h" };
+  const fresh = last !== undefined && figures.asOfMs !== null && figures.asOfMs > last[0] && Number.isFinite(price) && price > 0;
+  const line = (points: AppHomeCoin["spark"]) => [...points.map(([, value]) => Number(value)), ...(fresh ? [price] : [])];
+  if (last && window !== "24h") {
+    const from = (fresh ? figures.asOfMs! : last[0]) - WINDOW_MS[window];
+    const inWindow = row.spark.filter(([at]) => at >= from);
+    if (inWindow.length >= WINDOW_LINE_POINTS) return { spark: line(inWindow), sparkPeriod: window };
+  }
+  const day = line(row.spark);
+  if (hasSpark(day)) return { spark: day, sparkPeriod: "24h" };
   const observed = trail?.map(([, value]) => value);
   return hasSpark(observed) ? { spark: observed, sparkPeriod: "Live" } : {};
+}
+
+/**
+ * The line's colour. Over the change's own window it takes the change's colour, so the two never
+ * disagree; over another window (the day line standing in for 1h) it stays neutral, because a red
+ * day beside a green hour reads as a contradiction; the observed trail colours itself.
+ */
+function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
+  if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
+  if (spark.sparkPeriod !== window) return { ...spark, sparkTrend: "flat" };
+  const dir = changeView(changeBps)?.dir;
+  return dir === "up" || dir === "down" ? { ...spark, sparkTrend: dir } : spark;
 }
 
 export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {
@@ -152,7 +207,7 @@ export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquid
 function poolLiquidityView(row: AppHomeCoin) {
   const liquidity = currentPoolLiquidity(row);
   if (!liquidity) return undefined;
-  const text = readableUsd(liquidity.usd);
+  const text = readableUsdWhole(liquidity.usd);
   if (text === "—") return undefined;
   const venue = liquidity.pool_key.startsWith("cetus:") ? "Cetus" : "Bluefin";
   return { text, label: `${venue} pool liquidity: ${text}` };
@@ -168,10 +223,20 @@ function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
   };
 }
 
+/**
+ * The window's volume as Home's rows and Trending show it. A partly priced total keeps "partial" in
+ * its label (the tooltip and the spoken row) but shows no trailing `+`: on a row, `$5.8K+` reads as a
+ * typo (Home audit, 2026-12-08). The coin pages keep the `+` (`volumeFigure`).
+ */
+export function homeVolume(volume: LiveFigures["volume"]): LiveFigures["volume"] {
+  return volume.text?.endsWith("+") ? { ...volume, text: volume.text.slice(0, -1) } : volume;
+}
+
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
-  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
+  // The label says "partial coverage"; the row shows no trailing `+` (`homeVolume`).
+  const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete })?.replace(/\+$/, "");
   if (!text) return undefined;
   const amount = readableUsd(volume.usd);
   return {
@@ -182,11 +247,11 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
 
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail }: HomeCoinViewContext): HomeCoinView {
   const cap = marketCapOf(row, figures);
-  const shownCap = cap === null ? null : readableUsd(cap);
+  const shownCap = cap === null ? null : readableUsdWhole(cap);
   const links = row.links;
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const window = figures.changeWindow;
-  const traded = windowHasTrades(row, figures, window);
+  const traded = windowHasTrades(row, figures, window, nowMs);
   return {
     key: homeCoinKey(row),
     href: homeCoinHref(row) ?? coinPagePath(row.coin_type),
@@ -213,7 +278,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     hot,
     verified: row.verified_team === true,
     activity: {
-      volume: figures.volume,
+      volume: homeVolume(figures.volume),
       recentVolume: recentVolumeView(figures.recentVolume, nowMs),
       liquidity: poolLiquidityView(row),
       tradeSides: tradeSidesView(figures),
@@ -222,7 +287,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
         label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
       },
     },
-    ...coinSpark(row, figures, trail),
+    ...sparkView(coinSpark(row, figures, trail), window, traded === true ? figures.changeBps : null),
     ...(tick === undefined ? {} : { tick }),
   };
 }
@@ -259,7 +324,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     hot: false,
     verified: false,
     activity: {
-      volume: rankVolume(row.metrics, window),
+      volume: homeVolume(rankVolume(row.metrics, window)),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
       dexSwaps: trades === null ? undefined : {
         text: shortQty(trades),

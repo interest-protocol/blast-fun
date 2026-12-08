@@ -99,14 +99,17 @@ function headOf(post: CanonicalPost, sale: FeedItemPresale | null, callFrom: str
   }
 }
 
-/** The coin as the sale's read last priced it, when Home has no live read of it: its price, no change. */
-function readCoin(sale: FeedItemPresale): Omit<LiveCoin, "buy"> {
-  const price = decimal(sale.market?.price_usd);
-  return { marketCap: null, price: price === null ? null : px(price), change: null, spark: null, curve: null };
+/**
+ * The coin when Home has no live read of it: no figure. The read carries a price but no supply, so
+ * no market cap, and a bare price on a post is a run of zeros nobody can say (Jose, 2026-12-08:
+ * show only what is easy to read and important). The coin's name and link still lead to it.
+ */
+function readCoin(): Omit<LiveCoin, "buy"> {
+  return { marketCap: null, price: null, change: null, spark: null, curve: null };
 }
 
 function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined): PostCoin {
-  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }) } : readCoin(sale);
+  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }) } : readCoin();
   return {
     symbol: sale.symbol,
     name: sale.name,
