@@ -5,6 +5,7 @@ import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
+import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
 
 const decoder = new TextDecoder();
 const parse = (bytes: Uint8Array): HomeLaneFrame => {
@@ -139,7 +140,7 @@ test("short-window volume keeps its own observation and only reaches clients tha
   });
   for (const [format, bytes] of Object.entries(variants)) {
     const frame = parse(bytes[0]!);
-    const expected = format === "recentVolume" || format === "rowStats" ? recent.rv : undefined;
+    const expected = format === "recentVolume" || format === "rowStats" || format === "traderStats" ? recent.rv : undefined;
     assert.deepEqual(frame.add?.[0]?.s.rv, expected, format);
     assert.deepEqual(frame.stat?.[0]?.rv, expected, format);
   }
@@ -188,14 +189,67 @@ test("trade counts and the dev wallet stream on the row and only reach clients t
   const variants = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), n: lane.n, nt: lane.nt, dw: lane.dw, i: 0 }] });
   for (const [format, bytes] of Object.entries(variants)) {
     const frame = parse(bytes[0]!);
-    assert.deepEqual([frame.stat?.[0]?.n, frame.stat?.[0]?.dw], format === "rowStats" ? [lane.n, lane.dw] : [undefined, undefined], format);
-    assert.equal(frame.stat?.[0]?.nt, format === "rowStats" ? lane.nt : undefined, format);
+    assert.deepEqual([frame.stat?.[0]?.n, frame.stat?.[0]?.dw], format === "rowStats" || format === "traderStats" ? [lane.n, lane.dw] : [undefined, undefined], format);
+    assert.equal(frame.stat?.[0]?.nt, format === "rowStats" || format === "traderStats" ? lane.nt : undefined, format);
   }
 });
 
 test("the row's flame reaches only clients that accept row stats", () => {
   const variants = encodeHomeLaneVariants("new", 1, { add: [{ ...coin(0), f: 1 }] });
   for (const [format, bytes] of Object.entries(variants)) {
-    assert.equal(parse(bytes[0]!).add?.[0]?.f, format === "rowStats" ? 1 : undefined, format);
+    assert.equal(parse(bytes[0]!).add?.[0]?.f, format === "rowStats" || format === "traderStats" ? 1 : undefined, format);
   }
+});
+
+test("holder health, liquidity, fees and curve flow stream in dollars, and reach only trader-stats clients", () => {
+  // A SUI quote at $3.4521 (price 345210000, expo -8) with 9 decimals.
+  const quote = { quote_usd: { price: "345210000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "9" };
+  const lane = homeLaneStatOf({
+    ...frameOf(), ...quote, checkpoint: 9, timestamp_ms: 10, liquidity_quote: "2000000000000",
+    windows: { "5m": { buyers: 4, sellers: 2, net_quote_flow: "-1500000000" }, "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000" }, "6h": { volume_usd: "5" } },
+    health: { holders: 7, top10_bps: 1_800, sniper_bps: 400, insider_bps: 100, bundled_bps: null, fees_quote: "3000000000" },
+  } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual([lane.t10, lane.sn, lane.ib, lane.bb], [1_800, 400, 100, null]);
+  assert.equal(lane.lq, "6904.20", "2,000 SUI of curve liquidity");
+  assert.equal(lane.fe, "10.35", "3 SUI of fees, cut to the cent");
+  assert.deepEqual(lane.fl, { "5m": [4, 2, "-5.17"], "1h": [9, 3, "41.42"] }, "net buy is signed; a window without flow stays out");
+  assert.equal(lane.flt, 10, "flow carries its own time");
+  const usdc = { quote_usd: { price: "99980000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "6" };
+  const small = homeLaneStatOf({ ...frameOf(), ...usdc, liquidity_quote: "1234567", windows: { "5m": { buyers: 1, sellers: 1, net_quote_flow: "-4000" } } } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual([small.lq, small.fl?.["5m"]?.[2]], ["1.23", "0.00"], "a 6-decimal quote; a net sell under a cent shows 0.00, never -0.00");
+  const unpriced = homeLaneStatOf({ ...frameOf(), liquidity_quote: "5", windows: { "5m": { buyers: 1, sellers: 0, net_quote_flow: "7" } } } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual([unpriced.lq, unpriced.fl], [null, { "5m": [1, 0, null] }], "no quote price, no dollars");
+  assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
+
+  const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });
+  assert.deepEqual([next.t10, next.sn, next.lq, next.fl, next.flt], [1_900, 400, lane.lq, lane.fl, 10], "a newer frame updates what it carries and keeps the rest");
+  const older = mergeHomeLaneStat(next, { ...stat(0), k: 8, t: 9, t10: 100, lq: null, fl: { "5m": [0, 0, "0"] }, flt: 9 });
+  assert.deepEqual([older.t10, older.lq, older.fl, older.flt], [1_900, lane.lq, lane.fl, 10], "an older frame never overwrites trader stats");
+  assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 13, t: 13, lq: null }).lq, null, "graduation: a newer frame off the curve clears liquidity");
+  assert.equal(mergeHomeLaneStat(next, { ...stat(0), k: 12, t: 12, sn: null }).sn, null, "a known-unknown replaces a value");
+
+  const variants = encodeHomeLaneVariants("graduated", 1, { add: [{ ...coin(0), s: { ...stat(0), t10: 1_800, fl: lane.fl } }], stat: [{ ...stat(1), lq: "1", i: 1 }] });
+  for (const [format, bytes] of Object.entries(variants)) {
+    const frame = parse(bytes[0]!);
+    const traders = format === "traderStats";
+    assert.deepEqual([frame.add?.[0]?.s.t10, frame.add?.[0]?.s.fl, frame.stat?.[0]?.lq], traders ? [1_800, lane.fl, "1"] : [undefined, undefined, undefined], format);
+  }
+});
+
+test("lane schemas ignore fields they do not know, so the feed can add one without breaking open tabs", () => {
+  const [bytes] = encodeHomeLaneFrames("new", 1, { stat: [{ ...stat(0), i: 0 }] });
+  const text = decoder.decode(bytes!);
+  const wire = JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const parsed = homeLaneFrameSchema.parse({ ...wire, later: 1, stat: [{ ...wire.stat[0], later: true }] });
+  assert.equal(parsed.stat?.[0]?.k, stat(0).k);
+  assert.ok(!("later" in parsed) && !("later" in parsed.stat![0]!), "unknown fields are dropped, not kept");
+});
+
+test("a bad newer health field drops alone and keeps the block's older fields", () => {
+  const parsed = coinStatsFrameSchema.parse({
+    ...frameOf(), cursor: "1:0:0:0", lifecycle: null, price: null, market_cap: null, quote_usd: null, holders: 7, progress_bps: null, liquidity_quote: null,
+    health: { holders: 7, top10_bps: "1800", dev_bps: "500", dev_sold: false, sniper_bps: "300", insider_bps: "not bps", bundled_bps: "20000", fees_quote: "x" },
+  });
+  const lane = homeLaneStatOf(parsed);
+  assert.deepEqual([lane.t10, lane.sn, lane.dw, lane.ib, lane.bb, lane.fe], [1_800, 300, [500, false], undefined, undefined, undefined]);
 });

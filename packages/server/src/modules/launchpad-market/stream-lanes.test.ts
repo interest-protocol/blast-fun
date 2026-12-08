@@ -614,3 +614,29 @@ test("a read with Graduating's old order sends no order delta when the stream al
   lanes.stop();
   assert.ok(sent.slice(count).every((frame) => body(frame).order === undefined), "the stale read's order is not sent");
 });
+
+test("trader stats reach a tab that asks for them, under the same sequence a row-stats tab sees without them", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish } = harness();
+  const rows = join();
+  const traders = join();
+  hello(sockets[0]!);
+  assert.equal(traders.frames("hint")[0]?.home_lane_trader_stats, true);
+  publish(membership(1, [1]));
+  const wanted = { pools: [], priceCoins: [], presale: null, homeLanes: ["new"] as const };
+  rows.sub.set({ ...wanted, homeLaneRowStats: true });
+  traders.sub.set({ ...wanted, homeLaneRowStats: true, homeLaneTraderStats: true });
+  sockets[0]!.receive({
+    ...stats(1, 21, "11.00"), quote_usd: { price: "100000000", expo: -8, publish_time: 1, age_ms: 0 }, quote_decimals: "9",
+    health: { holders: 42, top10_bps: "1800", sniper_bps: "400" }, windows: { "5m": { buyers: 3, sellers: 1, net_quote_flow: "-2000000000" } },
+  });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const plain = rows.frames("home_lane").at(-1);
+  const full = traders.frames("home_lane").at(-1);
+  assert.equal(full.seq, plain.seq);
+  assert.deepEqual([full.stat[0].t10, full.stat[0].sn, full.stat[0].fl], [1_800, 400, { "5m": [3, 1, "-2.00"] }]);
+  assert.ok(!("t10" in plain.stat[0]) && !("fl" in plain.stat[0]));
+  assert.equal(plain.stat[0].m, "11.00", "the row-stats tab still gets the price move");
+  rows.sub.stop();
+  traders.sub.stop();
+});

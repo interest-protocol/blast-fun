@@ -135,6 +135,10 @@ const coinStatsFlowSchema = z.object({
 }).partial().nullable();
 const coinStatsHealthSchema = z.object({
   holders: count, top10_bps: bpsShare.nullable(), dev_bps: bpsShare.nullable(), dev_sold: z.boolean().nullable(), sniper_bps: bpsShare.nullable(),
+  /** blast-infra#323: one-hop insiders, sniper-fed wallets, and curve fees paid in quote atoms. */
+  // Each newer field drops alone when it does not parse, so it can never cost the block its older fields.
+  insider_bps: bpsShare.nullable().optional().catch(undefined), bundled_bps: bpsShare.nullable().optional().catch(undefined),
+  fees_quote: decimal.optional().catch(undefined),
   reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
 }).partial().nullable();
 /**
@@ -154,6 +158,8 @@ export const coinStatsFrameSchema = z.object({
   market_cap: decimal,
   market: z.object({ market_cap_usd: decimal, fdv_usd: decimal, change_24h_bps: signedAtomicSchema.max(80).nullable() }).partial().nullable(),
   quote_usd: z.record(z.string().max(64), z.unknown()).nullable(),
+  /** The quote's decimals as the reader sends them ("9"); converts quote atoms with `quote_usd`. */
+  quote_decimals: z.string().max(3).regex(/^\d+$/).nullable().optional().catch(undefined),
   window_24h: z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count }).partial().nullable(),
   /** The 24h volume every page shows: curve tape trades plus Cetus and Bluefin swaps, `usd_complete` false on a partial sum. */
   volume_24h: z.object({ usd: decimal, usd_complete: z.boolean() }).partial().nullable(),
