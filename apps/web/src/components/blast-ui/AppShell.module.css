@@ -53,19 +53,20 @@
 /* One content edge on every route: the view fills the page column from its left gutter. */
 .view { min-width: 0; margin: 0; }
 
+/* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
 .homeHeaderDesktop, .homeHeaderPhone { display: none; }
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 
 @media (min-width: 761px) {
   .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
-  .shell:has(:global([data-desktop-home])) > .homeHeaderFallback { display: none; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
 
 @media (max-width: 760px) {
   .shell.shell[data-home-header] { padding-inline: 0; }
   .homeHeaderPhone { display: block; }
-  .shell:has([data-phone-home]) > .homeHeaderFallback { display: none; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
   .homeFallbackTabs {
     position: fixed;
     inset: 0 0 env(safe-area-inset-bottom, 0px);
@@ -77,9 +78,9 @@
 
 /* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
 @media (min-width: 761px) {
-  .shell:has(:global([data-desktop-home])) { display: block; }
-  .shell:has(:global([data-desktop-home])) :is(.rail, .topbar, .aside) { display: none; }
-  .shell:has(:global([data-desktop-home])) .main { padding: 0; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
 }
 
 @supports not selector(:has(*)) {
@@ -700,9 +701,9 @@
   .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
   /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
-  .shell.shell.shell:has([data-phone-home]) { padding-inline: 0; }
-  .shell:has([data-phone-home]) :is(.topbar, .tabbar) { display: none; }
-  .shell:has([data-phone-home]) .main { padding-bottom: 0; }
+  .shell.shell.shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-inline: 0; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.topbar, .tabbar) { display: none; }
+  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding-bottom: 0; }
 
   .shell { --shell-header-height: 3.75rem; }
   .topbar {

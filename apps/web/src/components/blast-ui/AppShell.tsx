@@ -197,14 +197,14 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
     if (!header || !shell) return;
 
     const sync = () => {
-      const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")].find((board) => board.getClientRects().length > 0);
+      const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")].find((board) => board.querySelector("[data-header-launch]")?.getClientRects().length);
       if (!shown) return;
       transferHomeHeaderFocus(header, shown);
       shell.dataset.homeBoard = "ready";
       handoff.disconnect();
     };
     const handoff = new MutationObserver(sync);
-    handoff.observe(shell, { childList: true, subtree: true });
+    handoff.observe(shell, { attributeFilter: ["hidden"], childList: true, subtree: true });
     sync();
     return () => {
       handoff.disconnect();

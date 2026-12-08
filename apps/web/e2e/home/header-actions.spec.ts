@@ -76,6 +76,34 @@ function assertStable(frames: Frame[], settled: Frame, { signedInReload = false 
   }
 }
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(frame + ": Home keeps Launch visible while its streamed board is still hidden", async (t) => {
+    const { page } = await openHome(t, { frame });
+    const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
+    const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
+    await boardLaunch.waitFor();
+    const settled = await boardLaunch.boundingBox();
+    const staged = await page.evaluate((selector) => {
+      const board = document.querySelector(selector);
+      if (!board) throw new Error("Missing Home board");
+      const payload = document.createElement("div");
+      payload.hidden = true;
+      board.before(payload);
+      payload.append(board);
+      try {
+        return Array.from(document.querySelectorAll("[data-header-launch]"), (launch) => {
+          const { x, y, width, height } = launch.getBoundingClientRect();
+          return { x, y, width, height };
+        }).filter(({ width, height }) => width > 0 && height > 0);
+      } finally {
+        payload.replaceWith(board);
+      }
+    }, boardSelector);
+    assert.equal(staged.length, 1, "the reserved Launch is visible until the board is shown");
+    assertBox(staged[0], settled, "Launch while Home streams");
+  });
+}
+
 const signedIn = '[data-header-account="signed-in"]:visible';
 const loading = '[data-header-account="loading"]:visible';
 const signIn = '[data-header-sign-in]:visible';
