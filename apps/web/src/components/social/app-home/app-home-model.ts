@@ -443,7 +443,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
   // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
-  // A streamed trade moves `last_trade_ms` first, so the row is no longer quiet.
+  // A coin's first trade after a quiet day shows its move once a read (the lanes' 10 s pass) carries that trade.
   const quiet = quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const change = windowChange(row, figures, live);
   return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume };
