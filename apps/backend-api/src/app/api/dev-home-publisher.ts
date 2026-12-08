@@ -18,7 +18,10 @@ import {
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
-import { readTrackedPoolLaunches, readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
+import {
+  readTrackedPoolLaunches,
+  readTrackedPoolMarket,
+} from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import {
   APP_GRADUATING_BASE,
   readHomeDiscover,
