@@ -69,8 +69,8 @@ export type DesktopTabOrderProps = Readonly<{
 function observeTabHeight(node: HTMLDivElement | null) {
   const home = node?.closest<HTMLElement>("[data-desktop-home]");
   if (!node || !home) return;
-  home.style.setProperty("--home-tabs-top", getComputedStyle(node).top);
-  const measure = () => home.style.setProperty("--home-tabs-height", node.offsetHeight + "px");
+  // The exact height: offsetHeight rounds, which can leave a hairline between the toolbar and a row pinned under it.
+  const measure = () => home.style.setProperty("--home-tabs-height", node.getBoundingClientRect().height + "px");
   measure();
   if (typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(measure);

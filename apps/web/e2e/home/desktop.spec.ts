@@ -519,31 +519,92 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
 });
 
-test("desktop: Launches grid keeps the lane switch below the toolbar on scroll", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  await page.setViewportSize({ width: 1054, height: 560 });
-  await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
-  await row("MOON").waitFor();
-  await page.getByRole("radio", { name: "Grid" }).click();
-  const lanes = page.getByRole("radiogroup", { name: "Lane" });
-  await lanes.waitFor();
-  const initial = await lanes.boundingBox();
-  assert.ok(initial);
+for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, theme: "dark" }] as const) {
+  test(`desktop: Launches grid pins the lane switch under the toolbar (${width}px, ${theme})`, async (t) => {
+    const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true, theme });
+    await page.setViewportSize({ width, height: 560 });
+    // A root size other than 16px: the pin must follow the toolbar's 64px, not a rem guess.
+    await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+    await row("MOON").waitFor();
+    await page.getByRole("radio", { name: "Grid" }).click();
+    const lanes = page.getByRole("radiogroup", { name: "Lane" });
+    await lanes.waitFor();
+    const panel = page.getByRole("tabpanel", { name: "Launches" });
+    const toolbarBottom = async () => {
+      const box = await page.locator(".hm-lhd").boundingBox();
+      assert.ok(box);
+      return box.y + box.height;
+    };
+    const deep = async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await assertEventually(async () => await page.evaluate(() => window.scrollY > 200), "the coin grid has scrolled");
+    };
 
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await assertEventually(async () => await page.evaluate(() => window.scrollY > 200), "the coin grid has scrolled");
-  await assertEventually(async () => {
-    const toolbar = await page.locator(".hm-lhd").boundingBox();
-    const stuck = await lanes.boundingBox();
-    return !!toolbar && !!stuck && stuck.y >= toolbar.y + toolbar.height - 1
-      && stuck.y < toolbar.y + toolbar.height + 16 && stuck.y < initial.y;
-  }, "the lane switch is visible directly below the toolbar");
+    await deep();
+    await assertEventually(async () => {
+      const bar = await panel.locator(".gc-tabs").boundingBox();
+      return !!bar && Math.abs(bar.y - await toolbarBottom()) <= 1;
+    }, "the lane switch is pinned flush under the toolbar");
 
-  await lanes.getByRole("radio", { name: "Graduated" }).click();
-  await page.getByRole("list", { name: "Graduated", exact: true }).waitFor();
-  await page.getByRole("radio", { name: "List" }).click();
-  await lanes.waitFor({ state: "hidden" });
-});
+    // The pinned switch is solid: its own control is hit, and no card shows through its empty right side.
+    const hits = await lanes.evaluate((group) => {
+      const bar = group.closest(".gc-tabs")!.getBoundingClientRect();
+      const own = group.getBoundingClientRect();
+      const at = (x: number, y: number) => document.elementFromPoint(x, y);
+      return {
+        control: group.contains(at(own.x + own.width / 2, own.y + own.height / 2)),
+        strip: at(bar.right - 4, bar.y + bar.height / 2)?.closest(".gc") ?? null,
+      };
+    });
+    assert.equal(hits.control, true, "the lane control is on top where it is pinned");
+    assert.equal(hits.strip, null, "no card shows through the pinned switch");
+
+    // The List / Grid key hint drops below the toolbar and must paint over the pinned switch.
+    await page.getByRole("radiogroup", { name: "View" }).hover();
+    const hint = page.locator(".hm-view > .kt-b");
+    await assertEventually(async () => (await hint.evaluate((chip) => getComputedStyle(chip).opacity)) === "1", "the View key hint shows");
+    const hintOnTop = await hint.evaluate((chip) => {
+      const box = chip.getBoundingClientRect();
+      (chip as HTMLElement).style.pointerEvents = "auto";
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      (chip as HTMLElement).style.pointerEvents = "";
+      return top === chip || chip.contains(top);
+    });
+    assert.equal(hintOnTop, true, "the View key hint paints over the pinned lane switch");
+    await page.mouse.move(0, 400);
+
+    // A card reached by keyboard lands below the pinned toolbar and switch, not under them. The window is
+    // tall enough to hold one card below the pinned bars (at 560px and a 20px root, no card fits).
+    await page.setViewportSize({ width, height: 900 });
+    const landed = await panel.evaluate(async (node) => {
+      const bar = node.querySelector<HTMLElement>(".gc-tabs")!;
+      const hidden = [...node.querySelectorAll<HTMLElement>(".gc")].filter((card) => card.getBoundingClientRect().bottom < bar.getBoundingClientRect().bottom);
+      const card = hidden.at(-1) ?? node.querySelector<HTMLElement>(".gc");
+      if (!card) return null;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await new Promise((done) => requestAnimationFrame(done));
+      card.querySelector<HTMLElement>(".gc-a")!.focus();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return card.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+    });
+    assert.ok(landed !== null, "a card sits under the pinned switch to focus");
+    assert.ok(landed >= 0, `the focused card shows below the pinned switch (${landed}px)`);
+
+    // Picking a lane while pinned starts the new lane at its first card.
+    await page.setViewportSize({ width, height: 560 });
+    await deep();
+    await lanes.getByRole("radio", { name: "Graduated" }).click();
+    await page.getByRole("list", { name: "Graduated", exact: true }).waitFor();
+    await assertEventually(async () => await panel.evaluate((node) => {
+      const bar = node.querySelector(".gc-tabs")!.getBoundingClientRect();
+      const first = node.querySelector(".gc")?.getBoundingClientRect();
+      return !!first && first.top >= bar.bottom - 1 && first.top < window.innerHeight;
+    }), "the Graduated lane opens at its first card, below the switch");
+
+    await page.getByRole("radio", { name: "List" }).click();
+    await lanes.waitFor({ state: "hidden" });
+  });
+}
 
 test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });

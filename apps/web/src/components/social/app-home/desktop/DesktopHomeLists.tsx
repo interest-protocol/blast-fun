@@ -5,7 +5,7 @@
  * Following. Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -143,6 +143,21 @@ function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows"
   return failed ? "failed" : "loading";
 }
 
+/**
+ * Picks a lane from the switch in the Launches grid. When the switch is pinned under the toolbar
+ * (the trader has scrolled into the grid), the new lane starts at its first card instead of
+ * keeping the old lane's scroll depth.
+ */
+function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
+  pick();
+  const bar = panel?.firstElementChild;
+  if (!panel || !bar) return;
+  // Unpinned, the switch sits at the panel's top; pinned, the panel has scrolled up past it.
+  if (bar.getBoundingClientRect().top - panel.getBoundingClientRect().top < 1) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  panel.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+}
+
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
 export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, filter, presses, onMore, ...rest }: DesktopListContext & TabListing & Readonly<{
   read: Board["read"];
@@ -157,6 +172,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
   const { choices } = home;
+  const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read }, choices, filter);
   const { lanes } = filtered;
@@ -194,10 +210,9 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     const cards = rowsOf(lane, "grid", rows);
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current, status.failed);
-    return <div aria-label="Launches" role="tabpanel">
+    return <div aria-label="Launches" className={styles.lanePanel} ref={lanePanel} role="tabpanel">
       <div className={`gc-tabs ${styles.laneSwitch}`}>
-        <span className={styles.laneSwitchLabel}>Quickly switch</span>
-        <Seg aria-label="Lane" fit onValueChange={home.pickLane} size="sm" value={lane}
+        <Seg aria-label="Lane" fit onValueChange={(next) => pickPinnedLane(lanePanel.current, () => home.pickLane(next))} size="sm" value={lane}
           items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
       </div>
       {staleNotice}

@@ -20,17 +20,36 @@
  */
 .lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 8px; }
 .lane { min-width: 0; }
+/*
+ * Launches grid: the lane switch pins under the Home toolbar (kit `.hm-lhd`, sticky at 64px, z-index
+ * 19) while the cards scroll. It sits one layer below the toolbar so the toolbar's own key hints,
+ * which drop below it, stay on top.
+ */
+.lanePanel { --pin-top: calc(64px + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
+/* A card control reached by keyboard lands below the pinned toolbar and switch, not under them. */
+.lanePanel :global(.gc) :is(a, button) { scroll-margin-top: calc(var(--pin-top) + 4rem); }
 .laneSwitch {
   position: sticky;
-  top: calc(var(--home-tabs-top, 4rem) + var(--home-tabs-height, 0px));
-  /* Match the Home toolbar layer so this later row covers its backdrop. */
-  z-index: 19;
-  align-items: center;
-  gap: .75rem;
+  top: var(--pin-top);
+  z-index: 18;
   padding-block: .375rem;
   background: var(--bg);
 }
-.laneSwitchLabel { color: var(--muted); font-size: .8125rem; }
+/* Cards fade in under the switch instead of meeting a hard edge. */
+.laneSwitch::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: .75rem;
+  pointer-events: none;
+  background: linear-gradient(var(--bg), transparent);
+}
+/* The toolbar's blurred backdrop ends at its own edge here, so it does not wash over the switch. */
+.page:has(.laneSwitch) :global(.hm-lhd)::before {
+  bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 
 /* Trending and Following: one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
