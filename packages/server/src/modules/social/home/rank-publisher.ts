@@ -33,9 +33,12 @@ return redis.call('HGET', KEYS[2], 'revision') or '0'
 // The lease, revision and source floors survive API restarts in the same durable store.
 // Unchanged display data still advances the source floors after a quiet checkpoint.
 const publish = redisScript(`
+-- The legacy seed and its enriched copy move together: an enriched copy that does not
+-- fit is deleted, so no reader is served an older cut than the legacy seed.
 local function publish_seeds()
-  if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
-  if KEYS[5] then redis.call('SET', KEYS[5], ARGV[13], 'PX', ARGV[12]) end
+  if not KEYS[4] then return end
+  redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12])
+  if ARGV[13] == '' then redis.call('DEL', KEYS[5]) else redis.call('SET', KEYS[5], ARGV[13], 'PX', ARGV[12]) end
 end
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'lost_lease' end
 local previous = redis.call('HMGET', KEYS[2], 'revision', 'clock', 'dex', 'market', 'presale', 'digest')
@@ -135,12 +138,8 @@ export function createHomeRankPublisher(options: Readonly<{
     if (trendingSeed && window === HOME_TRENDING_SEED_QUERY.window && trendingSeed.clock_ms === snapshot.clock_ms) {
       const seeds = encodeTrendingSeeds(trendingSeed, recentVolume);
       if (seeds) {
-        keys.push(devTrendingSeedKey(namespace));
-        args.push(seeds.legacy, String(Math.min(TRENDING_SEED_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1)));
-        if (seeds.rich) {
-          keys.push(devTrendingSeedKey(namespace, true));
-          args.push(seeds.rich);
-        }
+        keys.push(devTrendingSeedKey(namespace), devTrendingSeedKey(namespace, true));
+        args.push(seeds.legacy, String(Math.min(TRENDING_SEED_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1)), seeds.rich ?? "");
       }
     }
     const result = await publish(redis, keys, args);
