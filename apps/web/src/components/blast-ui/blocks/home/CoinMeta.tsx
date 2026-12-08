@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import type { CoinActivityView } from "./CoinActivity.tsx";
@@ -59,7 +59,12 @@ export function CoinMeta({ lead, age, holders, holderChange, activity }: CoinMet
   if (!parts.length) return null;
   return (
     <span className={`k-row-sub ${styles.meta}`}>
-      {parts.map((part, index) => index ? [<span aria-hidden="true" className={styles.dot} key={`dot-${index}`}>·</span>, part] : part)}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index ? <span aria-hidden="true" className={styles.dot}>·</span> : null}
+          {part}
+        </Fragment>
+      ))}
     </span>
   );
 }

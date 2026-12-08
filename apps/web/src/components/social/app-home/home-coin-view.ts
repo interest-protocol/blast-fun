@@ -89,21 +89,34 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
   const selectedDex = WINDOW_MS[figures.volume.window] <= duration ? figures.dexAsOfMs : null;
-  // A lane-only row carries an undated activity window (`to_ms` 0). Measured from 0 the window
-  // reaches back to 1970, any old trade vouches for today, and a curve that sat still all day shows
-  // SUI's own move as its change. Date it at the screen's clock, or say nothing.
-  const end = Math.max(activity.to_ms > 0 ? activity.to_ms : nowMs ?? 0, selectedDex ?? 0);
-  if (end <= 0) return null;
+  const end = windowEnd(activity.to_ms, selectedDex, nowMs);
+  if (end === null) return null;
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && selectedDex - WINDOW_MS[figures.volume.window] >= start) return true;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
   if (hasReadVolume(row, figures, selectedDex, start)) return true;
+  return noTradesVerdict(row, figures, window);
+}
+
+/** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
+function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): false | null {
+  const { activity } = row;
   const dexMarket = isMigratorVenue(row.venue) || row.lifecycle === "migrated";
   if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
-  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= duration;
+  const fullPoolWindow = activity.scope === "pool" && activity.window === window && activity.to_ms - activity.from_ms >= WINDOW_MS[window];
   return fullPoolWindow ? false : null;
+}
+
+/**
+ * Where the window ends. A lane-only row carries an undated activity window (`to_ms` 0). Measured
+ * from 0 the window reaches back to 1970, any old trade vouches for today, and a curve that sat
+ * still all day shows SUI's own move as its change. Date it at the screen's clock, or say nothing.
+ */
+function windowEnd(activityTo: number, selectedDex: number | null, nowMs: number | undefined): number | null {
+  const end = Math.max(activityTo > 0 ? activityTo : nowMs ?? 0, selectedDex ?? 0);
+  return end > 0 ? end : null;
 }
 
 function hasReadVolume(row: AppHomeCoin, figures: Pick<LiveFigures, "volume">, selectedDex: number | null, start: number): boolean {
