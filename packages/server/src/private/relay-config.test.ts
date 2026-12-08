@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { appHomeReadPaths } from "@blast/core/modules/social/contracts/app-home.ts";
 import { socialHomePath, withHomeDiscoverDetails } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { HOME_TRENDING_SEED_QUERY, HOME_TRENDING_SEED_VOLUME_PARAM } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { verifyPrivateEnvelope } from "@blast/core/modules/backend-api/private-gateway.ts";
 import { privateBackendRelay } from "./relay.ts";
 import { parseRelayConfig } from "./relay-config.ts";
@@ -97,10 +97,12 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   const relay = privateBackendRelay(parseRelayConfig(dev), {
     clientAddress: () => "192.0.2.1",
     fetch: async (target, init) => {
-      const host = new URL(String(target)).host;
+      const url = new URL(String(target));
+      const { host } = url;
       calls.push(host);
       const headers = new Headers(init?.headers);
       if (host === "dev-api.blast.test") {
+        assert.equal(url.searchParams.get(HOME_TRENDING_SEED_VOLUME_PARAM), url.pathname === "/api/social/home" ? "1" : null);
         assert.ok(verifyPrivateEnvelope(new Request(target, init), dev.BLAST_DEV_HOME_API_GATEWAY_SECRET, {
           namespace: dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE,
           siteOrigin: dev.NEXT_PUBLIC_SITE_URL,
@@ -123,6 +125,7 @@ test("Dev routes the published Launches and Trending first reads to its reader a
           }) : "{}";
         return new Response(body, { status: publishedStatus, headers: { "X-Blast-Home-Source": "publisher" } });
       }
+      assert.equal(url.searchParams.has(HOME_TRENDING_SEED_VOLUME_PARAM), false);
       assert.notEqual(headers.get("x-blast-private-namespace"), dev.BLAST_DEV_HOME_API_QUOTA_NAMESPACE);
       assert.equal(headers.get("cookie"), "fixture=1");
       return new Response(null, { status: 201 });

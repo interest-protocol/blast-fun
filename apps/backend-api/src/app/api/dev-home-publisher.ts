@@ -40,16 +40,17 @@ export function withDevHomeSnapshot(
   board: "launches" | "trending",
   fallback: PrivateHandler,
 ): PrivateHandler {
-  const [name, key, matches] =
-    board === "launches"
-      ? ([APP_HOME_ROUTE, devHomeBoardKey(namespace), isLiveLaunchesBoard] as const)
-      : ([SOCIAL_HOME_ROUTE, devTrendingSeedKey(namespace), isLiveTrendingSeed] as const);
+  const name = board === "launches" ? APP_HOME_ROUTE : SOCIAL_HOME_ROUTE;
   const liveBoard = sharedSocialRouteKit().route(
     { name, auth: "none", bucket: "social_read", cache: "private" },
     async (ctx) => {
       if (!isSocialEnabled() || !ctx.trading) {
         throw new SocialRouteError("service_unavailable");
       }
+      const key =
+        board === "launches"
+          ? devHomeBoardKey(namespace)
+          : devTrendingSeedKey(namespace, isLiveTrendingSeed(new URL(ctx.request.url), true));
       const value = await redis.execute(["GETRANGE", key, "0", String(DEV_HOME_BOARD_MAX_BYTES)]);
       if (
         typeof value !== "string" ||
@@ -68,13 +69,19 @@ export function withDevHomeSnapshot(
       });
     },
   );
-  return (request, context) =>
-    context.proof.purpose === "ssr-read" &&
-    context.proof.namespace === namespace &&
-    context.proof.siteOrigin === "https://dev.blast.fun" &&
-    matches(new URL(request.url))
+  return (request, context) => {
+    const url = new URL(request.url);
+    const matches =
+      board === "launches"
+        ? isLiveLaunchesBoard(url)
+        : isLiveTrendingSeed(url) || isLiveTrendingSeed(url, true);
+    return context.proof.purpose === "ssr-read" &&
+      context.proof.namespace === namespace &&
+      context.proof.siteOrigin === "https://dev.blast.fun" &&
+      matches
       ? liveBoard(request, context.client)
       : fallback(request, context);
+  };
 }
 
 export function devHomePublisherUrl(environment: Environment): URL | undefined {
@@ -143,6 +150,8 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       const read = { ...context(signal), includePresales: true };
       const started = performance.now();
+      const seedTrending =
+        window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
       const { source, base } = await withTransaction(
         pool,
         async (tx) => {
@@ -153,7 +162,10 @@ export function openDevHomePublisherSource(url: URL | undefined) {
             HOME_TRENDING_SEED_QUERY.stage,
             read,
           );
-          const source = await readDiscoverRankSource(replica, read, 1, window, base);
+          const source = await readDiscoverRankSource(replica, read, 1, window, {
+            sharedBase: base,
+            seedTrending,
+          });
           return { source, base };
         },
         {
@@ -162,11 +174,7 @@ export function openDevHomePublisherSource(url: URL | undefined) {
           signal,
         },
       );
-      if (
-        window !== HOME_TRENDING_SEED_QUERY.window ||
-        performance.now() < nextTrendingSeedAt ||
-        performance.now() - started > MAX_RANK_BEFORE_SEED_MS
-      ) {
+      if (!seedTrending || performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
         return source;
       }
 
