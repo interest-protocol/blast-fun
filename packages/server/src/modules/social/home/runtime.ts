@@ -32,18 +32,20 @@ import { readTrackedPoolLaunches, readTrackedPoolMarket } from "@blast/server/mo
 export const readHomeTerms: PresaleTermsReader = (presaleId, signal) =>
   optionalSource("home_presale_terms", () => processSingleton("social.home-terms", () => {
     const { infra, socialHomeTermsMaxConcurrency } = runtimeConfig();
-    const fetchTerms = blastInfraFetch({ infra });
     const slots = createSemaphore(socialHomeTermsMaxConcurrency);
     return createPresaleTermsReader({
       origin: () => infra.origin,
-      fetch: async (input, init) => {
-        const release = await slots.acquire(250);
-        try {
-          return await fetchTerms(input, init);
-        } finally {
-          release();
-        }
-      },
+      fetch: blastInfraFetch({
+        infra,
+        fetch: async (input, init) => {
+          const release = await slots.acquire(250);
+          try {
+            return await fetch(input, init);
+          } finally {
+            release();
+          }
+        },
+      }),
       timeoutMs: 2_500, cacheMs: 3_600_000, maxEntries: 2_000,
     });
   })(presaleId, signal), null);

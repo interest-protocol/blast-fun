@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
-import { APP_HOME_LAUNCHES_WINDOW, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_LAUNCHES_WINDOW, DEV_HOME_BOARD_MAX_BYTES, appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import {
@@ -10,6 +10,7 @@ import {
 // The cached Launches read must finish inside the lease.
 const LEASE_MS = 3 * HOME_LANES_PUBLISH_MS;
 const READ_BUDGET_MS = 2 * HOME_LANES_PUBLISH_MS;
+export const devHomeBoardKey = (namespace: string) => homeLanesSnapshotKey(namespace) + ":dev-board:v1";
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -26,6 +27,7 @@ if (previous[1] or '0') ~= ARGV[2] then return 'lost_lease' end
 if previous[3] and tonumber(previous[3]) > tonumber(ARGV[7]) then return 'regressed' end
 if previous[4] and tonumber(previous[4]) > tonumber(ARGV[8]) then return 'regressed' end
 redis.call('HSET', KEYS[2], 'checkpoint', ARGV[7], 'clock', ARGV[8])
+if KEYS[4] then redis.call('SET', KEYS[4], ARGV[9], 'PX', ARGV[6]) end
 if previous[2] == ARGV[4] and redis.call('PEXPIRE', KEYS[3], ARGV[6]) == 1 then return 'unchanged' end
 redis.call('HSET', KEYS[2], 'revision', ARGV[3], 'digest', ARGV[4])
 redis.call('SET', KEYS[3], ARGV[5], 'PX', ARGV[6])
@@ -56,9 +58,10 @@ export function createHomeLanesPublisher(options: Readonly<{
   namespace: string;
   visible: () => boolean;
   read: (window: HomeWindow) => Promise<AppHome>;
+  publishDevBoard?: boolean;
   now?: () => number;
 }>) {
-  const { redis, namespace, visible, read, now = Date.now } = options;
+  const { redis, namespace, visible, read, publishDevBoard, now = Date.now } = options;
   const key = homeLanesSnapshotKey(namespace);
   const lease = key + ":lease";
   const state = key + ":state";
@@ -93,9 +96,19 @@ export function createHomeLanesPublisher(options: Readonly<{
     if (Buffer.byteLength(wire) > HOME_LANES_SNAPSHOT_MAX_BYTES) throw new RangeError("Home lanes exceed their bound.");
     // Numbers' times (`t`, the pass's clock for an unpriced coin) stay out, so unchanged lanes are unchanged.
     const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && typeof value === "number" ? undefined : value)).digest("hex");
-    const result = await publish(redis, [lease, state, key], [
+    const keys = [lease, state, key];
+    const args = [
       holder, previous, String(revision), digest, wire, String(ttl), String(launches.as_of.checkpoint), String(clockMs),
-    ]);
+    ];
+    if (publishDevBoard) {
+      const validated = appHomeSchema.safeParse(launches);
+      const board = validated.success ? JSON.stringify(validated.data) : "";
+      if (board && Buffer.byteLength(board) <= DEV_HOME_BOARD_MAX_BYTES) {
+        keys.push(devHomeBoardKey(namespace));
+        args.push(board);
+      }
+    }
+    const result = await publish(redis, keys, args);
     if (result === "published" || result === "unchanged" || result === "lost_lease" || result === "regressed") return result;
     throw new Error("Invalid lanes publication outcome.");
   }

@@ -302,15 +302,22 @@ const optionalFlagsValid = (frame: Record<string, unknown>) =>
   (!("home_rank" in frame) || typeof frame.home_rank === "boolean") &&
   (!("home_lanes" in frame) || homeLaneList(frame.home_lanes)) &&
   (!("home_lane_metrics" in frame) || typeof frame.home_lane_metrics === "boolean") &&
-  (!("home_lane_holder_baseline" in frame) || typeof frame.home_lane_holder_baseline === "boolean") &&
+  (!("home_lane_holder_baseline" in frame) ||
+    typeof frame.home_lane_holder_baseline === "boolean") &&
   (!("home_lane_recent_volume" in frame) || typeof frame.home_lane_recent_volume === "boolean") &&
   (!("trade_cues" in frame) || typeof frame.trade_cues === "boolean");
 
-function laneFeatures(lanes: MarketSet["homeLanes"], features: Readonly<{
-  homeLaneMetrics?: unknown;
-  homeLaneHolderBaseline?: unknown;
-  homeLaneRecentVolume?: unknown;
-}>): Pick<MarketSet, "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume"> {
+function laneFeatures(
+  lanes: MarketSet["homeLanes"],
+  features: Readonly<{
+    homeLaneMetrics?: unknown;
+    homeLaneHolderBaseline?: unknown;
+    homeLaneRecentVolume?: unknown;
+  }>,
+): Pick<
+  MarketSet,
+  "homeLanes" | "homeLaneMetrics" | "homeLaneHolderBaseline" | "homeLaneRecentVolume"
+> {
   if (!lanes?.length) {
     return {};
   }
@@ -375,7 +382,11 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
-    ...laneFeatures(homeLaneList(homeLanes) ? homeLanes : undefined, { homeLaneMetrics, homeLaneHolderBaseline, homeLaneRecentVolume }),
+    ...laneFeatures(homeLaneList(homeLanes) ? homeLanes : undefined, {
+      homeLaneMetrics,
+      homeLaneHolderBaseline,
+      homeLaneRecentVolume,
+    }),
     ...(tradeCues === true ? { tradeCues: true } : {}),
     ...(parsedSwapCoin.data === undefined ? {} : { swapCoin: parsedSwapCoin.data }),
   };
@@ -879,7 +890,13 @@ export function createLiveSocket(options: LiveSocketOptions) {
         next = { ...next, homeRank: undefined };
       }
       if (next.homeLanes && !options.homeLanes) {
-        next = { ...next, homeLanes: undefined, homeLaneMetrics: undefined, homeLaneHolderBaseline: undefined, homeLaneRecentVolume: undefined };
+        next = {
+          ...next,
+          homeLanes: undefined,
+          homeLaneMetrics: undefined,
+          homeLaneHolderBaseline: undefined,
+          homeLaneRecentVolume: undefined,
+        };
       }
     } catch {
       return shut(ws, LIVE_CLOSE.message);
