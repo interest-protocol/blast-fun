@@ -50,7 +50,9 @@ How long the browser waits after each code is in `live-socket-source.ts`.
 - `{"op":"set","seq":<int>,"pools":[…],"price_coins":[…],"presale":<id>|null}`
   with optional `discovery`, `home_rank`, `home_lanes`, `trade_cues` and
   `swap_coin`: replaces everything the socket streams (an omitted option is
-  off). At most 8 KiB and 10 a minute. Send `discovery` or `home_lanes` only
+  off). It never changes `activity`, which stays as the socket opened, so a
+  tab that may later `set` a presale opens with `activity=true`; without it the
+  socket gets presale frames but no `presale_checkpoint` hint. At most 8 KiB and 10 a minute. Send `discovery` or `home_lanes` only
   after the `hello` advertises them. Answer: `event: set` with
   `{"seq","ok":true,"held"}` or `{"seq","ok":false,"reason","retry_ms","held"}`,
   where `reason` is `rate`, `per_ip`, `churn` or `busy`. A refusal keeps the

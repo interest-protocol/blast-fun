@@ -28,7 +28,8 @@ import type { GateConfig } from "../web-config.ts";
  * quote farming) and makes every other client load a page first, where the
  * Vercel Firewall can see, count and challenge it. It runs before Vercel's
  * cache, so a cached public answer still goes only to gated requests, and API
- * answers never carry a gate cookie. The gate judges the path the proxy
+ * answers carry no gate cookie, except the `no-store` refresh at
+ * `GATE_REFRESH_PATH`. The gate judges the path the proxy
  * receives: odd spellings of `/api` arrive as page paths, which the route
  * policy sends to a fixed 404 page. Per-route rate limits sit behind it.
  *

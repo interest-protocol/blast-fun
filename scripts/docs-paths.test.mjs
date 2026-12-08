@@ -46,7 +46,9 @@ const endsWithTracked = (tail) =>
 
 /** Inline code that reads as a repository path, or null. */
 export function codePath(value) {
-  const text = value.trim().replace(/#.*$/, '').replace(/[.,:;]+$/, '').replace(/:\d+(-\d+)?$/, '');
+  let text = value.trim().replace(/#.*$/, '').replace(/[.,:;]+$/, '').replace(/:\d+(-\d+)?$/, '');
+  // `./apps/x` names the same file as `apps/x` when the next part is a top-level folder.
+  if (text.startsWith('./') && TOP.has(text.slice(2).split('/')[0])) text = text.slice(2);
   const first = text.split('/')[0];
   // A top-level folder may itself start with a dot (`.github/`, `.claude/`).
   if (text.includes('/') && TOP.has(first) && !/\s|[*{}<>|=$`'"]/.test(text)) {
@@ -131,6 +133,7 @@ test('a path is read from links and inline code, not from fences or sibling repo
     'a top-level folder that starts with a dot');
   assert.deepEqual(names('![chart](../../apps/web/public/x.png)'), ['apps/web/public/x.png'], 'an image');
   assert.deepEqual(names('`apps/web/src/proxy.ts#L10`'), ['apps/web/src/proxy.ts'], 'a line anchor');
+  assert.deepEqual(names('Build `./apps/web/src/proxy.ts`.'), ['apps/web/src/proxy.ts'], 'a leading ./ on a top-level folder');
   assert.deepEqual(names('[odd](../%zz.md)'), ['docs/%zz.md'], 'a malformed escape does not throw');
   assert.deepEqual(names('<!-- `apps/gone.ts` -->'), [], 'an HTML comment is not a claim');
   assert.deepEqual(names('blast-infra: see [ours](../../apps/web/src/proxy.ts)'), ['apps/web/src/proxy.ts'],
@@ -141,6 +144,9 @@ test('a path that is gone fails, so the check can see a dead path at all', () =>
   const named = namedPaths('See `apps/web/src/never-was.ts` and [old](../../docs/never-was.md).', 'docs/x/page.md');
   assert.deepEqual(named.filter(({ path, anchored }) => (anchored ? !exists(path) : !endsWithTracked(path))).length, 2);
   assert.ok(named.every(({ anchored }) => anchored));
+  const dotted = namedPaths('Build `./apps/web/never-was/Dockerfile`.', 'docs/x/page.md');
+  assert.deepEqual(dotted.map(({ path, anchored }) => [path, anchored, exists(path)]),
+    [['apps/web/never-was/Dockerfile', true, false]], 'a dead ./ path fails like the bare one');
   assert.ok(!endsWithTracked('components/never-was/never-was.ts'));
   const unanchored = namedPaths('See `components/never-was/never-was.ts`.', 'docs/x/page.md');
   assert.deepEqual(unanchored.map(({ anchored }) => anchored), [false]);

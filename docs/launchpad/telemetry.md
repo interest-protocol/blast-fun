@@ -11,21 +11,24 @@ what an operator watches and sets.
 ## Metric
 
 Every telemetry result is the `launchpad.telemetry` metric with bounded labels
-only: `event` (`coin_view`, `admission`, `outcome`, `outcome_report`,
-`outcome_commitment`, `outcome_privy`), `result`, `reason` and, on reports,
+only: `event` (`admission`, `coin_view`, `outcome_admission`, `outcome`,
+`outcome_report`, `commitment_admission`, `commitment`, `outcome_commitment`,
+`outcome_privy`), `result`, `reason` and, on reports,
 `kind`. No wallet, digest, visitor, token or Privy subject ever appears.
 
 ## Alerts
 
 - **Busy pool share.** Alert when `result = "dropped"` with
-  `reason = "LAUNCHPAD_TELEMETRY_BUSY"` exceeds 5 % of `coin_view` events over
-  15 minutes. Telemetry may use a quarter of the pool, so raise
+  `reason = "LAUNCHPAD_TELEMETRY_BUSY"`, on `event = "admission"` or
+  `"coin_view"`, exceeds 5 % of `event = "admission"` results (every view
+  request that reached the gate) over 15 minutes. Telemetry may use a quarter of the pool, so raise
   `DATABASE_POOL_MAX` before relying on the counts.
 - **Late commitments.** A rising `event = "outcome_commitment"`,
   `result = "late"` count means the server clock or the browsers'
   commitments are late. Check the server's NTP sync first.
-- **Lost reports.** Watch `event = "outcome_report"`, `result = "dropped"` by
-  `reason`, and `event = "outcome_privy"`.
+- **Lost reports.** Watch `event = "outcome_report"` with `result` `dropped`
+  or `rejected`, by `reason` (a rejected report is not retried), and
+  `event = "outcome_privy"`.
 
 ## Reading the counts
 

@@ -16,8 +16,10 @@ import { z } from "zod";
  * The outcome and commitment tables are personal data: a linked row ties a
  * visitor, and that visitor's first views, to a wallet. Only the web runtime
  * role reads them, aggregates return counts only (no visitor, coin or wallet),
- * no volume is stored to rank by, and every record is deleted after the
- * reporting policy's retention. The rules for verifying an outcome and linking
+ * no volume is stored to rank by, and views and outcomes are deleted after the
+ * reporting policy's retention. A commitment goes sooner: when its outcome is
+ * recorded, or in the maintenance cleanup once `outcomeCommitmentWindowMs`
+ * (one hour by default) passes with no report. The rules for verifying an outcome and linking
  * a visitor live in `@blast/server/modules/launchpad-telemetry/outcomes.ts`.
  */
 

@@ -2,7 +2,7 @@
 
 The presale's USDC bridge (CCTP V2 to Sui) is **off by default**. Only an operator's complete checklist record turns it on. This runbook is that checklist. The code is in `packages/server/src/modules/presale/bridge/` (activation and routes) and `packages/core/src/modules/presale/bridge/`.
 
-> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode until a relayer exists again.
+> **No relayer runs today.** The `presale-bridge` worker process was removed from `apps/workers` (see `apps/workers/src/processes.ts`). In `blast` forwarding mode nothing would mint a burn, so do not record an activation in that mode until a relayer exists again. Removing the relayer does not turn the bridge off: run `status` (see [Check and operate](#check-and-operate)), and if it shows an active `blast` activation, record a deactivation.
 
 ## What "off" means
 

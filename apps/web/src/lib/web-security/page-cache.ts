@@ -18,8 +18,10 @@
  * - A stored page cannot carry a per-visit nonce, so it gets the prerendered
  *   pages' policy with `'unsafe-inline'` (SRI cannot hash Next's inline flight
  *   scripts). React's escaping is the first defence: raw-html-sinks.test.ts.
- * - A copy can be a revalidate window old; its live numbers refetch after
- *   load (`components/shared-copy/shared-copy.ts`).
+ * - A copy can be a revalidate window old. Numbers on the live socket or a
+ *   poll update after load; a read with neither (the Home traders board)
+ *   refetches only once its query goes stale, on focus or remount
+ *   (`components/shared-copy/shared-copy.ts`).
  *
  * Operator steps (switch, checks, rollback): docs/security/page-cache.md.
  * No Node or Next API here, so tests and scripts can import it.
