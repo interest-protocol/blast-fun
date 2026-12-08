@@ -101,7 +101,7 @@ function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: Deskt
 
 /** Trending's sort on a button of its own, open. */
 export function SortExample() {
-  const [sort, setSort] = useState<Sort>("volume");
+  const [sort, setSort] = useState<Sort>("marketCap");
   const [open, setOpen] = useState(true);
   return (
     <div className={styles.end}>

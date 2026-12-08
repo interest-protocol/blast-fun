@@ -111,10 +111,10 @@ export const HOME_LIVE_METRICS_PARAM = "live_metrics";
  */
 export const HOME_CURVE_PARAM = "curve";
 /**
- * Opts Trending (`sort=relevant`) into presales that are not trading yet:
- * upcoming, live, and ended within the window, each carrying
- * `HomeCoin.sale.savers`; and into live bonding curves with at least one
- * trade in the window, ranked on the same score. Home sends it; other sorts
+ * Opts Trending (`sort=trending`, or the older `sort=relevant`) into presales
+ * that are not trading yet: upcoming, live, and ended within the window, each
+ * carrying `HomeCoin.sale.savers`; and into live bonding curves with at least
+ * one trade in the window, in the same order. Home sends it; other sorts
  * ignore it.
  */
 export const HOME_PRESALES_PARAM = "presales";
@@ -436,7 +436,7 @@ export type HomeQuery = Readonly<{
   cursor: string | null;
   /** Also answer `ranked` (`ranked=1`). Only Blast mode Discover asks, so a client loaded before the field never receives it. */
   ranked?: boolean;
-  /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on `sort=relevant` only, so other orders keep one URL. */
+  /** Let Trending list presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`). Only Home asks; the path carries it on Trending's sorts only (`isTrendingSort`), so other orders keep one URL. */
   presales?: boolean;
 }>;
 /** A query for the old Home's reads (Discover, its pages): only `HOME_V1_WINDOWS`. */
@@ -471,6 +471,9 @@ export function socialHomePath(query: Partial<HomeQuery>): string {
   return text ? `${SOCIAL_HOME_PATH}?${text}` : SOCIAL_HOME_PATH;
 }
 
+/** The orders Trending reads: the window's dollars now, Relevant for tabs opened before. Only these take `HOME_PRESALES_PARAM`. */
+export const isTrendingSort = (sort: HomeSort) => sort === "trending" || sort === "relevant";
+
 /** The stage, the filters and, on Trending only, the presales flag, in `socialHomePath`'s order. */
 function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
   if (query.stage !== undefined && query.stage !== "all")
@@ -481,7 +484,7 @@ function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
     params.set("age", query.age);
   if (query.tradable) params.set("tradable", "1");
   if (query.knownDeployer) params.set("known_deployer", "1");
-  if (query.presales && (query.sort ?? HOME_DEFAULT_SORT) === "relevant")
+  if (query.presales && isTrendingSort(query.sort ?? HOME_DEFAULT_SORT))
     params.set(HOME_PRESALES_PARAM, "1");
 }
 

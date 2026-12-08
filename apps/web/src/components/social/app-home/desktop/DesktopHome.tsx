@@ -230,7 +230,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </div>
       <main className={`gut ${styles.gut}`}>
         <h1 className="vh">Home</h1>
-        <section aria-label="Lists" className={styles.lists}>
+        <section aria-label="Lists" className={styles.lists} data-lane-switch={tab === "launches" && home.view === "grid" ? "" : undefined}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
               filters={tabsRowFilters()}

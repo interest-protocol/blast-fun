@@ -7,7 +7,6 @@ export type DesktopSortOption<V extends string> = Readonly<{ value: V; label: st
 export const TRENDING_SORTS = [
   { value: "trending", label: "Trending" },
   { value: "gainers", label: "Gainers" },
-  { value: "volume", label: "Volume" },
   { value: "marketCap", label: "Market cap" },
   { value: "newest", label: "Newest" },
 ] as const satisfies readonly DesktopSortOption<string>[];
