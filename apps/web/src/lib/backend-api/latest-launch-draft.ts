@@ -48,7 +48,11 @@ export async function readLatestLaunchDraft(request: Request, relay: Relay): Pro
   const listUrl = new URL(request.url);
   // Resume is a web-only option until the backend advertises the same response.
   listUrl.searchParams.delete(LAUNCH_DRAFT_RESUME_PARAMETER);
-  const first = await relay(new Request(listUrl, { headers: request.headers, signal }));
+  // A validator for the composed reply never describes either upstream read.
+  const headers = new Headers(request.headers);
+  headers.delete("if-none-match");
+  headers.delete("if-modified-since");
+  const first = await relay(new Request(listUrl, { headers, signal }));
   if (!first.ok) return privateResponse(first);
 
   const firstJson = await relayJson(first, signal);
@@ -61,9 +65,6 @@ export async function readLatestLaunchDraft(request: Request, relay: Relay): Pro
   const url = new URL(socialLaunchDraftPath(id), request.url);
   const capability = listUrl.searchParams.get(LAUNCH_RECIPIENT_CAPABILITY);
   if (capability !== null) url.searchParams.set(LAUNCH_RECIPIENT_CAPABILITY, capability);
-  const headers = new Headers(request.headers);
-  headers.delete("if-none-match");
-  headers.delete("if-modified-since");
   const detail = await relay(new Request(url, { headers, signal }));
   if (!detail.ok) return privateResponse(detail);
 

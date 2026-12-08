@@ -42,10 +42,12 @@ test("Launch resumes a versioned draft in one browser request against the legacy
     const request = new Request(new URL(String(input), resumeUrl), init);
     browserPaths.push(request.url);
     request.headers.set("cookie", "blast_session=test");
+    request.headers.set("if-none-match", '"composed"');
     return readLatestLaunchDraft(request, async (incoming) => {
       upstreamPaths.push(incoming.url);
       assert.equal(incoming.headers.get("authorization"), "Bearer token");
       assert.equal(incoming.headers.get("cookie"), "blast_session=test");
+      assert.equal(incoming.headers.has("if-none-match"), false);
       return Response.json(upstreamPaths.length === 1 ? legacyList : draft);
     });
   };

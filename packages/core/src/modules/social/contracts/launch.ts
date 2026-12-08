@@ -12,8 +12,9 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * `auth: "account"`, an account required, `Cache-Control: private, no-store`.
  *
  * - `GET /api/social/me/launches`: the account's unpublished drafts, most
- *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`). A web request with
- *   `resume=true` asks for the first full draft (or null).
+ *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`). With `resume=true`
+ *   the web relay answers `{ draft }`, the first full draft or null; the
+ *   backend never receives that parameter.
  * - `GET /api/social/me/launches/{id}`: one draft (`LaunchDraftResponse`).
  * - `PUT /api/social/me/launches/{id}` `{ version, draft }`: creates at
  *   `version: 0` or replaces at the stored version; another version is
