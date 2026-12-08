@@ -638,11 +638,23 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
+    await ticker.waitFor();
+
     const [, fill] = await Promise.all([
       home.wallet.approve(),
       expectTradeReceipt(home.page, /Bought AUG/, request),
       home.row("AUG").locator(".hm-pop").waitFor({ timeout: 15_000 }),
     ]);
+    const buySlot = home.page.locator(".k-toast-dock[data-y-position=top]");
+    assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
+    assert.equal(await home.page.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
+    const receiptBox = await fill.boundingBox();
+    assert.ok(receiptBox && receiptBox.y >= 0 && receiptBox.y < 120, "the only receipt stays at the top after buying from the list");
+    const renderedTicker = await home.page.locator("[data-home-live-trade]").evaluateAll((links) =>
+      links.filter((link) => link.getClientRects().length > 0).map((link) => getComputedStyle(link).visibility));
+    assert.deepEqual(renderedTicker, ["hidden"], "the public ticker is still present and gives way to the receipt");
     assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
     assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
