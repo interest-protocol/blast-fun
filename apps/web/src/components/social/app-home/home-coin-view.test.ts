@@ -220,6 +220,8 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW), false, "a fresh zero: no trades in the hour");
   assert.equal(trendingChange(hourCount(0, NOW - 266), dayFigures, "1h", NOW).note, "No trades in the last 1 hour");
   assert.equal(windowHasTrades(hourCount(0, NOW - 6_000), dayFigures, "1h", NOW), null, "a zero cut before the read's clock says nothing");
+  // A row kept past a failed refresh: two minutes on, the count's first minutes have left the screen's hour.
+  assert.equal(windowHasTrades(hourCount(3, NOW - 266), dayFigures, "1h", NOW + 120_000), null, "an hour count older than the screen's hour");
   // A read 30 s past the minute: the zero's first whole minute starts 30 s into the hour, so it proves nothing.
   const late = NOW + 30_000;
   const lateDay = { ...hourCount(0, late - 200), activity: { ...day.activity, from_ms: late - 86_400_000, to_ms: late } };

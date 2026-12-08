@@ -98,7 +98,7 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
   const start = end - duration;
   if (row.last_trade_ms !== null && row.last_trade_ms >= start) return true;
   if (selectedDex !== null && (figures.dexTrades ?? 0) > 0 && dexCountInside(selectedDex, figures.volume.window, start)) return true;
-  const hour = window === "1h" ? hourCountVerdict(row, start, end) : null;
+  const hour = window === "1h" ? hourCountVerdict(row, start, end, nowMs) : null;
   if (hour !== null) return hour;
   if (WINDOW_MS[activity.window] > duration) return null;
   if (activity.from_ms >= start && (activity.buyers > 0 || activity.sellers > 0)) return true;
@@ -110,10 +110,13 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
  * A day read's count over the last hour (Trending's hour column beside the day): a positive count proves
  * the hour; a fresh zero on a DEX market says nobody swapped in it (its curve's last trade is checked first).
  */
-function hourCountVerdict(row: AppHomeCoin, start: number, end: number): boolean | null {
+function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: number | undefined): boolean | null {
   const hour = row.dex_swaps_1h;
   if (!hour) return null;
-  if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", start)) return true;
+  // A swap counted early in the read's hour leaves the screen's hour as the clock moves on, so the count
+  // proves the hour only while its first minute is still inside the screen's hour.
+  const screenStart = Math.max(start, (nowMs ?? 0) - WINDOW_MS["1h"]);
+  if ((hour.count ?? 0) > 0 && dexCountInside(hour.to_ms, "1h", screenStart)) return true;
   // The count starts at its first whole minute, so a zero says nothing unless that minute covers the hour's start.
   const coversHour = volumeWindowStartMs(hour.to_ms, "1h") <= start + DEX_COUNT_START_SLACK_MS;
   return hour.count === 0 && isDexMarket(row) && coversHour && hour.to_ms >= end - DEX_COUNT_START_SLACK_MS ? false : null;
