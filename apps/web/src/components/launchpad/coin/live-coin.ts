@@ -76,8 +76,8 @@ export type LiveCoin = Readonly<{
   /**
    * The stream has not yet settled on the chart's pool, so its first stats may yet arrive. It ends
    * on the pool's first answer other than connecting, recovering (the relay still fencing the pool)
-   * or paused (a tab opened in the background), and never comes back: a later reconnect keeps
-   * what is shown rather than holding the slot again on every retry.
+   * or paused (a tab opened in the background), or after JOIN_HOLD_MS, and never comes back: a
+   * later reconnect keeps what is shown rather than holding the slot again on every retry.
    */
   joining: boolean;
 }>;
@@ -85,6 +85,8 @@ export type LiveCoin = Readonly<{
 const IDLE: LiveCoin = { stats: null, live: false, joining: false };
 const JOINING: LiveCoin = { stats: null, live: false, joining: true };
 const JOINING_STATES: ReadonlySet<MarketStreamState> = new Set(["connecting", "recovering", "paused"]);
+/** Ours: the longest the 24h move keeps its place for a stream's first answer. A first join normally settles within a second or two. */
+const JOIN_HOLD_MS = 5_000;
 
 /**
  * One coin's live header: joins the tab's market stream for `pools` (the screen's own pools, so the
@@ -110,7 +112,16 @@ export function useLiveCoin(request: Readonly<{
     let state: MarketStreamState | null = null;
     let stats: LiveCoinStats | null = null;
     let settled = false;
+    // A pool that never settles (a relay that keeps failing its first snapshot, or never answers)
+    // stops holding after JOIN_HOLD_MS; a background tab waits until it is shown again.
+    let due = false;
     const publish = () => setShown({ key, value: { stats, live: state === "live", joining: !settled } });
+    const timer = window.setTimeout(() => {
+      due = true;
+      if (state === "paused" || settled) return;
+      settled = true;
+      publish();
+    }, JOIN_HOLD_MS);
     const expectedCoin = coinKey(coin);
     const listener: MarketStreamListener = {
       state: () => {},
@@ -118,7 +129,7 @@ export function useLiveCoin(request: Readonly<{
       pool: (poolKey, next) => {
         if (poolKey !== watched || next === state) return;
         state = next;
-        settled ||= !JOINING_STATES.has(next);
+        if (!JOINING_STATES.has(next) || (due && next !== "paused")) settled = true;
         publish();
       },
       stats: (frame) => {
@@ -130,7 +141,10 @@ export function useLiveCoin(request: Readonly<{
       },
     };
     const subscription = hub.subscribe({ pools: poolList.split(","), expected, coin, listener });
-    return () => subscription.stop();
+    return () => {
+      window.clearTimeout(timer);
+      subscription.stop();
+    };
     // `expected` is keyed by its network and deployment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled]);

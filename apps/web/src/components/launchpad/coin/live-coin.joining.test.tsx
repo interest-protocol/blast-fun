@@ -80,3 +80,32 @@ test("a coin whose pool cannot be streamed stops holding at once", async (t) => 
   await act(async () => socket.emit("status", { state: "unavailable", pool_key: coin.poolKey }));
   await waitFor(() => joining.at(-1) === false, "joining ends when the pool is unavailable", 2_000);
 });
+
+test("a pool stuck before its first answer stops holding after a few seconds", async (t) => {
+  const { window } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useLiveCoin } = await import("./live-coin.ts");
+  const { installLiveSocket, LIVE_TICKET_PATH, liveTicket } = await import("#web/test/fixtures/lib/live-socket.testing.ts");
+  const coin = INDEXED_POOL_COINS.find((item) => item.category !== "Legacy")!;
+  const live = installLiveSocket();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+    String(input) === LIVE_TICKET_PATH ? liveTicket() : new Response(null, { status: 404 }));
+  const joining: boolean[] = [];
+  function Probe() {
+    joining.push(useLiveCoin({ coin: coin.coinType, pools: [coin.poolKey], expected: null, enabled: true }).joining);
+    return null;
+  }
+  const root = createRoot(window.document.createElement("div"));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    live.restore();
+  });
+  await act(async () => root.render(<Probe />));
+  const socket = await waitFor(() => live.sockets[0], "coin socket", 5_000);
+  await act(async () => socket.emit("hint", { type: "hello", provenance: { network: "mainnet", deployment_fingerprint: null, checkpoint: 1, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 } }));
+  // The relay keeps failing the pool's first snapshot: it never fences.
+  await act(async () => socket.emit("status", { state: "recovering", pool_key: coin.poolKey }));
+  assert.equal(joining.at(-1), true);
+  await waitFor(() => joining.at(-1) === false, "joining ends without a fence", 8_000);
+});
