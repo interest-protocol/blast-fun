@@ -49,7 +49,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
@@ -219,6 +219,15 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? capChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
     activity={activity} showCurrency={showCurrency} />;
+}
+
+/** A pool coin's price row, with Home's 24h move for the coin as a bonding coin's row has it (`useHomeDayChange`). */
+function PoolMarketPrice({ coinType, streamed, streamEnabled, ...price }: Omit<Parameters<typeof MarketPrice>[0], "changeBps" | "coinType"> & Readonly<{
+  coinType: string | null; streamed: LiveCoinStats | null; streamEnabled: boolean;
+}>) {
+  const read = price.read?.price != null ? price.read : null;
+  const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamEnabled);
+  return <MarketPrice {...price} changeBps={changeBps} />;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
@@ -518,19 +527,24 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
 }
 
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
-  const coinType = view.identity.coinType;
-  const createdAt = view.curve?.launch.createdAtMs;
-  const description = details?.tagline || view.curve?.launch.metadata?.description;
-  const creator = coinCreatorAddress(page);
+  return <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
+    description={details?.tagline || view.curve?.launch.metadata?.description} creator={coinCreatorAddress(page)}
+    byline={<CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />;
+}
+
+/** The coin's address, creator, creation date, Explorer link and description, each only where the coin has it. */
+function HeaderMetadata({ coinType, createdAt, description, creator = null, byline = null }: Readonly<{
+  coinType: string | null; createdAt: number | null | undefined; description: string | null | undefined; creator?: string | null; byline?: ReactNode;
+}>) {
   const information = [creator && `Created by ${creator}`, createdAt != null && `Created ${formatTime(createdAt)}`].filter(Boolean).join("\n\n");
   return <>
     {coinType && <CoinTypeTag coinType={coinType} />}
-    <span className={styles.headerExtra}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />
+    {byline || createdAt != null ? <span className={styles.headerExtra}>{byline}
       {createdAt != null && <span className={styles.createdDate}>Created <DateStamp at={createdAt} label="creation date" /></span>}
-    </span>
+    </span> : null}
     {coinType && <ButtonLink href={`https://suiscan.xyz/mainnet/coin/${encodeURIComponent(coinType)}`} aria-label="Open coin on Suiscan" title="Open coin on Suiscan" target="_blank" rel="noopener noreferrer" variant="ghost" size="sm"><ExternalIcon /><span className={styles.explorerLabel}>Explorer</span></ButtonLink>}
     {description && <span className={styles.headerDescription}><InspectValue value={description} label="description" triggerLabel="Read token description"><InfoIcon />Description</InspectValue></span>}
-    {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel="Token details: creator, creation date and description"><InfoIcon /></InspectValue></span>}
+    {(information || description) && <span className={styles.headerInfo}><InspectValue value={information || description || ""} description={information ? description ?? undefined : undefined} copyValue={[information, description].filter(Boolean).join("\n\n")} label="token details" triggerLabel={creator ? "Token details: creator, creation date and description" : "Token details: creation date and description"}><InfoIcon /></InspectValue></span>}
   </>;
 }
 
@@ -622,6 +636,8 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     supply: legacyChartSupply(source, legacy),
     pending: sourcePending || fdvPending !== undefined,
     asOf,
+    /** When the coin launched, where Home knows it. */
+    launchedAt: coin?.launched_ms ?? null,
   };
 }
 
@@ -766,7 +782,8 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { live, discovery, trades, cue } = useLegacyCoinActivity(coinType, poolKey, poolKeys, quote, major);
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const mark = <>{verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null}{legacy ? <CoinLegacyMark /> : null}</>;
+  const liveScreen = useLiveScreen();
+  const mark = verified || verifiedCommunity ? <CoinVerifiedMark community={verifiedCommunity} /> : null;
   return <div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <CoinBackLink origin={origin} tradeJump={trade != null} place={poolCoinBackPlace(legacy, major)} />
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
@@ -776,10 +793,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <ChartCard head={<CoinChartHeader
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={<MarketPrice units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
+                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamEnabled={liveScreen} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
-                metadata={<CoinTypeTag coinType={coinType} />} showCurrency={!major} />}
+                metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description} />} showCurrency={!major} />}
                 foot={<span className={styles.byline}><CoinTypeTag coinType={coinType} /></span>}><SectionBoundary subject="chart"><ChartCoin.Provider value={coinType}>{chart}</ChartCoin.Provider></SectionBoundary></ChartCard>
             </ChartMarketCapSupply>
             <Card title="Trades">

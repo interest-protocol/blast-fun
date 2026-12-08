@@ -857,3 +857,71 @@ for (const symbol of ["DEEP", "WAL"]) {
     assert.match(overview(), /FDV\$11K.*Holders38.*Volume 24h\$22K/);
   });
 }
+
+test("a graduated DEX coin's header shows Home's 24h move, its launch date and Explorer link, and no internal version badge", async (t) => {
+  const dom = installTestDom();
+  installNoopCanvas(dom);
+  const { document, window } = dom;
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { PoolChart } = await import("../coins/PoolChart.tsx");
+  const coin = BLAST_V1_COINS[0];
+  const now = Date.now();
+  const launchedMs = Date.UTC(2025, 7, 13);
+  const provenance = { source: "blast-infra", network: null, deployment: null, checkpoint: 1, timestampMs: now, observedAt: now, lagMs: 0 } as const;
+  const { interval } = DEFAULT_CHART_CONTROLS;
+  const home = {
+    coins: [{
+      ...fixtureMarket(0), lifecycle: "migrated", price_usd: "2", price_as_of_ms: now, change_24h_bps: 720, launched_ms: launchedMs,
+      presale_id: null, coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, holders: 3234, fdv_usd: "2000.00",
+    }],
+    missing: [], clock_ms: now, window: "24h" as const, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 }, pool_volumes: { [coin.coinType]: null },
+  };
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), window.location.origin);
+    if (url.pathname.endsWith("/candles")) return Response.json({
+      provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 1, timestamp_ms: now, observed_ms: now, lag_ms: 0 },
+      interval, migration: null,
+      candles: [{
+        bucket_start: candleBucketStart(interval, now), interval, open: "1", high: "1", low: "1", close: "1",
+        volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
+      }],
+    });
+    if (url.pathname === "/api/social/home/coins") return Response.json(home);
+    if (url.pathname !== "/api/launchpad/discovery") return Response.json({}, { status: 404 });
+    return Response.json({
+      view: "graduated",
+      section: { state: "available", data: { rows: [], nextCursor: null }, provenance },
+      legacyMarket: { [coin.coinType]: { totalSupplyAtoms: "1000000000000", circulatingSupplyAtoms: "750000000000", description: "Believe." } },
+    });
+  });
+  const client = createTestQueryClient();
+  client.setQueryData<SocialPriceHistory | null>(priceQuery({ kind: "coin", id: SUI_COIN_TYPE, window: "1h" }).queryKey, () => ({
+    presale_id: null, coin_type: SUI_COIN_TYPE, tier: "5m", from_ms: 0, points: [],
+    price_usd: "2", price_as_of_ms: now, price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    window.localStorage.removeItem("blast.coin-chart.unit");
+    client.clear();
+  });
+  await act(async () => root.render(withQueryClient(client, <LegacyCoinScreen {...coin} trade={null} chart={
+    <PoolChart poolKey={coin.poolKey} symbol={coin.symbol} decimals={coin.decimals} initialControls={DEFAULT_CHART_CONTROLS} />
+  } />)));
+  await act(async () => settleQueries(client));
+  await waitFor(() => container.querySelector('[class*="marketPrice"] strong')?.textContent === "$1.5K", "the circulating market cap");
+  // The move beside the market cap, as a bonding coin's header has it.
+  const change = () => container.querySelector<HTMLElement>('[class*="priceChange"]:not([data-held])');
+  await waitFor(() => change()?.textContent?.includes("24h"), "the 24h move");
+  assert.equal(change()?.getAttribute("data-direction"), "up");
+  // What the data has: the launch date and the Explorer link. The creator is not in any read: nothing drawn for it.
+  assert.match(container.textContent ?? "", /Created/);
+  assert.doesNotMatch(container.textContent ?? "", /Created by/);
+  assert.match(container.querySelector('a[aria-label="Open coin on Suiscan"]')?.getAttribute("href") ?? "", /suiscan\.xyz\/mainnet\/coin\//);
+  // "V1" is how Blast built the coin, not something a trader decides on.
+  assert.equal(container.querySelector(".coinLegacy"), null);
+  assert.doesNotMatch(container.textContent ?? "", /—/);
+});
