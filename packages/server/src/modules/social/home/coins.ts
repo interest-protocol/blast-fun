@@ -1032,7 +1032,9 @@ export async function assembleCoins(
 }
 
 /**
- * Ours, not the database's: how long a page waits for the optional hour count, which runs beside its other reads. The
+ * Ours, not the database's: how long a Discover page (an autocommit read, one connection per query) waits for the
+ * optional hour count, which runs beside its other reads. Never set inside one transaction, where queries run in
+ * turn and a late count would still hold the rest. The
  * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
  * column then shows nothing for those coins) rather than holding Trending back.
  */
