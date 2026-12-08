@@ -270,6 +270,15 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
 });
 
+test("lane board: the lane's flame wins over the read's, and a lane without one keeps the read's", () => {
+  const read = coin(1, { hot: false });
+  const lit = laneBoard({ new: [read], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0, { f: 1 })]) }, "1h");
+  assert.equal(lit.new[0]!.hot, true);
+  assert.equal(laneRowOf(laneCoin(4, 0, { f: 0 }), "1h")!.hot, false);
+  const kept = laneBoard({ new: [coin(1, { hot: true })], graduating: [], graduated: [] }, { new: view([laneCoin(1, 0)]) }, "1h");
+  assert.equal(kept.new[0]!.hot, true);
+});
+
 test("lane board: the lane's newer trade time reaches a read row, even under streamed numbers, so Traded keeps it", () => {
   const read = coin(1, { price_as_of_ms: NOW, last_trade_ms: NOW - 3 * 3_600_000 });
   const lane = laneCoin(1, 0, { s: stat({ k: 100, t: NOW - 1_000, a: NOW - 60_000 }) });
