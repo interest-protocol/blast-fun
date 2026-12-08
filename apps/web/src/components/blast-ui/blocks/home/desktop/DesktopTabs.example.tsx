@@ -19,10 +19,10 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-trending-sorted",
-    title: "List row, Trending sorted by Volume",
+    title: "List row, Trending sorted by Market cap",
     frame: "desktop",
     height: 64,
-    render: () => <TabsRowExample sort="volume" tab="trending" />,
+    render: () => <TabsRowExample sort="marketCap" tab="trending" />,
   },
   {
     id: "desktop-tabs-posts",

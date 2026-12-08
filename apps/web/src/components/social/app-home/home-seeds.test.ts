@@ -39,20 +39,20 @@ function hydrated(...args: Parameters<typeof homeSeedState>): QueryClient {
 }
 
 test("the server's Trending read is each tree's first page, under the key its own read uses", () => {
-  const server = trendingSeedQuery("24h", "volume");
+  const server = trendingSeedQuery("24h", "marketCap");
   const client = hydrated({ trending: { query: server, page: page(Array.from({ length: 12 }, (_, index) => coin(index))) }, posts: null }, AT);
   // Desktop: its first Show more step, the whole page.
-  const desktop = client.getQueryData<HomeCoinsPage>(discoverQuery(trendingQuery("24h", "volume", shownRows("trending", 0)), true).queryKey);
+  const desktop = client.getQueryData<HomeCoinsPage>(discoverQuery(trendingQuery("24h", "marketCap", shownRows("trending", 0)), true).queryKey);
   assert.equal(desktop?.coins.length, 12);
   // Phone: its first ten rows, the total kept, no cursor past them.
-  const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+  const phoneKey = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
   const phone = client.getQueryData<HomeCoinsPage>(phoneKey);
   assert.deepEqual(phone?.coins.map((row) => row.coin_type), Array.from({ length: 10 }, (_, index) => `0x${index}::c::C`));
   assert.equal(phone?.total, 40);
   assert.equal(phone?.next_cursor, null);
   assert.equal(client.getQueryState(phoneKey)?.dataUpdatedAt, AT);
   // Another timeframe or order is not seeded.
-  assert.equal(client.getQueryData(discoverQuery(trendingQuery("1h", "volume", HOME_PAGE_DEFAULT), true).queryKey), undefined);
+  assert.equal(client.getQueryData(discoverQuery(trendingQuery("1h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey), undefined);
 });
 
 test("each tree drops test coins from its own rows, as its browser read does", () => {
@@ -114,8 +114,8 @@ function posts(id: string): SocialFeedPage {
 }
 
 test("a return to Home brings older Trending rows up to the newer server read, never back", async () => {
-  const query = trendingSeedQuery("24h", "volume");
-  const key = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+  const query = trendingSeedQuery("24h", "marketCap");
+  const key = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
   const { client, reads } = browser();
   const row = () => client.getQueryData<HomeCoinsPage>(key)?.coins[0]?.coin_type;
   fillSeeds(client, seedState({ trending: { query, page: page([coin(1)]) }, posts: null }, AT), "render");
@@ -176,9 +176,9 @@ test("a return to Home keeps a reader's loaded Posts pages and place", async () 
 
 test("a replayed page reads the lists on screen again once and drops the rest; a page just served does neither", async () => {
   const { client, reads } = browser();
-  const query = trendingSeedQuery("24h", "volume");
-  const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
-  const desktopKey = discoverQuery(trendingQuery("24h", "volume", shownRows("trending", 0)), true).queryKey;
+  const query = trendingSeedQuery("24h", "marketCap");
+  const phoneKey = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
+  const desktopKey = discoverQuery(trendingQuery("24h", "marketCap", shownRows("trending", 0)), true).queryKey;
   const seed = seedState({ trending: { query, page: page([coin(1)]) }, posts: posts("a") }, AT);
   fillSeeds(client, seed, "render");
   // A phone on Trending: its ten rows and Posts are on screen; the desktop's twelve are not.
@@ -218,10 +218,10 @@ test("a replayed seed stays on screen while it is read again, never empty, and t
 
 test("a replayed seed whose re-read fails shows the list's own error, not its old rows; the browser's own rows stay", async () => {
   const { client } = browser(true);
-  const phoneKey = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
+  const phoneKey = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
   // Posts held only the replayed seed; Trending held rows the browser read itself before the page.
   client.setQueryData(phoneKey, page([coin(9)]), { updatedAt: AT - 1_000 });
-  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: posts("old") }, AT);
+  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "marketCap"), page: page([coin(1)]) }, posts: posts("old") }, AT);
   fillSeeds(client, seed, "render");
   onScreen(client, phoneKey);
   onScreen(client, POSTS_KEY, true);
@@ -356,9 +356,9 @@ test("a list removed and built again by a new mount during the gap is never remo
 });
 
 const LATER = AT + SEED_REPLAY_MS + 1;
-const PREFS_TRENDING = { tab: "trending", trendingWindow: "24h", sort: "volume" } as const;
-const PHONE_TRENDING = discoverQuery(trendingQuery("24h", "volume", HOME_PAGE_DEFAULT), true).queryKey;
-const DESKTOP_TRENDING = discoverQuery(trendingQuery("24h", "volume", shownRows("trending", 0)), true).queryKey;
+const PREFS_TRENDING = { tab: "trending", trendingWindow: "24h", sort: "marketCap" } as const;
+const PHONE_TRENDING = discoverQuery(trendingQuery("24h", "marketCap", HOME_PAGE_DEFAULT), true).queryKey;
+const DESKTOP_TRENDING = discoverQuery(trendingQuery("24h", "marketCap", shownRows("trending", 0)), true).queryKey;
 const postsOnScreen = { shown: POSTS_KEY, hidden: null };
 const postsPages = (...ids: string[]) => ({ pages: ids.map((id) => ({ page: posts(id), answered: 0 })), pageParams: ids.map((_, i) => (i === 0 ? null : ids[i]!)) });
 
@@ -405,7 +405,7 @@ test("a seeded return whose list is also old is read exactly once, not once per 
 test("before the width is known both Trending trees observe; a phone return reads only the phone's list", async () => {
   // Seeded and replayed: the phone's key is read, the desktop's dropped.
   const seeded = browser();
-  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "volume"), page: page([coin(1)]) }, posts: null }, AT);
+  const seed = seedState({ trending: { query: trendingSeedQuery("24h", "marketCap"), page: page([coin(1)]) }, posts: null }, AT);
   fillSeeds(seeded.client, seed, "render");
   onScreen(seeded.client, PHONE_TRENDING);
   onScreen(seeded.client, DESKTOP_TRENDING);
