@@ -57,6 +57,7 @@
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
 .homeHeaderDesktop, .homeHeaderPhone { display: none; }
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
+.shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media (min-width: 761px) {
   .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
@@ -84,6 +85,7 @@
 }
 
 @supports not selector(:has(*)) {
+  .shell[data-home-header]:not([data-home-board]) :is([data-desktop-home], [data-phone-home]) { visibility: hidden; }
   .shell[data-home-board] > .homeHeaderFallback { display: none; }
   @media (min-width: 761px) {
     .shell[data-home-board] { display: block; }

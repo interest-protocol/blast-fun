@@ -78,29 +78,53 @@ function assertStable(frames: Frame[], settled: Frame, { signedInReload = false 
 
 for (const frame of ["desktop", "phone"] as const) {
   test(frame + ": Home keeps Launch visible while its streamed board is still hidden", async (t) => {
-    const { page } = await openHome(t, { frame });
+    const { page, context } = await openHome(t, { frame });
+    await context.addInitScript(() => {
+      const supported = CSS.supports.bind(CSS);
+      CSS.supports = (feature: string, value?: string) =>
+        value === undefined ? feature !== "selector(:has(*))" && supported(feature) : supported(feature, value);
+    });
+    await page.reload({ waitUntil: "load" });
+    await page.locator('[data-home-board="ready"]').waitFor({ state: "attached" });
     const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
     const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
-    const staged = await page.evaluate((selector) => {
+    const states = await page.evaluate(async (selector) => {
       const board = document.querySelector(selector);
-      if (!board) throw new Error("Missing Home board");
+      const launch = board?.querySelector("[data-header-launch]");
+      if (!board || !launch) throw new Error("Missing the Home board or its Launch control");
+      const sample = async (target: Element, placeholder: Node, stage: () => void) => {
+        stage();
+        try {
+          await new Promise<void>((resolve) => queueMicrotask(resolve));
+          const visible = (query: string) => Array.from(document.querySelectorAll(query))
+            .filter((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible");
+          const boxes = visible("[data-header-launch]").map((element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          });
+          return { boxes, accounts: visible("[data-header-account]").length, legacyReady: Boolean(document.querySelector('[data-home-board="ready"]')) };
+        } finally {
+          placeholder.parentNode?.replaceChild(target, placeholder);
+        }
+      };
       const payload = document.createElement("div");
       payload.hidden = true;
-      board.before(payload);
-      payload.append(board);
-      try {
-        return Array.from(document.querySelectorAll("[data-header-launch]"), (launch) => {
-          const { x, y, width, height } = launch.getBoundingClientRect();
-          return { x, y, width, height };
-        }).filter(({ width, height }) => width > 0 && height > 0);
-      } finally {
-        payload.replaceWith(board);
-      }
+      const hidden = await sample(board, payload, () => {
+        board.before(payload);
+        payload.append(board);
+      });
+      const placeholder = document.createComment("The rest of the board is still streaming");
+      const partial = await sample(launch, placeholder, () => launch.replaceWith(placeholder));
+      return { hidden, partial };
     }, boardSelector);
-    assert.equal(staged.length, 1, "the reserved Launch is visible until the board is shown");
-    assertBox(staged[0], settled, "Launch while Home streams");
+    for (const [phase, state] of Object.entries(states)) {
+      assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
+      assert.equal(state.accounts, 1, "only one account group is visible");
+      assert.equal(state.boxes.length, 1, "only one Launch is visible");
+      assertBox(state.boxes[0], settled, "Launch while Home streams (" + phase + ")");
+    }
   });
 }
 
