@@ -1280,7 +1280,7 @@ test("rows sharing a symbol name their venue and contract so the markets read ap
     try {
       const row = document.querySelector<HTMLElement>("[data-workspace-row]")!;
       assert.doesNotMatch(row.textContent ?? "", /0x[0-9a-f]{4}…/, "no contract on a unique symbol");
-      assert.match(row.textContent ?? "", /\$1\.2K\+ vol.*24h volume: \$1\.2K \(partial, tracked trades\)/);
+      assert.match(row.textContent ?? "", /\$1\.2K vol.*24h volume: \$1\.2K \(tracked trades\)/);
       assert.equal(row.querySelector('button[aria-label*="Volume by activity"]'), null);
     } finally { await single.dispose(); }
   } finally {

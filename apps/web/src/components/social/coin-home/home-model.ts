@@ -185,9 +185,9 @@ export function hintTrade(hint: FreshnessHint): HomeCueTrade | null {
 }
 
 /**
- * The indexer's dollar value of an amount, when it priced every row: `$370`;
- * `$370+` when some rows were unpriced (a lower bound, said so); null when
- * none was priced. Never a figure for a sum that was not priced.
+ * The indexer's dollar value of an amount: `$370`. When some rows were unpriced it is the priced
+ * part, rounded down so it never claims more than was priced; null when none was priced. Never a
+ * figure for a sum that was not priced.
  */
 export function usdText(amount: HomeAmount): string | null {
   if (amount.usd === null) return null;
@@ -196,11 +196,11 @@ export function usdText(amount: HomeAmount): string | null {
 }
 
 /**
- * The lower bound `value`, written as `floored` (rounded down, so the `+` never claims more than was priced) and marked
- * `+`; null under a cent, zero included, which says nothing.
+ * The priced part `value` of a partial sum, written as `floored` (rounded down, so it never claims more than was
+ * priced); null under a cent, zero included, which says nothing. Traders read a `+` suffix as noise, so none is shown.
  */
 function atLeast(value: number, floored: string): string | null {
-  return value < 0.01 ? null : `${floored}+`;
+  return value < 0.01 ? null : floored;
 }
 
 /** The amounts of a side, every asset named, joined: `100 SUI`, or `100 SUI + $20`. */
@@ -331,13 +331,11 @@ export function compactUsdText(usd: string): string {
 
 export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"]): string {
   if (text === null) return `${window} volume unavailable`;
-  const partial = text.endsWith("+");
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
-  const detail = [partial ? "partial" : null, coverage].filter(Boolean).join(", ");
-  return `${window} volume: ${partial ? text.slice(0, -1) : text}${detail ? ` (${detail})` : ""}`;
+  return `${window} volume: ${text}${coverage ? ` (${coverage})` : ""}`;
 }
 
-/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `$370+` on a partial sum. */
+/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, the priced part rounded down on a partial sum. */
 export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
   if (volume.usd_complete) return compactUsdText(volume.usd);
   const value = Number(volume.usd);

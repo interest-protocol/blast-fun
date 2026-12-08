@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { Delta } from "../../../kit/Delta.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
-import { NoFigure } from "../../../kit/Figures.tsx";
+import { NO_FIGURE } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
@@ -128,17 +128,17 @@ function TrendingRow({ row, rank, liquidity, holders, onQuickBuy, timeframe }: R
     <div className="tr-r" data-tr={coin.symbol} role="row">
       <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
-      <Figure note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} say={row.price?.say} text={row.price?.text} />
-      <ChangeCell change={row.c1} className="tr-n" window="this window" />
-      <ChangeCell change={row.c2} className="tr-n tr-c2" window="the other window" />
+      <Figure say={row.price?.say} text={row.price?.text} />
+      <ChangeCell change={row.c1} className="tr-n" />
+      <ChangeCell change={row.c2} className="tr-n tr-c2" />
       <span className="tr-sp" role="cell">
         {hasSpark(coin.spark) ? <Sparkline form="table-s" values={coin.spark} /> : null}
         <span className="vh">{row.chartSay}</span>
       </span>
-      <Figure key={`volume-${timeframe}`} className="tr-vol" note={row.volumeLabel ?? "Volume unavailable"} say={row.volumeLabel} text={row.volume}>
+      <Figure key={`volume-${timeframe}`} className="tr-vol" say={row.volumeLabel} text={row.volume}>
         {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
       </Figure>
-      <Figure className="tr-cap" note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} text={coin.marketCap} />
+      <Figure className="tr-cap" text={coin.marketCap} />
       {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className="tr-n tr-liq" role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : null}
       </span> : null}
@@ -197,7 +197,7 @@ function HoldersCell({ change, count, text }: Readonly<{ change?: RecentHolderCh
   const label = count == null ? undefined : holdersLabel(count);
   return (
     <span className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
-      {text === null ? <NoFigure note="Holder count unavailable" /> : <>
+      {text === null ? null : <>
         <span className={styles.holderTotal}>
           <HolderIcon />
           <span aria-hidden={label ? "true" : undefined}><LiveRollText text={text} /></span>
@@ -210,26 +210,28 @@ function HoldersCell({ change, count, text }: Readonly<{ change?: RecentHolderCh
 }
 
 function TradesCell({ trades }: Readonly<{ trades: DesktopTrendingRow["trades"] }>) {
-  if (!trades) return <span className="tr-n tr-tx" role="cell"><NoFigure note="No separate trade count in this window" /></span>;
+  // Show nothing for nothing: a missing count leaves the cell empty, never a dash.
+  if (!trades) return <span className="tr-n tr-tx" role="cell" />;
   return <span className="tr-n tr-tx" role="cell">
     <span title={trades.say}><span aria-hidden="true"><LiveRollText text={trades.text} /></span><span className="vh">{trades.say}</span></span>
     {trades.buyPct === null ? null : <span aria-hidden="true" className="tr-bs"><i className={styles.buys} data-buys={Math.round(Math.min(Math.max(trades.buyPct, 0), 100))} /></span>}
   </span>;
 }
 
-/** The move over one window, or the dash (or "New") with its reason when there is none to show. */
-function ChangeCell({ change, className, window }: Readonly<{ change: TrendingChange | null; className: string; window: string }>) {
+/** The move over one window, "New" for a coin younger than it, or an empty cell when there is no move to show. */
+function ChangeCell({ change, className }: Readonly<{ change: TrendingChange | null; className: string }>) {
+  const shown = change === null || change.text === NO_FIGURE ? null : change;
   return (
     <span className={className} role="cell">
-      {change === null ? <NoFigure note={`No move read over ${window} yet`} />
-        : change.note ? <NoFigure note={change.note} text={change.text} />
-          : <Delta dir={change.dir} label={change.say} text={change.text} />}
+      {shown === null ? null
+        : shown.note ? <span title={shown.note}>{shown.text}</span>
+          : <Delta dir={shown.dir} label={shown.say} text={shown.text} />}
     </span>
   );
 }
 
 /** A live figure cell: the digits that moved roll; the plain figure is what is spoken. */
-function Figure({ text, say, className, note, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note: string; children?: ReactNode }>): ReactNode {
+function Figure({ text, say, className, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; children?: ReactNode }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">
       {text ? (
@@ -237,7 +239,7 @@ function Figure({ text, say, className, note, children }: Readonly<{ text: strin
           <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
           <span className="vh">{say ?? text}</span>
         </>
-      ) : <NoFigure note={note} />}
+      ) : null}
       {children}
     </span>
   );

@@ -197,21 +197,17 @@ function HolderTable({ coin }: Readonly<{ coin: HomeCoin }>) {
   );
 }
 
-function partial(text: string): ReactNode {
-  return <>{text}{text.endsWith("+") && <span className="sr-only"> partial total</span>}</>;
-}
-
 /**
  * The day's volume by Home's rule (`dayVolumeText`): the stream's `volume_24h` once it sends one, else the read's
  * curve trades plus DEX swaps. A read without that sum falls back to the pool's own volume.
  */
 function volumeFigure(coin: HomeCoin | null, live: LiveCoinStats | null, volume: readonly HomeAmount[] | null, loading: boolean): ReactNode {
   const shared = dayVolumeText(coin, live);
-  if (shared !== null) return partial(shared);
+  if (shared !== null) return shared;
   if (!coin) return loading ? <SkeletonText>0000</SkeletonText> : null;
   if (!volume) return null;
   const dollars = volumeText({ bought: volume, sold: [], committed: [] });
-  if (dollars !== null) return partial(dollars);
+  if (dollars !== null) return dollars;
   const named = volume.filter((amount) => amount.quote_symbol !== null && amount.quote_decimals !== null);
   return named.length ? named.map((amount) => (
     <i className={cx("sale-volume-amount")} key={amount.quote_type}>{amountShort(amount)}</i>

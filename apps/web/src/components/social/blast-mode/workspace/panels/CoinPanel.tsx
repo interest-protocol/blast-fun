@@ -778,7 +778,7 @@ function VolumeFact({ coin, facts, waiting, hidden }: FactProps & Readonly<{ fac
   const summaryVolume = facts?.volume24hUsd ?? null;
   const volume = summaryVolume === null ? poolVolumeText(coin) : compactUsdText(summaryVolume);
   return <MarketFact label="24h volume" loading={volume === null && waiting} hidden={hidden && volume !== null}>
-    {volume === null ? <MissingFigure /> : <>{volume}{volume.endsWith("+") && <span className="sr"> partial total</span>}</>}
+    {volume === null ? <MissingFigure /> : volume}
   </MarketFact>;
 }
 
