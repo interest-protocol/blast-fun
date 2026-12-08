@@ -71,6 +71,33 @@ test("phone: Trending keeps the chart below both market explanations on a narrow
 });
 
 /** The coin link's accessible name includes the figures, including on phone rows labeled by siblings. */
+type SeenPop = Readonly<{ row: string | null; animation: string }>;
+type PopLog = { __pops: SeenPop[] };
+
+/** Records each trade pop as it is added, with its row and animation, because a pop is gone after 1 s:
+    a wait-then-read from the test can miss it on a busy machine. Rows are named with `nameRow` first. */
+async function watchPops(page: Page) {
+  await page.evaluate(() => {
+    const log = window as unknown as PopLog;
+    log.__pops = [];
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        for (const pop of [node, ...node.querySelectorAll(".hm-pop")].filter((element) => element.matches(".hm-pop"))) {
+          log.__pops.push({ row: pop.closest("[data-e2e-row]")?.getAttribute("data-e2e-row") ?? null, animation: getComputedStyle(pop).animationName });
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+const nameRow = (row: Locator, name: string) => row.evaluate((element, value) => element.setAttribute("data-e2e-row", value), name);
+const seenPops = (page: Page) => page.evaluate(() => (window as unknown as PopLog).__pops);
+const popOn = async (page: Page, row: string) => {
+  await page.waitForFunction((name) => (window as unknown as PopLog).__pops.some((pop) => pop.row === name), row);
+  return (await seenPops(page)).filter((pop) => pop.row === row);
+};
+
 async function rowText(row: Locator): Promise<string> {
   const link = row.locator("a[href^='/coin/']").first();
   return (await link.ariaSnapshot()).split("\n")[0] ?? "";
@@ -591,16 +618,18 @@ for (const frame of FRAMES) {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
     await home.live();
-    const pops = home.page.locator(".hm-pop");
+    await nameRow(home.row("MOON"), "MOON");
+    await nameRow(home.row("HALO"), "HALO");
+    await watchPops(home.page);
 
     await stub.tick({ symbol: "MOON", capPct: 5 });
     await home.page.waitForTimeout(800);
-    assert.equal(await pops.count(), 0, "a price frame alone pops nothing");
+    assert.deepEqual(await seenPops(home.page), [], "a price frame alone pops nothing");
 
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
-    await home.row("MOON").locator(".hm-pop").waitFor();
-    assert.equal(await pops.count(), 1, "one trade, one pop, on its own row");
-    assert.notEqual(await home.row("MOON").locator(".hm-pop").evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm");
+    const [moonPop] = await popOn(home.page, "MOON");
+    assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
+    assert.notEqual(moonPop?.animation, "hm-pop-rm");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
@@ -612,9 +641,8 @@ for (const frame of FRAMES) {
 
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
-    const still = home.row("HALO").locator(".hm-pop");
-    await still.waitFor();
-    assert.equal(await still.evaluate((e) => getComputedStyle(e).animationName), "hm-pop-rm", "reduced motion: the pop fades in place");
+    const [haloPop] = await popOn(home.page, "HALO");
+    assert.equal(haloPop?.animation, "hm-pop-rm", "reduced motion: the pop fades in place");
     const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
