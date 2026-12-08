@@ -1144,6 +1144,94 @@
         "hot": {
           "description": "The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot.",
           "type": "boolean"
+        },
+        "creator": {
+          "description": "Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-f]{64}$"
+                },
+                "callsign": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  ]
+                },
+                "x_handle": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_]{1,15}$"
+                    }
+                  ]
+                },
+                "avatar_url": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^https:\\/\\/\\S{1,2040}$"
+                    }
+                  ]
+                },
+                "x_followers": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  ]
+                },
+                "launches": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "graduated": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "address",
+                "callsign",
+                "x_handle",
+                "avatar_url",
+                "x_followers",
+                "launches",
+                "graduated"
+              ]
+            }
+          ]
+        },
+        "pro_traders": {
+          "description": "Holders among the public leaderboard's top 1,000 traders in profit, from its daily set. Absent when the set is not loaded yet or on older servers.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
