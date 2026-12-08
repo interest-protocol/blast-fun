@@ -136,7 +136,9 @@ const coinStatsFlowSchema = z.object({
 const coinStatsHealthSchema = z.object({
   holders: count, top10_bps: bpsShare.nullable(), dev_bps: bpsShare.nullable(), dev_sold: z.boolean().nullable(), sniper_bps: bpsShare.nullable(),
   /** blast-infra#323: one-hop insiders, sniper-fed wallets, and curve fees paid in quote atoms. */
-  insider_bps: bpsShare.nullable(), bundled_bps: bpsShare.nullable(), fees_quote: decimal,
+  // Each newer field drops alone when it does not parse, so it can never cost the block its older fields.
+  insider_bps: bpsShare.nullable().optional().catch(undefined), bundled_bps: bpsShare.nullable().optional().catch(undefined),
+  fees_quote: decimal.optional().catch(undefined),
   reserves: z.array(z.object({ label: z.enum(["curve", "pool", "vault"]), bps: bpsShare })).max(8).nullable(),
 }).partial().nullable();
 /**

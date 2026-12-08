@@ -5,6 +5,7 @@ import {
   EMPTY_HOME_LANE, HOME_LANE_MAX_FRAME_BYTES, advanceHomeLaneStat, applyHomeLaneFrame, encodeHomeLaneFrames, encodeHomeLaneVariants, homeLaneFrameSchema, homeLaneRows,
   homeLaneLaunchId, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
+import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
 
 const decoder = new TextDecoder();
 const parse = (bytes: Uint8Array): HomeLaneFrame => {
@@ -242,4 +243,13 @@ test("lane schemas ignore fields they do not know, so the feed can add one witho
   const parsed = homeLaneFrameSchema.parse({ ...wire, later: 1, stat: [{ ...wire.stat[0], later: true }] });
   assert.equal(parsed.stat?.[0]?.k, stat(0).k);
   assert.ok(!("later" in parsed) && !("later" in parsed.stat![0]!), "unknown fields are dropped, not kept");
+});
+
+test("a bad newer health field drops alone and keeps the block's older fields", () => {
+  const parsed = coinStatsFrameSchema.parse({
+    ...frameOf(), cursor: "1:0:0:0", lifecycle: null, price: null, market_cap: null, quote_usd: null, holders: 7, progress_bps: null, liquidity_quote: null,
+    health: { holders: 7, top10_bps: "1800", dev_bps: "500", dev_sold: false, sniper_bps: "300", insider_bps: "not bps", bundled_bps: "20000", fees_quote: "x" },
+  });
+  const lane = homeLaneStatOf(parsed);
+  assert.deepEqual([lane.t10, lane.sn, lane.dw, lane.ib, lane.bb, lane.fe], [1_800, 300, [500, false], undefined, undefined, undefined]);
 });
