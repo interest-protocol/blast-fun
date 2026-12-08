@@ -11,6 +11,16 @@ at `/dev/ui` (local runs and dev.blast.fun only; production answers 404).
 
 ## Layer 2: components
 
+### AccountMenu
+
+[AccountMenu.tsx](AccountMenu.tsx) · examples [AccountMenu.example.tsx](AccountMenu.example.tsx) · `/dev/ui#AccountMenu`
+
+The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle · View profile` and a chevron, to their profile), Invites, Settings ("Notifications, privacy, wallets"; it left the rail and the tab bar), Appearance (cycles System → Light → Dark and stays open, as the gate's does), and Log out.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
+
 ### AvatarBall
 
 [kit/AvatarBall.tsx](kit/AvatarBall.tsx) · examples [kit/AvatarBall.example.tsx](kit/AvatarBall.example.tsx) · `/dev/ui#kit/AvatarBall`

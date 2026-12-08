@@ -37,7 +37,9 @@ export type { BlastMenuPlacement } from "./menu-placement.ts";
  *   (`highlightItemOnHover={false}`: hovering does not move focus).
  * - No typeahead: the gate's menus answer only the arrows and Escape.
  * - It is not modal: the page scrolls and takes presses while it is open, and
- *   a press outside closes it and still lands.
+ *   a press outside closes it and still lands. A phone's docked menu is the
+ *   exception: it sits over a scrim (`Menu.Backdrop`), so a press outside only
+ *   closes it, as a sheet's scrim does.
  * - Motion is `menu-motion.ts`: grows from its trigger on desktop and for
  *   anchored menus; sheets rise from the bottom on phones. Reduced motion
  *   fades in place. A menu still
@@ -205,6 +207,8 @@ export function BlastMenu<Payload>({
           <>
             {trigger}
             <Menu.Portal container={container}>
+              {/* A docked phone menu is a sheet: it dims the page behind it as the other sheets do (hidden beside its trigger and on wider screens). */}
+              {anchored ? null : <Menu.Backdrop className={menuStyles.backdrop} />}
               <Menu.Positioner
                 align={at.align}
                 alignOffset={at.alignOffset ?? 0}

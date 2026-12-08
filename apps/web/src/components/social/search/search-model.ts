@@ -99,6 +99,9 @@ const usdNumber = (value: string | null | undefined): number | null => {
   return Number.isFinite(number) && number > 0 ? number : null;
 };
 
+/** A move that would read `+0%` (under half a hundredth of a percent) says nothing, so the row leaves it out. */
+const shownMove = (pct: number | null): number | null => (pct === null || Math.abs(pct) < 0.005 ? null : pct);
+
 /**
  * The listed coins with their figures: the price is the coins route's (at
  * most 120 s old), else the prices read's; the move is R3-20's
@@ -116,7 +119,7 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
       iconUrl: coin.iconUrl,
       presaleId: coin.presaleId,
       price: usdNumber(coin.usdPrice) ?? usdNumber(read?.price_usd),
-      changePct: bpsToPct(read?.change_24h_bps ?? null),
+      changePct: shownMove(bpsToPct(read?.change_24h_bps ?? null)),
       ...(coin.launchId && { launchId: coin.launchId }),
       ...(coin.verifiedTeam && { verifiedTeam: true }),
     };
@@ -156,7 +159,10 @@ export function searchGroups(
   if (!answer) return groups;
   // Coin results already link to their presale and can show its market figures.
   const coinPresaleIds = new Set(coins.map((coin) => coin.presaleId));
-  const presales = answer.presales.filter((presale) => !coinPresaleIds.has(presale.presale_id));
+  // With nothing typed the list suggests what can still be bought, so a cancelled sale is left out;
+  // a typed term still finds it (its contributors look it up to get their refund).
+  const typed = raw.trim() !== "";
+  const presales = answer.presales.filter((presale) => !coinPresaleIds.has(presale.presale_id) && (typed || presale.phase !== "cancelled"));
   if (presales.length) {
     groups.push({
       id: "presales",
