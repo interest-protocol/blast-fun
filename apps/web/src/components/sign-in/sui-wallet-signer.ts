@@ -132,6 +132,11 @@ export async function forgetWalletConnection(): Promise<void> {
   await kit.disconnectWallet();
 }
 
+/** Our own words for a wallet that cannot sign for the address here; safe to show as is (a wallet's own errors are not). */
+export class WalletAccountError extends Error {
+  override name = "WalletAccountError";
+}
+
 /** Signing uses the session's wallet and authorized address, independently of its selected account. */
 export async function suiSigningAccount(address: string) {
   const kit = socialDAppKit();
@@ -147,7 +152,7 @@ export async function suiSigningAccount(address: string) {
   if (connection.isConnected && authorized) return authorized;
 
   const wallet = kit.stores.$wallets.get().find(matchesWallet);
-  if (!wallet) throw new Error(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
+  if (!wallet) throw new WalletAccountError(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
   // answer with no accounts would clear its selected account.
@@ -156,7 +161,7 @@ export async function suiSigningAccount(address: string) {
   if (restored) return restored;
   const { accounts } = await kit.connectWallet({ wallet });
   const account = accounts.find(matches);
-  if (!account) throw new Error(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
+  if (!account) throw new WalletAccountError(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
   return account;
 }
 

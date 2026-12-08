@@ -150,7 +150,10 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
             throw new SocialRouteError("origin_invalid");
           }
           // A wallet session cannot open another wallet: unlinking it must end every session it led to.
-          if (context.caller!.kind !== "privy") throw new SocialRouteError("invalid_request");
+          if (context.caller!.kind !== "privy") {
+            recordMetric("social.wallet_sign_in", { step: "switch", outcome: "wallet_caller" });
+            throw new SocialRouteError("invalid_request");
+          }
           const body = await readSocialJsonWithSchema(context.request, socialWalletSwitchRequestSchema);
           const address = addressOf(body.address);
           const accountId = context.account!.account_id;
@@ -161,7 +164,10 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
             const kind = await listedWalletKind(social, address, accountId);
             const owners = await holders(social, address, accountId);
             // An embedded wallet has no browser wallet to sign its trades; an address another account also holds resolves to neither.
-            if (kind === null || kind === "embedded" || owners.taken) throw new SocialRouteError("wallet_unlink_changed");
+            if (kind === null || kind === "embedded" || owners.taken) {
+              recordMetric("social.wallet_sign_in", { step: "switch", outcome: "not_linked" });
+              throw new SocialRouteError("wallet_unlink_changed");
+            }
             return createWalletSession(social, { token, address, challengeId: randomUUID(), now: new Date() });
           }, { label: "social.wallet_switch" });
           recordMetric("social.wallet_sign_in", { step: "switch", outcome: "created" });
