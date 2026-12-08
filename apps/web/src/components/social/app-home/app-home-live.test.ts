@@ -261,7 +261,7 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(row.market_cap_usd, "5.00");
   assert.equal(row.volume_usd, "7.00");
   assert.equal(row.known_deployer, false);
-  assert.equal(row.hot, undefined, "the lane carries no `hot`: a lane-only coin wears no flame until the read decides");
+  assert.equal(row.hot, undefined, "a lane coin without a flame wears none until the read decides");
   assert.equal(row.last_trade_ms, null);
   const known = laneRowOf(laneCoin(4, 0, { kd: 1, s: stat({ k: 0, a: NOW - 5 }) }), "1h")!;
   assert.equal(known.known_deployer, true, "the read's known deployer rides the lane, so the filter keeps it");
