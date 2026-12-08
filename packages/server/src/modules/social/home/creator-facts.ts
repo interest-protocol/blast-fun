@@ -27,15 +27,16 @@ const X_IDS_SQL = `SELECT a.account_id::text AS account_id,
   FROM social_accounts a LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
   WHERE a.account_id = ANY($1::uuid[]) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL`;
 
-/** At most this many of a creator's launches are counted (ours: a bound on one wallet's work). */
+/** At most this many of a creator's launches before a coin are counted (ours: a bound on one wallet's work per coin). */
 export const CREATOR_LAUNCHES_SCAN = 1_000;
 
 /**
  * Each requested coin's creator wallet, that wallet's launches before this
  * coin (graduated = its curve pool `migrated`), and the public member the
  * wallet names. One round for the page:
- * - creators from `coins` by key; each distinct creator's launches read once
- *   from the `coins_creator` index, newest `CREATOR_LAUNCHES_SCAN` of them;
+ * - creators from `coins` by key; for each coin, its creator's launches
+ *   before it from the `coins_creator` index, at most `CREATOR_LAUNCHES_SCAN`
+ *   (the newest before the coin, so later launches never crowd them out);
  * - the name follows the naming rule (`read-model/naming.ts`): the wallet is
  *   named only if its member was public and sharing, and the wallet linked,
  *   by the coin's launch (`named_from_ms <= created_at_ms`), as feeds name it.
@@ -49,29 +50,24 @@ const CREATORS_SQL = `SELECT creators.* FROM (
     SELECT c.coin_type, c.creator, c.created_at_ms FROM chain_read_v1.coins c
     WHERE c.coin_type = ANY($1::text[]) AND c.creator IS NOT NULL
   ),
-  launched AS MATERIALIZED (
-    SELECT k.creator, mine.created_at_ms, mine.graduated
-    FROM (SELECT DISTINCT r.creator FROM requested r) k
-    CROSS JOIN LATERAL (
-      SELECT o.created_at_ms, (p.lifecycle = 'migrated') AS graduated
-      FROM chain_read_v1.coins o JOIN chain_read_v1.pools p ON p.pool_key = o.pool_key
-      WHERE o.creator = k.creator
-      ORDER BY o.created_at_ms DESC LIMIT ${CREATOR_LAUNCHES_SCAN}
-    ) mine
-  ),
   named AS MATERIALIZED (
     SELECT n.address, n.account_id, n.named_from_ms
     FROM (${namedWalletsOfSql("ARRAY(SELECT DISTINCT r.creator FROM requested r)")}) n
   )
-  SELECT r.coin_type, r.creator,
-         count(l.created_at_ms)::int AS launches,
-         count(l.created_at_ms) FILTER (WHERE l.graduated)::int AS graduated,
+  SELECT r.coin_type, r.creator, h.launches, h.graduated,
          n.account_id, i.callsign, i.x_handle, i.avatar_url
   FROM requested r
-  LEFT JOIN launched l ON l.creator = r.creator AND l.created_at_ms < r.created_at_ms
+  CROSS JOIN LATERAL (
+    SELECT count(*)::int AS launches, count(*) FILTER (WHERE mine.graduated)::int AS graduated
+    FROM (
+      SELECT (p.lifecycle = 'migrated') AS graduated
+      FROM chain_read_v1.coins o JOIN chain_read_v1.pools p ON p.pool_key = o.pool_key
+      WHERE o.creator = r.creator AND o.created_at_ms < r.created_at_ms
+      ORDER BY o.created_at_ms DESC LIMIT ${CREATOR_LAUNCHES_SCAN}
+    ) mine
+  ) h
   LEFT JOIN named n ON n.address = r.creator AND n.named_from_ms <= r.created_at_ms
   LEFT JOIN social_account_identities i ON i.account_id = n.account_id
-  GROUP BY r.coin_type, r.creator, n.account_id, i.callsign, i.x_handle, i.avatar_url
 ) AS creators`;
 assertChainReadThroughViews(CREATORS_SQL);
 

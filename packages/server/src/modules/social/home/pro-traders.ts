@@ -43,6 +43,8 @@ type ProState = {
   store: ProSetStore;
   /** The last set read or written, and when this process last asked the store. */
   held: ProSet | null;
+  /** False while the held set was taken here and its write to the store has not landed. */
+  published: boolean;
   checkedMs: number;
   /** The held set's public wallets (address → account), read again at most every `PRO_SET_RECHECK_MS`. */
   wallets?: Readonly<{ takenMs: number; readMs: number; value: Promise<ReadonlyMap<string, string>> }>;
@@ -69,7 +71,7 @@ function redisStore(): ProSetStore {
 const state = () => processSingleton<ProState>("social.home.pro-traders", () => {
   let store: ProSetStore = null;
   try { store = redisStore(); } catch { store = null; }
-  return { store, held: null, checkedMs: 0 };
+  return { store, held: null, published: true, checkedMs: 0 };
 });
 
 /** For tests: start over with `store` (null: this process only). */
@@ -77,6 +79,7 @@ export function resetProTraders(store: ProSetStore = null): void {
   const held = state();
   held.store = store;
   held.held = null;
+  held.published = true;
   held.checkedMs = 0;
   held.wallets = undefined;
 }
@@ -92,7 +95,7 @@ async function currentSet(nowMs: number, fresh = false): Promise<ProSet | null> 
     held.checkedMs = nowMs;
     // A store outage keeps this process on its own set rather than losing it.
     const shared = await held.store.get().catch(() => null);
-    if (shared) held.held = shared;
+    if (shared) { held.held = shared; held.published = true; }
   }
   return held.held && nowMs - held.held.takenMs < PRO_SET_MAX_AGE_MS ? held.held : null;
 }
@@ -106,13 +109,19 @@ export async function noteLeaderboard(profitableAccountIds: readonly string[], n
   try {
     // Read the store first, so a fresh process never overwrites a fresh shared set.
     const current = await currentSet(nowMs, true);
-    if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) return;
+    const held = state();
+    if (current && nowMs - current.takenMs < PRO_SET_FRESH_MS) {
+      // The store had no set (it was down when this one was taken): publish it now.
+      if (!held.published && held.store) { await held.store.put(current); held.published = true; }
+      return;
+    }
     const accountIds = profitableAccountIds.slice(0, PRO_TRADERS);
     if (accountIds.length === 0) return;
     const set: ProSet = { takenMs: nowMs, accountIds };
-    const held = state();
     held.held = set;
+    held.published = false;
     await held.store?.put(set);
+    held.published = true;
     observeMetric("social.home.pro_traders", { outcome: "taken", accounts: accountIds.length });
   } catch (error) {
     observeMetric("social.home.pro_traders", { outcome: "unavailable", error: errorLabel(error) });

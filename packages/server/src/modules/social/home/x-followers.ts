@@ -54,11 +54,17 @@ export function createXFollowerCache(options: Readonly<{
   let day = "";
   let spent = 0;
 
-  /** One request for `ids`; false when it failed (the caller then pauses). */
-  async function send(ids: readonly string[]): Promise<boolean> {
+  /**
+   * One request for `ids`: "ok"; "refused" when X answered with an error
+   * (nothing billed); "unknown" when the call broke after it may have reached
+   * X (a timeout, a broken body), which keeps its ids counted against the day.
+   */
+  async function send(ids: readonly string[]): Promise<"ok" | "refused" | "unknown"> {
+    let answered = false;
     try {
       const url = `${X_USERS_URL}?ids=${ids.join(",")}&user.fields=public_metrics`;
       const response = await fetcher(url, { headers: { authorization: `Bearer ${options.token}` }, signal: AbortSignal.timeout(5_000) });
+      answered = !response.ok;
       if (!response.ok) throw new Error(`x_users_${response.status}`);
       const body = await response.json() as { data?: readonly { id?: unknown; public_metrics?: { followers_count?: unknown } }[] };
       const readMs = now();
@@ -70,10 +76,10 @@ export function createXFollowerCache(options: Readonly<{
         }
       }
       observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length });
-      return true;
+      return "ok";
     } catch (error) {
       observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error) });
-      return false;
+      return answered ? "refused" : "unknown";
     }
   }
 
@@ -83,6 +89,13 @@ export function createXFollowerCache(options: Readonly<{
       const entry = entries.get(id);
       if (entry && now() - entry.readMs < X_FOLLOWERS_FRESH_MS) queued.delete(id);
     }
+  }
+
+  /** Queue a failed batch again behind the pause. X bills nothing for a call it refused, so those ids do not count against the day. */
+  function failed(ids: readonly string[], outcome: "refused" | "unknown"): void {
+    if (outcome === "refused") spent -= ids.length;
+    for (const id of ids) queued.add(id);
+    retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
   }
 
   async function refresh(): Promise<void> {
@@ -96,13 +109,8 @@ export function createXFollowerCache(options: Readonly<{
       if (ids.length === 0) return;
       for (const id of ids) queued.delete(id);
       spent += ids.length;
-      if (!(await send(ids))) {
-        // X bills nothing for a failed call, so it does not count against the day; the pause is the brake.
-        spent -= ids.length;
-        for (const id of ids) queued.add(id);
-        retryAfterMs = now() + X_FOLLOWERS_RETRY_MS;
-        return;
-      }
+      const outcome = await send(ids);
+      if (outcome !== "ok") return failed(ids, outcome);
     }
   }
 

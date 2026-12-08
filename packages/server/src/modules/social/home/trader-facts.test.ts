@@ -87,6 +87,15 @@ test("X followers: readers never wait, one batched request, daily refresh, a spe
   release();
   await once.settled();
   assert.deepEqual(sent, ["7"]);
+  // A call that breaks after it may have reached X (a timeout) keeps its ids counted against the day.
+  let broken = 0;
+  const unsure = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 1, now: () => nowMs, fetch: async () => { broken += 1; throw new Error("timeout"); } });
+  unsure.read(["8"]);
+  await unsure.settled();
+  nowMs += X_FOLLOWERS_RETRY_MS;
+  unsure.read(["8"]);
+  await unsure.settled();
+  assert.equal(broken, 1, "the day's one lookup stays spent after an unsure failure");
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 
@@ -128,5 +137,18 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   assert.deepEqual(shared!.accountIds, [acct(2)]);
   resetProTraders(store);
   assert.equal(await readProTraders(db, ["A"], PRO_SET_FRESH_MS + PRO_SET_RECHECK_MS + PRO_SET_MAX_AGE_MS), null);
+
+  // A set taken while the store was down is published on the next serve once it is back.
+  let down = true;
+  let stored: ProSet | null = null;
+  const flaky = { get: async () => { if (down) throw new Error("down"); return stored; },
+    put: async (set: ProSet) => { if (down) throw new Error("down"); stored = set; } };
+  resetProTraders(flaky);
+  await noteLeaderboard([acct(3)], 0);
+  assert.equal(stored, null);
+  assert.ok(await readProTraders(db, ["A"], 1), "the process keeps its own set during the outage");
+  down = false;
+  await noteLeaderboard([acct(4)], 2);
+  assert.deepEqual(stored!.accountIds, [acct(3)], "the unpublished fresh set is published, not replaced");
   resetProTraders();
 });
