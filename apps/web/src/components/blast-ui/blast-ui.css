@@ -185,8 +185,8 @@
 
 /* Bars over a scrolling list (the phone tab bars) keep the thick fill and edge with the thin 24px blur (2026-12-08). */
 [data-blast-ui] .k-glass-thick.glass-bar {
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(1.5rem) saturate(180%);
+  backdrop-filter: blur(1.5rem) saturate(180%);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-blast-ui] .k-glass-thick.glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
