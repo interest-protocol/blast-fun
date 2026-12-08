@@ -95,7 +95,9 @@ export function SocialViewerProvider({
  * (`["blast","me",…]`) is dropped, so nothing one viewer read shows for
  * another. A visitor never reads any, and a callsign arriving for the same
  * session (null, then known) is the same viewer. A layout effect, so it runs
- * before the new viewer's reads subscribe.
+ * before the new viewer's reads subscribe, but after a child's layout effect:
+ * a read a child starts in its own layout effect in the same commit is
+ * cancelled here, and must read again (`readWalletOnce`).
  */
 function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionIdentity?: string): () => () => boolean {
   const client = useAppQueryClient();
