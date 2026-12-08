@@ -16,10 +16,9 @@ const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
 const { NEW_GRID } = await import("./desktop/example-coins.ts");
 
 /**
- * No money cell is ever left blank. A blank reads as zero, and on a launchpad "nobody has traded
- * this" and "it did not move" are different facts that must not look the same — nor may either be
- * confused with a coin too young to have a 24-hour figure at all, which is not an absence but a
- * wait. Each missing figure draws the dash with its reason, or the word its reason has.
+ * A Home list row shows only what it knows (Jose, 2026-12-08): a figure nobody knows yet is left
+ * out rather than drawn as a dash or a word in a number column, and the row's link still names
+ * every figure it has. Cards and the desktop Trending table keep their own reasons below.
  */
 async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
   const container = document.createElement("div");
@@ -31,6 +30,7 @@ async function row(coin: Parameters<typeof DesktopCoinRow>[0]["coin"]) {
     text: (end.textContent ?? "").replace(/\s+/g, " ").trim(),
     notes: [...end.querySelectorAll("[title]")].map((node) => node.getAttribute("title")),
     cells: end.childElementCount,
+    label: container.querySelector("[aria-label]")?.getAttribute("aria-label") ?? "",
   };
   await act(async () => root.unmount());
   container.remove();
@@ -119,20 +119,51 @@ test("a removed rank keeps its slot while another coin's Quick Buy is under the 
   assert.equal(slot!.isConnected, false);
 });
 
-test("a coin with no figures still fills every money cell, and says why each is missing", async () => {
-  const full = await row(priced);
+test("a list row shows nothing for a figure nobody knows: no dash, no New, no price", async () => {
+  // Jose's Home audit, 2026-12-08: a dash or "New" in a number column reads as a broken board, and a
+  // bare price is a run of zeros. The row's link still names every figure it has.
   const empty = await row({ ...bare, young: false });
-  assert.equal(empty.cells, full.cells, "the column keeps its shape, so rows stay aligned");
-  assert.ok(empty.text.includes("—"), `nothing is left blank, got "${empty.text}"`);
-  assert.deepEqual(empty.notes, ["No market cap read for Paper Moon yet", "No trades in the last 24 hours"]);
+  assert.equal(empty.text, "", `no placeholder in the money column, got "${empty.text}"`);
+  assert.match(empty.label, /No market cap read/, "the row's label says why the market cap is missing");
+  assert.match(empty.label, /unavailable|No trades/, "and why the change is missing");
+  const young = await row({ ...bare, young: true });
+  assert.ok(!young.text.includes("New"), `a young coin's missing move is not a word in a number column, got "${young.text}"`);
+  const full = await row(priced);
+  assert.ok(full.text.includes(priced.marketCap!), "a known market cap still leads the right column");
 });
 
-test("a coin too young for a 24-hour figure says New, not that nobody traded it", async () => {
-  const young = await row({ ...bare, young: true });
-  const old = await row({ ...bare, young: false });
-  assert.ok(young.text.includes("New"), `a young coin reads New, got "${young.text}"`);
-  assert.ok(!old.text.includes("New"), `an older one does not, got "${old.text}"`);
-  assert.notDeepEqual(young.notes, old.notes, "and the two absences give different reasons");
+test("a list row keeps every real figure in its gray line and drops zeros", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const activity = {
+    volume: { window: "24h", text: "$87", label: "24h volume: $87" },
+    recentVolume: { text: "$12", label: "$12 volume in five minutes" },
+    dexSwaps: { text: "4", label: "4 swaps" },
+    liquidity: { text: "$9K", label: "Pool liquidity: $9K" },
+  } as const;
+  await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 31, age: "3h", activity }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  const text = (meta.textContent ?? "").replace(/\s+/g, " ");
+  for (const shown of ["3h", "31", "Vol 24h $87", "5m $12", "4 DEX", "Liq $9K"]) assert.ok(text.includes(shown), `${shown} stays on the row, got "${text}"`);
+  assert.ok(!container.querySelector(".lr2-px"), "no price on the row");
+  await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 0, activity: { volume: { window: "24h", text: null, label: "24h volume unavailable" } } }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const quiet = (container.querySelector(".k-row-main")?.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(!/\b0 holders?\b|Vol —|—/.test(quiet), `zero holders and an unknown volume are left out, got "${quiet}"`);
+  const zeros = {
+    volume: { window: "24h", text: "$0", label: "24h volume: $0" },
+    dexSwaps: { text: "0", label: "0 swaps" },
+    tradeSides: { buys: "3", sells: "0", label: "3 buys and 0 sells" },
+    liquidity: { text: "$0", label: "Pool liquidity: $0" },
+  } as const;
+  await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, activity: zeros }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  // What the eye reads: the spoken labels (`.vh`) keep the whole fact, "3 buys and 0 sells".
+  const seen = container.querySelector(".k-row-main .k-row-sub")!.cloneNode(true) as Element;
+  for (const spoken of seen.querySelectorAll(".vh")) spoken.remove();
+  const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
+  assert.ok(!/\$0|\b0 (DEX|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
 test("desktop card reasons are reachable separately from the coin link", async (t) => {
@@ -208,25 +239,15 @@ test("desktop Trending omits empty optional columns and keeps confirmed zeros al
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 
-test("a missing phone figure opens from a separate button without navigating", async (t) => {
+test("a phone row with no figures shows no dash and keeps its link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   await act(async () => root.render(<PhoneCoinRow coin={{ ...bare, age: null, links: {} }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
-  const link = container.querySelector("a[href]");
-  const reason = "No market cap read for Paper Moon yet";
-  const button = [...container.querySelectorAll("button")].find((item) => item.getAttribute("aria-label") === reason);
-  assert.ok(link && button);
-  assert.equal(button.closest("a"), null);
-  assert.equal(button.textContent, "—");
-  button.focus();
-  assert.equal(document.activeElement, button);
-  await act(async () => { button.dispatchEvent(testEvent("click", { bubbles: true })); });
-  const popup = [...document.querySelectorAll('[role="dialog"]')].find((item) => item.getAttribute("aria-label") === reason);
-  assert.equal(popup?.textContent, reason);
-  assert.equal(link.getAttribute("href"), bare.href);
+  assert.equal(container.querySelector("a[href]")?.getAttribute("href"), bare.href);
+  assert.ok(!(container.textContent ?? "").includes("—"), "no dash anywhere on the row");
 });
 
 test("a near-complete bonding ring does not announce completion after rounding its stroke", async (t) => {

@@ -145,9 +145,10 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   assert.equal(more(), undefined);
   const symbols = new Set(listed());
   assert.deepEqual([...CORE_COINS, ...blast].filter((coin) => !symbols.has(coin.symbol)).map((coin) => coin.symbol), []);
-  const legacyRows = [...container.querySelectorAll<HTMLElement>('[role="option"]:has([aria-label="Legacy · Blast V1"])')];
-  assert.deepEqual(legacyRows.map((row) => row.querySelector("b")?.firstChild?.textContent), ["MANIFEST", "Wheels", "BLAST", "HELMET"]);
-  const ourBlastBot = legacyRows.find((row) => row.textContent?.includes("OurBlastBot"));
+  // Blast's earlier coins list like any other: no version badge on their rows.
+  const rows = [...container.querySelectorAll<HTMLElement>('[role="option"]')];
+  assert.doesNotMatch(rows.map((row) => row.querySelector("b")?.textContent).join("|"), /V1/);
+  const ourBlastBot = rows.find((row) => row.textContent?.includes("OurBlastBot"));
   assert.ok(ourBlastBot);
   await act(async () => ourBlastBot.click());
   assert.match(container.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /BLAST/);
