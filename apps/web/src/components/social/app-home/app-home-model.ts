@@ -1,4 +1,4 @@
-import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -442,7 +442,14 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   figures = withStat(row, figures, live.stat);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
-  return { ...figures, ...windowChange(row, figures, live), ...holderFigures(row, live), ...windowVolume(row, live), recentVolume };
+  // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
+  // A coin's first trade after a quiet day shows its move once a read (the lanes' 10 s pass) carries that trade.
+  const volume = windowVolume(row, live);
+  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade.
+  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0;
+  const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
+  const change = windowChange(row, figures, live);
+  return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {
