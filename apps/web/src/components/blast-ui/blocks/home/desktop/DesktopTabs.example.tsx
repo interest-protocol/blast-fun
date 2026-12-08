@@ -22,7 +22,7 @@ const examples: KitExample[] = [
     title: "List row, Trending sorted by Volume",
     frame: "desktop",
     height: 64,
-    render: () => <TabsRowExample sort="volume" tab="trending" />,
+    render: () => <TabsRowExample sort="marketCap" tab="trending" />,
   },
   {
     id: "desktop-tabs-posts",
