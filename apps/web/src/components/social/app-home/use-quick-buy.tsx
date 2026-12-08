@@ -6,7 +6,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { kitToast } from "#web/components/blast-ui/kit/KitToast.tsx";
+import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 
@@ -28,7 +28,7 @@ const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
 
-export type QuickBuyTap = (buy: RowBuy, coin: TapCoin) => void;
+export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
 
 function quickBuyError(id: string, text: string, code: string) {
   const message = diagnosticMessage(text, { code });
@@ -81,6 +81,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
       id: `quick-buy:${job.key}`,
       coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url },
       side: "buy",
+      top: job.source === "board",
       status: outcome.sent ? "pending" : "confirmed",
       digest: outcome.digest,
       paid: `${job.buy.amount} ${job.buy.pill.coin}`,
@@ -89,7 +90,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
 
   const onDone = useCallback((job: QuickBuyJob) => setJobs((current) => current.filter((each) => each.id !== job.id)), []);
 
-  const tap: QuickBuyTap = (buy, coin) => {
+  const tap: QuickBuyTap = (buy, coin, source = "board") => {
     const key = lockKey(buy);
     const step = quickBuyStep({ signedIn: viewer.signedIn, busy: buys.busy.has(coin.key) || active.current.has(key) });
     if (step === "signIn") {
@@ -116,7 +117,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
     }
     active.current.add(key);
     next.current += 1;
-    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, isCurrentViewer: captureViewer() };
+    const job: QuickBuyJob = { id: next.current, key: coin.key, buy, walletAddress, source, isCurrentViewer: captureViewer() };
     dispatch({ type: "start", key: coin.key });
     if (buy.route === "swap") {
       void quickBuySwap(kit, buy, job.isCurrentViewer, job.walletAddress).then((outcome) => onSettled(job, outcome));

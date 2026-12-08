@@ -2,7 +2,7 @@
 
 import { createContext } from "react";
 
-import { kitToast } from "./KitToast.tsx";
+import { kitToast } from "./kit-toast.tsx";
 
 export const QuickBuyWalletPending = createContext<string | null>(null);
 export const QUICK_BUY_WALLET_PENDING_TEXT = "Loading your Blast wallet";
