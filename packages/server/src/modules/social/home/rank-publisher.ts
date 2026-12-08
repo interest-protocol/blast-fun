@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
 import { DEV_HOME_BOARD_MAX_BYTES } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeCoinsPageReadSchema } from "@blast/core/modules/social/contracts/home-read-schemas.ts";
+import { homeRecentVolumeSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { HomeRankSource } from "./discover-shadow.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
@@ -19,8 +20,8 @@ const TRENDING_SEED_FRESH_MS = 30_000;
 // Refresh a displayed positive without sending every checkpoint for an unchanged amount.
 const RECENT_VOLUME_REFRESH_MS = 20_000;
 export const HOME_RANK_POLL_MS = 2_000;
-export const devTrendingSeedKey = (namespace: string) =>
-  homeRankSnapshotKey(namespace, HOME_TRENDING_SEED_QUERY.window) + ":dev-seed:v1";
+export const devTrendingSeedKey = (namespace: string, recentVolume = false) =>
+  homeRankSnapshotKey(namespace, HOME_TRENDING_SEED_QUERY.window) + (recentVolume ? ":dev-seed:v2" : ":dev-seed:v1");
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])
@@ -32,6 +33,10 @@ return redis.call('HGET', KEYS[2], 'revision') or '0'
 // The lease, revision and source floors survive API restarts in the same durable store.
 // Unchanged display data still advances the source floors after a quiet checkpoint.
 const publish = redisScript(`
+local function publish_seeds()
+  if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
+  if KEYS[5] then redis.call('SET', KEYS[5], ARGV[13], 'PX', ARGV[12]) end
+end
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'lost_lease' end
 local previous = redis.call('HMGET', KEYS[2], 'revision', 'clock', 'dex', 'market', 'presale', 'digest')
 if (previous[1] or '0') ~= ARGV[2] then return 'lost_lease' end
@@ -42,7 +47,7 @@ if previous[6] == ARGV[8] and redis.call('PEXPIRE', KEYS[3], ARGV[10]) == 1 then
   if previous[2] ~= ARGV[4] or previous[3] ~= ARGV[5] or previous[4] ~= ARGV[6] or previous[5] ~= ARGV[7] then
     redis.call('HSET', KEYS[2], 'clock', ARGV[4], 'dex', ARGV[5], 'market', ARGV[6], 'presale', ARGV[7])
   end
-  if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
+  publish_seeds()
   return 'unchanged'
 end
 -- Encode and size-check the prospective revision before entering Redis. Confirm it
@@ -51,7 +56,7 @@ if string.format('%.0f', tonumber(ARGV[2]) + 1) ~= ARGV[3] then return redis.err
 redis.call('HINCRBY', KEYS[2], 'revision', 1)
 redis.call('SET', KEYS[3], ARGV[9], 'PX', ARGV[10])
 redis.call('HSET', KEYS[2], 'clock', ARGV[4], 'dex', ARGV[5], 'market', ARGV[6], 'presale', ARGV[7], 'digest', ARGV[8])
-if KEYS[4] then redis.call('SET', KEYS[4], ARGV[11], 'PX', ARGV[12]) end
+publish_seeds()
 return 'published'
 `);
 
@@ -59,6 +64,21 @@ const release = redisScript(`
 if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
 return 0
 `);
+
+function encodeTrendingSeeds(page: NonNullable<HomeRankSource["trendingSeed"]>, recentVolume: HomeRankSource["recentVolume"]) {
+  const parsed = homeCoinsPageReadSchema.safeParse(page);
+  if (!parsed.success) return null;
+  const legacy = JSON.stringify(parsed.data);
+  if (Buffer.byteLength(legacy) > DEV_HOME_BOARD_MAX_BYTES) return null;
+  const coins = parsed.data.coins.map((coin) => {
+    const volume = recentVolume?.get(coin.presale_id ?? coin.coin_type);
+    if (volume === undefined) return coin;
+    const checked = homeRecentVolumeSchema.safeParse(volume);
+    return checked.success ? { ...coin, volume_5m: checked.data } : coin;
+  });
+  const rich = JSON.stringify({ ...parsed.data, coins });
+  return { legacy, rich: Buffer.byteLength(rich) <= DEV_HOME_BOARD_MAX_BYTES ? rich : null };
+}
 
 export function createHomeRankPublisher(options: Readonly<{
   redis: RedisCommands;
@@ -87,7 +107,7 @@ export function createHomeRankPublisher(options: Readonly<{
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
     signal.throwIfAborted();
     const readStarted = now();
-    const { snapshot: candidate, asOf, trendingSeed } = await read(signal);
+    const { snapshot: candidate, asOf, recentVolume, trendingSeed } = await read(signal);
     signal.throwIfAborted();
     if (candidate.kind !== homeRankKind(window)) throw new Error("Unexpected Home rank window.");
     if (!visible()) return "disabled";
@@ -113,11 +133,14 @@ export function createHomeRankPublisher(options: Readonly<{
       String(snapshot.market_checkpoint), String(snapshot.presale_checkpoint), digest, wire, String(ttl),
     ];
     if (trendingSeed && window === HOME_TRENDING_SEED_QUERY.window && trendingSeed.clock_ms === snapshot.clock_ms) {
-      const validated = homeCoinsPageReadSchema.safeParse(trendingSeed);
-      const seed = validated.success ? JSON.stringify(validated.data) : "";
-      if (seed && Buffer.byteLength(seed) <= DEV_HOME_BOARD_MAX_BYTES) {
+      const seeds = encodeTrendingSeeds(trendingSeed, recentVolume);
+      if (seeds) {
         keys.push(devTrendingSeedKey(namespace));
-        args.push(seed, String(Math.min(TRENDING_SEED_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1)));
+        args.push(seeds.legacy, String(Math.min(TRENDING_SEED_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1)));
+        if (seeds.rich) {
+          keys.push(devTrendingSeedKey(namespace, true));
+          args.push(seeds.rich);
+        }
       }
     }
     const result = await publish(redis, keys, args);
