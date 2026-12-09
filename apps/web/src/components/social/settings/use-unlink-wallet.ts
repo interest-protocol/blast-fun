@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { forgetToastForReload, keepToastForReload, reloadToastStorage } from "#web/components/blast-ui/reload-toast.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { rememberedWalletName } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { useCaptureViewerScope, type LeaveWallet } from "#web/components/social/SignInGate.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
@@ -19,10 +20,12 @@ import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from ".
 export const UNLINK_MESSAGES = {
   cancelled: "Signing was cancelled. Nothing was unlinked.",
   otherWallet: (app: string, address: string) => `Switch ${app} to ${shortWallet(address)}, then try again. Nothing was unlinked.`,
-  invalid: "That signature didn't match the wallet. Nothing was unlinked. Try again.",
+  invalid: "That signature didn't match or has expired. Nothing was unlinked. Try again.",
   limited: (seconds: number | null) =>
     seconds ? `Too many tries. Try again in ${Math.ceil(seconds / 60)} min. Nothing was unlinked.` : "Too many tries. Try again later. Nothing was unlinked.",
   changed: "Your wallet list changed. Review it before trying again.",
+  session: "Your session ended. Sign in again.",
+  noApp: "Open the wallet app that holds this address, then try again. Nothing was unlinked.",
 } as const;
 
 type Signed =
@@ -30,10 +33,23 @@ type Signed =
   | Readonly<{ status: "failed"; message: string }>
   | Readonly<{ status: "changed"; message: string }>;
 
-function challengeRefusal(result: Exclude<Awaited<ReturnType<typeof requestWalletChallenge>>, { status: "ok" }>): Signed {
-  if (result.status === "refused" && result.code === "wallet_unlink_changed") return { status: "changed", message: diagnosticMessage(UNLINK_MESSAGES.changed, result) };
-  if (result.status === "refused" && result.code === "rate_limited") return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.limited(result.retryAfterSeconds), result) };
-  return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, result) };
+type Refusal = Exclude<Awaited<ReturnType<typeof requestWalletChallenge>> | Awaited<ReturnType<typeof unlinkWallet>>, { status: "ok" }>;
+
+/** One reading of a refused challenge or unlink, so both steps tell the trader the same thing. */
+function refusal(result: Refusal): Exclude<Signed, { status: "signed" }> {
+  if (result.status !== "refused") return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, result) };
+  switch (result.code) {
+    case "wallet_unlink_changed":
+      return { status: "changed", message: diagnosticMessage(UNLINK_MESSAGES.changed, result) };
+    case "rate_limited":
+      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.limited(result.retryAfterSeconds), result) };
+    case "unauthorized":
+      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.session, result) };
+    case "invalid_signature":
+      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.invalid, result) };
+    default:
+      return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, result) };
+  }
 }
 
 function walletFailure(error: unknown): Signed {
@@ -52,7 +68,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
       return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(app, address), { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge({ getAccessToken: source }, address, "unlink");
-    if (challenge.status !== "ok") return challengeRefusal(challenge);
+    if (challenge.status !== "ok") return refusal(challenge);
     const signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     return { status: "signed", challengeId: challenge.body.challenge_id, message: challenge.body.message, signature };
   } catch (error) {
@@ -65,6 +81,8 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
 type UnlinkTarget = Readonly<{
   accountId: string;
   address: string;
+  /** The wallet app that holds the address, the connector's key; null when neither the server nor this browser knows it. */
+  app: string | null;
   callsign: string;
   /** The server said this account has no X or Google sign-in, so the unlink surely closes it. */
   closesAccount: boolean;
@@ -98,13 +116,15 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
   function open(wallet: SocialAccountWallet) {
     if (!account) return;
     const onlyWallet = account.wallets.length === 1;
+    const app = wallet.app ?? rememberedWalletName(wallet.address) ?? (wallet.kind === "slush" ? "Slush" : null);
     setTarget({
       accountId: account.account_id,
       address: wallet.address,
+      app,
       callsign: account.callsign,
       closesAccount: onlyWallet && account.x_or_google_sign_in === false,
       deleteAccount: onlyWallet && !(account.x_or_google_sign_in ?? privyViewer),
-      name: walletName(wallet),
+      name: walletName({ kind: wallet.kind, app: app ?? undefined }),
     });
   }
 
@@ -126,11 +146,13 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
   async function confirm(): Promise<string | null> {
     const source = getTokenSource();
     if (!source || !target || target.accountId !== account?.account_id) {
-      return diagnosticMessage("Your session ended. Sign in again.", { code: "unauthorized" });
+      return diagnosticMessage(UNLINK_MESSAGES.session, { code: "unauthorized" });
     }
+    const app = target.app;
+    if (!app) return diagnosticMessage(UNLINK_MESSAGES.noApp, { code: "request_failed" });
     const sameViewer = captureViewer();
     const signed = await loadAdapter().then(
-      (adapter) => signUnlink(adapter, source, target.address, target.name),
+      (adapter) => signUnlink(adapter, source, target.address, app),
       (error: unknown) => walletFailure(error),
     );
     if (!sameViewer()) return null;
@@ -146,8 +168,8 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     });
     if (!sameViewer()) return null;
     if (result.status !== "ok") {
-      if (result.code === "wallet_unlink_changed") return listChanged(diagnosticMessage(UNLINK_MESSAGES.changed, result));
-      return diagnosticMessage(result.code === "invalid_signature" ? UNLINK_MESSAGES.invalid : UNLINK_FAILED, result);
+      const refused = refusal(result);
+      return refused.status === "changed" ? listChanged(refused.message) : refused.message;
     }
     unlinked.current = true;
     if (!result.body.signed_out || !leaveWallet) {

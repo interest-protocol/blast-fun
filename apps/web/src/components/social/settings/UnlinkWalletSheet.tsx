@@ -15,7 +15,7 @@ type Props = Readonly<{
   /** Known to close the account; when the server cannot say, the action keeps its unlink wording. */
   closesAccount: boolean;
   deleteAccount: boolean;
-  /** What the wallet is called in Settings: "Slush" or "External wallet". */
+  /** What the wallet is called in Settings: its app (such as "Slush"), or "External wallet" when no app is known. */
   name: string;
   onClose(): void;
   onConfirm(): Promise<string | null>;
@@ -64,7 +64,7 @@ export function UnlinkWalletSheet({ address, callsign, closesAccount, deleteAcco
         <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         <Button
           loading={pending}
-          loadingLabel={closesAccount ? "Closing account" : `Unlinking ${name}`}
+          loadingLabel={closesAccount ? "Closing account" : `Confirm in ${name}`}
           onClick={() => void confirm()}
           size="lg"
           variant="danger"

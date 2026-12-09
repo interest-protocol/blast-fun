@@ -3,7 +3,8 @@ import test from "node:test";
 
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import type { WalletAdapter } from "./link-wallet-flow.ts";
+import { LINK_MESSAGES, WalletNotInstalledError, type WalletAdapter } from "./link-wallet-flow.ts";
+import { UNLINK_FAILED } from "./settings-model.ts";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -12,6 +13,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { useUnlinkWallet } = await import("./use-unlink-wallet.ts");
+const { WALLET_SIGN_IN_STORAGE_KEY } = await import("../../sign-in/wallet-sign-in-client.ts");
 
 const wallet: SocialAccountWallet = { address: `0x${"ab".repeat(32)}`, kind: "slush", linked_at_ms: 1 };
 const account: SocialMeAccount = {
@@ -147,7 +149,7 @@ test("unlinking this tab's own wallet keeps its line for the reloaded page, and 
   const root = createRoot(document.createElement("div"));
   t.after(async () => { await act(async () => { root.unmount(); }); });
   const kept = () => JSON.parse(window.sessionStorage.getItem("blast:toast-after-reload") ?? "null")?.message ?? null;
-  const second: SocialAccountWallet = { address: `0x${"cd".repeat(32)}`, kind: "external", linked_at_ms: 2 };
+  const second: SocialAccountWallet = { address: `0x${"cd".repeat(32)}`, kind: "external", linked_at_ms: 2, app: "Phantom" };
   const owner = { ...account, wallets: [wallet, second] };
   const connected = { address: wallet.address };
 
@@ -189,14 +191,16 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     loadAdapter: () => Promise<WalletAdapter>,
     answerDelete: (body: Record<string, unknown>) => Response,
     challenge?: (address: string) => Response,
-  ): Promise<{ result: string | null; refreshes: number; deletes: number }> {
+    target: SocialAccountWallet = wallet,
+  ): Promise<{ result: string | null; refreshes: number; deletes: number; opened: ReturnType<typeof useUnlinkWallet>["target"] }> {
     let refreshes = 0;
     let deletes = 0;
     t.mock.restoreAll();
     mockSocial(t, (body) => { deletes += 1; return answerDelete(body); }, challenge);
+    const owner = { ...account, wallets: [target] };
     let unlink!: ReturnType<typeof useUnlinkWallet>;
     function Probe() {
-      unlink = useUnlinkWallet({ account, getTokenSource: () => async () => "viewer-token", refresh: () => { refreshes += 1; }, privyViewer: false, loadAdapter });
+      unlink = useUnlinkWallet({ account: owner, getTokenSource: () => async () => "viewer-token", refresh: () => { refreshes += 1; }, privyViewer: false, loadAdapter });
       return null;
     }
     await act(async () => {
@@ -206,10 +210,11 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
         </SocialViewerProvider>,
       );
     });
-    await act(async () => { unlink.open(wallet); });
+    await act(async () => { unlink.open(target); });
+    const opened = unlink.target;
     let result!: string | null;
     await act(async () => { result = await unlink.confirm(); });
-    return { result, refreshes, deletes };
+    return { result, refreshes, deletes, opened };
   }
   const never = () => { throw new Error("no DELETE expected"); };
 
@@ -223,8 +228,60 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   assert.ok(limited.result?.startsWith("Too many tries."), limited.result ?? "null");
 
   const invalid = await attempt("invalid", walletOn(wallet), () => refusal(400, "invalid_signature"));
-  assert.ok(invalid.result?.startsWith("That signature didn't match the wallet."), invalid.result ?? "null");
+  assert.ok(invalid.result?.startsWith("That signature didn't match or has expired."), invalid.result ?? "null");
 
   const changed = await attempt("changed", walletOn(wallet), () => refusal(409, "wallet_unlink_changed"));
-  assert.deepEqual(changed, { result: null, refreshes: 1, deletes: 1 }, "a changed list reloads and closes the sheet");
+  assert.deepEqual(
+    { result: changed.result, refreshes: changed.refreshes, deletes: changed.deletes },
+    { result: null, refreshes: 1, deletes: 1 },
+    "a changed list reloads and closes the sheet",
+  );
+
+  const changedEarly = await attempt("changed-early", walletOn(wallet), never, () => refusal(409, "wallet_unlink_changed"));
+  assert.deepEqual(
+    { result: changedEarly.result, refreshes: changedEarly.refreshes, deletes: changedEarly.deletes },
+    { result: null, refreshes: 1, deletes: 0 },
+    "a changed list at the challenge reloads too",
+  );
+
+  const ended = await attempt("ended", walletOn(wallet), never, () => refusal(401, "unauthorized"));
+  assert.ok(ended.result?.startsWith("Your session ended. Sign in again."), ended.result ?? "null");
+
+  const limitedLate = await attempt("limited-late", walletOn(wallet), () => refusal(429, "rate_limited"));
+  assert.ok(limitedLate.result?.startsWith("Too many tries."), limitedLate.result ?? "null");
+
+  const declined = await attempt(
+    "declined",
+    async () => ({ connect: async () => ({ address: wallet.address, sign: async () => { throw rejected; } }) }),
+    never,
+  );
+  assert.ok(declined.result?.startsWith("Signing was cancelled."), declined.result ?? "null");
+
+  const missing = await attempt("missing", async () => ({ connect: async (name) => { throw new WalletNotInstalledError(name); } }), never);
+  assert.ok(missing.result?.startsWith(LINK_MESSAGES.notInstalled("Slush")), missing.result ?? "null");
+
+  const broken = await attempt("broken", async () => { throw new Error("adapter failed to load"); }, never);
+  assert.ok(broken.result?.startsWith(UNLINK_FAILED), broken.result ?? "null");
+
+  let loads = 0;
+  const external: SocialAccountWallet = { address: `0x${"12".repeat(32)}`, kind: "external", linked_at_ms: 3 };
+  const unnamed = await attempt("unnamed", async () => { loads += 1; return noWallet(); }, never, undefined, external);
+  assert.ok(unnamed.result?.startsWith("Open the wallet app that holds this address"), unnamed.result ?? "null");
+  assert.deepEqual({ loads, deletes: unnamed.deletes }, { loads: 0, deletes: 0 }, "a wallet with no known app never reaches a connector");
+
+  const asked: string[] = [];
+  window.localStorage.setItem(`${WALLET_SIGN_IN_STORAGE_KEY}:wallet:${external.address}`, "Phantom");
+  t.after(() => { window.localStorage.clear(); });
+  const remembered = await attempt(
+    "remembered",
+    async () => ({ connect: async (name) => { asked.push(name); return { address: external.address, sign: async () => "sig" }; } }),
+    () => Response.json({ account_deleted: false, signed_out: false }),
+    undefined,
+    external,
+  );
+  assert.deepEqual(
+    { app: remembered.opened?.app, name: remembered.opened?.name, asked },
+    { app: "Phantom", name: "Phantom", asked: ["Phantom"] },
+    "an external wallet unlinks through the app this browser remembers",
+  );
 });
