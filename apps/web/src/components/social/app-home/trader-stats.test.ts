@@ -243,11 +243,17 @@ test("trader stats: held read stats lapse as the board's clock passes the hold, 
 });
 
 test("trader stats: a stat that can never have a figure stays empty with its reason, and sorts as none", () => {
-  const ecosystem = coin("deep", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
+  const ecosystem = coin("deep", { venue: "cetus", launch_id: null, trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
   const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
   assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
   assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
-  assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");
+  assert.equal(stats.top10?.say, "Top 10 shows for coins launched on Blast", "Blast never tracks an ecosystem coin's holders: no \"yet\"");
+  assert.equal(stats.top10?.none, true);
+  // A Blast curve coin or a sale's coin with no share yet keeps "yet": its share is coming.
+  const unread = { top10_bps: null, dev: { bps: 100, sold: false }, net_usd: null, net_as_of_ms: null };
+  for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread })]) {
+    assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, blast) }).top10?.say, "No Top 10 share for this coin yet");
+  }
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
