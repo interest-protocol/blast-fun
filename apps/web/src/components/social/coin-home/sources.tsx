@@ -179,7 +179,6 @@ export function CoinList({ coins, props, result, empty = false, end, viewKey, ra
         <CoinRows cues={cues} seed={solidSeed} checkpoint={checkpoint} coins={coins} latest={latest} list={list} props={props} rankings={rankings} swapping={swapping} />
       </div>
       <div data-table-end="">
-        {props.rankMetrics ? <p className={styles.rankScope}>DEX trades count Cetus and Bluefin swaps.</p> : null}
         {end}
       </div>
     </>

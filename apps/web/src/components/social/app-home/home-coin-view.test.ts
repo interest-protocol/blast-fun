@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 const NOW = 1_800_000_000_000;
@@ -295,6 +295,17 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(curveRow.trades?.text, "7");
   assert.equal(trackedRow.trades?.text, "7");
   assert.equal(presaleRow.trades, null, "commitments are not trades");
+});
+
+test("Trending and the activity line show one total trade count, never a DEX tag", () => {
+  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null });
+  const figures = { ...liveFigures(row), dexTrades: 1_184, dexTradeSides: { buys: 800, sells: 384 } };
+  const card = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
+  const table = trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
+  assert.equal(table.trades?.text, "1,184");
+  assert.equal(table.trades?.say, "1,184 trades in the last 24 hours. 800 buys and 384 sells in the last 24 hours");
+  assert.equal(card.activity?.trades?.label, `1,184 trades in the last ${SPOKEN_WINDOW[figures.volume.window]}`);
+  assert.doesNotMatch(JSON.stringify([table.trades, card.activity]), /DEX|Cetus|Bluefin swaps/);
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {

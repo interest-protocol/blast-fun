@@ -289,7 +289,7 @@ export type LiveFigures = Readonly<{
   changeBps: number | null;
   changeWindow: HomeWindow;
   volume: MarketVolume;
-  /** Count of physical Cetus and Bluefin swaps, when coverage exists for the selected window. */
+  /** Every trade in the selected window (curve trades plus Cetus and Bluefin swaps), when DEX coverage exists for it. */
   dexTrades: number | null;
   dexAsOfMs: number | null;
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
