@@ -443,11 +443,22 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |
 | `desktop-coin-row-worst-graduated` | Worst case as line rows: no chart, a two-point chart, no market cap | desktop |
 
+### DesktopCorner
+
+[blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
+
+Desktop Home's corner: Sound, X, Telegram, Docs, the Hotkeys key and the live services dot, floating in the bottom-right corner with no bar behind them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-corner` | Corner: Sound, X, Telegram, Docs, Hotkeys and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner-sound-off` | Corner, sound off | desktop |
+
 ### DesktopDock
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, Swap, Sound and links.
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances and Swap; Sound and the links float in the corner (`DesktopCorner`).
 
 | Example | Title | Frame |
 | --- | --- | --- |
