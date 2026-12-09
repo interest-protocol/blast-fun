@@ -41,7 +41,7 @@ import {
   hasOutsideWallet,
   LIVE_WALLET,
   signInMethodName,
-  useWalletSuiName,
+  useRowSuiName,
   walletCookie,
   walletMenuRows,
   walletSessionName,
@@ -449,7 +449,7 @@ async function verifyAccountSwitch(verify: (signal: AbortSignal) => Promise<void
   }
 }
 
-export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onDisconnect, disconnectHidden = false, disconnectSlot = false }: Readonly<{
+export function AccountRow({ value, name, address, home, pending, pendingValue, onChoose, onDisconnect, disconnectHidden = false, disconnectSlot = false, knownSuiName }: Readonly<{
   value: RowValue;
   name: string;
   address?: string | null;
@@ -464,8 +464,10 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   disconnectHidden?: boolean;
   /** Some row in this menu has Disconnect: keep its column on every row. */
   disconnectSlot?: boolean;
+  /** Catalog only: the row's SuiNS name, or null for none, in place of the live lookup (which then makes no request). */
+  knownSuiName?: string | null;
 }>) {
-  const suiName = useWalletSuiName(address);
+  const suiName = useRowSuiName(address, knownSuiName);
   const label = suiName ?? name;
 
   const row = (

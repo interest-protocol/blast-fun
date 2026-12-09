@@ -151,6 +151,12 @@ export function useWalletSuiName(address?: string | null) {
   }, useAppQueryClient()).data ?? null;
 }
 
+/** A menu row's SuiNS name: the live lookup, or a catalog row's given name (null for none), which makes no request. */
+export function useRowSuiName(address: string | null | undefined, known: string | null | undefined): string | null {
+  const lookedUp = useWalletSuiName(known === undefined ? address : null);
+  return known === undefined ? lookedUp : known;
+}
+
 /** Keep the two credentials explicit. A missing OAuth token cannot fall back to the wallet cookie. */
 export function useAccountWallets() {
   const viewer = useSocialViewer();

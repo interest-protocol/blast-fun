@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import type { Menu } from "@base-ui/react/menu";
 
 import { BlastMenu, BlastMenuItem, BlastMenuRadioGroup, BlastMenuTrigger } from "./BlastMenu.tsx";
@@ -11,8 +11,6 @@ import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 import { AccountRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
 import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import frameStyles from "./WalletMenuFrame.module.css";
 import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
 
@@ -22,7 +20,7 @@ const SLUSH_WALLET = "0xce40263c426e4f8a7f7a0fd8b31051fc79fbc2daba326e274f7e42ab
 const NIGHTLY_WALLET = "0x12ab9f0352c4e1d7a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d69f03";
 const NAMED_WALLET = "0x5be1c0a9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3a2b1";
 
-/** `suiName` seeds the row's SuiNS lookup, so the catalog shows a named row without a network call. */
+/** `suiName` is the row's SuiNS name; rows without one show none. The catalog makes no name lookups. */
 type FixtureRow = Readonly<{ value: RowValue; name: string; address?: string; disconnect?: boolean; suiName?: string }>;
 
 const X: FixtureRow = { value: "privy", name: "X", address: X_WALLET };
@@ -57,14 +55,6 @@ export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>)
   const menu = useRef<Menu.Root.Actions>(null);
   const phone = usePhoneLayout();
   const current = rows.find((row: FixtureRow) => row.value === active);
-  const client = useAppQueryClient();
-  // Once, before the rows mount: their SuiNS lookups find a fresh answer and make no request.
-  useState(() => {
-    for (const row of rows as readonly FixtureRow[]) {
-      if (row.suiName && row.address) client.setQueryData(queryKeys.suiName(row.address), row.suiName);
-    }
-    return null;
-  });
   return (
     <div className={frameStyles.frame}>
       <div className={frameStyles.slot}>
@@ -79,7 +69,7 @@ export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>)
             {rows.map((row: FixtureRow) => (
               <AccountRow key={row.value} value={row.value} name={row.name} address={row.address} home pending={pendingValue !== null}
                 pendingValue={pendingValue} onChoose={nothing} onDisconnect={row.disconnect ? nothing : undefined}
-                disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} />
+                disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
             ))}
           </BlastMenuRadioGroup>
           <BlastMenuItem className={`mm-i ${walletStyles.action}`} closeOnClick={false} onClick={nothing}>
