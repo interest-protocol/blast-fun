@@ -74,6 +74,32 @@ test("a coin past the cut but ranked below Graduating's 20 rows stays out of New
   assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
+test("a graduated coin whose cached curve row still reads live (cache skew) is in neither Graduating nor New", () => {
+  // The curve read and the graduated read are cached apart, so for a moment a coin can be in both. 20 graduated
+  // coins rank above "moved", so Graduated's page does not show it; "keyed" carries a presale key.
+  const ranked = Array.from({ length: 20 }, (_, index) => traded(`top-${index}`, 100 + index));
+  const columns = appHomeColumns({
+    new: base([curve("fresh", 100, 1), curve("early", 50, 2)]),
+    graduating: base([curve("moved", 9_000, 3), curve("keyed", 4_500, 2), curve("filling", 5_000, 4)]),
+    all: base([...ranked, traded("moved", 1), traded("keyed", 1, { presale_id: "0xsale" }), traded("early", 1)]),
+  }, "1h");
+  assert.equal(names(columns.graduated).includes("moved"), false);
+  assert.deepEqual(names(columns.graduating), ["filling"]);
+  assert.deepEqual(names(columns.new), ["fresh"]);
+});
+
+test("a row in the whole list that is not graduated leaves its filling curve in Graduating", () => {
+  const columns = appHomeColumns({
+    new: base([]),
+    graduating: base([curve("pool", 5_000, 1), curve("sale", 6_000, 2)]),
+    all: base([
+      traded("pool", 1, { tracked_pool_only: true }),
+      traded("sale", 1, { presale_id: "0xsale", lifecycle: "open", curve_lifecycle: null }),
+    ]),
+  }, "1h");
+  assert.deepEqual(names(columns.graduating), ["sale", "pool"]);
+});
+
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
