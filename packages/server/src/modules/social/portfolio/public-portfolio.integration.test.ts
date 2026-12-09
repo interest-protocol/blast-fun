@@ -324,6 +324,43 @@ test("summary and full positions include untagged trades of the same sale coin",
     }
   }));
 
+test("a bonding-curve coin has a gain; a trade of a coin Blast never launched sets no basis", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    const curve = `${hex("c0e")}::launched::CURVE`;
+    const other = `${hex("0e1")}::other::MEME`;
+    const launchId = hex("1a0");
+    await admin.query("INSERT INTO coins (coin_type, decimals, launcher, pool_key, created_checkpoint, created_at_ms) VALUES ($1, 9, $2, $3, 900, $4), ($5, 9, $2, NULL, 900, $4)",
+      [curve, KAI_SECOND, `blast_curve:${launchId}`, NOW - 120_000, other]);
+    await admin.query("INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms) VALUES ($1, 'blast_curve', $2, $3, 'bonding', 900, $4)",
+      [`blast_curve:${launchId}`, curve, SUI, NOW - 120_000]);
+    const buy = (checkpoint: number, coin_type: string, coin_amount: string, usd_value: string) => ({
+      checkpoint, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 30_000, digest: `Pc${checkpoint}`.padEnd(44, "1"),
+      kind: "trade_buy", product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: null,
+      coin_type, quote_type: SUI, quote_amount: "1000000000", coin_amount, quote_refund: null,
+      usd_value, usd_price_as_of_ms: NOW - 30_000, venue: "blast_curve", participants_after: null, total_commitments_after: null,
+    } as const);
+    await seedChainRead(admin, {
+      // 2,000 CURVE in two buys for $600 ($0.30 each), now $0.50: worth $1,000, +$400, 1.6667×.
+      activity: [buy(80_003, curve, "1000000000000", "200"), buy(80_004, curve, "1000000000000", "400"), buy(80_005, other, "1000000000000", "50")],
+      coin_metadata: [curve, other].map((coin_type) => ({ coin_type, name: null, symbol: coin_type.split("::")[2], description: null, icon_url: null, decimals: 9 })),
+      coin_balances: [
+        { coin_type: curve, owner: KAI_SECOND, balance: "2000000000000", updated_checkpoint: 80_004 },
+        { coin_type: other, owner: KAI_SECOND, balance: "1000000000000", updated_checkpoint: 80_005 },
+      ],
+      prices: [curve, other].map((coin_type) => ({ coin_type, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" as const })),
+    });
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const coin = (type: string) => {
+      const row = mine.coins?.find((held) => held.coin_type === type);
+      assert.ok(row, `${type} is listed`);
+      assert.equal(row.presale_id, null);
+      return [row.value_usd, row.basis_usd, row.basis_complete, row.pnl_usd, row.pnl_multiple];
+    };
+    assert.deepEqual(coin(curve), ["1000.00", "600.00", true, "400.00", "1.6667"]);
+    // The ledger reads Blast launches only, so an outside coin's trade cannot set its basis or crowd the scan.
+    assert.deepEqual(coin(other), ["500.00", null, false, null, null]);
+  }));
+
 test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
   withFixture(async ({ admin, own, settings, read }) => {
     await admin.query(`
