@@ -61,6 +61,7 @@ import { BridgeFooter } from "./RecentBridges.tsx";
 import { dropSendRecord, saveSendRecord, subscribeSendRecords, withSendLock } from "./send-record.ts";
 import { SourceWalletMenu } from "./SourceWalletMenu.tsx";
 import styles from "./bridge.module.css";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 type Approval = MayanBridgeOutTerms["approval"];
 type OutboundQuote = Readonly<{ approval: Approval; display?: MayanBridgeOutQuoteDisplay }>;
@@ -442,7 +443,7 @@ export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainC
     void runBridgeOut({
       wallet, signal, current, accountKey, getAccessToken, terms: { ask, approval: agreed, sender, recipient },
       getSigner: () => blastWalletSigner(
-        { address: sender, signer: walletSession.selection === "wallet" || viewer.sessionIdentity === "wallet" ? "wallet" : "privy" },
+        { address: sender, signer: walletSession.selection === "wallet" || viewerSession(viewer) === "wallet" ? "wallet" : "privy" },
         () => privy.current?.signer() ?? null,
       ),
       onStep: setStep,

@@ -83,6 +83,7 @@ test("me with the Privy token: an existing account, a refused token, a failure",
   assert.deepEqual(await fetchSocialAccount({ getAccessToken: async () => "tok-1", fetch: ok.fetch }), { status: "ready", account: ACCOUNT });
   assert.equal(ok.calls[0]?.url, SOCIAL_ME_URL);
   assert.equal(new Headers(ok.calls[0]?.init?.headers).get("authorization"), "Bearer tok-1");
+  assert.equal(new Headers(ok.calls[0]?.init?.headers).get("x-blast-me-sign-in-field"), "1", "asks for the sign-in field it can parse");
   assert.equal(ok.calls[0]?.init?.cache, "no-store");
 
   assert.equal(ok.calls.length, 1, "existing Mission Control accounts are never provisioned again");

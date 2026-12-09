@@ -42,6 +42,7 @@ import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
 export const DEPOSIT_POLL_MS = 5_000;
@@ -152,7 +153,7 @@ function useCoinNavigationDraft(
 function useCoinActionHandoff(initial: ReturnType<typeof initialCoinState>, viewer: ReturnType<typeof useSocialViewer>, open: boolean, show: ReturnType<typeof useCoinSheetState>["show"]) {
   const { inline, draftOwner } = initial;
   const surface = inline && draftOwner ? `inline:${draftOwner}` : "overlay";
-  useWalletActionDraft(surface, viewer.sessionIdentity === "wallet" ? "wallet" : "privy", restored => {
+  useWalletActionDraft(surface, viewerSession(viewer) === "wallet" ? "wallet" : "privy", restored => {
     show(restored.screen, restored.coins, restored.walletDraft);
   }, inline && open && viewer.signedIn && !viewer.sessionPending);
   return surface;

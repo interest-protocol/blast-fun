@@ -19,7 +19,6 @@
   "required": [
     "account"
   ],
-  "additionalProperties": false,
   "$defs": {
     "nullableText": {
       "oneOf": [
@@ -58,8 +57,7 @@
         "address",
         "kind",
         "linked_at_ms"
-      ],
-      "additionalProperties": false
+      ]
     },
     "account": {
       "type": "object",
@@ -104,8 +102,7 @@
           "required": [
             "shown",
             "completed"
-          ],
-          "additionalProperties": false
+          ]
         },
         "privacy": {
           "enum": [
@@ -128,6 +125,10 @@
           "items": {
             "$ref": "#/$defs/wallet"
           }
+        },
+        "x_or_google_sign_in": {
+          "description": "The account can sign in with X or Google (Privy), so unlinking its last wallet keeps it. Absent from older servers.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -142,8 +143,7 @@
         "privacy",
         "sharing_since_ms",
         "wallets"
-      ],
-      "additionalProperties": false
+      ]
     }
   }
 }

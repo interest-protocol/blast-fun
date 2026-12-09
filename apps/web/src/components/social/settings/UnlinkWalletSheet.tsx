@@ -62,12 +62,12 @@ export function UnlinkWalletSheet({ address, callsign, deleteAccount, name, onCl
         <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         <Button
           loading={pending}
-          loadingLabel={`Unlinking ${name}`}
+          loadingLabel={deleteAccount ? "Closing account" : `Unlinking ${name}`}
           onClick={() => void confirm()}
           size="lg"
           variant="danger"
         >
-          Unlink wallet
+          {deleteAccount ? "Close account" : "Unlink wallet"}
         </Button>
       </SheetCta>
     </Sheet>

@@ -14,6 +14,7 @@ import { ButtonLink, type ButtonLinkProps } from "#web/components/blast-ui/Butto
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
 import { ViewerStateProvider } from "./ViewerState";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 /**
  * Who is reading a social page. A visitor (not signed in) reads everything
@@ -29,6 +30,12 @@ export type SocialViewer = Readonly<{
   signingOut?: boolean;
   callsign: string | null;
   signOut?: () => Promise<void>;
+  /**
+   * After the server ended this tab's wallet session (an unlink revoked it): leave only that session. Unlike
+   * `signOut`, it never ends another session this browser holds (a Privy sign-in to another account, or a
+   * wallet another tab opened since).
+   */
+  leaveWallet?: () => Promise<void>;
   getAccessToken?: AccessTokenSource;
 }>;
 
@@ -58,6 +65,7 @@ export function SocialViewerProvider({
   accountId = null,
   getAccessToken,
   signOut,
+  leaveWallet,
   children,
 }: Readonly<{
   signedIn: boolean;
@@ -68,11 +76,12 @@ export function SocialViewerProvider({
   accountId?: string | null;
   getAccessToken?: AccessTokenSource;
   signOut?: () => Promise<void>;
+  leaveWallet?: () => Promise<void>;
   children: ReactNode;
 }>) {
   const viewer = useMemo<SocialViewer>(
-    () => ({ signedIn, sessionPending, signingOut, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, getAccessToken }),
-    [signedIn, sessionPending, signingOut, sessionIdentity, callsign, signOut, getAccessToken],
+    () => ({ signedIn, sessionPending, signingOut, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, leaveWallet, getAccessToken }),
+    [signedIn, sessionPending, signingOut, sessionIdentity, callsign, signOut, leaveWallet, getAccessToken],
   );
   const captureScope = useViewerQueryScope(signedIn, accountId ?? callsign, sessionIdentity);
   return (
@@ -114,7 +123,7 @@ function useViewerQueryScope(signedIn: boolean, ownerId: string | null, sessionI
     if (signedOut || switched || principalChanged) {
       // The first confirmed Privy principal can already have its own account query.
       const keepAccount = !signedOut && !switched && before.sessionIdentity === "" &&
-        signedIn && sessionIdentity?.startsWith("did:privy:");
+        signedIn && viewerSession({ sessionIdentity }) === "privy";
       clearViewerQueries(client, keepAccount ? queryKeys.me.account(sessionIdentity) : undefined);
     }
   }, [client, signedIn, ownerId, sessionIdentity]);

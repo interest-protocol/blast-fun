@@ -15,6 +15,7 @@ import type { CoinsHost } from "./CoinsHost";
 import type { CurveBuyRequest, CurveBuySheet } from "./CurveBuySheet";
 import { curveBuyOf, encodeTradeAction, tradableCoinView, tradeOpening } from "./swap-model";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 const loadingToast = "opening-wallet";
 const failureToast = "wallet-open-failed";
@@ -90,7 +91,7 @@ export function CoinsOverlay() {
     const next = parseSavedCoinScreen(saved.screen);
     if (next) open(next);
   });
-  useWalletActionDraft("overlay", viewer.sessionIdentity === "wallet" ? "wallet" : "privy", restored => {
+  useWalletActionDraft("overlay", viewerSession(viewer) === "wallet" ? "wallet" : "privy", restored => {
     open(restored.screen, restored.coins, restored.walletDraft);
   }, viewer.signedIn && !viewer.sessionPending);
 

@@ -16,6 +16,7 @@ import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { walletIdentityScope } from "./queries";
 import { useWalletSession } from "./WalletSession";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 export const walletCookie = async () => null;
 
@@ -163,7 +164,7 @@ export function useAccountWallets() {
   const privy = usePrivySession();
   const wallet = useWalletSession();
   const requireToken = useCallback(() => requirePrivyAccessToken(privy.getAccessToken), [privy.getAccessToken]);
-  const activeSession: AccountSession = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const activeSession: AccountSession = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const otherSession: AccountSession = activeSession === "wallet" ? "privy" : "wallet";
   return {
     activeSession,

@@ -67,6 +67,7 @@ import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
@@ -140,7 +141,7 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
     return null;
   }
 
-  const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
@@ -155,7 +156,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const switching = useAccountSwitchPending();
   const { account } = useSocialAccount();
   const client = useAppQueryClient();
-  const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   // The menu mounts its rows on open: the live wallet session's address is read now, so they open settled.
   // Waits for the viewer to settle, so the read runs once under its final key.

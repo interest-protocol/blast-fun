@@ -19,16 +19,17 @@ type Options = Readonly<{
   account: SocialMeAccount | null;
   getTokenSource(): TokenSource | undefined;
   refresh(): void;
-  signOut?: () => Promise<void>;
+  /** Leaves this tab's wallet session after the server ended it (the viewer's `leaveWallet`); never a full sign-out. */
+  leaveWallet?: () => Promise<void>;
   /**
-   * The account on screen is signed in with Privy (X, Google), so unlinking can never close it. Signed in with a
-   * wallet, the page cannot tell whether the account also has a Privy sign-in: unlinking its only wallet confirms
-   * the close, and the server closes it only when that wallet was its last way in.
+   * The account on screen is signed in with Privy (X, Google), so unlinking can never close it. Used only when `me`
+   * comes from a server that does not yet say `x_or_google_sign_in`: then a wallet session confirms the close for
+   * its only wallet, and the server still closes the account only when that wallet was its last way in.
    */
   privyViewer: boolean;
 }>;
 
-export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, privyViewer }: Options) {
+export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet, privyViewer }: Options) {
   const client = useAppQueryClient();
   const toast = useToast();
   const captureViewer = useCaptureViewerScope();
@@ -41,7 +42,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       accountId: account.account_id,
       address: wallet.address,
       callsign: account.callsign,
-      deleteAccount: account.wallets.length === 1 && !privyViewer,
+      deleteAccount: account.wallets.length === 1 && !(account.x_or_google_sign_in ?? privyViewer),
       name: walletName(wallet.kind),
     });
   }
@@ -78,7 +79,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
     let signOutFailed = false;
     if (result.body.signed_out) {
       try {
-        await signOut?.();
+        await leaveWallet?.();
       } catch (error) {
         // Still signed in here: the line below neither says to sign in again nor that the wallet is free.
         signOutFailed = true;

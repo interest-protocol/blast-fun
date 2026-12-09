@@ -15,6 +15,7 @@ import { portfolioQuery, walletIdentityQuery, walletIdentityScope } from "../que
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 const noToken = async () => null;
 
@@ -25,7 +26,7 @@ export function useHomeWalletIdentity(enabled = true) {
   const hydrated = useHydrated();
   const wallets = account?.wallets;
   const active = enabled && viewer.signedIn && !viewer.sessionPending;
-  const embedded = embeddedWalletAddress(wallets, viewer.sessionIdentity === "wallet");
+  const embedded = embeddedWalletAddress(wallets, viewerSession(viewer) === "wallet");
   const walletCount = wallets?.length ?? 0;
   const lookUpSigner = active && !embedded && walletCount > 0;
   const scope = walletIdentityScope(viewer);
