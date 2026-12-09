@@ -629,7 +629,8 @@ function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][Ho
   // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
   // A slice still to leave (`untilMs`) holds a trade, even one worth $0, so the window is not empty.
   const empty = flow?.untilMs === undefined || (nowMs !== undefined && nowMs > flow.untilMs);
-  if (flow?.rolled && flow.volumeUsd === "0") return empty ? noTradesVolume(window) : volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
+  // Any written zero ("0", "0.00") is the same zero.
+  if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return empty ? noTradesVolume(window) : volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
   if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
   // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
   if (flow?.rolled) return volumeFigure(window, null);
