@@ -82,6 +82,8 @@ test("unlinking the only listed wallet confirms the close only for a wallet view
     await act(async () => { root.render(<Probe key={String(privyViewer)} />); });
     await act(async () => { unlink.open(wallet); });
     seen[String(privyViewer)] = unlink.target?.deleteAccount;
+    // Without the server's flag the close is only possible, so the button keeps its unlink wording.
+    assert.equal(unlink.target?.closesAccount, false);
   }
   assert.deepEqual(seen, { false: true, true: false });
 });
@@ -100,6 +102,7 @@ test("the server's sign-in flag decides the close over the viewer's session", as
     await act(async () => { root.render(<Probe key={String(flag)} />); });
     await act(async () => { unlink.open(wallet); });
     seen[String(flag)] = unlink.target?.deleteAccount;
+    assert.equal(unlink.target?.closesAccount, !flag);
   }
   assert.deepEqual(seen, { true: false, false: true });
 });

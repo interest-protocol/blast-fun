@@ -132,7 +132,8 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
 /**
  * Leaves a wallet session the server already ended. No DELETE (it clears whichever wallet cookie the browser holds
  * by then) and no Privy logout (that sign-in can be another account's): the tab reloads into this browser's Privy
- * session, or signed out without one.
+ * session, or signed out without one. A browser holds one wallet cookie, shared by its tabs; if another tab signed a
+ * wallet in meanwhile, the reload opens that sign-in like any other tab would, and nothing here deletes it.
  */
 function useLeaveWallet(): LeaveWallet {
   // This browser's Privy sign-in, not the tab's active session (which hides it while a wallet session runs).

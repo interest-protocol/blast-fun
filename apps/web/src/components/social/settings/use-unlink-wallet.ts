@@ -14,7 +14,15 @@ import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contr
 import { unlinkWallet } from "./settings-client";
 import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, walletName } from "./settings-model";
 
-type UnlinkTarget = Readonly<{ accountId: string; address: string; callsign: string; deleteAccount: boolean; name: string }>;
+type UnlinkTarget = Readonly<{
+  accountId: string;
+  address: string;
+  callsign: string;
+  /** The server said this account has no X or Google sign-in, so the unlink surely closes it. */
+  closesAccount: boolean;
+  deleteAccount: boolean;
+  name: string;
+}>;
 
 type Options = Readonly<{
   account: SocialMeAccount | null;
@@ -39,11 +47,13 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
 
   function open(wallet: SocialAccountWallet) {
     if (!account) return;
+    const onlyWallet = account.wallets.length === 1;
     setTarget({
       accountId: account.account_id,
       address: wallet.address,
       callsign: account.callsign,
-      deleteAccount: account.wallets.length === 1 && !(account.x_or_google_sign_in ?? privyViewer),
+      closesAccount: onlyWallet && account.x_or_google_sign_in === false,
+      deleteAccount: onlyWallet && !(account.x_or_google_sign_in ?? privyViewer),
       name: walletName(wallet.kind),
     });
   }
