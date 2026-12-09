@@ -21,10 +21,11 @@ import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LinkWalletSheet, useLinkWalletSession } from "./LinkWalletSheet";
-import { runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
+import { matchLinkedWallet, runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
 import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
+import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
 import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
@@ -32,7 +33,6 @@ import { useUnlinkWallet } from "./use-unlink-wallet";
 import { viewerSession } from "../viewer-session";
 
 const zeroAtoms = 0n;
-const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
 
 function useWalletHoldCoins(client: QueryClient, source: TokenSource | undefined, hasAccountSettings: boolean) {
   const wallet = useQuery({ ...walletQuery(source ?? (async () => null)), enabled: hasAccountSettings && !!source }, client);
@@ -102,6 +102,8 @@ export function SettingsScreen() {
     }
   };
 
+  const linkWallets = useLinkWallets(link.session !== null || unlink.target !== null);
+
   const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
     const source = tokens.current;
     if (!source) return { status: "failed", message: diagnosticMessage("Your session ended. Sign in again, then link the wallet.", { code: "unauthorized" }) };
@@ -167,7 +169,7 @@ export function SettingsScreen() {
         settings={settings}
         wallets={account?.wallets ?? []}
       />
-      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} onConfirm={unlink.confirm} /> : null}
+      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} known={unlink.target.app && Array.isArray(linkWallets.wallets) ? matchLinkedWallet(linkWallets.wallets, unlink.target.app) : undefined} onConfirm={unlink.confirm} onRetry={linkWallets.retry} wallets={linkWallets.wallets} /> : null}
       {link.session !== null ? (
         <LinkWalletSheet
           key={link.session}
@@ -177,6 +179,8 @@ export function SettingsScreen() {
             refresh();
           }}
           onPick={pickWallet}
+          onRetry={linkWallets.retry}
+          wallets={linkWallets.wallets}
         />
       ) : null}
     </>

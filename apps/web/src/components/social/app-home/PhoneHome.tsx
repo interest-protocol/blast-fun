@@ -23,7 +23,7 @@ import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/P
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
+import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -42,16 +42,14 @@ import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows,
+  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows,
   type RowBuy,
-  gridHoldings,
-  gridSell,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
@@ -64,7 +62,7 @@ import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
-import { followedFigure } from "./desktop/trending-rows";
+import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingEmpty, FollowingFailed } from "./FollowingEmpty";
 import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
@@ -123,7 +121,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
-    rowTrades: gridHoldings(trading, home),
+    rowTrades: launchHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
@@ -322,7 +320,7 @@ type RowContext = Readonly<{
   arrival?: number;
   showChart?: boolean;
   standout?: Standouts;
-  /** The grid card's Sell; the card shows it only while the trader holds the coin. */
+  /** The row's or card's Sell; it shows only while the trader holds the coin. */
   quickSell?: QuickSellControl;
   onBuy: QuickBuyTap;
 }>;
@@ -334,7 +332,7 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
     ? <PhoneCoinCard key={coin.key} quickSell={quickSell} {...shared} />
-    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} showChart={showChart} {...shared} />;
+    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} quickSell={quickSell} showChart={showChart} {...shared} />;
 }
 
 function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
@@ -385,7 +383,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
-    const figures = rows?.map(figuresOf) ?? [];
+    const figures = rows?.map((row) => figuresOf(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
@@ -406,7 +404,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
+            quickSell: rowSell(buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
           })}</div>;
         })}
@@ -462,7 +460,7 @@ function useOpenSignIn(): () => void {
 }
 
 /**
- * Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. With the
+ * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
  * Following chip on, the same list holds only the coins the traders you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
@@ -474,7 +472,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
   const on = sort !== "trending";
-  const list = { home, nowMs, trading, tap, balances, tradeHistory, window, sort };
+  // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
+  const shown = following ? followingWindow(window) : window;
+  const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
@@ -489,7 +489,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   >
     <TrendingBar
       following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
-      onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following ? FOLLOWING_UNAVAILABLE : undefined} />
     {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }
@@ -519,7 +519,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} balances={balances}
+      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
@@ -546,7 +546,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
-  const read = useFollowingRows(window);
+  const read = useFollowingRows(followingWindow(window));
   const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
@@ -554,7 +554,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
-      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} balances={balances}
+      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
@@ -569,10 +569,12 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
+function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
   heading: string;
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  /** The timeframe whose move pink ranks; a fallback from the other window never turns pink. */
+  window: TrendingWindow;
   pops: ReadonlyMap<string, TradePop>;
   home: HomeController;
   nowMs: number;
@@ -587,6 +589,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
 }>) {
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
+  const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -595,7 +598,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
     return coinNode(row, {
       column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{

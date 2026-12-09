@@ -2,15 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { countNoun, missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
+import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -416,4 +417,31 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
   assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
   assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
+});
+
+test("pink is a rule of every Home list: Trending and Following mark their own top rows", () => {
+  const caps = ["10000.00", "12000.00", "11000.00", "90000.00"];
+  const rows = caps.map((cap, index) => coin(`k${index}`, { market_cap_usd: cap }));
+  // A ranked-only row (details on the way) has no figures to compare, so it neither gets nor shifts a standout.
+  const ranked = { coin_type: "0xr::c::C", presale_id: null, symbol: "R", name: "r", market_cap_usd: "9000000.00" };
+  const standouts = listStandouts([ranked as unknown as AppHomeCoin, ...rows.toReversed()], (row) => liveFigures(row));
+  assert.equal(standouts.size, 4);
+  assert.equal(standouts.has(homeCoinKey(ranked as unknown as AppHomeCoin)), false);
+  assert.deepEqual(rows.map((row) => standouts.get(homeCoinKey(row))?.marketCap), [false, false, false, true]);
+});
+
+test("pink change follows the move the row shows: Trending's timeframe picker, not the day figure", () => {
+  const moves = [1_000, 1_200, 1_100, 3_000];
+  const rows = moves.map((bps, index) => coin(`m${index}`, { change_24h_bps: bps }));
+  const byDay = listStandouts(rows, (row) => liveFigures(row));
+  assert.deepEqual(rows.map((row) => byDay.get(homeCoinKey(row))?.change), [false, false, false, true]);
+  // The timeframe has no move for the day's leader, so its cell is empty and nothing ranks it.
+  const shown = listStandouts(rows, (row) => liveFigures(row), (row, figures) => (row === rows[3] ? null : figures.changeBps));
+  assert.deepEqual(rows.map((row) => shown.get(homeCoinKey(row))?.change), [false, false, false, false]);
+});
+
+test("one buy or sell reads singular, in the label and on the row", () => {
+  assert.equal(tradeSidesLabel({ buys: 1, sells: 1 }, "1m"), "1 buy and 1 sell in the last 1 minute");
+  assert.equal(tradeSidesLabel({ buys: 1_204, sells: 0 }, "5m"), "1,204 buys and 0 sells in the last 5 minutes");
+  assert.deepEqual(["1", "2", "1.2K"].map((text) => countNoun(text, "buy", "buys")), ["buy", "buys", "buys"]);
 });

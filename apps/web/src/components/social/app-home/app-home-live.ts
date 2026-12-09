@@ -1,9 +1,12 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { bpsOrNull, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import {
+  HOME_ROLLING_WINDOWS, bpsOrNull, homeLaneBucketsOf, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations,
+  type HomeLaneBucket, type HomeLaneBuckets, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView,
+} from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BALANCE_EVENT_SLOT } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -71,8 +74,17 @@ export function noteHomeTrade(
 }
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
-/** `untilMs`: the last ms the window holds a trade by the stream's buckets; past it the window traded nothing. */
-type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number }>;
+/**
+ * One window's stream numbers. For a rolling window (`1m`, `5m`) the stream's buckets own: `untilMs`, the last ms
+ * it holds a trade (past it the window traded nothing), and from a coin's own frames its `buckets`, so the tab
+ * rolls the volume down with the clock as each one leaves. `rolled`: the volume is that exact roll, so a "0" is
+ * no trade at all, not a sum still being priced.
+ */
+export type LiveWindow = Readonly<{
+  volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number; buckets?: readonly HomeLaneBucket[]; rolled?: true;
+  /** When a block with only the price change set `changeBps`; `atMs` stays the volume's time. */
+  changeAtMs?: number;
+}>;
 type LiveVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
 
@@ -91,8 +103,8 @@ export type LiveStat = Readonly<{
   holderBaseline5m?: NonNullable<AppHomeCoin["holder_baseline_5m"]>;
   progressBps: number | null;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
-  windows: Readonly<Partial<Record<HomeWindow, LiveWindow>>>;
-  tapeTrades?: Readonly<Partial<Record<HomeWindow, TapeTrades>>>;
+  windows: Readonly<Partial<Record<HomeTrendingWindow, LiveWindow>>>;
+  tapeTrades?: Readonly<Partial<Record<HomeTrendingWindow, TapeTrades>>>;
   /** The creator wallet's share of supply (bps) and whether it sold any; null when unknown. */
   dev?: Readonly<{ bps: number | null; sold: boolean | null }>;
   dayVolume?: LiveVolume;
@@ -114,7 +126,7 @@ export type LiveTrader = Readonly<{
   bundledBps?: number | null;
   liquidityUsd?: string | null;
   feesUsd?: string | null;
-  flow?: Readonly<Partial<Record<HomeWindow, LiveFlow>>>;
+  flow?: Readonly<Partial<Record<HomeTrendingWindow, LiveFlow>>>;
   flowAtMs?: number;
 }>;
 
@@ -156,8 +168,8 @@ const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : 
 
 /** Each window's newer count of the two, by when it was counted. */
 function newestTapeTrades(a: LiveStat["tapeTrades"], b: NonNullable<LiveStat["tapeTrades"]>): NonNullable<LiveStat["tapeTrades"]> {
-  const out: Partial<Record<HomeWindow, TapeTrades>> = { ...a };
-  for (const window of HOME_WINDOWS) {
+  const out: Partial<Record<HomeTrendingWindow, TapeTrades>> = { ...a };
+  for (const window of HOME_TRENDING_WINDOWS) {
     const next = b[window];
     if (next && next.atMs >= (out[window]?.atMs ?? 0)) out[window] = next;
   }
@@ -165,8 +177,8 @@ function newestTapeTrades(a: LiveStat["tapeTrades"], b: NonNullable<LiveStat["ta
 }
 
 function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame): LiveStat["tapeTrades"] {
-  let updated: Partial<Record<HomeWindow, TapeTrades>> | undefined;
-  for (const window of HOME_WINDOWS) {
+  let updated: Partial<Record<HomeTrendingWindow, TapeTrades>> | undefined;
+  for (const window of HOME_TRENDING_WINDOWS) {
     const flow = frame.windows?.[window];
     const tally = (flow?.buys == null || flow.sells == null) && window === "24h" ? frame.window_24h : flow;
     if (tally?.buys == null || tally.sells == null || frame.timestamp_ms < (current?.[window]?.atMs ?? 0)) continue;
@@ -176,14 +188,37 @@ function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame)
   return updated ?? current;
 }
 
-function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame, until: HomeLaneStat["wu"]): LiveStat["windows"] {
-  const windows: Partial<Record<HomeWindow, LiveWindow>> = { ...current };
-  for (const window of HOME_WINDOWS) {
+const isRolling = (window: HomeTrendingWindow): window is (typeof HOME_ROLLING_WINDOWS)[number] => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
+
+/**
+ * Each window the frame carries. A rolling window takes the frame's buckets: its volume is their exact roll at the
+ * frame's time, and the tab rolls it on (`windowFlow`). One whose trades the frame does not say keeps its total,
+ * and a block with only the price change keeps the volume it had, roll and all.
+ */
+function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame, stat: HomeLaneStat, buckets: HomeLaneBuckets): LiveStat["windows"] {
+  const windows: Partial<Record<HomeTrendingWindow, LiveWindow>> = { ...current };
+  for (const window of HOME_TRENDING_WINDOWS) {
     const flow = frame.windows?.[window];
-    const untilMs = window === "5m" ? until?.[window] : undefined;
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms, ...(untilMs !== undefined && { untilMs }) };
+    if (flow) windows[window] = liveWindowOf(windows[window], window, flow, frame.timestamp_ms, stat, buckets);
   }
   return windows;
+}
+
+type FrameFlow = NonNullable<NonNullable<CoinStatsFrame["windows"]>[HomeTrendingWindow]>;
+
+function liveWindowOf(before: LiveWindow | undefined, window: HomeTrendingWindow, flow: FrameFlow, atMs: number, stat: HomeLaneStat, buckets: HomeLaneBuckets): LiveWindow {
+  const changeBps = bpsOrNull(flow.change_bps);
+  // Only a frame that lists its buckets (or counts no trade) rolls by the clock; a bare total is a snapshot.
+  const listed = window === "5m" ? flow.minutes : window === "1m" ? flow.slices : undefined;
+  const held = isRolling(window) && (listed !== undefined || flow.trades === 0) ? buckets.w[window] : undefined;
+  if (held) {
+    const untilMs = isRolling(window) ? stat.wu?.[window] : undefined;
+    return { volumeUsd: stat.w[window]?.[0] ?? null, changeBps, atMs, buckets: held, rolled: true, ...(untilMs !== undefined && { untilMs }) };
+  }
+  // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
+  const changeOnly = flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null;
+  if (before && changeOnly) return { ...before, changeBps, changeAtMs: atMs };
+  return { volumeUsd: flow.volume_usd ?? null, changeBps, atMs };
 }
 
 function newerRecentVolume(current: LiveStat["recentVolume"], frame: CoinStatsFrame): LiveStat["recentVolume"] {
@@ -218,7 +253,8 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const cap = frame.market?.market_cap_usd;
   const change = frame.market?.change_24h_bps;
   const dev = frameDev(frame) ?? current?.dev;
-  const stat = homeLaneStatOf(frame);
+  const buckets = homeLaneBucketsOf(frame);
+  const stat = homeLaneStatOf(frame, buckets);
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
@@ -230,7 +266,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
     progressBps: frame.progress_bps ?? current?.progressBps ?? null,
-    windows: mergeLiveWindows(current?.windows, frame, stat.wu),
+    windows: mergeLiveWindows(current?.windows, frame, stat, buckets),
     ...(tapeTrades && { tapeTrades }),
     ...(dev && { dev }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
@@ -334,20 +370,27 @@ export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
 const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined;
 
-function laneWindows(stat: HomeLaneStat): Partial<Record<HomeWindow, LiveWindow>> {
-  const windows: Partial<Record<HomeWindow, LiveWindow>> = {};
-  for (const window of HOME_WINDOWS) {
+/**
+ * A lane stat's windows. A rolling window hints rolls (`wu` set, or a "0" its buckets emptied) is exact; one a read
+ * took (`wu` 0) is as the read gave it, with no deadline.
+ */
+function laneWindows(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, LiveWindow>> {
+  const windows: Partial<Record<HomeTrendingWindow, LiveWindow>> = {};
+  for (const window of HOME_TRENDING_WINDOWS) {
     const flow = stat.w[window];
-    const untilMs = window === "5m" ? stat.wu?.[window] : undefined;
-    if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1], ...(untilMs !== undefined && { untilMs }) };
+    if (!flow) continue;
+    const until = isRolling(window) ? stat.wu?.[window] : undefined;
+    const rolled = isRolling(window) && (until === undefined ? flow[0] === "0" : until > 0);
+    windows[window] = { volumeUsd: flow[0], changeBps: flow[1], ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
   }
   return windows;
 }
 
 /** Each window's counts, dated when they were counted. */
-function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeWindow, TapeTrades>> | undefined {
+function laneTapeTrades(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, TapeTrades>> | undefined {
   if (!stat.n || stat.nt === undefined) return undefined;
-  let tapeTrades: Partial<Record<HomeWindow, TapeTrades>> | undefined;
+  let tapeTrades: Partial<Record<HomeTrendingWindow, TapeTrades>> | undefined;
+  // A lane counts the app Home's windows only: a `1m` tally comes from the coin's own frames.
   for (const window of HOME_WINDOWS) {
     const counted = stat.n[window];
     if (counted) (tapeTrades ??= {})[window] = { buys: counted[0], sells: counted[1], atMs: stat.nt };

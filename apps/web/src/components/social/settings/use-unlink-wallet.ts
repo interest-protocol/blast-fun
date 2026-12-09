@@ -12,7 +12,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, joinWalletRun, type WalletAdapter } from "./link-wallet-flow";
+import { LINK_MESSAGES, WalletNotInstalledError, type LinkWalletChoice, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
 import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from "./settings-model";
 import { walletApp } from "./wallet-app";
@@ -62,19 +62,15 @@ function walletFailure(error: unknown): Signed {
 }
 
 /**
- * Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed
- * `attempt` starts no further wallet prompt or request. It still releases the shared connection if it is the last run
- * to finish (`joinWalletRun`), so it never cuts off a link or unlink still going.
+ * Asks the `choice` wallet, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed
+ * `attempt` starts no further wallet prompt or request, and leaves the shared connection to whoever holds it now.
  */
-async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string, attempt?: UnlinkAttempt): Promise<Signed> {
-  const leave = await joinWalletRun(adapter);
+async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, choice: LinkWalletChoice, attempt?: UnlinkAttempt): Promise<Signed> {
   try {
-    // Joining may have waited for a release, long enough for the trader to dismiss.
-    if (attempt?.cancelled) return { status: "cancelled" };
-    const connected = await adapter.connect(app);
+    const connected = await adapter.connect(choice);
     if (attempt?.cancelled) return { status: "cancelled" };
     if (connected.address.toLowerCase() !== address.toLowerCase()) {
-      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(app, address), { code: "request_failed" }) };
+      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(choice.name, address), { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge({ getAccessToken: source }, address, "unlink");
     if (challenge.status !== "ok") return refusal(challenge);
@@ -84,7 +80,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
   } catch (error) {
     return walletFailure(error);
   } finally {
-    await leave();
+    if (!attempt?.cancelled) await adapter.release?.().catch(() => undefined);
   }
 }
 
@@ -159,18 +155,23 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     return null;
   }
 
-  /** Signs with `picked`, the app the trader chose for a wallet with no known app, or with the known app. */
-  async function confirm(picked?: string, attempt?: UnlinkAttempt): Promise<string | null> {
+  /** No wallet to sign with: the known app is not in this browser, or the link never recorded one. */
+  function missingWallet(app: string | null): string {
+    const message = app ? LINK_MESSAGES.notInstalled(app) : UNLINK_MESSAGES.noApp;
+    return diagnosticMessage(message, { code: "request_failed" });
+  }
+
+  /** Signs with `picked`: the wallet the trader chose, or the browser's wallet matching the known app; none means it is not installed. */
+  async function confirm(picked?: LinkWalletChoice, attempt?: UnlinkAttempt): Promise<string | null> {
     const source = getTokenSource();
     if (!source || !target || target.accountId !== account?.account_id) {
       return diagnosticMessage(UNLINK_MESSAGES.session, { code: "unauthorized" });
     }
-    const app = target.app ?? picked;
-    if (!app) return diagnosticMessage(UNLINK_MESSAGES.noApp, { code: "request_failed" });
-    const name = target.app ? target.name : app;
+    if (!picked) return missingWallet(target.app);
+    const name = target.app ? target.name : picked.name;
     const sameViewer = captureViewer();
     const signed = await loadAdapter().then(
-      (adapter) => (attempt?.cancelled ? { status: "cancelled" as const } : signUnlink(adapter, source, target.address, app, attempt)),
+      (adapter) => (attempt?.cancelled ? { status: "cancelled" as const } : signUnlink(adapter, source, target.address, picked, attempt)),
       (error: unknown) => walletFailure(error),
     );
     if (!sameViewer() || attempt?.cancelled || signed.status === "cancelled") return null;

@@ -159,19 +159,29 @@ test("UI-07: a visitor sees all settings groups while account actions require si
   assert.doesNotMatch(noAccount, /kaimoreno|0x3f9a8c21|0x88e1d0a4/);
 });
 
-test("UI-07 (§14.3): the link sheet is a named modal dialog with the supported Sui wallets", () => {
+test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wallet the browser offers", () => {
   const pick = async () => ({ status: "cancelled" as const, message: "x" });
-  const idle = renderToStaticMarkup(<LinkWalletSheet onClose={noop} onLinked={noop} onPick={pick} />);
+  const sheet = (wallets: Parameters<typeof LinkWalletSheet>[0]["wallets"]) =>
+    renderToStaticMarkup(<LinkWalletSheet onClose={noop} onLinked={noop} onPick={pick} onRetry={noop} wallets={wallets} />);
+  const icon = "data:image/svg+xml;base64,PHN2Zy8+";
+  const idle = sheet([
+    { id: "slush-extension", name: "Slush", kind: "slush", icon },
+    { id: "okx", name: "OKX Wallet", kind: "external" },
+    { id: "bad-icon", name: "Remote", kind: "external", icon: "https://example.invalid/logo.png" },
+  ]);
   assert.match(idle, /<dialog aria-labelledby="([^"]+)" aria-modal="true" class="sheet" open="" tabindex="-1"><button aria-label="Close"[^>]*data-ui-icon=""[^>]*>/);
   const titleId = /aria-labelledby="([^"]+)"/.exec(idle)![1];
   // OA-28 M2: the shared `Sheet`'s heading (`SheetHeading`), as every other sheet's.
   assert.match(idle, new RegExp(`<h2 class="title" id="${titleId}">Link a Sui wallet</h2><p class="lead">You&#x27;ll sign one message\\. Nothing is sent and it costs no gas\\.</p>`));
-  assert.deepEqual([...idle.matchAll(/<button class="btn btn-line wallet" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z]+)<\/button>/g)].map((match) => match[1]), ["Slush", "Suiet", "Phantom", "Nightly", "Scallop", "Mahalo"]);
-  // Wallets use their own marks, with neutral monograms when no logo is supplied.
-  assert.deepEqual([...idle.matchAll(/<span aria-hidden="true" class="mono">([A-Z])<\/span>([A-Za-z]+)<\/button>/g)].map((match) => `${match[1]} ${match[2]}`), ["S Suiet", "P Phantom"]);
-  for (const wallet of ["slush.svg", "nightly.png", "scallop.png", "mahalo.png"]) assert.ok(idle.includes(`src="/blast-ui/wallets/${wallet}"`));
-  assert.doesNotMatch(idle.slice(idle.indexOf('<div class="wallets">')), /<svg|<image|sui\.svg/);
-
+  assert.deepEqual([...idle.matchAll(/<button class="btn btn-line wallet" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z ]+)<\/button>/g)].map((match) => match[1]), ["Slush", "OKX Wallet", "Remote"]);
+  // The wallet's own Wallet Standard icon (a data URL); anything else gets a neutral monogram, never a remote image.
+  assert.ok(idle.includes(`src="${icon}"`));
+  assert.doesNotMatch(idle, /example\.invalid/);
+  assert.deepEqual([...idle.matchAll(/<span aria-hidden="true" class="mono">([A-Z])<\/span>([A-Za-z ]+)<\/button>/g)].map((match) => `${match[1]} ${match[2]}`), ["O OKX Wallet", "R Remote"]);
+  // While the browser's wallets load: a skeleton, then an empty state when none can sign.
+  assert.match(sheet(null), /aria-busy="true"[^>]*>.*Finding Sui wallets/);
+  assert.match(sheet([]), /Install a Sui wallet to link it/);
+  assert.doesNotMatch(sheet([]), /class="btn btn-line wallet"/);
 });
 
 test("R3-33-AC-11 (Settings board): Your wallet — the total, two tonal coin rows, then Deposit and Withdraw; hidden amounts; loading; a failed read", () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getWalletUniqueIdentifier } from "@mysten/dapp-kit-react";
+import { getWalletUniqueIdentifier, type UiWallet } from "@mysten/dapp-kit-react";
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 import {
   getWallets,
@@ -17,7 +17,9 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
-import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, suiSigningAccount, suiWalletSigner } from "./sui-wallet-signer.ts";
+import type { LinkWalletChoice } from "../social/settings/link-wallet-flow.ts";
+import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
+import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
 const OTHER = normalizeSuiAddress("0xb");
@@ -99,7 +101,7 @@ function walletFixture(
   const uiWallet = kit.stores.$wallets.get().find((candidate) => getWalletUniqueIdentifier(candidate) === id);
   assert.ok(uiWallet);
   return {
-    kit, uiWallet, primary, other, signed,
+    kit, uiWallet, primary, other, signed, wallet,
     connects: () => connects,
     silentConnects: () => silentConnects,
     disconnects: () => disconnects,
@@ -318,14 +320,113 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
     setItem: (key: string, value: string) => { stored.set(key, value); },
     removeItem: (key: string) => { stored.delete(key); },
   } });
+  const slush = walletFixture();
   const nightly = walletFixture("Nightly", true, "test:nightly-link");
-  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
-  t.after(async () => { await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
+  t.after(slush.cleanup);
+  const address = normalizeSuiAddress("0xd3");
+  const { chains, features, publicKey } = nightly.other;
+  const newAccount = new ReadonlyWalletAccount({ address, chains, features, publicKey });
+  slush.change([slush.primary, newAccount]);
+  nightly.change([newAccount]);
+  assert.equal(await suiWalletSigner(slush.uiWallet).connect(), ADDRESS);
+  const { dappKitWalletAdapter, subscribeLinkWallets } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
+  let choices: readonly LinkWalletChoice[] = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const unsubscribe = subscribeLinkWallets((next) => { choices = next; });
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
+  t.mock.timers.reset();
+  t.after(async () => { unsubscribe(); await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
 
-  const linked = await dappKitWalletAdapter.connect("Nightly");
-  assert.equal(linked.address, ADDRESS);
-  assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), "test:nightly-link");
-  assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${ADDRESS}`), "Nightly");
+  const choice = choices.find((candidate) => candidate.id === "test:nightly-link");
+  assert.ok(choice, "the link sheet lists Nightly");
+  const idKey = `blast:social:sign-in:v1:wallet-id:${address}`;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    assert.equal(stored.has(idKey), false, "the preference is empty until Blast accepts the link");
+    return input === "/api/social/me/wallets/challenge"
+      ? Response.json({ challenge_id: "11111111-1111-4111-8111-111111111111", address, message: "Link me", expires_at_ms: 9 }, { status: 201 })
+      : Response.json({ wallet: { address, kind: "external", linked_at_ms: 5 } }, { status: 201 });
+  });
+  const linked = await runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: async () => null });
+  assert.equal(linked.status, "linked");
+  assert.equal(stored.get(idKey), "test:nightly-link");
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${address}`), "Nightly");
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), getWalletUniqueIdentifier(slush.uiWallet));
+  await walletCommitSigner(address).signTransaction(bytes);
+  assert.deepEqual(nightly.signed, [address, address]);
+});
+
+test("a failed Settings link preserves the active account and its Slush authorization", async (t) => {
+  const slush = walletFixture();
+  t.after(slush.cleanup);
+  assert.equal(await suiWalletSigner(slush.uiWallet).connect(), ADDRESS);
+  slush.remember([slush.primary, slush.other]);
+  slush.change([slush.primary, slush.other], [slush.other]);
+
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+  const outcome = await runWalletLink({
+    choice: { id: getWalletUniqueIdentifier(slush.uiWallet), name: SLUSH_WALLET_NAME, kind: "slush", wallet: slush.uiWallet },
+    adapter: dappKitWalletAdapter,
+    getAccessToken: async () => null,
+  });
+
+  assert.equal(outcome.status, "failed");
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(slush.connects(), 2, "Settings connected before the challenge failed");
+  assert.equal(slush.disconnects(), 0, "Settings leaves the origin's authorization in place");
+  assert.equal(slush.kit.stores.$connection.get().account?.address, ADDRESS);
+  await walletCommitSigner(ADDRESS).signTransaction(bytes);
+  assert.deepEqual(slush.signed, [ADDRESS]);
+  assert.equal(slush.connects(), 2);
+});
+
+for (const status of ["failed", "cancelled", "linked"] as const) {
+  test(`Settings link outcome ${status} preserves the signer already chosen for the same address`, async (t) => {
+    const signedIn = walletFixture("Signed In Wallet");
+    const selected = walletFixture("Selected Wallet");
+    t.after(() => { selected.cleanup(); signedIn.cleanup(); });
+    assert.equal(await suiWalletSigner(signedIn.uiWallet).connect(), ADDRESS);
+    const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+    const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
+    const choice = { id: getWalletUniqueIdentifier(selected.uiWallet), name: selected.uiWallet.name, kind: "external", wallet: selected.uiWallet } as const;
+    const sign = selected.wallet.features["sui:signPersonalMessage"];
+    assert.ok(sign);
+    if (status === "cancelled") {
+      t.mock.method(sign, "signPersonalMessage", async () => { throw new Error("User rejected the request"); });
+    }
+    const challenge = { challenge_id: "11111111-1111-4111-8111-111111111111", address: ADDRESS, message: "Link me", expires_at_ms: 9 };
+    t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) =>
+      input === "/api/social/me/wallets/challenge"
+        ? Response.json(challenge, { status: 201 })
+        : status === "failed"
+          ? Response.json({ error: { code: "wallet_taken" } }, { status: 409 })
+          : Response.json({ wallet: { address: ADDRESS, kind: "external", linked_at_ms: 5 } }, { status: 200 }));
+
+    const outcome = await runWalletLink({ choice, adapter: dappKitWalletAdapter, getAccessToken: async () => null });
+    assert.equal(outcome.status, status);
+    await walletCommitSigner(ADDRESS).signTransaction(bytes);
+    assert.deepEqual(signedIn.signed, [ADDRESS]);
+    assert.deepEqual(selected.signed, status === "cancelled" ? [] : [ADDRESS]);
+    assert.equal(selected.connects(), 1, "the only connection to the selected provider was for the link proof");
+  });
+}
+
+test("signing an unlink proof through Settings preserves the previously chosen signer", async (t) => {
+  const signedIn = walletFixture("Signed In Wallet");
+  const selected = walletFixture("Selected Wallet");
+  t.after(() => { selected.cleanup(); signedIn.cleanup(); });
+  assert.equal(await suiWalletSigner(signedIn.uiWallet).connect(), ADDRESS);
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const proof = await dappKitWalletAdapter.connect({
+    id: getWalletUniqueIdentifier(selected.uiWallet), name: selected.uiWallet.name, kind: "external", wallet: selected.uiWallet,
+  });
+  await proof.sign(new TextEncoder().encode("Unlink me"));
+  await walletCommitSigner(ADDRESS).signTransaction(bytes);
+  assert.deepEqual(signedIn.signed, [ADDRESS]);
+  assert.deepEqual(selected.signed, [ADDRESS]);
 });
 
 test("wallets with the same name reconnect by the saved wallet ID", async (t) => {
@@ -351,16 +452,100 @@ test("wallets with the same name reconnect by the saved wallet ID", async (t) =>
 });
 
 test("discovery follows wallet registration and removal and skips wallets that cannot sign in", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const available: string[][] = [];
   const unsubscribe = subscribeSuiSignInWallets((wallets) => available.push(wallets.map(({ wallet }) => wallet.name)));
   t.after(unsubscribe);
   const transactionOnly = walletFixture("Transaction-only wallet", false);
   t.after(transactionOnly.cleanup);
   const okx = walletFixture("OKX Wallet");
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
   assert.ok(available.at(-1)?.includes("OKX Wallet"));
   assert.ok(!available.at(-1)?.includes("Transaction-only wallet"));
   okx.cleanup();
   assert.ok(!available.at(-1)?.includes("OKX Wallet"));
+});
+
+/** A wallet list store like dApp Kit's `$wallets`: it answers at once, then on every change. */
+function walletStore() {
+  let wallets: readonly UiWallet[] = [];
+  const listeners = new Set<(wallets: readonly UiWallet[]) => void>();
+  return {
+    subscribe(listener: (wallets: readonly UiWallet[]) => void) {
+      listeners.add(listener);
+      listener(wallets);
+      return () => void listeners.delete(listener);
+    },
+    set(next: readonly UiWallet[]) {
+      wallets = next;
+      for (const listener of listeners) listener(wallets);
+    },
+  };
+}
+
+/** A registered wallet's real handle, so dApp Kit can read its unique id. */
+function uiWallet(t: test.TestContext, id: string, signs = true): UiWallet {
+  const f = walletFixture(id, signs, id);
+  t.after(f.cleanup);
+  return f.uiWallet;
+}
+
+function watchChoices(t: test.TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = walletStore();
+  const seen: string[][] = [];
+  const unsubscribe = subscribeWalletChoices(store, (_wallet, id) => id, (ids) => seen.push([...ids]));
+  t.after(unsubscribe);
+  return { store, seen, unsubscribe };
+}
+
+test("the wallet list shows once it stops changing, with the Slush web wallet last and non-signing wallets skipped", (t) => {
+  const { store, seen } = watchChoices(t);
+  const okx = uiWallet(t, "okx");
+  const transactionOnly = uiWallet(t, "transaction-only", false);
+  store.set([okx, transactionOnly]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  store.set([uiWallet(t, SLUSH_WEB_WALLET_ID), okx, transactionOnly]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  assert.deepEqual(seen, [], "no list while wallets are still registering");
+  t.mock.timers.tick(1);
+  assert.deepEqual(seen, [["okx", SLUSH_WEB_WALLET_ID]]);
+  store.set([okx]);
+  assert.deepEqual(seen.at(-1), ["okx"], "later changes arrive at once");
+});
+
+test("with the Slush extension installed the list shows after the settle window, not the cap", (t) => {
+  const { store, seen } = watchChoices(t);
+  store.set([uiWallet(t, "slush-extension")]);
+  t.mock.timers.tick(WALLET_SETTLE_MS);
+  assert.deepEqual(seen, [["slush-extension"]]);
+  store.set([uiWallet(t, "slush-extension"), uiWallet(t, "nightly")]);
+  assert.equal(seen.at(-1)?.length, 2, "a wallet that registers late joins the list");
+});
+
+test("an extension that replaces the Slush web wallet inside the window never shows the web wallet", (t) => {
+  const { store, seen } = watchChoices(t);
+  store.set([uiWallet(t, SLUSH_WEB_WALLET_ID)]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  store.set([uiWallet(t, "slush-extension")]);
+  t.mock.timers.tick(WALLET_SETTLE_MS);
+  assert.deepEqual(seen, [["slush-extension"]]);
+});
+
+test("an empty or ever-changing wallet list still shows by the cap", (t) => {
+  const { seen } = watchChoices(t);
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS - 1);
+  assert.deepEqual(seen, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(seen, [[]]);
+});
+
+test("unsubscribing before the list settles calls back nothing", (t) => {
+  const { store, seen, unsubscribe } = watchChoices(t);
+  store.set([uiWallet(t, "nightly")]);
+  unsubscribe();
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
+  assert.deepEqual(seen, []);
 });
 
 test("a refused storage write keeps the latest wallet choice for this page", async (t) => {
@@ -420,4 +605,37 @@ test("discovery keeps signing with the connected wallet when another installed w
   assert.deepEqual(connected.signed, [address]);
   assert.equal(first.connects(), before);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), "test:shared-b");
+});
+
+test("each Settings proof stays with its account while another proof connects", async (t) => {
+  const wallet = walletFixture("Proof Wallet");
+  t.after(wallet.cleanup);
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const choice = { id: getWalletUniqueIdentifier(wallet.uiWallet), name: wallet.uiWallet.name, kind: "external", wallet: wallet.uiWallet } as const;
+
+  const first = await dappKitWalletAdapter.connect(choice);
+  wallet.change([wallet.other, wallet.primary]);
+  const second = await dappKitWalletAdapter.connect(choice);
+  await Promise.all([first.sign(bytes), second.sign(bytes)]);
+  assert.deepEqual(wallet.signed, [ADDRESS, OTHER]);
+
+  wallet.change([wallet.other]);
+  await assert.rejects(first.sign(bytes), /no authorized mainnet account/);
+  assert.deepEqual(wallet.signed, [ADDRESS, OTHER]);
+});
+
+test("Settings cannot sign with a replacement for the wallet registration picked", async (t) => {
+  const wallet = walletFixture("Proof Wallet");
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const { WalletNotInstalledError } = await import("../social/settings/link-wallet-flow.ts");
+  const choice = { id: getWalletUniqueIdentifier(wallet.uiWallet), name: wallet.uiWallet.name, kind: "external", wallet: wallet.uiWallet } as const;
+  const connected = await dappKitWalletAdapter.connect(choice);
+  wallet.cleanup();
+
+  const replacement = walletFixture("Proof Wallet");
+  t.after(replacement.cleanup);
+  await assert.rejects(connected.sign(bytes), WalletNotInstalledError);
+  await assert.rejects(dappKitWalletAdapter.connect(choice), WalletNotInstalledError);
+  assert.deepEqual(wallet.signed, []);
+  assert.equal(replacement.connects(), 0);
 });

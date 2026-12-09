@@ -3,7 +3,7 @@
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { ago, shortQty } from "@blast/core/lib/format.ts";
@@ -16,7 +16,7 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 
-import { homeCoinHref, homeCoinKey, rankVolume, usdVolumeText } from "../coin-home/home-model.ts";
+import { homeCoinHref, homeCoinKey, rankVolume, SPOKEN_WINDOW, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
@@ -54,7 +54,7 @@ export type HomeCoinView = Readonly<{
   verified: boolean;
   spark?: readonly number[];
   /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
-  sparkPeriod?: HomeWindow | "Live";
+  sparkPeriod?: HomeTrendingWindow | "Live";
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   tick?: number;
@@ -69,19 +69,20 @@ export type HomeCoinView = Readonly<{
 
 const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bonding", graduating: "graduating", graduated: "graduated" };
 
-export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
+export { SPOKEN_WINDOW };
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function tradeSidesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
-  return `${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
+export function tradeSidesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeTrendingWindow): string {
+  const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  return `${count(buys, "buy", "buys")} and ${count(sells, "sell", "sells")} in the last ${SPOKEN_WINDOW[window]}`;
 }
 
 /** The window's total trades, curve and DEX together, as a sentence. */
-export function tradeCountLabel(count: number, window: HomeWindow): string {
+export function tradeCountLabel(count: number, window: HomeTrendingWindow): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"} in the last ${SPOKEN_WINDOW[window]}`;
 }
 
-export function isNewInWindow(launchedMs: number | null, nowMs: number, window: HomeWindow): boolean {
+export function isNewInWindow(launchedMs: number | null, nowMs: number, window: HomeTrendingWindow): boolean {
   return launchedMs !== null && nowMs - launchedMs < WINDOW_MS[window];
 }
 
@@ -97,7 +98,7 @@ export function changeView(bps: number | null): HomeCoinView["change"] {
  * also establishes activity in a longer window. Only full-pool counts from the exact period can
  * establish that nobody traded, and rank volume containing presale actions is not evidence.
  */
-export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow, nowMs?: number): boolean | null {
+export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "liveTradeWindow" | "dexTrades" | "dexAsOfMs" | "volume">, window: HomeTrendingWindow, nowMs?: number): boolean | null {
   const duration = WINDOW_MS[window];
   if (figures.liveTradeWindow !== null && WINDOW_MS[figures.liveTradeWindow] <= duration) return true;
   const { activity } = row;
@@ -141,7 +142,7 @@ function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle">): boolean {
 }
 
 /** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
-function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeWindow): false | null {
+function noTradesVerdict(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexAsOfMs" | "volume">, window: HomeTrendingWindow): false | null {
   const { activity } = row;
   const dexMarket = isDexMarket(row);
   if (dexMarket && (figures.volume.window !== window || figures.dexTrades !== 0 || (figures.dexAsOfMs ?? 0) < activity.to_ms)) return null;
@@ -167,7 +168,7 @@ const DEX_COUNT_START_SLACK_MS = 5_000;
  * from the first at or after `to − window`; when a minute boundary falls inside the indexer's lag, that
  * first minute begins just before `start`, so it may begin up to the slack early.
  */
-function dexCountInside(to: number, window: HomeWindow, start: number): boolean {
+function dexCountInside(to: number, window: HomeTrendingWindow, start: number): boolean {
   return volumeWindowStartMs(to, window) >= start - DEX_COUNT_START_SLACK_MS;
 }
 
@@ -225,18 +226,25 @@ export function standoutValues(values: readonly (number | string | null | undefi
 }
 
 /**
- * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
- * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ * Jose, 2026-12-08: colour is signal, on every Home list (a lane, Trending, Following). Every figure
+ * a row shows turns pink when it is at the top of its list: market cap, a rise (a fall never does),
+ * holders, volume, buys and pool liquidity.
  * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
+type ChangeOf = (row: AppHomeCoin, figure: LiveFigures) => number | null | undefined;
+
 const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
 
-export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
+/**
+ * `changeOf` picks the move a row's change cell shows, when that is not the figure's own (Trending
+ * shows the selected timeframe's move, or nothing), so pink never ranks a hidden figure.
+ */
+export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[], changeOf: ChangeOf = (_, figure) => figure.changeBps): Standouts[] {
   const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
     standoutValues(rows.map((row, index) => pick(row, figures[index]!)), STANDOUT_FLOOR[key]);
   const marketCap = of("marketCap", (row, figure) => marketCapOf(row, figure));
   // Basis points: a rise of at least 10%.
-  const change = of("change", (_, figure) => figure.changeBps);
+  const change = of("change", changeOf);
   const holders = of("holders", (_, figure) => figure.holders);
   const volume = of("volume", (_, figure) => figure.volume.usd);
   // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
@@ -246,6 +254,17 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],
   }));
+}
+
+/**
+ * The standouts of a mixed Home list (Trending, Following), keyed by `homeCoinKey`, so a reordered
+ * view still finds each row's own. A ranked-only row has no figures yet, so it stays out of the
+ * comparison and gets none.
+ */
+export function listStandouts(rows: readonly (AppHomeCoin | RankedTrendingCoin)[], figuresOf: (row: AppHomeCoin) => LiveFigures, changeOf?: ChangeOf): Map<string, Standouts> {
+  const full = rows.filter((row): row is AppHomeCoin => "activity" in row);
+  const standouts = laneStandouts(full, full.map((row) => figuresOf(row)), changeOf);
+  return new Map(full.map((row, index) => [homeCoinKey(row), standouts[index]!]));
 }
 
 /**
@@ -285,7 +304,7 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
  * disagree; over another window (the day line standing in for 1h) it stays neutral, because a red
  * day beside a green hour reads as a contradiction; the observed trail colours itself.
  */
-function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
+function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeTrendingWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
   if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
   if (spark.sparkPeriod !== window) return { ...spark, sparkTrend: "flat" };
   const dir = changeView(changeBps)?.dir;
@@ -329,7 +348,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
 }
 
 /** Activity events give the scoped tape count when the physical swap count is unknown. */
-export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | null {
+export function trackedTrades(row: AppHomeCoin, window: HomeTrendingWindow): number | null {
   // A DEX market's tracked events are not its total: without the read's covered count it stays unknown.
   if (isDexMarket(row)) return null;
   const { events, backers, claimers } = row.activity;
@@ -343,7 +362,7 @@ export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | nu
  * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
  * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
  */
-export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeWindow): WindowTrades | null {
+export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeTrendingWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {
     const sides = figures.dexTradeSides;
     return { total: figures.dexTrades, ...(sides && { buys: sides.buys, sells: sides.sells }) };

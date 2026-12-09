@@ -4,7 +4,7 @@ import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import { FollowingChip, type FollowingChipProps } from "../FollowingChip.tsx";
 import styles from "./TrendingBar.module.css";
 
-export type TrendingTimeframe = "5m" | "1h" | "6h" | "24h";
+export type TrendingTimeframe = "1m" | "5m" | "1h" | "6h" | "24h";
 export type TrendingScope = "all" | "blast" | "sui";
 
 export type TrendingBarProps = Readonly<{
@@ -12,6 +12,8 @@ export type TrendingBarProps = Readonly<{
   onTimeframe: (timeframe: TrendingTimeframe) => void;
   /** The timeframes offered, in this order; every one by default. */
   timeframes?: readonly TrendingTimeframe[];
+  /** Timeframes shown but not pickable (the Following filter has no such window); they keep their place. */
+  unavailable?: readonly TrendingTimeframe[];
   /** Which coins rank: every coin, Blast launches only, or other Sui coins. Without `onScope` the control is left out. */
   scope?: TrendingScope;
   onScope?: (scope: TrendingScope) => void;
@@ -20,6 +22,7 @@ export type TrendingBarProps = Readonly<{
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
+  { value: "1m", label: <span>1m</span>, "aria-label": "1 minute" },
   { value: "5m", label: <span>5m</span>, "aria-label": "5 minutes" },
   { value: "1h", label: <span>1h</span>, "aria-label": "1 hour" },
   { value: "6h", label: <span>6h</span>, "aria-label": "6 hours" },
@@ -33,8 +36,13 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
 ];
 
 /** Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter. */
-export function TrendingBar({ timeframe, onTimeframe, timeframes, scope = "all", onScope, following }: TrendingBarProps) {
-  const items = timeframes ? TIMEFRAMES.filter((item) => timeframes.includes(item.value)) : TIMEFRAMES;
+export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following }: TrendingBarProps) {
+  const shown = timeframes ? new Set(timeframes) : null;
+  const off = new Set(unavailable);
+  const offered = shown ? TIMEFRAMES.filter((item) => shown.has(item.value)) : TIMEFRAMES;
+  const items = offered.map((item) => (off.has(item.value)
+    ? { ...item, disabled: true, "aria-label": `${item["aria-label"]}, not with Following` }
+    : item));
   const bar = (
     <div className="tr-bar">
       <Seg aria-label="Timeframe" className="tr-tf" items={items} onValueChange={onTimeframe} value={timeframe} />

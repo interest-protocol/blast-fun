@@ -9,12 +9,15 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { missingFigureWords, popView, type TradePop } from "../desktop/coin.ts";
+import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
+import standout from "../Standout.module.css";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -39,10 +42,12 @@ export type PhoneCoinRowProps = Readonly<{
   enter?: number;
   showChart?: boolean;
   detailsPending?: boolean;
+  /** Sell beside the bolt, as on the grid card; the row shows it only while the trader holds the coin. */
+  quickSell?: QuickSellControl;
 }>;
 
 /** A phone Home row. The quick buy is a separate button. */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending }: PhoneCoinRowProps) {
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
   const row = [
@@ -59,15 +64,23 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
     : undefined;
 
+  const sell = holderSell(quickSell);
+  const bolt = quickBuy ? (
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
+      onClick={() => {
+        if (!busy) onQuickBuy(coin);
+      }} />
+  ) : null;
+
   return (
-    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} ref={wrap}>
+    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} showAge={lane === "new"} />}
-      {quickBuy ? (
-        <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
-          onClick={() => {
-            if (!busy) onQuickBuy(coin);
-          }} />
-      ) : null}
+      {sell ? (
+        <div className={styles.actions}>
+          <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>
+          {bolt}
+        </div>
+      ) : bolt}
     </div>
   );
 }
@@ -147,8 +160,8 @@ function useFigures(coin: PhoneCoin) {
   const tick = coin.tick ?? 0;
   return {
     // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? styles.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

@@ -11,8 +11,11 @@
 .mark svg { width: 2.125rem; height: 1.4375rem; }
 
 .methods { display: flex; flex-direction: column; gap: 0.5rem; }
-.walletGroup { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.3125rem 0; }
-.walletMethods { --wallet-tile-height: 5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.walletGroup { --wallet-tile-height: 5rem; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.3125rem 0; }
+/* Two tile rows stay reserved, so the four skeletons, one wallet, or a notice all keep the same height. */
+.walletBody { display: flex; flex-direction: column; gap: 0.5rem; min-height: calc(2 * var(--wallet-tile-height) + 0.5rem); }
+.walletGroup:focus { outline: none; }
+.walletMethods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .walletMethods .walletSkeleton {
   height: var(--wallet-tile-height);
   border-radius: var(--r-button-lg);
