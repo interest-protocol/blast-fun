@@ -68,10 +68,15 @@ const WALLET_BY_ADDRESS = `
   WHERE o.address = $1 AND o.account_id = $2`;
 
 const INSERT_WALLET = `
-  INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
-  VALUES ($1, $2, $3, now())
+  INSERT INTO social_account_wallets (address, account_id, kind, wallet_app, verified_at)
+  VALUES ($1, $2, $3, $4, now())
   ON CONFLICT (address) DO NOTHING
   RETURNING address`;
+
+/** A re-link names the app that signed it; a re-link that names none keeps the one on record. */
+const UPDATE_WALLET_APP = `
+  UPDATE social_account_wallets SET wallet_app = $3
+  WHERE address = $1 AND account_id = $2 AND wallet_app IS DISTINCT FROM $3`;
 
 export async function holders(
   db: ReadableDatabase,
@@ -99,6 +104,7 @@ export async function linkProvenWallet(
   address: string,
   accountId: string,
   kind: SocialWalletKind,
+  walletApp: string | undefined,
   caller: SocialCaller,
 ): Promise<{ wallet: SocialAccountWallet; created: boolean }> {
   await lockActiveWalletAccount(social, accountId, caller);
@@ -106,7 +112,10 @@ export async function linkProvenWallet(
   if (current.taken) throw new SocialRouteError("wallet_taken");
   const inserted = current.held
     ? null
-    : await social.write("social_account_wallets", INSERT_WALLET, [address, accountId, kind]);
+    : await social.write("social_account_wallets", INSERT_WALLET, [address, accountId, kind, walletApp ?? null]);
+  if (current.held && walletApp !== undefined) {
+    await social.write("social_account_wallets", UPDATE_WALLET_APP, [address, accountId, walletApp]);
+  }
   const after = await holders(social, address, accountId);
   if (after.taken) throw new SocialRouteError("wallet_taken");
   const row = (await social.read<WalletRow>(WALLET_BY_ADDRESS, [address, accountId])).rows[0];

@@ -52,8 +52,8 @@ export function UnlinkWalletSheet({ address, callsign, deleteAccount, onClose, o
         leadId={leadId}
         title={deleteAccount ? "Delete Blast account?" : "Unlink Slush wallet?"}
         lead={deleteAccount
-          ? `Slush ${shortWallet(address)} is the only wallet on @${callsign}. Deleting the account hides its Blast profile and retires any Season Zero card. Your funds stay in Slush.`
-          : `Remove Slush ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`}
+          ? `Slush ${shortWallet(address)} is the only wallet on @${callsign}. Deleting the account hides its Blast profile and retires any Season Zero card. Your funds stay in Slush. Slush asks for one signature, with no gas.`
+          : `Remove Slush ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account. Slush asks for one signature, with no gas.`}
       />
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>

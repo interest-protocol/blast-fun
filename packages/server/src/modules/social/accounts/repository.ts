@@ -127,7 +127,8 @@ const ACCOUNT_BY_ID = `
  * address two accounts reach and keeps an address's earliest link. Kind: a
  * Mission Control linked wallet keeps its kind (`embedded` or `slush`); a
  * presale embedded wallet is `embedded`; a proven social wallet is `slush`
- * when it says so, else `external`.
+ * when it says so, else `external`. `app` is the wallet app that signed a
+ * proven social wallet's link, or null when unknown.
  */
 export const WALLETS_BY_ACCOUNT = `
   SELECT
@@ -139,7 +140,8 @@ export const WALLETS_BY_ACCOUNT = `
       WHEN sw.kind IN ('embedded', 'slush') THEN sw.kind
       ELSE 'external'
     END AS kind,
-    floor(extract(epoch FROM o.linked_at) * 1000)::bigint AS linked_at_ms
+    floor(extract(epoch FROM o.linked_at) * 1000)::bigint AS linked_at_ms,
+    sw.wallet_app AS app
   FROM (
     SELECT w.sui_address AS address
     FROM social_accounts a JOIN mission_control_account_wallets w ON w.profile_id = a.profile_id
@@ -186,16 +188,17 @@ function accountWithWallets(statement: string): string {
       (${PRIVY_SIGN_IN.replaceAll("$1", "selected.account_id")}) AS x_or_google_sign_in
     FROM (${statement}) selected
     LEFT JOIN LATERAL (
-      SELECT jsonb_agg(jsonb_build_object(
-        'address', wallet.address, 'kind', wallet.kind, 'linked_at_ms', wallet.linked_at_ms::text
-      ) ORDER BY wallet.linked_at_order, wallet.address) AS entries
+      SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+        'address', wallet.address, 'kind', wallet.kind, 'linked_at_ms', wallet.linked_at_ms::text, 'app', wallet.app
+      )) ORDER BY wallet.linked_at_order, wallet.address) AS entries
       FROM (${orderedWallets.replaceAll("$1", "selected.account_id")}) wallet
     ) wallets ON true`;
 }
 
 const ACCOUNT_WITH_WALLETS_BY_DID = accountWithWallets(ACCOUNT_BY_DID);
 const ACCOUNT_WITH_WALLETS_BY_ID = accountWithWallets(ACCOUNT_BY_ID);
-type AccountWithWalletsRow = AccountRow & { wallets: WalletRow[]; x_or_google_sign_in: boolean | null };
+/** A wallet as the aggregate holds it: `app` is left out when unknown. */
+type AccountWithWalletsRow = AccountRow & { wallets: Array<WalletRow & { app?: string }>; x_or_google_sign_in: boolean | null };
 
 function meAccount(row: AccountWithWalletsRow): SocialMeAccount | null {
   const resolved = account(row);

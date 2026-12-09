@@ -135,7 +135,7 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
 
   const wallet = { address: challenge.address, kind: "slush", linked_at_ms: 5 };
   const linked = stub(201, { wallet });
-  assert.deepEqual(await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "slush"), {
+  assert.deepEqual(await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "slush", "Slush"), {
     status: "ok",
     body: { wallet },
     httpStatus: 201,
@@ -147,6 +147,7 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
     message: "Sign me",
     signature: "sig",
     wallet: "slush",
+    wallet_app: "Slush",
   });
   assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, address: "0x1" }).fetch }, "0x1"), {
     status: "error", code: "invalid_response", httpStatus: 201,

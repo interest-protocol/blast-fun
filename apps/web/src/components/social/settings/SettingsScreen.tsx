@@ -75,6 +75,7 @@ export function SettingsScreen() {
     refresh,
     signOut: viewer.signOut,
     privyViewer: viewer.sessionIdentity !== "wallet",
+    loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
   });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({

@@ -30,7 +30,7 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
         : caller?.kind === "wallet"
           ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
           : null;
-      // Only a client that asks can parse the sign-in field; older tabs reject unknown fields.
+      // Only a client that asks can parse the additive fields; older tabs reject unknown fields.
       const body: SocialMeResponse = {
         account: context.request.headers.get(SOCIAL_ME_SIGN_IN_FIELD_HEADER) === "1" ? account : withoutSignInField(account),
       };
@@ -45,8 +45,11 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
   return Object.freeze({ GET: read(false), readForPage: read(true) });
 }
 
+/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no wallet `app`. */
 function withoutSignInField(account: SocialMeAccount | null): SocialMeAccount | null {
   if (!account) return null;
-  const { x_or_google_sign_in: _omitted, ...rest } = account;
+  const rest = { ...account, wallets: account.wallets.map((wallet) => ({ ...wallet })) };
+  delete rest.x_or_google_sign_in;
+  for (const wallet of rest.wallets) delete wallet.app;
   return rest;
 }

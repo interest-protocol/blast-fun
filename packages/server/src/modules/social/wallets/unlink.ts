@@ -1,4 +1,4 @@
-import type { TransactionContext } from "@blast/core/modules/database/transaction.ts";
+import type { ReadableDatabase, TransactionContext } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
@@ -6,7 +6,21 @@ import { PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { lockActiveWalletAccount } from "./store.ts";
 
-/** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
+type ListedWallet = { address: string; kind: string };
+
+function linkedIn(wallets: readonly ListedWallet[], address: string): boolean {
+  return wallets.some((wallet) => wallet.address === address && (SOCIAL_LINKED_WALLET_KINDS as readonly string[]).includes(wallet.kind));
+}
+
+/** Whether the account lists `address` as a wallet the trader linked (Slush or an outside wallet), the ones unlink removes. */
+export async function listsLinkedWallet(db: ReadableDatabase, accountId: string, address: string): Promise<boolean> {
+  return linkedIn((await db.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId])).rows, address);
+}
+
+/**
+ * Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. The route has
+ * already checked that wallet's signature (`unlink_wallet` challenge).
+ */
 export async function unlinkLinkedWallet(
   transaction: TransactionContext,
   accountId: string,
@@ -16,10 +30,8 @@ export async function unlinkLinkedWallet(
 ): Promise<SocialWalletUnlinked> {
   const social = transaction.forModule("social");
   const account = await lockActiveWalletAccount(social, accountId, caller);
-  const { rows: wallets } = await social.read<{ address: string; kind: string }>(WALLETS_BY_ACCOUNT, [accountId]);
-  if (!wallets.some((wallet) => wallet.address === address && (SOCIAL_LINKED_WALLET_KINDS as readonly string[]).includes(wallet.kind))) {
-    throw new SocialRouteError("wallet_unlink_changed");
-  }
+  const { rows: wallets } = await social.read<ListedWallet>(WALLETS_BY_ACCOUNT, [accountId]);
+  if (!linkedIn(wallets, address)) throw new SocialRouteError("wallet_unlink_changed");
 
   const backup = wallets.find((wallet) => wallet.address !== address);
   // The account closes only when this wallet is its last way in: no other wallet and no Privy (X, Google) sign-in.
