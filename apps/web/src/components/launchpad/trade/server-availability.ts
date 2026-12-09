@@ -13,14 +13,17 @@ export type CurveTradeSetup = Readonly<{
   connection: Readonly<{ privyAppId: string | null; nonce: string }>;
 }>;
 
+export function hasReleasedSigningDeployment(expected: WebConfig["expectedDeployment"]): boolean {
+  const released = expected && BLAST_DEPLOYMENTS[expected.network];
+  return Boolean(expected && released && deploymentFingerprint(released) === expected.deployment);
+}
+
 /** Visibility is request-scoped; every trade still verifies the actual deployment on chain before signing. */
 export function serverTradeAvailability(
   config: Pick<WebConfig, "expectedDeployment" | "signingChain">,
   tradingAllowed = false,
 ): TradeAvailability {
-  const expected = config.expectedDeployment;
-  const released = expected ? BLAST_DEPLOYMENTS[expected.network] : undefined;
-  if (!expected || !released || deploymentFingerprint(released) !== expected.deployment) {
+  if (!hasReleasedSigningDeployment(config.expectedDeployment)) {
     return { status: "unavailable", reason: "Trading opens once this app serves a released Blast deployment. Nothing can be signed here yet." };
   }
   if (!tradingAllowed) return { status: "unavailable", reason: "Trading is not enabled for this session." };

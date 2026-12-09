@@ -4,10 +4,16 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 
 import { configuredSigningChain } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 
-import { serverOpeningAvailability, serverTradeAvailability } from "./server-availability.ts";
+import { hasReleasedSigningDeployment, serverOpeningAvailability, serverTradeAvailability } from "./server-availability.ts";
 
 const released = { network: "mainnet", deployment: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!) } as const;
 const signingChain = configuredSigningChain({ BLAST_NETWORK: "mainnet" });
+
+test("signing requires the configured deployment fingerprint to match a released manifest", () => {
+  assert.equal(hasReleasedSigningDeployment(released), true);
+  assert.equal(hasReleasedSigningDeployment({ ...released, deployment: "a".repeat(64) }), false);
+  assert.equal(hasReleasedSigningDeployment(null), false);
+});
 
 test("a released matching deployment enables coin trading only for an allowed request", () => {
   const config = { expectedDeployment: released, signingChain };
