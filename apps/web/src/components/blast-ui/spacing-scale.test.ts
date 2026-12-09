@@ -69,6 +69,7 @@ const PLANTED: ReadonlyArray<readonly [string, string, string]> = [
   ["the font shorthand", ".a { font: 13px/18px x; }", "line-height 18px"],
   ["a unitless ratio", ".a { line-height: 1.47; }", "unitless line-height"],
   ["a relative line-height", ".a { line-height: 1.25em; }", "relative line-height"],
+  ["a percentage line-height", ".a { line-height: 120%; }", "relative line-height"],
   ["a retired token", ".a { padding: var(--s4); }", "retired token"],
   ["spacing under 28px (the size exemption does not leak)", ".a { gap: 6px; }", "spacing 6px"],
   ["a control height", ".a { height: 34px; }", "size 34px"],

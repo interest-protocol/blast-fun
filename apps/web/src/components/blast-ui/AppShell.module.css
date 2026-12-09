@@ -292,7 +292,7 @@
  * so pink means an action. Hover lifts it and fades in a faint pink ring instead of looking pressed.
  * The tokens (`--rail-action-*`, blast-ui.css) follow the theme. The pill is a layer behind the row,
  * so the current and pending row fills cannot wash it out; its margin puts Home's row where Home's
- * rail does (122px, 130px on touch). Home's rail (`DesktopRail.module.css`) draws the same pill.
+ * rail does (120px, 128px on touch). Home's rail (`DesktopRail.module.css`) draws the same pill.
  */
 .rail .railLaunch {
   isolation: isolate;

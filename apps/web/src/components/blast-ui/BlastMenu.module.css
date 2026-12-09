@@ -25,7 +25,7 @@
 /* Docked as a phone sheet, it takes the floating phone surfaces' corner. */
 @media (max-width: 760px) {
   .positioner:not([data-anchored]) .kit { border-radius: var(--rd-f, 1rem); }
-  /* Anchored (the Sell menu), it keeps the 12px corner: its rows take the concentric small corner, not the sheet row's. */
+  /* Anchored (the Sell menu), it keeps the 12px corner: its rows inside the 4px inset take the 8px corner, not the sheet row's. */
   :global([data-blast-ui]) .positioner[data-anchored] .kit :global(.mm-i) { border-radius: var(--rd-m, 0.5rem); }
 }
 /* Touch on a desktop-width screen: every kit row is a 44px target (the desktop board draws `.mm-i` at 40px

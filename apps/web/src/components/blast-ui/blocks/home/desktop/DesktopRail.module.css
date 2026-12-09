@@ -34,9 +34,9 @@
 /* The helmet heads the rail; "Blast" joins it when the rail opens. */
 .brand {
   height: 2.75rem;
-  /* With the rail's 4px gap, Launch sits where the shell rail's does (66px): no jump at the handoff. */
+  /* With the rail's 4px gap, Launch sits where the shell rail's does (64px): no jump at the handoff. */
   margin-bottom: .5rem;
-  padding: 0 .5rem;
+  padding: 0 calc((3rem - 2.125rem) / 2);
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
   align-items: center;
@@ -106,7 +106,7 @@
  * Launch (Jose, 2026-12-08): a quiet outlined pill whose plus is the rail's one pink, so pink means an
  * action. Hover lifts it and fades in a faint pink ring instead of looking pressed; the kit's `press`
  * fades the background and ring. The tokens (`--rail-action-*`, blast-ui.css) follow the theme. Its
- * margin keeps Home's row at the shell rail's height (122px, 130px on touch screens).
+ * margin keeps Home's row at the shell rail's height (120px, 128px on touch screens).
  */
 .rail .launch {
   margin-bottom: .75rem;

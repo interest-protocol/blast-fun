@@ -500,14 +500,13 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* An icon segment keeps its 16px glyph: inside the flex segment it must never shrink (the presale layout toggle drew 4px slivers). */
 [data-blast-ui] .seg :is(button, a) > svg { flex: none; width: 1rem; height: 1rem; }
 [data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-/* Large (a page's own tabs): 34px segments with 9px corners in a 12px track. */
+/* Large (a page's own tabs): 32px segments with 8px corners in a 12px track. */
 [data-blast-ui] .seg[data-size="lg"] { border-radius: .75rem; }
 [data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2rem; padding: 0 .75rem; border-radius: var(--rd-m); }
 [data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: var(--rd-m); }
 [data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--rd-s); }
-[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.75rem; }
+[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.75rem; border-radius: var(--rd-s); }
 [data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; border-radius: var(--rd-s); }
-[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { border-radius: var(--rd-s); }
 @media (pointer: coarse) {
   [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { font-size: 16px; }
 }

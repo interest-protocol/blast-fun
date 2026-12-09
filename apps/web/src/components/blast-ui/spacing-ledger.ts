@@ -15,7 +15,7 @@ export type LedgerEntry = {
   reason: string;
 };
 
-export const LEDGER_CAP = 14;
+export const LEDGER_CAP = 17;
 
 export const SPACING_LEDGER: readonly LedgerEntry[] = [
   {
@@ -129,5 +129,29 @@ export const SPACING_LEDGER: readonly LedgerEntry[] = [
     property: "margin-inline",
     value: "calc((1.125rem - .75rem) / 2)",
     reason: "Centres the 12px bolt on the 18px icon column.",
+  },
+  {
+    file: "src/components/blast-ui/AppShell.module.css",
+    media: "",
+    selector: ".mark",
+    property: "width",
+    value: "2.125rem",
+    reason: "The helmet artwork keeps its 3:2 aspect at 23px high (34 x 23).",
+  },
+  {
+    file: "src/components/blast-ui/AppShell.module.css",
+    media: "",
+    selector: ".railBrand",
+    property: "padding",
+    value: "0 calc((3rem - 2.125rem) / 2)",
+    reason: "Centres the 34px helmet in the rail's 48px column, over the icons below it.",
+  },
+  {
+    file: "src/components/blast-ui/blocks/home/desktop/DesktopRail.module.css",
+    media: "",
+    selector: ".brand",
+    property: "padding",
+    value: "0 calc((3rem - 2.125rem) / 2)",
+    reason: "Centres the 34px helmet in the rail's 48px column, as the shell rail does, so it does not move at the handoff.",
   },
 ];
