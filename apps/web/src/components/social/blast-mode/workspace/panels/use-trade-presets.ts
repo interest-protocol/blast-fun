@@ -31,8 +31,9 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
     signedIn: viewer.signedIn,
     hasAccount: viewer.callsign !== null,
     // Whose amounts these are, so another account signing in here is never handed them:
-    // null for a reader with no account, undefined while a signed-in reader's id is unknown.
-    owner: viewer.signedIn ? (viewer.accountId ?? undefined) : null,
+    // null for a reader with no account, undefined while the session or a signed-in
+    // reader's id is still loading (no mark: the next account must not inherit them).
+    owner: viewer.signedIn ? (viewer.accountId ?? undefined) : viewer.sessionPending ? undefined : null,
     getAccessToken: viewer.getAccessToken,
   };
   const latest = useRef(snapshot);

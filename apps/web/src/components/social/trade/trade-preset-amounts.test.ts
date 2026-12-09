@@ -5,6 +5,7 @@ import { DEFAULT_TRADE_PRESETS } from "@blast/core/modules/social/contracts/sett
 
 import {
   adoptTradePresets,
+  claimTradePresets,
   markTradePresetsSaved,
   readTradePresets,
   TRADE_PRESETS_KEY,
@@ -36,6 +37,9 @@ function device(refuse = false) {
       setItem: (key: string, value: string) => {
         if (refuse) throw new Error("quota");
         values.set(key, value);
+      },
+      removeItem: (key: string) => {
+        values.delete(key);
       },
     },
     addEventListener: () => undefined,
@@ -174,4 +178,32 @@ test("0175: another tab's stored amounts beat the copy this page kept when its w
   const newer = { buy: ["1", "2", "3", "max"], sell: ["1", "2", "3", "max"] } as const;
   values.set(TRADE_PRESETS_KEY, JSON.stringify(newer));
   assert.deepEqual(tradePresetsNow(), newer, "the other tab's amounts, not this page's");
+});
+
+test("305: a claim storage refuses to keep never hands the amounts to the next account", () => {
+  const values = device();
+  assert.equal(writeDeviceTradePresets(MINE, null), true);
+
+  // Storage fills up just as the signed-in account claims them.
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  window.localStorage.setItem = () => {
+    throw new Error("quota");
+  };
+  claimTradePresets(ACCOUNT);
+  assert.equal(tradePresetsPending(ACCOUNT), true, "this page still hands them to the account that claimed them");
+  assert.equal(tradePresetsPending("account-b"), false);
+  assert.equal(values.has(TRADE_PRESETS_PENDING_KEY), false, "the owner-less mark is gone, so a reload hands nothing on");
+});
+
+test("305: the page's own mark lapses once another tab stores different amounts", () => {
+  const values = device();
+  const window = (globalThis as { window?: { localStorage: { setItem: (key: string, value: string) => void } } }).window!;
+  window.localStorage.setItem = () => {
+    throw new Error("quota");
+  };
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
+  assert.equal(tradePresetsPending(ACCOUNT), true);
+
+  values.set(TRADE_PRESETS_KEY, JSON.stringify({ buy: ["1", "2", "3", "max"], sell: ["1", "2", "3", "max"] }));
+  assert.equal(tradePresetsPending(ACCOUNT), false, "the stored amounts are no longer the ones this page marked");
 });

@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
+import { browserStorage, readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import {
   DEFAULT_TRADE_PRESETS,
   tradePresetsSchema,
@@ -83,6 +83,12 @@ type PendingMark = Readonly<{ owner: string | null }>;
 /** The mark, for a page whose storage refuses it. */
 let pendingInMemory: PendingMark | false = false;
 /**
+ * The amounts row storage held when the mark was set. The page's own mark
+ * speaks only for those amounts: once another tab writes a new row, the
+ * amounts in use are that tab's, and this page's mark says nothing about them.
+ */
+let pendingOver: string | null = null;
+/**
  * False once a write of the mark failed. A storage that starts refusing could
  * otherwise leave a stored mark that nothing can clear, and the next account
  * to sign in here would be handed amounts an account already keeps — so from
@@ -92,15 +98,26 @@ let pendingStored = true;
 
 function setPending(pending: PendingMark | false): void {
   pendingInMemory = pending;
+  pendingOver = readBrowserStorage("local", TRADE_PRESETS_KEY);
   try {
     pendingStored = writeBrowserStorage("local", TRADE_PRESETS_PENDING_KEY, JSON.stringify(pending));
   } catch {
     pendingStored = false;
   }
+  if (pendingStored) return;
+  // The stored mark is now out of date (a claimed `{"owner": null}` would still
+  // hand these amounts to anyone after a reload), so drop it if storage lets us.
+  try {
+    browserStorage("local")?.removeItem(TRADE_PRESETS_PENDING_KEY);
+  } catch {
+    // Nothing more to do: this page's own mark still counts here.
+  }
 }
 
 function readPending(): PendingMark | false {
-  if (!pendingStored) return pendingInMemory;
+  if (!pendingStored) {
+    return readBrowserStorage("local", TRADE_PRESETS_KEY) === pendingOver ? pendingInMemory : false;
+  }
   const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
   if (raw === null) return pendingInMemory;
   try {
