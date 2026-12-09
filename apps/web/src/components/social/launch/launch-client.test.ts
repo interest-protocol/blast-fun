@@ -251,7 +251,7 @@ test("a refused launch step names its reason, so a sponsor's gas cap is not a ba
   });
 
   await assert.rejects(refuse({ code: "dry_run_failed", move_abort: null, reason: "gas_cap_exceeded" }), {
-    message: "This launch’s network fee is more than Blast covers, so nothing was signed. Reload and launch again to pay it from your wallet. Code: dry_run_failed/gas_cap_exceeded.",
+    message: "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry. Code: dry_run_failed/gas_cap_exceeded.",
   });
   await assert.rejects(refuse({ code: "insufficient_gas" }), {
     message: "Add SUI to this wallet to cover the network fees, then launch again. Code: insufficient_gas.",

@@ -304,7 +304,7 @@ function launchCostSentence(state: LaunchState): string | null {
   // The creator pays launching's network fees (owner ruling 2026-12-05); with
   // no creation fee and no first buy this line is the only place they are named
   // before Launch. The amount is not known until the server builds each step.
-  const gas = state.networkFees === "wallet" ? "Network fees come from your wallet. " : "";
+  const gas = state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
   if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} creation fee. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
   const buy = amountWith(fieldNumber(draft.first_buy), quoteLabel(draft.quote_type));

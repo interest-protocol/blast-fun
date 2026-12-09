@@ -278,7 +278,7 @@ export function useReopenLaunchDraft(api: Api): () => void {
   }, [api, toast]);
 }
 
-async function runLaunch(
+export async function runLaunch(
   api: Api,
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,

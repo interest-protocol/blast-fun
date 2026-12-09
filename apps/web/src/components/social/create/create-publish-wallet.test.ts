@@ -53,3 +53,16 @@ test("the embedded publishing signer signs the exact bytes with the canonical wa
     /isn’t ready/,
   );
 });
+
+test("the asked-for fee reaches the signer, so launching pays its own gas", async () => {
+  const privy: PrivyCoinSigner = {
+    address: () => ADDRESS,
+    createWallet: async () => {},
+    signer: () => ({ fee: "sponsored", address: ADDRESS, signTransaction: async () => "signature" }),
+  };
+
+  assert.equal((await loadPublishSigner(api, ADDRESS, privy, "wallet")).fee, "wallet");
+  // Create's presale steps stay sponsored, named or by default.
+  assert.equal((await loadPublishSigner(api, ADDRESS, privy, "sponsored")).fee, "sponsored");
+  assert.equal((await loadPublishSigner(api, ADDRESS, privy)).fee, "sponsored");
+});

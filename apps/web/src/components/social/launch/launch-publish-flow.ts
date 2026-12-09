@@ -158,7 +158,6 @@ function refusalMessage(code: string, error: Readonly<Record<string, unknown>>):
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
   if (code === "insufficient_gas") return "Add SUI to this wallet to cover the network fees, then launch again.";
   if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
-  if (code === "dry_run_failed" && error.reason === "gas_cap_exceeded") return "This launch’s network fee is more than Blast covers, so nothing was signed. Reload and launch again to pay it from your wallet.";
   if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
