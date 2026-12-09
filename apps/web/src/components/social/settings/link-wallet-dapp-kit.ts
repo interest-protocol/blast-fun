@@ -5,7 +5,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { WalletNotInstalledError, type ConnectedWallet, type WalletAdapter } from "./link-wallet-flow";
+import { WalletNotInstalledError, pickAccount, type ConnectedWallet, type WalletAdapter } from "./link-wallet-flow";
 
 /**
  * The browser wallets behind "Link a Sui wallet": a dApp Kit instance of its
@@ -33,13 +33,13 @@ function instance() {
 }
 
 export const dappKitWalletAdapter: WalletAdapter = {
-  async connect(name: string): Promise<ConnectedWallet> {
+  async connect(name: string, address?: string): Promise<ConnectedWallet> {
     const dAppKit = instance();
     const wanted = name.toLowerCase();
     const wallet = dAppKit.stores.$wallets.get().find((candidate) => candidate.name.toLowerCase().startsWith(wanted));
     if (!wallet) throw new WalletNotInstalledError(name);
     const { accounts } = await dAppKit.connectWallet({ wallet });
-    const account = accounts[0];
+    const account = pickAccount(accounts, address);
     if (!account) throw new Error(`${name} returned no account.`);
     return {
       address: account.address,
@@ -50,5 +50,9 @@ export const dappKitWalletAdapter: WalletAdapter = {
   },
   async release() {
     if (kit?.stores.$connection.get().isConnected) await kit.disconnectWallet();
+  },
+  abandon() {
+    // A disconnect still running clears its own kit when it ends, so the next run gets a fresh one.
+    kit = null;
   },
 };

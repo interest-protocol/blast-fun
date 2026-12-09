@@ -25,6 +25,7 @@ const SETTINGS: SocialSettingsResponse = {
 const WALLETS = [
   { address: "0x88e1d0a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c35c907af", kind: "slush" as const, linked_at_ms: Date.UTC(2026, 9, 2, 12) },
   { address: "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21d", kind: "embedded" as const, linked_at_ms: Date.UTC(2026, 9, 1, 12) },
+  { address: "0x51c0ffee00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6071829e4d2", kind: "external" as const, linked_at_ms: Date.UTC(2026, 8, 30, 12) },
 ];
 const noop = () => undefined;
 
@@ -86,9 +87,9 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.match(html, /<p class="note">Onchain data is public\. A private account can still appear by wallet address in big-move posts, without your name\.<\/p>/);
   // The explorer is the shared select (2026-10-27 redesign), not a segmented control.
   assert.match(html, /<select aria-label="Explorer"[^>]*><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><\/select>/);
-  // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
+  // Wallets: the Blast wallet first, then oldest link first; short addresses, dates, copy labels; then the link row.
   const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Account<"));
-  assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "Link a Sui wallet"]);
+  assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "External wallet", "Slush", "Link a Sui wallet"]);
   assert.match(wallets, /0x3f9a8c21…e7b1c21d/);
   assert.match(wallets, /0x88e1d0a4…35c907af/);
   assert.match(wallets, /Created Oct 1/);
@@ -112,10 +113,10 @@ test("UI-07 (§7): the switches' lines follow their state; privacy is available 
   assert.match(early, /aria-label="Public portfolio" class="switch" disabled=""/);
 });
 
-test("Settings offers unlink only for Slush on an active account", () => {
+test("Settings offers unlink for every outside wallet on an active account", () => {
   const props = { onUnlinkWallet: noop };
   const labels = [...view(props).matchAll(/aria-label="(Unlink [^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(labels, ["Unlink Slush wallet 0x88e1d0a4…35c907af"]);
+  assert.deepEqual(labels, ["Unlink External wallet 0x51c0ffee…1829e4d2", "Unlink Slush wallet 0x88e1d0a4…35c907af"]);
   assert.doesNotMatch(view({ ...props, mode: "error", settings: null }), /aria-label="Unlink/);
 });
 
