@@ -20,7 +20,8 @@ const SUI_TYPE = "0x000000000000000000000000000000000000000000000000000000000000
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
-const railSound = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Sound", exact: true });
+const corner = (page: Page) => page.getByRole("group", { name: "Sound, links and hotkeys" });
+const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
 const presetPill = (page: Page) => page.locator("[data-header-preset]");
 
 /** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
@@ -156,7 +157,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   assert.match(await pop.getByRole("status").innerText(), /Q is Launches\. Pick another key/);
   await page.keyboard.press("Escape");
 
-  // Sound takes K; the rail's Sound follows.
+  // Sound takes K; the corner's Sound follows.
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
   await page.keyboard.press("k");
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
@@ -168,12 +169,12 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Shortcuts", exact: true }).waitFor({ state: "hidden" });
 
-  assert.equal(await railSound(page).getAttribute("aria-keyshortcuts"), "K");
+  assert.equal(await cornerSound(page).getAttribute("aria-keyshortcuts"), "K");
 
   // Every key fires.
-  const soundWas = await railSound(page).getAttribute("aria-pressed");
+  const soundWas = await cornerSound(page).getAttribute("aria-label");
   await page.locator("body").press("k");
-  await assertEventually(async () => await railSound(page).getAttribute("aria-pressed") !== soundWas, "K flips the rail's Sound");
+  await assertEventually(async () => await cornerSound(page).getAttribute("aria-label") !== soundWas, "K flips the corner's Sound");
   await page.locator("body").press("u");
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
@@ -241,7 +242,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   const actions = page.locator("[data-header-actions]:has([data-header-money])");
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
-  for (const width of [1440, 1280, 1024, 960, 761]) {
+  for (const width of [1600, 1599, 1440, 1280, 1024, 960, 800, 761]) {
     await page.setViewportSize({ width, height: 900 });
     await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
       && document.documentElement.scrollWidth <= window.innerWidth), `the header's right side fits at ${width}px`);
@@ -266,6 +267,14 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     }
     await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
+    const docs = corner(page).getByRole("link", { name: "Docs, opens in a new tab" });
+    await docs.focus();
+    assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
+    assert.ok(await corner(page).evaluate((box) => {
+      const mine = box.getBoundingClientRect();
+      const lists = document.querySelector("[data-desktop-home] main section")?.getBoundingClientRect();
+      return lists !== undefined && lists.right <= mine.left;
+    }), `the corner clears the lists at ${width}px`);
   }
   // As the header narrows the balance drops its cents first, then its 24-hour move; the total stays.
   const balance = page.locator('[data-header-balance="ready"]');
@@ -368,40 +377,58 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
 test("desktop: Sound toggles in one click and stays off after a reload", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  const sound = railSound(home.page);
-  await assertEventually(async () => await sound.getAttribute("aria-pressed") === "true", "Sound starts on");
-  await sound.click();
-  await assertEventually(async () => await sound.getAttribute("aria-pressed") === "false", "one click turns it off");
+  await corner(home.page).getByRole("button", { name: "Sound, on" }).click();
+  await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
   assert.equal(await home.page.getByRole("heading", { name: "Sound", exact: true }).count(), 0);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await assertEventually(async () => await railSound(home.page).getAttribute("aria-pressed") === "false", "it stays off after a reload");
+  await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
 });
 
-test("desktop: the rail holds the places, Sound and More (X, Telegram, Docs); Shortcuts sit in the menu", async (t) => {
+test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  const corner = page.getByRole("group", { name: "Sound, links and hotkeys" });
+  for (const [name, href] of [
+    ["Docs", "https://docs.blast.fun/"],
+    ["X", "https://x.com/blastdotfun"],
+    ["Telegram", "https://t.me/blastdofun"],
+  ]) {
+    const link = corner.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
+    assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
+    assert.equal(await link.getAttribute("href"), href);
+  }
+  // The corner's key cap opens the Hotkeys dialog, the same one ? opens.
+  const hotkeys = corner.getByRole("button", { name: "Hotkeys", exact: true });
+  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
+  await hotkeys.click();
+  await page.getByRole("dialog", { name: "Shortcuts", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Shortcuts", exact: true }).waitFor({ state: "hidden" });
+  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the Hotkeys key cap");
+
+  // Sound and the services dot live in the corner too, and the dot opens its status.
+  await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
+  const status = corner.getByRole("button", { name: /^Service status: / });
+  await status.click();
+  await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
+});
+
+test("desktop: the rail holds primary actions and the account menu opens Shortcuts", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Sound", "More",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
-  await rail.getByRole("button", { name: "More", exact: true }).click();
-  const more = page.getByRole("menu", { name: "More" });
-  for (const [name, href] of [
-    ["Docs", "https://docs.blast.fun/"],
-    ["X", "https://x.com/blastdotfun"],
-    ["Telegram", "https://t.me/blastdofun"],
-  ]) {
-    const link = more.getByRole("menuitem", { name: `${name}, opens in a new tab`, exact: true });
-    assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
-    assert.equal(await link.getAttribute("href"), href);
-  }
-  await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
   const account = page.locator("[data-desktop-home] [data-header-account]");

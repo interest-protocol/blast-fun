@@ -29,12 +29,12 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, SPOKEN_WINDOW } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
-import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow } from "./trending-rows";
+import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
@@ -218,7 +218,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
     // first `limit`, so an index into the lane is an index into `rows`.
     const lane = shown[column] ?? rows;
-    const figures = lane.map(figuresOf);
+    const figures = lane.map((row) => figuresOf(row));
     const standout = laneStandouts(lane, figures);
     return rows.map((row, index) => {
       const key = homeCoinKey(row);
@@ -308,11 +308,13 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly TrendingCoin[];
   view: DesktopView;
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  /** The move each row's change shows, when it is not the live figure's own (a timeframe's move). */
+  changeOf?: Parameters<typeof listStandouts>[2];
   pops: ReadonlyMap<string, TradePop>;
   ctx: DesktopListContext;
   loading: boolean;
@@ -323,6 +325,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   const held = useRankHold(rows, homeCoinKey);
   const rankedGrid = view === "grid" && rankGroup !== undefined;
   const shown = rankedGrid ? held.rows : rows;
+  const standouts = listStandouts(rows, figuresOf, changeOf);
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -332,7 +335,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
         : <DesktopCoinRow coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
     return coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row),
-      inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null });
+      inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null, standout: standouts.get(key) });
   });
   if (shown.length === 0) {
     if (!loading && showEmptyDance && typeof empty === "string" && empty) return <HomeGridEmpty title={empty} />;
@@ -479,10 +482,13 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
     return links ? { ...row, links } : row;
   }) : ordered;
   const buys = new Map<string, RowBuy>();
+  // Pink ranks the timeframe's own move, never a fallback from the other window, in the table and the cards.
+  const changeOf = (row: AppHomeCoin, figures: LiveFigures) => windowMove(row, figures, window, ctx.nowMs);
+  const standouts = view === "list" ? listStandouts(ordered, figuresOf, changeOf) : null;
   const tableRows = view !== "list" ? [] : ordered.map((row, index) => {
     if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
     const figures = figuresOf(row);
-    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)), ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
     const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
     if (buy) buys.set(coin.key, buy);
     return {
@@ -500,7 +506,7 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
-  return <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
+  return <CoinList changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
     rows={cards} showEmptyDance={showEmptyDance} view={view} />;
 }
 

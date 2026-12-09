@@ -443,6 +443,17 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-worst-graduating` | Worst case in the Graduating lane (no age column) | desktop |
 | `desktop-coin-row-worst-graduated` | Worst case as line rows: no chart, a two-point chart, no market cap | desktop |
 
+### DesktopCorner
+
+[blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
+
+Desktop Home's corner: Sound, X, Telegram, Docs, the Hotkeys key and the live services dot, floating in the bottom-right corner with no bar behind them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `desktop-corner` | Corner: Sound, X, Telegram, Docs, Hotkeys and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner-sound-off` | Corner, sound off | desktop |
+
 ### DesktopHeader
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`

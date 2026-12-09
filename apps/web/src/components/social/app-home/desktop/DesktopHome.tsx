@@ -16,16 +16,18 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modul
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
+import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { HomeIcon, MoonIcon, SearchIcon, SunIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
+import { DesktopCorner } from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
-import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
-import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
+import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
+import { KeyboardIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
@@ -289,8 +291,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={RAIL_MORE} notificationsHref={NOTIFICATIONS_PATH} profileHref={null}
-        sound={{ on: soundOn, onToggle: () => setSound(!soundOn), hotkey: keys.actions.sound }} />
+      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
@@ -347,6 +348,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </main>
       <div className={styles.kit} data-kit="">
         <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
+        <DesktopCorner helpKey={keys.actions.help} links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }} onHotkeys={openHotkeys}
+          sound={{ on: soundOn, onChange: (on) => setSound(on) }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>
@@ -362,13 +365,6 @@ function cashTradeCoin(coinType: string): SocialTradeCoin {
   const coin = coinType === USDC_COIN.coinType ? USDC_COIN : SUI_COIN;
   return { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: null, usd_price: null, presale_id: null };
 }
-
-/** X, Telegram and Docs: the rail's More menu (they used to sit at the end of the dock). */
-const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [[
-  { label: "X", href: SITE_X_URL, icon: <XIcon />, external: true },
-  { label: "Telegram", href: SITE_TELEGRAM_URL, icon: <TelegramIcon />, external: true },
-  { label: "Docs", href: SITE_DOCS_URL, icon: <DocsIcon />, external: true },
-]];
 
 function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void, shortcuts: Readonly<{ key: string; open: () => void }>) {
   const preferences: readonly DesktopAccountItem[] = [

@@ -287,4 +287,3 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   });
   return [...cash, ...(coins ?? []).map((coin) => walletHolding(coin, hidden))];
 }
-

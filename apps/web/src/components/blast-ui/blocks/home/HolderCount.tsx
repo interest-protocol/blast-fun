@@ -5,6 +5,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { holderChangeLabel, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
+import standout from "./Standout.module.css";
 import styles from "./HolderCount.module.css";
 
 export function HolderIcon() {
@@ -44,7 +45,8 @@ export function HolderChange({ change }: Readonly<{ change?: RecentHolderChange 
   return change ? <HolderChangeChip {...change} /> : null;
 }
 
-export function HolderCount({ change, className, count, hidden = false }: Readonly<{ change?: RecentHolderChange; className?: string; count?: number | null; hidden?: boolean }>) {
+/** `pink` marks a count at the top of its Home list (`laneStandouts`). */
+export function HolderCount({ change, className, count, hidden = false, pink = false }: Readonly<{ change?: RecentHolderChange; className?: string; count?: number | null; hidden?: boolean; pink?: boolean }>) {
   if (count === undefined) return null;
   const label = count === null ? undefined : holdersLabel(count);
   return (
@@ -52,7 +54,7 @@ export function HolderCount({ change, className, count, hidden = false }: Readon
       {count === null ? null : (
         <>
           <HolderIcon />
-          <span aria-hidden="true"><LiveRollText text={holdersText(count)} /></span>
+          <span aria-hidden="true" className={pink ? standout.pink : undefined}><LiveRollText text={holdersText(count)} /></span>
           {hidden ? null : <span className="vh">{label}</span>}
           <HolderChange change={change} />
         </>

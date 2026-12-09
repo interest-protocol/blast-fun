@@ -13,6 +13,7 @@ import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
 import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
+import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
@@ -165,11 +166,14 @@ export type HeaderStart = Readonly<{
   live?: boolean;
   /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
   initialPage?: WalletTab | null;
+  /** Initial corner sound. A volume also shows the volume control. */
+  cornerSound?: Readonly<{ on: boolean; volume?: number }>;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
+  const [sound, setSound] = useState(cornerSound);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
   const [pay, setPay] = useState<Pay>("SUI");
@@ -214,6 +218,9 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
         } : null} />
+      {sound ? <DesktopCorner helpKey={keys.actions.help} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+        onHotkeys={() => setOpen("shortcuts")} sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }) }} soundKey={keys.actions.sound}
+        status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
     </>
   );
@@ -259,15 +266,14 @@ export function HeaderBarExample(props: HeaderStart) {
  * Desktop Home's frame as Home lays it out: the rail, then the header over the Trending list, at
  * whatever width the frame is. For checking the header at 1440, 1280 and 1024.
  */
-export function HomeFrameExample(props: HeaderStart) {
-  const [sound, setSound] = useState(true);
+export function HomeFrameExample({ cornerSound = { on: true }, ...props }: HeaderStart) {
   return (
     <div className={styles.homePage}>
       <KitDefs />
-      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS} more={[RAIL_MORE[1]!]}
-        notificationsHref="#notifications" profileHref={null} sound={{ on: sound, onToggle: () => setSound((on) => !on), hotkey: "M" }} />
+      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS} more={[]}
+        notificationsHref="#notifications" profileHref={null} />
       <div className={styles.homeColumn}>
-        <HeaderExample {...props} />
+        <HeaderExample {...props} cornerSound={cornerSound} />
         <main className={styles.homeGut}>
           <div className="tr">
             <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"

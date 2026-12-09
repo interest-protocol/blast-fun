@@ -166,7 +166,13 @@ export function Seg<V extends string>({
 
 export type SegTabsProps<V extends string> = SegLook &
   Selection<V> &
-  AccessibleName;
+  AccessibleName & {
+    /**
+     * Where each tab's key chip sits. `inline` (default) takes room in the tab;
+     * `below` floats under it and shows on hover or keyboard focus, taking no room at rest.
+     */
+    hotkeyPlacement?: "inline" | "below";
+  };
 
 /**
  * The board's tab row (`.k-seg` with `role="tablist"`): switches between
@@ -183,6 +189,7 @@ export function SegTabs<V extends string>({
   float,
   inGlass,
   className,
+  hotkeyPlacement = "inline",
   ...props
 }: SegTabsProps<V>) {
   const { current, index, select } = useSelection({
@@ -224,7 +231,7 @@ export function SegTabs<V extends string>({
                 <span className="vh">, new</span>
               </>
             ) : null}
-            {item.hotkey ? <KeyChip>{item.hotkey}</KeyChip> : null}
+            {item.hotkey ? <KeyChip placement={hotkeyPlacement}>{item.hotkey}</KeyChip> : null}
           </Tabs.Tab>
         ))}
       </Tabs.List>

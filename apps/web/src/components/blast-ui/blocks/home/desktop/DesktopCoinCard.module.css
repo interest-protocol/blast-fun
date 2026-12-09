@@ -220,6 +220,9 @@
 [data-blast-ui] .cap.cap .pill[data-dir="up"] { background: color-mix(in srgb, var(--c-up, #3DDC97) 12%, transparent); }
 [data-blast-ui] .cap.cap .pill[data-dir="down"] { background: color-mix(in srgb, var(--c-down, #FF6B7A) 12%, transparent); }
 [data-blast-ui] .cap.cap .pill :global(.k-delta) { font-weight: 500; }
+/* Top of its Home list (`laneStandouts`): pink, as on the rows. */
+[data-blast-ui] .cap.cap .capValue[data-pink],
+[data-blast-ui] .cap.cap .pill[data-pink] :global(.k-delta) { color: var(--c-pink-text, #FF80B8); }
 /* On touch, the reason button reaches 44 px. */
 @media (hover: none) {
   [data-blast-ui] .cap.cap .pill::after,
@@ -272,6 +275,7 @@
 .value[data-tone="down"],
 .value[data-tone="sold"] { color: var(--c-down, #FF6B7A); }
 .cell[data-old] .value { color: var(--c-muted, #8B8B96); }
+[data-blast-ui] .value[data-pink] { color: var(--c-pink-text, #FF80B8); }
 /* The count never gives way; a recent change beside it shrinks first. */
 .holders { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; }
 .holders > span:first-child { flex: none; }
