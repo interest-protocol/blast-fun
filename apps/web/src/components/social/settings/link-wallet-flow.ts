@@ -50,6 +50,8 @@ export interface WalletAdapter {
   connect(name: string): Promise<ConnectedWallet>;
   /** Forgets the connection after the link (best effort). */
   release?(): Promise<void>;
+  /** Drops the connection's state after a release that ran out of time, so its late end cannot touch the next run. */
+  abandon?(): void;
 }
 
 export class WalletNotInstalledError extends Error {
@@ -96,12 +98,13 @@ let releasing: Promise<void> = Promise.resolve();
 // Our limit, not dApp Kit's: a wallet whose disconnect never settles must not block every later link and unlink.
 const RELEASE_WAIT_MS = 3_000;
 
-function settleWithin(promise: Promise<void>, ms: number): Promise<void> {
+/** True when `promise` settles within `ms`, false when the wait ran out first. */
+function settleWithin(promise: Promise<void>, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
+    const timer = setTimeout(() => resolve(false), ms);
     void promise.finally(() => {
       clearTimeout(timer);
-      resolve();
+      resolve(true);
     });
   });
 }
@@ -113,7 +116,9 @@ export async function joinWalletRun(adapter: WalletAdapter): Promise<() => Promi
   return async () => {
     activeRuns -= 1;
     if (activeRuns > 0) return;
-    releasing = settleWithin(adapter.release?.().catch(() => undefined) ?? Promise.resolve(), RELEASE_WAIT_MS);
+    releasing = settleWithin(adapter.release?.().catch(() => undefined) ?? Promise.resolve(), RELEASE_WAIT_MS).then((settled) => {
+      if (!settled) adapter.abandon?.();
+    });
     await releasing;
   };
 }

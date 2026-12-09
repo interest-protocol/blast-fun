@@ -210,3 +210,62 @@ test("a wallet whose disconnect never settles holds the next run back only for a
   mock.timers.reset();
   assert.deepEqual(connects, ["Slush", "Suiet"]);
 });
+
+test("a release that runs out of time cannot clear the next run's connection when it ends", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const api = server({ status: 201, body: CHALLENGE });
+  // One connection object per kit, as dApp Kit holds it; a late disconnect clears the kit it started on.
+  let kit = { connected: null as string | null };
+  let finishDisconnect!: () => void;
+  const disconnecting = new Promise<void>((resolve) => { finishDisconnect = resolve; });
+  let firstRelease = true;
+  const shared: WalletAdapter = {
+    async connect(name) {
+      const mine = kit;
+      mine.connected = name;
+      return {
+        address: ADDRESS,
+        async sign(message) {
+          if (mine.connected !== name) throw new Error("not connected");
+          return (await keypair.signPersonalMessage(message)).signature;
+        },
+      };
+    },
+    async release() {
+      const mine = kit;
+      if (firstRelease) {
+        firstRelease = false;
+        await disconnecting;
+      }
+      mine.connected = null;
+    },
+    abandon() {
+      kit = { connected: null };
+    },
+  };
+  const slow = runWalletLink({ choice: SLUSH, adapter: { ...shared, connect: async (name) => { throw new WalletNotInstalledError(name); } }, getAccessToken: token });
+  await new Promise((resolve) => setImmediate(resolve));
+  let signedIn!: () => void;
+  const signedGate = new Promise<void>((resolve) => { signedIn = resolve; });
+  const next = linkWallet({
+    choice: SUIET,
+    adapter: {
+      ...shared,
+      async connect(name) {
+        const connected = await shared.connect(name);
+        return { address: connected.address, sign: async (message) => { await signedGate; return connected.sign(message); } };
+      },
+    },
+    getAccessToken: token,
+    fetch: api.fetch,
+  });
+  mock.timers.tick(3_000);
+  await slow;
+  while (kit.connected !== "Suiet") await new Promise((resolve) => setImmediate(resolve));
+  // The first kit's disconnect ends only now, after the next run connected on a fresh kit.
+  finishDisconnect();
+  signedIn();
+  const outcome = await next;
+  mock.timers.reset();
+  assert.equal(outcome.status, "linked");
+});
