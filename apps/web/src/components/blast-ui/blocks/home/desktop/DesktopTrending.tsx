@@ -369,9 +369,12 @@ function Figure({ text, say, className, note, pending, children }: Readonly<{ te
 
 /**
  * A trader-stat cell. Blank means none (a share column has nothing to say for a coin without that
- * share); a placeholder while the row's full read is on the way. A sold dev reads "Sold" in red.
+ * share), with the reason spoken and in a hover title when it is known (no dev wallet, holders not
+ * tracked, no trades); a placeholder while the row's full read is on the way. A sold dev reads
+ * "Sold" in red.
  */
 function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: CoinStat | undefined; pending?: boolean }>) {
+  if (stat?.none) return <span className="tr-n tr-st" role="cell" title={stat.say}><span className="vh">{stat.say}</span></span>;
   if (!stat) return <span className="tr-n tr-st" role="cell">{pending ? <NoFigure note={`${STAT_WORD[name]} loading`} pending /> : null}</span>;
   const text = stat.sold ? "Sold" : stat.text;
   return (

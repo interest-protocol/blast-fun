@@ -67,6 +67,8 @@ import {
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -915,6 +917,8 @@ export type HomeReadContext = Readonly<{
   includeRecentBuyUsd?: boolean;
   /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending's sorts only). */
   includePresales?: boolean;
+  /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
+  includeTraderStats?: boolean;
 }>;
 
 /** The pool whose stream carries the coin's `coin_stats`: its curve until it migrates, then its DEX pool. */
@@ -1045,7 +1049,8 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes, holderCoverage, hourSwaps] = await Promise.all([
+  const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
+  const [grouped, holders, dexVolumes, holderCoverage, hourSwaps, holderHealth] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
@@ -1061,6 +1066,10 @@ export async function assembleCoins(
       && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
       ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      : null,
+    // Optional: without it the rows carry no trader stats, and Trending waits for the live frames as before.
+    withTraderStats && trading.length > 0
+      ? optionalSource("home_holder_health", () => step("holder_health", () => readHolderHealth(db, trading, bounds.marketCheckpoint)), null)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1110,7 +1119,8 @@ export async function assembleCoins(
     const dex = dexVolumes?.get(candidate.coinType);
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     const hour = hourSwaps?.get(candidate.coinType);
-    if (!dex && !hour && !context.includeLiveMetrics) return coin;
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex);
+    if (!dex && !hour && !context.includeLiveMetrics) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
     const liquidity = poolLiquidityOf(coin, market, poolKey, context.nowMs);
     return {
@@ -1123,6 +1133,7 @@ export async function assembleCoins(
       }),
       ...(context.includeLiveMetrics && { pool_key: poolKey }),
       ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)),
+      ...(traderStats && { trader_stats: traderStats }),
     };
   });
 }
@@ -1146,6 +1157,15 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale). */
+/**
+ * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
+ * A filling curve's net is its own trades; past the curve it is the curve's part of the window plus the DEX swaps.
+ */
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined): HomeTraderStats | undefined {
+  if (!health || facts.lifecycle !== "migrated") return undefined;
+  return traderStatsOf(health.get(facts.coin_type), supply, isFillingCurve(facts) ? sidesNetUsd(sides) : dex?.netUsd ?? null);
+}
+
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
   const counts = context.includeDexSwaps && !sale;
   // The hour can be covered while the day is not yet (coverage restarted within the day).

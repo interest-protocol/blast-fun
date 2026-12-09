@@ -8,7 +8,7 @@ import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/comp
 import { laneStat } from "./app-home-live.ts";
 import { liveFigures, type LiveFigures } from "./app-home-model.ts";
 import { rankFigure } from "./desktop/trending-rows.ts";
-import { trendingRows } from "./phone-home-model.ts";
+import { shownTrendingSort, trendingRows } from "./phone-home-model.ts";
 import { homeCoinView, neverTraded, windowTrades } from "./home-coin-view.ts";
 import { coinStatsOf, traderHealthOf, type TraderHealth } from "./trader-stats.ts";
 
@@ -195,4 +195,43 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
   assert.equal(empty.top10, undefined, "a null share shows nothing");
   assert.equal(empty.fees, undefined);
   assert.equal(traderHealthOf(nulls, "1h", NOW).sniperBps, undefined, "a key the feed has not sent stays absent");
+});
+
+test("trader stats: the read's last-known stats fill a quiet row, and a frame's figures win", () => {
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00" };
+  const curve = coin("quiet", { venue: "blast_curve", trader_stats: stats });
+  const quiet = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, curve) });
+  assert.deepEqual(shown(quiet), { net: "+$1.3K", top10: "31%", dev: "4.5%" }, "no frame yet: the read's figures");
+  assert.equal(traderHealthOf(undefined, "1h", NOW, false, curve).netUsd, null, "the read's net is for its own window only");
+
+  const frame = laneStat(homeLaneStatSchema.parse({
+    k: 7, t: NOW, l: "live", m: "20000", c: 120, h: 40, p: 5_000, w: {}, dw: [0, true], t10: 2_200, fl: { "24h": [3, 1, "-20.00"] }, flt: NOW - 60_000,
+  }));
+  assert.ok(frame);
+  const live = coinStatsOf({}, { window: "24h", health: traderHealthOf(frame, "24h", NOW, false, curve) });
+  assert.deepEqual(shown(live), { net: "−$20", top10: "22%", dev: "Dev sold" }, "on its curve, the frame wins every figure");
+
+  // Past the curve the frame's flow is the old curve's: the read's curve-and-DEX net stands.
+  const dex = coin("dexy", { venue: "cetus", trader_stats: stats });
+  assert.equal(traderHealthOf(frame, "24h", NOW, false, dex).netUsd, 1250);
+  assert.equal(traderHealthOf(frame, "24h", NOW + 2 * 86_400_000, false, dex).netUsd, 1250, "a lapsed curve window does not hide a DEX net");
+});
+
+test("trader stats: a stat that can never have a figure stays empty with its reason, and sorts as none", () => {
+  const ecosystem = coin("deep", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00" } });
+  const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
+  assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
+  assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(stats.top10?.say, "Top holders are not tracked for this coin");
+  assert.equal(stats.net?.say, "No trades in the last 24 hours");
+  const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
+  assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
+  assert.equal(even.dev?.say, "The dev holds none");
+
+  const figures = liveFigures(ecosystem, { window: "24h", nowMs: NOW });
+  assert.equal(rankFigure(ecosystem, figures, "dev", "24h", NOW), null);
+  const rows = ["A", "B"];
+  assert.equal(shownTrendingSort(rows, "net", () => null), "trending", "a header sort over an empty column falls back to Trending");
+  assert.equal(shownTrendingSort(rows, "net", (row) => row === "B" ? 5 : null), "net");
+  assert.equal(shownTrendingSort([], "net", () => null), "net", "no rows yet: the choice holds");
 });

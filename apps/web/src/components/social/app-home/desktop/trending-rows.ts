@@ -32,7 +32,10 @@ export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string,
   switch (sort) {
     case "gainers": return windowMove(row, figures, window, nowMs);
     case "holders": return figures.holders;
-    case "tx": case "net": case "top10": case "dev": return rowStats(row, figures)[sort]?.value ?? null;
+    case "tx": case "net": case "top10": case "dev": {
+      const stat = rowStats(row, figures)[sort];
+      return stat && !stat.none ? stat.value : null;
+    }
     default: return null;
   }
 }

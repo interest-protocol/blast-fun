@@ -35,7 +35,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
-import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
@@ -377,12 +377,14 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
   const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
   // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
-  // in this window, no stat yet) sorts last.
-  const ordered = trendingRows(kept, sort, (row, by) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null);
+  // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
+  const figure = (row: (typeof kept)[number], by: string) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null;
+  const shownSort = shownTrendingSort(kept, sort, figure);
+  const sortedHeader = headerOfSort(shownSort);
+  const ordered = trendingRows(kept, shownSort, figure);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);

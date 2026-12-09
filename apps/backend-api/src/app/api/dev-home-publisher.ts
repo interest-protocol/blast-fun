@@ -228,7 +228,7 @@ export function openDevHomePublisherSource(url: URL | undefined) {
   };
 
   async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
-    const read = { ...context(signal), includePresales: true };
+    const read = { ...context(signal), includePresales: true, includeTraderStats: true };
     const started = performance.now();
     const seedTrending =
       window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;

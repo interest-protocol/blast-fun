@@ -197,6 +197,8 @@ function CardStats({ coin }: Readonly<{ coin: DesktopCoin }>) {
       {CARD_STAT_KEYS.map((key) => {
         // A stat the read already has shows at once (a ranked row carries its TX); only a missing one waits.
         const stat = coin.stats?.[key];
+        // No figure for a known reason: the cell stays empty, the reason spoken and in a hover title.
+        if (stat?.none) return <span className={styles.stat} key={key} title={stat.say}><span className="vh">{stat.say}</span></span>;
         if (stat) return <StatCell key={key} name={key} stat={stat} />;
         return coin.statsPending ? <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>
           : <span aria-hidden="true" className={styles.stat} key={key} />;

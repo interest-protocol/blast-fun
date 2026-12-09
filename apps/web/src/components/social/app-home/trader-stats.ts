@@ -30,6 +30,10 @@ export type TraderHealth = Readonly<{
   liquidityUsd?: number | null;
   /** Held from before the live feed went stale or down: every live figure says "old". */
   old?: boolean;
+  /** The coin has no dev wallet (an ecosystem coin, a sale's coin): its Dev never has a figure. */
+  noDev?: true;
+  /** The coin's holders are not tracked: its Top 10 never has a figure. */
+  top10Untracked?: true;
 }>;
 
 /** A cent string as dollars; null for null, absent or unreadable. */
@@ -39,24 +43,61 @@ function usd(cents: string | null | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/**
- * The one place the live feed's trader stats enter Home: the lane feed's shares, liquidity, fees and
- * each window's net flow, already in dollars. Each field is optional: a missing one shows nothing.
- * A window's net is hidden once the window has rolled past the count (`flowAtMs`), since the feed
- * sends no frame for a window that empties. `old` marks figures held while the feed is not live.
- */
-export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false): TraderHealth {
-  if (!stat) return {};
+/** The window's net: the frame's curve flow while the coin trades on its curve, else the read's. */
+function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): number | null {
+  const onCurve = row === undefined || row.venue === "blast_curve";
+  if (!onCurve) return readNet;
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
-  const net = lapsed ? null : usd(stat.flow?.[window]?.[2]);
+  if (lapsed) return null;
+  return usd(stat.flow?.[window]?.[2]) ?? readNet;
+}
+
+/** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "venue"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window"> }>;
+
+/** The dev's share: the frame's when it carries one, else the read's last-known one. */
+function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
+  if (stat?.dev) return { devBps: stat.dev.bps, devSold: stat.dev.sold };
+  if (!read) return {};
+  if (read.dev === null) return { noDev: true };
+  return { devBps: read.dev.bps, devSold: read.dev.sold };
+}
+
+/** The top ten's share: the frame's when it carries one, else the read's last-known one. */
+function top10Share(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
+  if (stat?.top10Bps !== undefined) return { top10Bps: stat.top10Bps };
+  if (!read) return {};
+  if (read.top10_bps === null) return { top10Untracked: true };
+  return { top10Bps: read.top10_bps };
+}
+
+function shares(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
+  return { ...devShare(stat, read), ...top10Share(stat, read) };
+}
+
+/**
+ * The one place trader stats enter Home: the lane feed's shares, liquidity, fees and each window's
+ * net flow, already in dollars, over the read's last-known values (`trader_stats`), so a quiet coin
+ * shows them before its next frame. A frame's figure always wins over the read's. Each field is
+ * optional: a missing one shows nothing.
+ *
+ * The frame's flow is the launch curve's, so it stands for the coin's net only while the coin
+ * trades on its curve; past it (a DEX coin, an ecosystem coin) the read's curve-and-DEX net is the
+ * figure. A window's live net is hidden once the window has rolled past the count (`flowAtMs`),
+ * since the feed sends no frame for a window that empties. `old` marks figures held while the feed
+ * is not live.
+ */
+export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
+  const read = row?.trader_stats;
+  const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
+  if (!stat) return read ? { ...shares(undefined, read), netUsd: readNet } : {};
   return {
-    ...(stat.dev && { devBps: stat.dev.bps, devSold: stat.dev.sold }),
-    ...(stat.top10Bps !== undefined && { top10Bps: stat.top10Bps }),
+    ...shares(stat, read),
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
-    netUsd: net,
+    netUsd: netOf(stat, window, nowMs, row, readNet),
     feesUsd: usd(stat.feesUsd),
     liquidityUsd: usd(stat.liquidityUsd),
     ...(old && { old: true }),
@@ -89,7 +130,7 @@ function txStat(trades: WindowTrades | null | undefined, period: string): CoinSt
 
 /** A live figure held from before the feed stopped: it says "old", on screen and aloud. */
 function held(stat: CoinStat | undefined, old: boolean | undefined): CoinStat | undefined {
-  return stat && old ? { ...stat, say: `${stat.say}, an older figure while the feed syncs`, old: true } : stat;
+  return stat && old && !stat.none ? { ...stat, say: `${stat.say}, an older figure while the feed syncs`, old: true } : stat;
 }
 
 /** Whole dollars or cents, short; nothing for nothing, and a sub-cent amount is nothing too, never "$0". */
@@ -99,8 +140,14 @@ function dollars(usd: number | null | undefined): string | null {
   return text.startsWith("$") ? text : null;
 }
 
-function netStat(usd: number | null | undefined, period: string): CoinStat | undefined {
+/** A stat with no figure for a known reason: nothing drawn, the reason spoken and in a hover title. */
+function none(say: string): CoinStat {
+  return { text: "", value: 0, say, none: true };
+}
+
+function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined): CoinStat | undefined {
   const net = dollars(usd);
+  if (usd != null && net === null) return none(trades && trades.total > 0 ? `Buys and sells even over the last ${period}` : `No trades in the last ${period}`);
   if (net === null || usd == null) return undefined;
   const up = usd > 0;
   return { text: `${up ? "+" : "−"}${net}`, value: usd, tone: up ? "up" : "down", say: `Net ${up ? "buying" : "selling"} ${net} in the last ${period}` };
@@ -115,7 +162,14 @@ function share(bps: number | null | undefined, say: (text: string) => string): C
 function devStat(health: TraderHealth): CoinStat | undefined {
   // A sold dev is the riskiest dev: it sorts past any share the dev could still hold.
   if (health.devSold === true) return { text: "Dev sold", value: 10_001, sold: true, say: "The dev has sold" };
+  if (health.noDev) return none("No dev wallet: this coin was not launched on a Blast curve");
+  if (health.devBps === 0) return none("The dev holds none");
   return share(health.devBps, (text) => `The dev holds ${text}`);
+}
+
+function top10Stat(health: TraderHealth): CoinStat | undefined {
+  if (health.top10Untracked) return none("Top holders are not tracked for this coin");
+  return share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
 }
 
 /** Pool liquidity when the coin has a pool, else the launch curve's from the feed. */
@@ -151,8 +205,8 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
   const period = SPOKEN[window];
   return present({
     tx: txStat(trades, period),
-    net: held(netStat(health.netUsd, period), health.old),
-    top10: held(share(health.top10Bps, (text) => `Top 10 holders own ${text}`), health.old),
+    net: held(netStat(health.netUsd, period, trades), health.old),
+    top10: held(top10Stat(health), health.old),
     dev: held(devStat(health), health.old),
     ...extraStats(row, health, liquidity),
   });
