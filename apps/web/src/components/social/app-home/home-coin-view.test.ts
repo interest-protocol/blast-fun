@@ -387,4 +387,5 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.equal(fastHolderGrowth(40, { count: 3, expiresAtMs: 0 }), true);
   assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
   assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
+  assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
 });

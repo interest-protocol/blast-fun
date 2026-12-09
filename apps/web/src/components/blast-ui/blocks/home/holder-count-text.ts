@@ -19,10 +19,11 @@ export function holderChangeLabel(change: number): string {
 }
 
 /**
- * Holders arriving fast: at least 3 new holders in five minutes, and at least 5% of the count. The
+ * Holders arriving fast: at least 10 holders (the lane minimum), at least 3 new holders in five
+ * minutes, and at least 5% of the count. The
  * row draws the count pink, the same colour as a standout volume: pink on a row always means
  * "this one is moving".
  */
 export function fastHolderGrowth(holders: number | null | undefined, change: RecentHolderChange | undefined): boolean {
-  return Boolean(holders && change && change.count >= 3 && change.count >= holders * 0.05);
+  return Boolean(holders && holders >= 10 && change && change.count >= 3 && change.count >= holders * 0.05);
 }
