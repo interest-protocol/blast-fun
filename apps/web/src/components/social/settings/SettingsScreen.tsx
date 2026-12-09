@@ -5,7 +5,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { setDevicePref, useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -20,11 +20,12 @@ import { walletCoinViews } from "../coins/coin-model";
 import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { LinkWalletSheet, useLinkWalletSession, type LinkWallets } from "./LinkWalletSheet";
+import { LinkWalletSheet, useLinkWalletSession } from "./LinkWalletSheet";
 import { matchLinkedWallet, runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
 import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
+import { loadLinkWalletDappKit, useLinkWallets } from "./use-link-wallets";
 import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts";
 import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
@@ -32,41 +33,6 @@ import { useUnlinkWallet } from "./use-unlink-wallet";
 import { viewerSession } from "../viewer-session";
 
 const zeroAtoms = 0n;
-const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
-
-/**
- * Every Sui wallet the browser offers, read while the link sheet is open: null until the
- * first list, "unavailable" when the wallet code failed to load (`retry` loads it again).
- * The last list stays between sheet opens, so a reopened sheet shows it at once; a failure
- * does not, so a reopened sheet loads the wallets again instead of opening on the alert.
- */
-function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry(): void }> {
-  const [wallets, setWallets] = useState<LinkWallets>(null);
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => {
-    setWallets(null);
-    setAttempt((previous) => previous + 1);
-  }, []);
-  useEffect(() => {
-    if (!active) return;
-    let unsubscribe: (() => void) | undefined;
-    let live = true;
-    void loadLinkWalletDappKit().then(
-      ({ subscribeLinkWallets }) => {
-        if (live) unsubscribe = subscribeLinkWallets(setWallets);
-      },
-      () => {
-        if (live) setWallets("unavailable");
-      },
-    );
-    return () => {
-      live = false;
-      unsubscribe?.();
-      setWallets((previous) => (Array.isArray(previous) ? previous : null));
-    };
-  }, [active, attempt]);
-  return { wallets, retry };
-}
 
 function useWalletHoldCoins(client: QueryClient, source: TokenSource | undefined, hasAccountSettings: boolean) {
   const wallet = useQuery({ ...walletQuery(source ?? (async () => null)), enabled: hasAccountSettings && !!source }, client);

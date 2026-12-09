@@ -337,6 +337,33 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${ADDRESS}`), "Nightly");
 });
 
+test("a failed Settings link preserves the active account and its Slush authorization", async (t) => {
+  const slush = walletFixture();
+  t.after(slush.cleanup);
+  assert.equal(await suiWalletSigner(slush.uiWallet).connect(), ADDRESS);
+  slush.remember([slush.primary, slush.other]);
+  slush.change([slush.primary, slush.other], [slush.other]);
+
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const { runWalletLink } = await import("../social/settings/link-wallet-flow.ts");
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ error: { code: "service_unavailable" } }, { status: 503 }));
+  const outcome = await runWalletLink({
+    choice: { id: getWalletUniqueIdentifier(slush.uiWallet), name: SLUSH_WALLET_NAME, kind: "slush", wallet: slush.uiWallet },
+    adapter: dappKitWalletAdapter,
+    getAccessToken: async () => null,
+  });
+
+  assert.equal(outcome.status, "failed");
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(slush.connects(), 2, "Settings connected before the challenge failed");
+  assert.equal(slush.disconnects(), 0, "Settings leaves the origin's authorization in place");
+  assert.equal(slush.kit.stores.$connection.get().account?.address, ADDRESS);
+  await walletCommitSigner(ADDRESS).signTransaction(bytes);
+  assert.deepEqual(slush.signed, [ADDRESS]);
+  assert.equal(slush.connects(), 2);
+});
+
 test("wallets with the same name reconnect by the saved wallet ID", async (t) => {
   const first = walletFixture("Shared Wallet", true, "test:first");
   const chosen = walletFixture("Shared Wallet", true, "test:chosen");
@@ -513,4 +540,37 @@ test("discovery keeps signing with the connected wallet when another installed w
   assert.deepEqual(connected.signed, [address]);
   assert.equal(first.connects(), before);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), "test:shared-b");
+});
+
+test("each Settings proof stays with its account while another proof connects", async (t) => {
+  const wallet = walletFixture("Proof Wallet");
+  t.after(wallet.cleanup);
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const choice = { id: getWalletUniqueIdentifier(wallet.uiWallet), name: wallet.uiWallet.name, kind: "external", wallet: wallet.uiWallet } as const;
+
+  const first = await dappKitWalletAdapter.connect(choice);
+  wallet.change([wallet.other, wallet.primary]);
+  const second = await dappKitWalletAdapter.connect(choice);
+  await Promise.all([first.sign(bytes), second.sign(bytes)]);
+  assert.deepEqual(wallet.signed, [ADDRESS, OTHER]);
+
+  wallet.change([wallet.other]);
+  await assert.rejects(first.sign(bytes), /no authorized mainnet account/);
+  assert.deepEqual(wallet.signed, [ADDRESS, OTHER]);
+});
+
+test("Settings cannot sign with a replacement for the wallet registration picked", async (t) => {
+  const wallet = walletFixture("Proof Wallet");
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const { WalletNotInstalledError } = await import("../social/settings/link-wallet-flow.ts");
+  const choice = { id: getWalletUniqueIdentifier(wallet.uiWallet), name: wallet.uiWallet.name, kind: "external", wallet: wallet.uiWallet } as const;
+  const connected = await dappKitWalletAdapter.connect(choice);
+  wallet.cleanup();
+
+  const replacement = walletFixture("Proof Wallet");
+  t.after(replacement.cleanup);
+  await assert.rejects(connected.sign(bytes), WalletNotInstalledError);
+  await assert.rejects(dappKitWalletAdapter.connect(choice), WalletNotInstalledError);
+  assert.deepEqual(wallet.signed, []);
+  assert.equal(replacement.connects(), 0);
 });
