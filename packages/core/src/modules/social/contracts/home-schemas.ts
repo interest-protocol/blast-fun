@@ -13,6 +13,7 @@ import {
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
@@ -182,6 +183,7 @@ export const homeCoinSchema = z.strictObject({
   symbol: z.string().min(1),
   name: z.string().min(1),
   icon_url: z.xor([z.null(), z.string().min(1)]),
+  post_quantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
   verified_team: z
       .boolean()
       .describe(
@@ -310,6 +312,7 @@ export const homeFollowingTapeEventSchema = homeEventSchema.extend({
     symbol: z.string().min(1),
     name: z.string(),
     icon_url: z.xor([z.null(), z.string()]),
+    post_quantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
     verified_team: z
         .boolean()
         .describe(
@@ -501,6 +504,7 @@ export const homeTraderSchema = homeParticipantSchema.extend({
           value_usd: z.string().nullable(),
           share_bps: homeIntegerSchema.min(0).max(10000).nullable(),
           pnl_usd: z.string().nullable(),
+          post_quantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
           verified_team: z
               .boolean()
               .describe(

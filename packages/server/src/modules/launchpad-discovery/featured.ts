@@ -19,7 +19,7 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { isHighlightable } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { handleBondingRequest } from "./bonding.ts";
 import { discoveryRow, isPublicLaunch, openingRoundsOf } from "./row.ts";
-import { verifiedTeamOf, type VerifiedReader } from "./verified.ts";
+import { coinMarksOf, type VerifiedReader } from "./verified.ts";
 
 const HEADERS = { "Cache-Control": "private, no-store" };
 export type FeatureReader = () => Promise<readonly string[]>;
@@ -133,7 +133,7 @@ async function selectedFeatures(
       featured: true,
       metrics,
       ...openingRoundsOf(launches),
-      ...(await verifiedTeamOf(rows, readVerified)),
+      ...(await coinMarksOf(rows, readVerified)),
       section: { ...oldest, data: { rows, nextCursor: null } },
     };
   return null;
@@ -204,7 +204,7 @@ async function composeFeatured(
     ...body,
     metrics: shownMetrics ? { [shown.launchId]: shownMetrics } : {},
     ...(shownRound && { openingRounds: { [shown.launchId]: shownRound } }),
-    ...(await verifiedTeamOf([shown], readVerified)),
+    ...(await coinMarksOf([shown], readVerified)),
     featured: false,
     section: { ...section, data: { rows: [shown], nextCursor: null } },
   };

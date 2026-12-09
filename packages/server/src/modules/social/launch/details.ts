@@ -53,6 +53,7 @@ export async function readLaunchDetails(
   const { rows } = await db.read<{
     body: unknown;
     creator_x_verified: boolean;
+    post_quantum: string | null;
     creation: IndexedCreation | null;
     logo_url: string | null;
     cover_url: string | null;
@@ -61,10 +62,11 @@ export async function readLaunchDetails(
   }>(
     // A pending draft is public only after its pinned transaction proves it created this launch.
     `SELECT body, logo_url, cover_url, cover_width, cover_height,
-      creator_x_subject IS NOT NULL AS creator_x_verified, NULL::jsonb AS creation
+      creator_x_subject IS NOT NULL AS creator_x_verified, CASE WHEN publication ? 'postQuantum' THEN publication #>> '{steps,create_launch,digest}' END AS post_quantum, NULL::jsonb AS creation
     FROM social_launch_drafts WHERE published_launch_id = $1
     UNION ALL
-    SELECT draft.body, draft.logo_url, draft.cover_url, draft.cover_width, draft.cover_height, true,
+    SELECT draft.body, draft.logo_url, draft.cover_url, draft.cover_width, draft.cover_height, draft.creator_x_subject IS NOT NULL,
+      NULL::text,
       jsonb_build_object('package_id', draft.publication #>> '{steps,create_launch,plan,launchpad_original_package_id}',
         'coin_type', pool.coin_type, 'events', receipt.events)
     FROM chain_read_v1.pools pool
@@ -109,6 +111,7 @@ export async function readLaunchDetails(
     tagline: draft.tagline,
     ...(row.logo_url?.startsWith("https://") ? { iconUrl: row.logo_url } : {}),
     links,
+    ...(row.post_quantum && { postQuantum: row.post_quantum }),
     ...launchFeeAssignment(row.creator_x_verified, draft),
     cover:
       row.cover_url && row.cover_width && row.cover_height

@@ -3,7 +3,9 @@ import test from "node:test";
 
 import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction } from "@mysten/sui/transactions";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
 
+import { createPostQuantumPublisher } from "./post-quantum.ts";
 import { walletPlanFailed } from "./reconcile.ts";
 import type { LaunchStepPlan } from "./store.ts";
 
@@ -110,4 +112,36 @@ test("a closed window with untouched gas retires the plan, because those bytes c
   assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: 1334n }), saved), false, "one epoch of margin, in case the gas read came from a lagging node");
   assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: undefined }), saved), false, "no epoch, no proof");
   assert.equal(await walletPlanFailed(node([], { currentGas: true }), await retained()), false, "no window, no proof");
+});
+
+
+test("worker replacement requires the missing transaction and its retention window from the same endpoint", async () => {
+  const saved = await addressBalancePlan();
+  const executable = { digest: saved.digest, transaction: saved.plan.steps[0]!.transaction };
+  const signer = MLDSA65Keypair.generate();
+  const terms = { worker: signer.toSuiAddress(), fee_mist: "10000000" };
+  const headers = { "x-sui-chain-id": validity.chain, "x-sui-epoch": "1335", "x-sui-lowest-available-checkpoint": "100" };
+  const missing = { oneofKind: "error", error: { code: 5 } };
+  function publisher(readHeaders: Record<string, string>, result: object = missing) {
+    const client = {
+      ledgerService: {
+        batchGetTransactions: ({ digests }: { digests: string[] }) => {
+          assert.deepEqual(digests, [saved.digest]);
+          return {
+            headers: Promise.resolve(readHeaders),
+            response: Promise.resolve({ transactions: [{ result }] }),
+          };
+        },
+        getEpoch: async ({ epoch }: { epoch: bigint }) => ({ response: { epoch: { epoch, firstCheckpoint: 200n } } }),
+      },
+    } as unknown as SuiGrpcClient;
+    return createPostQuantumPublisher(client, signer, terms);
+  }
+
+  const signal = new AbortController().signal;
+  assert.equal(await publisher(headers).expiredWithoutExecution(executable, signal), true);
+  assert.equal(await publisher({ ...headers, "x-sui-lowest-available-checkpoint": "201" }).expiredWithoutExecution(executable, signal), false);
+  assert.equal(await publisher({ ...headers, "x-sui-epoch": "1333" }).expiredWithoutExecution(executable, signal), false);
+  assert.equal(await publisher({ ...headers, "x-sui-chain-id": OTHER }).expiredWithoutExecution(executable, signal), false);
+  assert.equal(await publisher(headers, { oneofKind: "transaction" }).expiredWithoutExecution(executable, signal), false);
 });

@@ -1,6 +1,6 @@
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, TEST_SUI_COIN_TYPES, createQuoteOf } from "@blast/core/modules/social/contracts/create.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
 import { atomsToUsd, atomsToUsdExact, isFreshPrice, PORTFOLIO_COIN_TYPES, type PortfolioPrice } from "@blast/core/modules/social/portfolio/read.ts";
@@ -17,6 +17,7 @@ export type WalletHolding = Readonly<{
   launch_id?: string;
   /** Blast checked who is behind the coin: its sale's or its curve's flag (`verifiedTeamSql`). */
   verified_team?: boolean;
+  post_quantum?: string;
   price: PortfolioPrice | null;
   priceUnavailable: boolean;
 }>;
@@ -26,13 +27,14 @@ type Row = {
   owner: string; status: WalletSync["status"] | null; checkpoint: string | null; timestamp_ms: string | null;
   coin_type: string | null; balance: string | null; name: string | null; symbol: string | null;
   decimals: number | null; icon_url: string | null; presale_id: string | null; usd_price: string | null; as_of_ms: string | null;
-  price_unavailable: boolean | null; launch_id: string | null; verified_team: boolean | null;
+  price_unavailable: boolean | null; launch_id: string | null; verified_team: boolean | null; post_quantum?: string | null;
 };
 
 const WALLET_HOLDINGS_SQL = `SELECT w.owner, s.status, s.checkpoint::text, s.timestamp_ms::text,
     b.coin_type, b.balance::text, coalesce(m.name,c.name) AS name, coalesce(m.symbol,c.symbol) AS symbol,
     coalesce(m.decimals,c.decimals)::int AS decimals, coalesce(m.icon_url,c.icon_url) AS icon_url, c.presale_id, c.launch_id,
     ${verifiedTeamSql("c.presale_id", "b.coin_type")} AS verified_team,
+    ${postQuantumCoinSql("b.coin_type")} AS post_quantum,
     pr.usd_price::text, pr.as_of_ms::text,
     EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = b.coin_type)
       OR (pr.coin_type IS NULL AND (b.coin_type = ANY($2::text[])
@@ -63,7 +65,7 @@ function holdingsOf(rows: readonly Row[]): WalletHoldings {
     const testSui = TEST_SUI_COIN_TYPES.includes(row.coin_type);
     holdings.set(row.coin_type, {
       coin_type: row.coin_type, balance, name: row.name, symbol: row.symbol ?? row.coin_type.split("<", 1)[0]?.split("::").at(-1) ?? row.coin_type,
-      decimals: row.decimals ?? createQuoteOf(row.coin_type)?.decimals ?? null, icon_url: row.icon_url, presale_id: row.presale_id, ...(row.launch_id ? { launch_id: row.launch_id } : {}), ...(row.verified_team === true ? { verified_team: true } : {}),
+      decimals: row.decimals ?? createQuoteOf(row.coin_type)?.decimals ?? null, icon_url: row.icon_url, presale_id: row.presale_id, ...(row.launch_id ? { launch_id: row.launch_id } : {}), ...(row.verified_team === true ? { verified_team: true } : {}), ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
       price: testSui || row.usd_price === null || row.as_of_ms === null ? null : { usd_price: row.usd_price, as_of_ms: Number(row.as_of_ms) },
       priceUnavailable: !testSui && row.price_unavailable === true,
     });

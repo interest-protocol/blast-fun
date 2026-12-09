@@ -7,7 +7,7 @@ import { useMemo, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { FeaturedCarousel } from "#web/components/presale-pages/FeaturedCarousel.tsx";
 import carousel from "#web/components/presale-pages/FeaturedPresales.module.css";
@@ -103,7 +103,7 @@ function FeaturedCoin({ coin, livePrice, metrics, nowMs, trade, trading }: Reado
       <span className={styles.identity}>
         <span className={styles.symbolLine}>
           <Link className={clsx("ticker", styles.symbol)} href={href} prefetch={false}>{coin.symbol}</Link>
-          {coin.verified_team ? <CoinVerifiedMark /> : null}
+          <CoinIdentityMarks verified={coin.verified_team} postQuantum={coin.post_quantum} />
         </span>
         {named ? <span className={styles.name}>{coin.name}</span> : null}
       </span>

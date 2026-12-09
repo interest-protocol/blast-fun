@@ -1,8 +1,9 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { LaunchDraftSummary, LaunchPublishPlan, LaunchPublishStepKind, LaunchShowImages } from "@blast/core/modules/social/contracts/launch.ts";
+import type { LaunchDraftSummary, LaunchPostQuantumDelivery, LaunchPostQuantumTerms, LaunchPublishPlan, LaunchPublishStepKind, LaunchShowImages } from "@blast/core/modules/social/contracts/launch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
+import type { PublisherTransaction } from "./post-quantum.ts";
 import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 
 /**
@@ -14,7 +15,16 @@ import { storedCoverOf } from "@blast/server/modules/social/sales/store.ts";
 export type LaunchCreatorX = Readonly<{ commitment: Buffer; subject: string }>;
 
 export type LaunchStepPlan = Readonly<{ digest: string; plan: LaunchPublishPlan }>;
-export type LaunchPublication = Readonly<{ creator: string; fee: "wallet" | "sponsored"; steps: Partial<Record<LaunchPublishStepKind, LaunchStepPlan>> }>;
+export type PostQuantumPublication = LaunchPostQuantumTerms & Readonly<{
+  handoff?: PublisherTransaction;
+  delivery?: LaunchPostQuantumDelivery;
+}>;
+export type LaunchPublication = Readonly<{
+  creator: string;
+  fee: "wallet" | "sponsored";
+  steps: Partial<Record<LaunchPublishStepKind, LaunchStepPlan>>;
+  postQuantum?: PostQuantumPublication;
+}>;
 
 export type LaunchDraftRow = Readonly<{
   draftId: string;
@@ -129,7 +139,7 @@ const LOCK_ACCOUNT = `SELECT pg_advisory_xact_lock(hashtext('${TABLE}'), hashtex
 const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id = $1
   AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL`;
 
-/** Reset hides the draft from the editor without touching the publication or its transaction references. */
+/** Reset abandons the editor draft. A pinned worker publication remains available to resume. */
 export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp?: string): Promise<void> {
   if (stamp === undefined) {
     // A lost first-save response can leave the browser without a creation stamp.
@@ -138,12 +148,14 @@ export async function abandonLaunchDraft(social: ModuleTransaction<"social">, ac
       SELECT $1, $2, 1, '{}'::jsonb, clock_timestamp()
       WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
       ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
-      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.abandoned_at IS NULL`,
+      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.abandoned_at IS NULL
+        AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false)`,
     [draftId, accountId]);
     return;
   }
   await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
     WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND abandoned_at IS NULL
+      AND NOT COALESCE(publication ? 'postQuantum', false)
       AND ${creationStamp} = $3::numeric`, [draftId, accountId, stamp]);
 }
 /**
@@ -369,7 +381,7 @@ export type LaunchPublishedOutcome =
   | Readonly<{ kind: "not_found" }>;
 
 /** Records, once, the launch the draft became. */
-export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string): Promise<LaunchPublishedOutcome> {
+export async function recordLaunchPublished(social: ModuleTransaction<"social">, accountId: string, draftId: string, launchId: string, confirmedDigest?: string): Promise<LaunchPublishedOutcome> {
   const { rows: before } = await social.read<RawRow>(
     `${READ_SQL} FOR UPDATE`,
     [draftId, accountId],
@@ -378,6 +390,7 @@ export async function recordLaunchPublished(social: ModuleTransaction<"social">,
   if (!current) return { kind: "not_found" };
   if (current.published_launch_id === launchId) return { kind: "already", row: toRow(current) };
   if (current.published_launch_id !== null || current.coin_type === null) return { kind: "conflict" };
+  if (current.publication?.postQuantum && (!confirmedDigest || current.publication.steps.create_launch?.digest !== confirmedDigest)) return { kind: "conflict" };
   const taken = await social.read<{ draft_id: string }>(`SELECT draft_id::text FROM ${TABLE} WHERE published_launch_id = $1`, [launchId]);
   if (taken.rows.length > 0) return { kind: "conflict" };
   const { rows } = await social.write<RawRow>(TABLE, PUBLISHED_SQL, [draftId, accountId, launchId]);
@@ -408,16 +421,35 @@ export async function deleteLaunchDraft(social: ModuleTransaction<"social">, acc
   return ((await social.write(TABLE, DELETE_SQL, [draftId, accountId, supportsRecipient])).rowCount ?? 0) > 0;
 }
 
+/** Admit both allowances in the same transaction that pins the worker plan. */
+async function reservePostQuantumPublication(social: ModuleTransaction<"social">, accountId: string): Promise<void> {
+  const quota = "social_launch_post_quantum_quota";
+  const { rowCount } = await social.write(quota, `INSERT INTO ${quota} (utc_day, used, accounts)
+    VALUES ((transaction_timestamp() AT TIME ZONE 'UTC')::date, 1, jsonb_build_object($1::text, 1))
+    ON CONFLICT (utc_day) DO UPDATE SET
+      used = ${quota}.used + 1,
+      accounts = jsonb_set(${quota}.accounts, ARRAY[$1::text], to_jsonb(COALESCE((${quota}.accounts->>$1)::int, 0) + 1))
+    WHERE ${quota}.used < 10 AND COALESCE((${quota}.accounts->>$1)::int, 0) < 3`, [accountId]);
+  if (!rowCount) {
+    const now = Date.now();
+    const seconds = Math.ceil((86_400_000 - now % 86_400_000) / 1000);
+    throw new SocialRouteError("rate_limited", { retryAfterSeconds: seconds });
+  }
+}
+
 /** Only the winner is returned to a signer. Every retry returns the same executable bytes. */
-export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: string | null, creatorX: LaunchCreatorX | null): Promise<LaunchStepPlan> {
+export async function saveLaunchPublication(social: ModuleTransaction<"social">, accountId: string, draftId: string, version: number, creator: string, fee: LaunchPublication["fee"], step: LaunchPublishStepKind, proposed: LaunchStepPlan, replaces: string | null, creatorX: LaunchCreatorX | null, postQuantum?: LaunchPostQuantumTerms): Promise<LaunchStepPlan> {
   const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
   const row = rows[0];
   if (!row) throw new SocialRouteError("not_found");
   if (row.version !== version || row.published_launch_id !== null) throw new SocialRouteError("draft_conflict");
-  const publication = row.publication ?? { creator, fee, steps: {} };
+  const publication: LaunchPublication = row.publication ?? { creator, fee, steps: {}, postQuantum };
   if (publication.creator !== creator || publication.fee !== fee) throw new SocialRouteError("draft_published");
+  if (step === "publish_coin" && (publication.postQuantum?.worker !== postQuantum?.worker ||
+    publication.postQuantum?.fee_mist !== postQuantum?.fee_mist)) throw new SocialRouteError("draft_published");
   const current = publication.steps[step];
-  if (current && current.digest !== replaces) return current;
+  if (current && (current.digest !== replaces || (step === "publish_coin" && publication.postQuantum?.handoff))) return current;
+  if (step === "publish_coin" && postQuantum) await reservePostQuantumPublication(social, accountId);
   const next = { ...publication, steps: { ...publication.steps, [step]: proposed } };
   await social.write(TABLE, `UPDATE ${TABLE}
     SET publication = $3::jsonb, updated_at = clock_timestamp(),
@@ -425,5 +457,49 @@ export async function saveLaunchPublication(social: ModuleTransaction<"social">,
       creator_x_commitment = COALESCE(creator_x_commitment, $5)
     WHERE draft_id = $1 AND account_id = $2`,
   [draftId, accountId, JSON.stringify(next), creatorX?.subject ?? null, creatorX?.commitment ?? null]);
+  return proposed;
+}
+
+/** Keep the verified refs after the serving node has pruned either transaction. */
+export async function saveWorkerDelivery(social: ModuleTransaction<"social">, input: Readonly<{
+  accountId: string;
+  draftId: string;
+  publicationDigest: string;
+  handoffDigest: string;
+  delivery: LaunchPostQuantumDelivery;
+}>): Promise<LaunchPostQuantumDelivery> {
+  const { accountId, draftId, publicationDigest, handoffDigest, delivery } = input;
+  const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
+  const publication = rows[0]?.publication;
+  const worker = publication?.postQuantum;
+  if (!worker || worker.handoff?.digest !== handoffDigest || publication?.steps.publish_coin?.digest !== publicationDigest) {
+    throw new SocialRouteError("draft_conflict");
+  }
+  if (worker.delivery) return worker.delivery;
+  await social.write(TABLE, `UPDATE ${TABLE}
+    SET publication = jsonb_set(publication, '{postQuantum,delivery}', $3::jsonb), updated_at = clock_timestamp()
+    WHERE draft_id = $1 AND account_id = $2`, [draftId, accountId, JSON.stringify(delivery)]);
+  return delivery;
+}
+
+/** Records the handoff bytes before any publisher signs them. Competing callers reuse the winner. */
+export async function saveWorkerHandoff(social: ModuleTransaction<"social">, input: Readonly<{
+  accountId: string;
+  draftId: string;
+  publicationDigest: string;
+  proposed: PublisherTransaction;
+  replaces: string | null;
+}>): Promise<PublisherTransaction> {
+  const { accountId, draftId, publicationDigest, proposed, replaces } = input;
+  const { rows } = await social.read<RawRow>(`${READ_ACTIVE_SQL} FOR UPDATE`, [draftId, accountId]);
+  const publication = rows[0]?.publication;
+  if (!publication?.postQuantum || publication.steps.publish_coin?.digest !== publicationDigest) {
+    throw new SocialRouteError("draft_conflict");
+  }
+  const current = publication.postQuantum.handoff;
+  if (current && (current.digest !== replaces || publication.postQuantum.delivery)) return current;
+  await social.write(TABLE, `UPDATE ${TABLE}
+    SET publication = jsonb_set(publication, '{postQuantum,handoff}', $3::jsonb), updated_at = clock_timestamp()
+    WHERE draft_id = $1 AND account_id = $2`, [draftId, accountId, JSON.stringify(proposed)]);
   return proposed;
 }

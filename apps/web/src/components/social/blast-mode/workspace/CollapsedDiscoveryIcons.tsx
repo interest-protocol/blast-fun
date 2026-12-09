@@ -1,6 +1,7 @@
 "use client";
 
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
+import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
 import { AlertCircleIcon, CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { Tooltip, TooltipSurface } from "#web/components/blast-ui/Tooltip.tsx";
@@ -30,7 +31,7 @@ export function CollapsedDiscoveryIcons() {
       {preview.coins.map(coin => {
         const current = assetOnScreen(snapshot, coin.coin_type) && snapshot.panels[snapshot.focused_panel_id ?? ""]?.coin_type === coin.coin_type;
         const label = `Open ${coin.symbol} ${view === "Presales" ? "presale" : "coin"}`;
-        return <Tooltip.Root key={coin.coin_type}>
+        return <span key={coin.coin_type} className={styles.railCoinShortcut}><Tooltip.Root>
           <Tooltip.Trigger render={<IconButton variant="ghost" size="md" aria-label={label} aria-current={current ? "true" : undefined}
             onClick={() => addDiscoveryAsset(dispatch, coin)} />}>
             {!coin.icon_url && !coreCoin(coin.coin_type)
@@ -38,7 +39,7 @@ export function CollapsedDiscoveryIcons() {
               : <CoinMark coin={{ key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url, round: true }} size={28} />}
           </Tooltip.Trigger>
           <TooltipSurface positioner={{ side: "right", sideOffset: 8, className: styles.railTipLayer }} popup={{ className: styles.railTip }}>{coin.symbol}{coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}</TooltipSurface>
-        </Tooltip.Root>;
+        </Tooltip.Root>{coin.post_quantum ? <CoinPostQuantumLink digest={coin.post_quantum} size="sm" /> : null}</span>;
       })}
     </nav>
   );

@@ -3,7 +3,8 @@ import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { Inputs, Transaction } from "@mysten/sui/transactions";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import type { LaunchPublishCoin, LaunchPublishStepKind } from "@blast/core/modules/social/contracts/launch.ts";
+import type { LaunchPostQuantumTerms, LaunchPublishCoin, LaunchPublishStepKind } from "@blast/core/modules/social/contracts/launch.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { firstBuyMemeOut, launchArguments, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { registerCurrencyTransaction } from "@blast/server/modules/social/create/chain.ts";
 import { LaunchStepError } from "@blast/server/modules/social/launch/errors.ts";
@@ -51,6 +52,7 @@ export type LaunchStepInput = Readonly<{
   coin: LaunchPublishCoin | null;
   /** A Blast wallet's step is sponsored: its SUI comes from the account's own coins, never the gas coin. */
   sponsored: boolean;
+  postQuantum?: LaunchPostQuantumTerms;
 }>;
 
 export async function launchStepTransaction(input: LaunchStepInput): Promise<Transaction> {
@@ -116,6 +118,13 @@ export async function launchStepTransaction(input: LaunchStepInput): Promise<Tra
       tier: { tickSpacing: args.tickSpacing },
     })
     : builder.createLaunch({ ...common, venue: "bluefin", tier: { tickSpacing: args.tickSpacing, feeRate: args.feeRate } });
+  if (input.postQuantum) {
+    tx.moveCall({
+      target: "0x2::coin::send_funds",
+      typeArguments: [SUI_COIN_TYPE],
+      arguments: [tx.coin({ balance: BigInt(input.postQuantum.fee_mist), useGasCoin: !input.sponsored }), tx.pure.address(input.postQuantum.worker)],
+    });
+  }
   tx.setSenderIfNotSet(input.creator);
   return tx;
 }

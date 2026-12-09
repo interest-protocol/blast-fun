@@ -30,7 +30,7 @@ import {
   TextField,
   SelectField,
 } from "#web/components/blast-ui/TextField.tsx";
-import { CoinVerifiedMark, FilterIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks, FilterIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useSocialAccount } from "../use-social-account.ts";
 import { useSocialViewer, useSignInGate } from "../SignInGate.tsx";
 import {
@@ -651,12 +651,8 @@ function BondingCard({
       : row.createdAtMs,
     nowMs,
   );
-  return (
-    <li data-list-row={row.launchId}>
-      <IntentLink
-        className={styles.card}
-        href={coinPagePath(row.coinType)}
-      >
+  const href = coinPagePath(row.coinType);
+  const content = <>
         <span className={styles.head}>
           <CoinMark
             coin={{
@@ -669,7 +665,7 @@ function BondingCard({
             size={44}
           />
           <span className={styles.title}>
-            <b title={row.name ? hoverExcerpt(row.name) : undefined}>{row.verifiedTeam ? <span className="coinNamed"><span className="nm">{title}</span><CoinVerifiedMark /></span> : title}</b>
+            <b title={row.name ? hoverExcerpt(row.name) : undefined}>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed"><span className="nm">{title}</span><CoinIdentityMarks verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</b>
             <span>
               {row.symbol ? `$${row.symbol} · ` : ""}
               {view === "graduated" ? `graduated ${age}` : age}
@@ -679,9 +675,14 @@ function BondingCard({
         </span>
         {row.lifecycle !== "migrated" ? <GraduationProgress row={row} /> : null}
         <MarketMetrics className={styles.cardMetrics} lifecycle={row.lifecycle} metrics={metrics} />
-      </IntentLink>
-    </li>
-  );
+  </>;
+  return <li data-list-row={row.launchId}>{row.postQuantum
+    ? <div className={`${styles.card} coinActionSurface`}>
+        {content}
+        <IntentLink aria-label={`Open ${title}`} className="coinPrimaryAction" href={href} />
+      </div>
+    : <IntentLink className={styles.card} href={href}>{content}</IntentLink>}
+  </li>;
 }
 
 function PriceChangeBadge({ bps }: Readonly<{ bps?: string | null }>) {

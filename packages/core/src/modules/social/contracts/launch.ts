@@ -48,6 +48,7 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
 export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
 export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
+export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -125,6 +126,7 @@ export type LaunchPublishBlocker = (typeof LAUNCH_PUBLISH_BLOCKERS)[number];
 export type LaunchPageContext = Readonly<{
   rules: LaunchRules | null;
   creator_x_available?: boolean;
+  post_quantum?: LaunchPostQuantumTerms;
   publish: Readonly<{ available: boolean; reasons: readonly LaunchPublishBlocker[] }>;
 }>;
 
@@ -173,10 +175,33 @@ export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
 });
 export const launchDraftAbandonedSchema = z.strictObject({ abandoned: z.literal(true) });
+export const launchPostQuantumTermsSchema = z.strictObject({
+  worker: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  fee_mist: z.string().regex(/^[1-9][0-9]{0,18}$/),
+});
+export type LaunchPostQuantumTerms = Readonly<z.infer<typeof launchPostQuantumTermsSchema>>;
+
+const launchOwnedObjectSchema = z.strictObject({
+  object_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  version: z.string().regex(/^[1-9][0-9]*$/),
+  digest: z.string().min(1).max(64),
+});
+export const launchPostQuantumDeliverySchema = z.strictObject({
+  launchpad_original_package_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  coin: z.strictObject({
+    coin_type: z.string().min(1).max(512),
+    ticket: launchOwnedObjectSchema,
+    sealed_treasury_cap: launchOwnedObjectSchema,
+    currency: launchOwnedObjectSchema,
+  }),
+});
+export type LaunchPostQuantumDelivery = Readonly<z.infer<typeof launchPostQuantumDeliverySchema>>;
+
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
   creation_stamp: launchCreationStampSchema.optional(),
   can_request_edit: z.literal(true).optional(),
+  post_quantum: launchPostQuantumTermsSchema.optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({

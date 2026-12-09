@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
@@ -336,6 +337,7 @@ export const portfolioCoinSchema = z
       .optional(),
     icon_url: z.string().nullable().optional(),
     presale_id: z.string().nullable().optional(),
+    post_quantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
     verified_team: z
       .boolean()
       .register(portfolioSchemaMetadata, {

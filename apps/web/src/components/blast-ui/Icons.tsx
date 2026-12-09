@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { HELMET_VIEW_BOX } from "./helmet-art.ts";
+import { CoinPostQuantumLink } from "./CoinPostQuantumLink.tsx";
 import brandPaths from "@blast/core/modules/mission-control/card-renderer/brand-paths.json" with { type: "json" };
 
 /**
@@ -261,7 +263,6 @@ export const BookIcon = (p: IconProps) => (
   </LineIcon>
 );
 
-const HELMET_VIEW_BOX = "408.5 396.5 436.5 289.5";
 
 /** The Blast helmet (fill `#FF4C98`), from the card renderer's brand paths. */
 export function HelmetMark({ className }: IconProps) {
@@ -303,6 +304,18 @@ export function CoinVerifiedMark({ size = "md", decorative = false, community = 
       <path d={brandPaths.helmet} fillRule="evenodd" />
     </svg>
   );
+}
+
+export function CoinIdentityMarks({ verified, postQuantum, community, size }: Readonly<{
+  verified?: boolean;
+  postQuantum?: string;
+  community?: boolean;
+  size?: "sm" | "md" | "lg";
+}>) {
+  return <>
+    {verified || community ? <CoinVerifiedMark size={size} community={community} /> : null}
+    {postQuantum ? <CoinPostQuantumLink digest={postQuantum} size={size} /> : null}
+  </>;
 }
 
 export function CoinLegacyMark() {

@@ -8,7 +8,7 @@ import { coinTypeName, wireIconUrl, wireText } from "@blast/core/modules/social/
 import { CORE_COINS, coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { readTradeCoins, TRADE_PRICES_SQL } from "./coins.ts";
 import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL, TEST_SUI_LAUNCH_TYPES } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -103,7 +103,8 @@ type CoinRow = Readonly<{
 
 /** Public curve matches, ordered by exact match, team verification and prefix. */
 const TRADE_LAUNCH_SEARCH_SQL = `
-  SELECT c.coin_type, c.launch_id, c.name, c.symbol, c.icon_url, c.decimals, trust.coin_type IS NOT NULL AS verified_team
+  SELECT c.coin_type, c.launch_id, c.name, c.symbol, c.icon_url, c.decimals, trust.coin_type IS NOT NULL AS verified_team,
+    ${postQuantumCoinSql("c.coin_type")} AS post_quantum
   FROM ${BLAST_LAUNCH_COINS} c
   LEFT JOIN social_coin_trust trust ON trust.coin_type = c.coin_type
   WHERE c.launch_id IS NOT NULL
@@ -126,6 +127,7 @@ type LaunchCoinRow = Readonly<{
   icon_url: string | null;
   decimals: number;
   verified_team: boolean;
+  post_quantum?: string | null;
 }>;
 
 export function encodeTradeCoinCursor(cursor: TradeCoinCursor): string {
@@ -276,6 +278,7 @@ async function readLaunchMatches(db: ReadableDatabase, text: string, limit: numb
     usd_price: null,
     presale_id: null,
     ...(row.verified_team ? { verified_team: true } : {}),
+    ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}),
   }) ?? []);
 }
 
@@ -288,6 +291,7 @@ async function readEcosystemPrices(db: ReadableDatabase, coinTypes: readonly str
 /** An exact coin's Known deployer flag and, when requested, its original launch. */
 export const TRADE_COIN_TRUST_SQL = `
   SELECT ${verifiedTeamSql("$1::text", "$2::text")} AS verified,
+    ${postQuantumCoinSql("$2::text")} AS post_quantum,
     CASE WHEN $3::boolean AND $1::text IS NULL THEN (
       SELECT c.launch_id FROM ${BLAST_LAUNCH_COINS} c
       WHERE c.coin_type = $2::text AND c.launch_id IS NOT NULL
@@ -301,7 +305,7 @@ async function readExactTradeCoin(db: ReadableDatabase, coinType: string, nowMs:
   if (!coin) return [];
   const metadata = (await readCoinMetadata(db, [coinType])).get(coinType);
   // R3-23: a pasted coin type finds a curve coin, or a sale off the first page, so it reads its own flag.
-  const { rows: [details] } = await db.read<{ verified: boolean; launch_id: string | null; test_market: boolean }>(
+  const { rows: [details] } = await db.read<{ verified: boolean; launch_id: string | null; test_market: boolean; post_quantum?: string | null }>(
     TRADE_COIN_TRUST_SQL, [coin.presaleId, coinType, includeLaunch],
   );
   if (details?.test_market) return [];
@@ -315,6 +319,7 @@ async function readExactTradeCoin(db: ReadableDatabase, coinType: string, nowMs:
     usd_price: coin.usdPrice,
     presale_id: coin.presaleId,
     ...(details?.verified ? { verified_team: true } : {}),
+    ...(details?.post_quantum ? { post_quantum: details.post_quantum } : {}),
     ...(details?.launch_id ? { launch_id: details.launch_id } : {}),
   });
   return exact ? [exact] : [];

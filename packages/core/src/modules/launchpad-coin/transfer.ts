@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { launchCoinType } from "./contracts.ts";
 import { financialIconUrlSchema } from "@blast/core/modules/social/contracts/financial-wire.ts";
@@ -14,6 +15,8 @@ const creatorFeeAssignment = z.strictObject({
 export type LaunchPageDetails = Readonly<{
   tagline: string;
   iconUrl?: string;
+  /** Digest of the wallet-signed launch for a post-quantum publication. */
+  postQuantum?: string;
   /** The original assignment, including after claim or reassignment. The handle is historical. */
   creatorFeeAssignment?: Readonly<z.infer<typeof creatorFeeAssignment>>;
   cover: Readonly<{ url: string; width: number; height: number }> | null;
@@ -45,6 +48,7 @@ export function parseLaunchDetails(raw: unknown): LaunchPageDetails | null {
   if (details.iconUrl !== undefined && (typeof details.iconUrl !== "string" || !/^https:\/\//.test(details.iconUrl))) {
     throw new Error("Invalid launch logo");
   }
+  if (details.postQuantum !== undefined && !z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).safeParse(details.postQuantum).success) throw new Error("Invalid post-quantum mark");
   if (details.creatorFeeAssignment !== undefined && !creatorFeeAssignment.safeParse(details.creatorFeeAssignment).success) {
     throw new Error("Invalid creator fee assignment");
   }

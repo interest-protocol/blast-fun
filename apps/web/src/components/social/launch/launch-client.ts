@@ -1,6 +1,8 @@
 import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
+  LAUNCH_POST_QUANTUM_CAPABILITY,
+  launchPostQuantumDeliverySchema,
   SOCIAL_LAUNCH_DRAFTS_PATH,
   launchDraftAbandonedSchema,
   launchDraftListSchema,
@@ -15,6 +17,7 @@ import {
   type LaunchDraftResponse,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
+  type LaunchPostQuantumTerms,
   type LaunchPublishStepKind,
   type LaunchShowImages,
 } from "@blast/core/web/contracts/launch.ts";
@@ -33,7 +36,7 @@ export type LaunchApiOptions = CreateApiOptions;
 export type LaunchApiResult<Body> = CreateApiResult<Body>;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1" });
+  const query = new URLSearchParams({ [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
@@ -91,6 +94,18 @@ export function requestLaunchStep(
   fee: "sponsored" | "wallet",
 ): Promise<LaunchApiResult<LaunchPublishPlan>> {
   return call(options, socialLaunchDraftPublishPath(draftId), { method: "POST", json: { version, step, creator, fee, ...(coin ? { coin } : {}) } }, launchPublishResponseSchema);
+}
+
+export function requestPostQuantumPublication(
+  options: LaunchApiOptions,
+  draftId: string,
+  version: number,
+  creator: string,
+  terms: LaunchPostQuantumTerms,
+) {
+  return call(options, generationPath(socialLaunchDraftPublishPath(draftId)), {
+    method: "POST", json: { version, creator, step: "post_quantum", post_quantum: terms },
+  }, launchPostQuantumDeliverySchema);
 }
 
 /** Records the launch the draft became, after its creation confirmed. */

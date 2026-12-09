@@ -54,6 +54,7 @@ import {
   creatorClaimSignerFromEnvironment,
   type CreatorClaimSigner,
 } from "@blast/server/modules/social/creator-claims/signer.ts";
+import { postQuantumSignerFromEnvironment } from "@blast/server/modules/social/launch/post-quantum.ts";
 import { parseTradeProviders } from "@blast/server/modules/social/trades/aggregator.ts";
 import {
   accountActivityConfig,
@@ -117,6 +118,7 @@ export type RuntimeConfig = Readonly<{
   /** Existing SocialData key, usable for new fee assignments only when explicitly enabled. */
   launchCreatorXSocialDataKey: string | null;
   launchCreatorXLookupConcurrency: number;
+  launchPostQuantum: ReturnType<typeof postQuantumSignerFromEnvironment>;
   /** `SOCIAL_DATA_API_KEY`: SocialData key for Home creators' X follower counts; null keeps them off. */
   homeSocialDataKey: string | null;
   /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles this process may read through SocialData per UTC day ($0.0002 each). */
@@ -202,6 +204,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       ? environment.SOCIAL_DATA_API_KEY?.trim() || null
       : null,
     launchCreatorXLookupConcurrency: concurrencyFromEnvironment(environment, "LAUNCH_CREATOR_X_LOOKUP_CONCURRENCY", 4, 16),
+    launchPostQuantum: postQuantumSignerFromEnvironment(environment),
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),

@@ -105,7 +105,7 @@ export async function assemblePortfolio(
   const basisOf = costBasisFiguresOf(ledger, basisHoldings, valuedAt, input.includeBasisReason);
   const coins = holdings?.map((coin) => ({
     coin_type: coin.coin_type, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
-    icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), balance: coin.balance,
+    icon_url: coin.icon_url, presale_id: coin.presale_id, ...(coin.verified_team ? { verified_team: true } : {}), ...(coin.post_quantum ? { post_quantum: coin.post_quantum } : {}), balance: coin.balance,
     value_usd: walletHoldingValue(coin, valuedAt),
     value_usd_exact: walletHoldingExactValue(coin, valuedAt),
     // By coin type: the basis is the coin's, whether it came from a presale or a curve. A coin

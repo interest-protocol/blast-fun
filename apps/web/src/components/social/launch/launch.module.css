@@ -106,3 +106,5 @@
 @media (max-width: 380px) {
   :global([data-blast-ui]) .lc-curve-grid.lc-curve-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+:global([data-blast-ui]) .lc-quantum-option { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); cursor: pointer; }

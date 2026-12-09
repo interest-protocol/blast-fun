@@ -11,7 +11,7 @@ import { usePriceTick, useTradeTick } from "./use-price-tick";
 import { coinAtPrice } from "./live-market";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { CoinVerifiedMark, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { bxAgo, NO_VALUE, utc } from "@blast/core/web/format.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 
@@ -193,7 +193,7 @@ function HoldersCell({ coin }: Readonly<{ coin: HomeCoin }>) {
 }
 
 /** The identity: the coin icon, linked symbol, name, age and the venue's logo (its name for assistive technology and on hover) when the Status cell does not name it. */
-function CoinIdentity({ coin, id, nowMs, venue }: Readonly<{ coin: RankIdentity & Partial<Pick<HomeCoin, "launch_id" | "verified_team" | "launched_ms">>; id: string; nowMs: number; venue: string | null }>) {
+function CoinIdentity({ coin, id, nowMs, venue }: Readonly<{ coin: RankIdentity & Partial<Pick<HomeCoin, "launch_id" | "verified_team" | "post_quantum" | "launched_ms">>; id: string; nowMs: number; venue: string | null }>) {
   // A sale's venue is where it will list: its logo waits until the coin trades there.
   const shownVenue = venue && (coin.presale_id === null || coin.lifecycle === "migrated") ? venue : null;
   const href = homeCoinHref({ ...coin, launch_id: coin.launch_id ?? null }) ?? coinPagePath(coin.coin_type);
@@ -207,7 +207,7 @@ function CoinIdentity({ coin, id, nowMs, venue }: Readonly<{ coin: RankIdentity 
           <Link aria-label={distinct ? `Open ${coin.name} (${coin.symbol})` : `Open ${coin.symbol}`} className={styles.symbol} href={href} id={id} prefetch={false}>
             <NavPending label={`Opening ${coin.symbol}`}>{coin.symbol}</NavPending>
           </Link>
-          {coin.verified_team ? <CoinVerifiedMark /> : null}
+          <CoinIdentityMarks verified={coin.verified_team} postQuantum={coin.post_quantum} />
         </span>
         <span className={clsx(styles.coinName, styles.coinMeta)} data-age={age === null ? undefined : ""}>
           {distinct ? <span className={styles.coinNameText} title={hoverExcerpt(coin.name)}>{coin.name}</span> : null}

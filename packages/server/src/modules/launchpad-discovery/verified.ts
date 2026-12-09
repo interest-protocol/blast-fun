@@ -29,17 +29,26 @@ const savedVerified: VerifiedReader = async (coinTypes) => {
   return new Set(coinTypes.filter((coinType) => all.has(coinType)));
 };
 
-/**
- * R3-23: the response-level `verifiedTeam` (launch IDs) beside a page's rows, from the per-process verified set.
- * It sits outside the strict row contract, as `metrics` does, so open older clients ignore it. The mark is
- * extra: a failed read serves the page without it.
- */
-export async function verifiedTeamOf(
+async function readPostQuantumLaunches(launchIds: readonly string[]): Promise<Record<string, string>> {
+  const { rows } = await autocommitReader(databaseFor("search"), "social", { label: "launchpad.discovery_post_quantum" })
+    .read<{ published_launch_id: string; launch_digest: string }>(
+      `SELECT published_launch_id, launch_digest FROM social_post_quantum_launches
+       WHERE published_launch_id = ANY ($1::text[]) AND launch_digest IS NOT NULL`,
+      [launchIds],
+    );
+  return Object.fromEntries(rows.map((row) => [row.published_launch_id, row.launch_digest]));
+}
+
+/** Batch coin marks beside the page's strict row contract. */
+export async function coinMarksOf(
   rows: readonly DiscoveryRow[],
   read: VerifiedReader = savedVerified,
-): Promise<{ verifiedTeam?: string[] }> {
+): Promise<{ verifiedTeam?: string[]; postQuantum?: Record<string, string> }> {
   if (rows.length === 0) return {};
-  const verified = await read([...new Set(rows.map((row) => row.coinType))]).catch(() => new Set<string>());
+  const [verified, postQuantum] = await Promise.all([
+    read([...new Set(rows.map((row) => row.coinType))]).catch(() => new Set<string>()),
+    readPostQuantumLaunches([...new Set(rows.map((row) => row.launchId))]).catch(() => ({})),
+  ]);
   const launches = rows.filter((row) => verified.has(row.coinType)).map((row) => row.launchId);
-  return launches.length ? { verifiedTeam: launches } : {};
+  return { ...(launches.length ? { verifiedTeam: launches } : {}), ...(Object.keys(postQuantum).length ? { postQuantum } : {}) };
 }

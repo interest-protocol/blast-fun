@@ -17,7 +17,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -55,11 +55,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   const sameDraft = current.draftId === body.draft_id;
   const frozen = body.publishing || body.published_launch_id !== null;
   if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
-  if (typeof window !== "undefined" && current.accountId && freshDraftInHistory(current.accountId) === body.draft_id) {
-    const url = new URL(window.location.href);
-    url.searchParams.delete("new_draft");
-    window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
-  }
+  clearFreshDraftHistory(current.accountId, body.draft_id);
   const keepTyping = source === "save";
   const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
@@ -70,6 +66,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     draftId: body.draft_id,
     version: body.version,
     stored: body,
+    selectPostQuantum: sameDraft && current.selectPostQuantum,
     pendingReset: keepTyping ? current.pendingReset : null,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
     rules: body.rules,
@@ -100,6 +97,13 @@ export function useLaunchApi(viewer: Pick<SocialViewer, "getAccessToken">): Api 
 function freshDraftInHistory(owner: string): string | null {
   if (window.history.state?.blastLaunchDraftOwner !== owner) return null;
   return new URLSearchParams(window.location.search).get("new_draft");
+}
+
+function clearFreshDraftHistory(accountId: string | null, draftId: string): void {
+  if (typeof window === "undefined" || !accountId || freshDraftInHistory(accountId) !== draftId) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete("new_draft");
+  window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
 }
 
 /** Leave any saved transaction attached to the original draft and open a blank editor immediately. */
@@ -745,6 +749,7 @@ async function runLaunch(
   const issue = current.publishing ? undefined : issuesOf(current)[0];
   if (issue) throw new PublicError(issue.message, { code: "draft_incomplete" });
   const draftId = current.draftId;
+  const postQuantum = selectedPostQuantum(current);
   const [{ publishLaunch }, { loadPublishSigner }, { createMainnetClient }] = await Promise.all([
     import("./launch-publish-flow.ts"),
     import("../create/create-publish-wallet.ts"),
@@ -764,7 +769,8 @@ async function runLaunch(
       version: current.version,
       creator: signer.address,
       fee: signer.fee,
-      launchSuiMist: current.rules ? launchOwnSui(current.draft, current.rules) : 0n,
+      postQuantum,
+      launchSuiMist: (current.rules ? launchOwnSui(current.draft, current.rules) : 0n) + BigInt(postQuantum?.fee_mist ?? 0),
       sign: (bytes) => {
         requireSameDraft();
         // Every step signs through here, and a draft can go stale while an

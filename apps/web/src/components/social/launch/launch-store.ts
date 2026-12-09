@@ -76,6 +76,7 @@ export type LaunchState = Readonly<{
   pendingReset: string | null;
   coinType: string | null;
   publishing: boolean;
+  selectPostQuantum?: boolean;
   checkingDraftEdit: boolean;
   accountId: string | null;
   /** The account's publishing wallet and who pays its network fees. */
@@ -115,6 +116,10 @@ export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
   const draft = blankLaunchDraft(quote);
   return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
+}
+
+export function selectedPostQuantum(state: LaunchState) {
+  return state.stored?.post_quantum ?? (state.selectPostQuantum && !state.publishing ? state.context.post_quantum : undefined);
 }
 
 export function initialLaunchState(context: LaunchPageContext): LaunchState {

@@ -1,7 +1,7 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { APP_HOME_COLUMN_ROWS, APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -147,6 +147,7 @@ export type FactsRow = Readonly<{
   name: string;
   icon_url: string | null;
   verified_team: boolean;
+  post_quantum?: string | null;
   tracked_pool_only: boolean;
   sale_decimals: number;
   lifecycle: string;
@@ -241,7 +242,7 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   const price = options.includeRollingChange ? "coalesce(last_24h.usd_price, pr.usd_price)" : "pr.usd_price";
   const priceTime = options.includeRollingChange ? "coalesce(last_24h.as_of_ms, pr.as_of_ms)" : "pr.as_of_ms";
   return `SELECT p.presale_id, p.sale_token AS coin_type, p.sale_symbol AS symbol, p.sale_name AS name, p.sale_icon_url AS icon_url,
-    ${verifiedTeamSql("p.presale_id", "p.sale_token")} AS verified_team, p.tracked_pool_only,
+    ${verifiedTeamSql("p.presale_id", "p.sale_token")} AS verified_team, ${postQuantumCoinSql("p.sale_token")} AS post_quantum, p.tracked_pool_only,
     p.sale_decimals::int AS sale_decimals, p.lifecycle, p.venue, p.pool_id, p.quote_type, p.quote_symbol, p.quote_decimals::int AS quote_decimals,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target, p.total_commitments::text AS raised,
     p.participants::text AS participants,
@@ -663,6 +664,13 @@ const saleFieldsOf = (facts: FactsRow, savers: number | undefined) => facts.pres
 /** Whether the coin carries the Known deployer badge: a verified team, or a Blast v1 coin marked as one. Discover's `known_deployer` filter reads the same value. */
 export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
 
+function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | "coin_type">): Pick<HomeCoin, "verified_team" | "post_quantum"> {
+  return {
+    ...(isKnownDeployer(facts) ? { verified_team: true } : {}),
+    ...(facts.post_quantum ? { post_quantum: facts.post_quantum } : {}),
+  };
+}
+
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
@@ -671,13 +679,12 @@ export function coinOf(input: CoinInputs): HomeCoin {
   const { baselineUntil, openUsd, ...dayChange } = dayChangeOf(facts, price, input.rollingChangeClockMs);
   const circulating = mobileMarket ? supplyOf(supply, mobileMarket.escrowed)?.circulating ?? null : null;
   const hourEligible = facts.launched_ms === null || Number(facts.launched_ms) <= hourStart;
-  const verifiedTeam = isKnownDeployer(facts);
   return {
     presale_id: facts.presale_id,
     coin_type: facts.coin_type,
     ...coinLabel({ coinType: facts.coin_type, symbol: facts.symbol, name: facts.name }),
     icon_url: facts.icon_url || null,
-    ...(verifiedTeam ? { verified_team: true } : {}),
+    ...identityMarks(facts),
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
