@@ -278,6 +278,28 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(shownTrendingSort([], "net", () => null), "net", "no rows yet: the choice holds");
 });
 
+test("trader stats: a row the read sent without trader_stats leaves Top 10, Dev and Net plain empty, with no reason", () => {
+  // The Discover read drops the field when its holder health read misses its budget: that says nothing about the coin.
+  const absent = coin("cold", { venue: "cetus" });
+  const flowless = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {} }));
+  assert.ok(flowless);
+  const lapsedHold = { ...coin("lapsed", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null } }), traderStatsAsOfMs: NOW - TRADER_STATS_HOLD_MS - 1 };
+  for (const [label, health] of [
+    ["no frame", traderHealthOf(undefined, "24h", NOW, false, absent)],
+    ["a frame without holder figures", traderHealthOf(flowless, "24h", NOW, false, absent)],
+    ["the board's model", liveFigures(absent, { window: "24h", nowMs: NOW }).health],
+    ["a held read past its hold", traderHealthOf(undefined, "24h", NOW, false, lapsedHold)],
+  ] as const) {
+    const stats = coinStatsOf({}, { window: "24h", trades: { total: 3 }, health });
+    assert.deepEqual([stats.top10, stats.dev, stats.net], [undefined, undefined, undefined], `${label}: no cell, so no title and nothing spoken`);
+  }
+  // The reason shows only when the read carries the field and it says the value is missing.
+  const missing = coin("missing", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
+  const said = coinStatsOf({}, { window: "24h", trades: { total: 3 }, health: traderHealthOf(undefined, "24h", NOW, false, missing) });
+  assert.equal(said.top10?.say, "No Top 10 share for this coin yet");
+  assert.equal(said.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
+});
+
 test("trader stats: a newer read beats an older frame's net, a lapsed frame gives way to it, and read figures are never old", () => {
   const toMs = coin("clock").activity.to_ms;
   const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00", net_as_of_ms: toMs };
