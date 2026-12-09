@@ -106,6 +106,6 @@ function homeReadCaches() {
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),
     // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
-    holderHealth: createHolderHealthHold(),
+    holderHealth: createHolderHealthHold(runtimeConfig().homeHolderHealthReads),
   }));
 }

@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { setTimeout as sleep } from "node:timers/promises";
-
-import { createHolderHealthHold, holderHealthWithin, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
+import { createHolderHealthHold, HOLDER_HEALTH_FRESH_MS, HOLDER_HEALTH_HOLD_MS, holderHealthWithin, knownTraderStatsOf, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "./trader-stats.ts";
 
 const side = (kind: string, usd: string | null, unpriced = "0") => ({ kind, usd, unpriced });
 
@@ -25,37 +23,79 @@ test("trader stats: shares of the live supply; no launcher is no dev; no holder 
 });
 
 const coin = (coin_type: string) => ({ coin_type, presale_id: null, pool_id: null, launch_id: null });
-const health = (coin_type: string, top10: string): HolderHealthRow => ({ coin_type, top10, launcher: null, dev_balance: null, dev_sold: false });
+const health = (coin_type: string, top10: string | null, launcher: string | null = null): HolderHealthRow => ({ coin_type, top10, launcher, dev_balance: launcher ? "5" : null, dev_sold: false });
 const rowsOf = (...rows: HolderHealthRow[]) => new Map(rows.map((row) => [row.coin_type, row]));
+const answer = (...rows: HolderHealthRow[]) => async () => rowsOf(...rows);
+/** A read the test lands by hand, after the page's budget has lapsed. */
+function lateRead() {
+  let land!: (rows: ReadonlyMap<string, HolderHealthRow>) => void;
+  const rows = new Promise<ReadonlyMap<string, HolderHealthRow>>((resolve) => { land = resolve; });
+  let reads = 0;
+  return { read: () => { reads += 1; return rows; }, land, reads: () => reads };
+}
+const tick = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
 test("holder health past its budget: held coins keep their last good rows, the late read refills them, a cold coin goes without", async () => {
-  const hold = createHolderHealthHold();
-  const fast = await holderHealthWithin(hold, [coin("A"), coin("B")], async () => rowsOf(health("A", "1"), health("B", "2")), 50);
-  assert.deepEqual([...fast!.keys()], ["A", "B"]);
+  let now = 1_800_000_000_000;
+  const hold = createHolderHealthHold(2, () => now);
+  assert.deepEqual([...(await hold.read([coin("A"), coin("B")], answer(health("A", "1"), health("B", "2")), 50))!.keys()], ["A", "B"]);
 
-  let reads = 0;
-  const late = async () => {
-    reads += 1;
-    await sleep(60);
-    return rowsOf(health("A", "10"), health("B", "20"), health("C", "30"));
-  };
+  now += HOLDER_HEALTH_FRESH_MS;
+  const late = lateRead();
   const coins = [coin("C"), coin("B"), coin("A")];
-  const [missed, joined] = await Promise.all([holderHealthWithin(hold, coins, late, 10), holderHealthWithin(hold, coins, late, 10)]);
-  assert.equal(reads, 1, "one read per coin set while it runs");
-  assert.deepEqual(missed, rowsOf(health("B", "2"), health("A", "1")), "the held rows; C was never read, so it has none");
+  const [missed, joined] = await Promise.all([hold.read(coins, late.read, 0), hold.read(coins, late.read, 0)]);
+  assert.equal(late.reads(), 1, "one read per coin set while it runs");
+  assert.deepEqual(missed, rowsOf(health("A", "1"), health("B", "2")), "the held rows; C was never read, so it has none");
   assert.deepEqual(joined, missed);
 
-  await sleep(80);
-  assert.deepEqual([hold.rows.get("A")?.top10, hold.rows.get("C")?.top10], ["10", "30"], "the late read filled the hold for the next page");
+  late.land(rowsOf(health("A", "10"), health("B", "20"), health("C", "30")));
+  await tick();
+  const next = await hold.read(coins, answer(), 50);
+  assert.deepEqual([...next!.values()].map((row) => row.top10), ["10", "20", "30"], "the late read filled the hold; all fresh, so no read");
 });
 
 test("holder health past its budget with nothing held: the page goes without, as before", async () => {
-  const slow = async () => { await sleep(40); return rowsOf(health("A", "1")); };
-  assert.equal(await holderHealthWithin(createHolderHealthHold(), [coin("A")], slow, 5), null);
-  assert.equal(await holderHealthWithin(undefined, [coin("A")], slow, 5), null, "without a hold too");
+  const never = () => new Promise<ReadonlyMap<string, HolderHealthRow>>(() => {});
+  assert.equal(await createHolderHealthHold().read([coin("A")], never, 0), null);
+  assert.equal(await holderHealthWithin(undefined, [coin("A")], never, 0), null, "without a hold too");
   let now = 1_800_000_000_000;
-  const hold = createHolderHealthHold(() => now);
-  await holderHealthWithin(hold, [coin("A")], async () => rowsOf(health("A", "1")), 50);
-  now += 60_001;
-  assert.equal(await holderHealthWithin(hold, [coin("A")], slow, 5), null, "a row past the hold's minute is gone");
+  const hold = createHolderHealthHold(2, () => now);
+  await hold.read([coin("A")], answer(health("A", "1")), 50);
+  now += HOLDER_HEALTH_HOLD_MS + 1;
+  assert.equal(await hold.read([coin("A")], never, 0), null, "a row past the hold is gone");
+});
+
+test("holder health reads: a fresh page reads nothing, and past the process cap a page serves what is held", async () => {
+  let now = 1_800_000_000_000;
+  const hold = createHolderHealthHold(1, () => now);
+  await hold.read([coin("A")], answer(health("A", "1")), 50);
+  let reads = 0;
+  const counted = async () => { reads += 1; return rowsOf(health("A", "2")); };
+  now += HOLDER_HEALTH_FRESH_MS - 1;
+  assert.equal((await hold.read([coin("A")], counted, 50))?.get("A")?.top10, "1", "every coin held and young: no read");
+  assert.equal(reads, 0);
+
+  const late = lateRead();
+  await hold.read([coin("B")], late.read, 0);
+  now += 2;
+  assert.equal((await hold.read([coin("A")], counted, 50))?.get("A")?.top10, "1", "the one read slot is taken: the held row, no read");
+  assert.equal(reads, 0);
+  late.land(rowsOf(health("B", "9")));
+  await tick();
+  assert.equal((await hold.read([coin("A")], counted, 50))?.get("A")?.top10, "2", "the slot is free again: a stale row is read");
+  assert.equal(reads, 1);
+});
+
+test("trader stats supply: untracked stands without one, a known share takes the last good supply, else the coin goes without", () => {
+  const hold = createHolderHealthHold();
+  const untracked = health("U", null);
+  assert.deepEqual(knownTraderStatsOf(untracked, hold.supply("U", null), null, 1), { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null }, "untracked Top 10, no dev: as before");
+
+  assert.equal(hold.supply("A", "1000"), "1000", "a page that knows the supply holds it");
+  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null), null, 1)?.top10_bps, 1_000, "a failed supply read takes the held one");
+  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null), null, 1)?.dev, { bps: 50, sold: false });
+
+  assert.equal(knownTraderStatsOf(health("B", "100"), hold.supply("B", null), null, 1), undefined, "a Top 10 with no supply ever seen: no trader_stats, never a null share");
+  assert.equal(knownTraderStatsOf(health("D", null, "0xdev"), hold.supply("D", null), null, 1), undefined, "a dev with no supply: the same");
+  assert.equal(knownTraderStatsOf(undefined, "1000", null, 1), undefined, "no holder row: no trader_stats");
 });

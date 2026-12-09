@@ -1,8 +1,8 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
-import { createReadCache, type ReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
+import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { LRUCache } from "lru-cache";
 
 import { shareBps } from "./aggregate.ts";
@@ -71,63 +71,113 @@ export async function readHolderHealth(db: ReadableDatabase, coins: readonly Tra
 }
 
 /**
- * Ours: how long a coin's last good holder health stands in for a page whose read missed its budget. Top 10 and
- * Dev move with transfers, far slower than price, and Trending's live frames correct them within seconds; a
- * minute covers the misses seen live (about one page in four) without showing a share older than that.
+ * Ours: how long a coin's last good holder health (and supply) stands in for a page whose read missed its budget
+ * or was skipped. Top 10 and Dev move with transfers, far slower than price, and Trending's live frames correct
+ * them within seconds. Half a minute keeps the oldest share a trader can see near two minutes: this hold, plus the
+ * page caches' 30 s (`HOME_PAGE_READ_TTL_MS` and its stale window), plus the web's own 60 s hold.
  */
-export const HOLDER_HEALTH_HOLD_MS = 60_000;
+export const HOLDER_HEALTH_HOLD_MS = 30_000;
+/**
+ * Ours: a page whose every coin has holder health younger than this reads none. Several Discover pages (windows,
+ * flag sets) show the same coins within seconds of each other; a share this young is as good as a new read.
+ */
+export const HOLDER_HEALTH_FRESH_MS = 15_000;
 /**
  * Ours: how many coins one process holds. Every Home list's trading coins (each page about 30, a few dozen
  * pages) fit with room; past it the least recently read coin goes first. Each row is a few short strings.
  */
 export const HOLDER_HEALTH_HOLD_COINS = 2_000;
-/** Ours: how many distinct coin sets a process tracks while their read runs; the Discover page cache's own bound. */
-const HOLDER_HEALTH_READS = 64;
-
 /**
- * Each coin's last good holder health (`HOLDER_HEALTH_HOLD_MS`), and the reads running now, one per coin set: a
- * page that asks for a set already being read waits on that read instead of starting another.
+ * Ours: how many holder health reads one process runs at once (`BLAST_HOME_HOLDER_HEALTH_READS`). A read the page
+ * stopped waiting for keeps its replica connection up to `HOLDER_HEALTH_STATEMENT_TIMEOUT_MS`; two cover the
+ * distinct coin sets Trending asks for at once (unmeasured), and past them a page serves its held rows.
  */
+export const HOLDER_HEALTH_READS_DEFAULT = 2;
+
+const SOURCE = "home_holder_health";
+type HeldHealth = Readonly<{ row: HolderHealthRow; atMs: number }>;
+type HealthRows = ReadonlyMap<string, HolderHealthRow>;
+
+/** Each coin's last good holder health and supply, and the holder health reads running now (one per coin set). */
 export type HolderHealthHold = Readonly<{
-  rows: LRUCache<string, HolderHealthRow>;
-  reads: ReadCache<ReadonlyMap<string, HolderHealthRow>>;
+  /**
+   * The page's holder health within `budgetMs`. A read that misses the budget keeps running and fills the hold when
+   * it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
+   * without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
+   * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
+   */
+  read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number): Promise<HealthRows | null>;
+  /** The coin's supply for its shares: this page's when known (and then held), else its last good one, else null. */
+  supply(coinType: string, supply: string | null): string | null;
 }>;
 
-export function createHolderHealthHold(now = Date.now): HolderHealthHold {
+export function createHolderHealthHold(maxReads = HOLDER_HEALTH_READS_DEFAULT, now = Date.now): HolderHealthHold {
+  const options = { max: HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } };
+  const rows = new LRUCache<string, HeldHealth>(options);
+  const supplies = new LRUCache<string, string>(options);
+  // Bounded by `maxReads`: a key enters only below the cap and leaves when its read settles.
+  const running = new Map<string, Promise<HealthRows>>();
+  const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, startBy: AbortSignal) => {
+    const settled = read(startBy).then((answer) => {
+      const atMs = now();
+      for (const [coinType, row] of answer) rows.set(coinType, { row, atMs });
+      return answer;
+    }).finally(() => running.delete(key));
+    running.set(key, settled);
+    return settled;
+  };
   return {
-    rows: new LRUCache<string, HolderHealthRow>({ max: HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } }),
-    // No reuse once a read settles (TTL 0): the cache only shares the read while it runs.
-    reads: createReadCache<ReadonlyMap<string, HolderHealthRow>>(0, HOLDER_HEALTH_READS, now),
+    async read(coins, read, budgetMs) {
+      const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
+      const held = new Map(types.flatMap((coinType) => {
+        const entry = rows.get(coinType);
+        return entry ? [[coinType, entry] as const] : [];
+      }));
+      const heldRows = held.size > 0 ? new Map([...held].map(([coinType, entry]) => [coinType, entry.row])) : null;
+      const nowMs = now();
+      if (held.size === types.length && [...held.values()].every((entry) => nowMs - entry.atMs < HOLDER_HEALTH_FRESH_MS)) return heldRows;
+      const key = types.join(",");
+      const joined = running.get(key);
+      if (!joined && running.size >= maxReads) {
+        observeMetric("social.source", { source: SOURCE, outcome: "busy" });
+        return heldRows;
+      }
+      const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
+        try {
+          return await (joined ?? start(key, read, lapsed));
+        } catch (error) {
+          // Past this page's budget the failure is the lapse's, already counted as late.
+          if (lapsed.aborted) throw new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error });
+          // A joined read that lapsed under the page that started it is late for this page too.
+          if (error instanceof BudgetLapsed) observeMetric("social.source", { source: SOURCE, outcome: "late" });
+          throw error;
+        }
+      }, null), budgetMs, null);
+      return fresh ?? heldRows;
+    },
+    supply(coinType, supply) {
+      if (supply === null) return supplies.get(coinType) ?? null;
+      supplies.set(coinType, supply);
+      return supply;
+    },
   };
 }
 
-/**
- * The page's holder health within `budgetMs`. A read that misses the budget keeps running and fills the hold when
- * it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
- * without (null when no coin has one, as before). Without a hold, a miss is null for the whole page.
- */
-export async function holderHealthWithin(
+/** `hold.read`, or without a hold the read alone within its budget: a miss is null for the whole page. */
+export function holderHealthWithin(
   hold: HolderHealthHold | undefined,
   coins: readonly TraderStatsCoin[],
-  read: (startBy: AbortSignal) => Promise<ReadonlyMap<string, HolderHealthRow>>,
+  read: (startBy: AbortSignal) => Promise<HealthRows>,
   budgetMs: number,
-): Promise<ReadonlyMap<string, HolderHealthRow> | null> {
-  const source = "home_holder_health";
-  const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
-  const shared = (startBy: AbortSignal) => hold
-    ? hold.reads.read(types.join(","), async () => {
-      const rows = await read(startBy);
-      for (const [coinType, row] of rows) hold.rows.set(coinType, row);
-      return rows;
-    })
-    : read(startBy);
-  const fresh = await withinBudget(source, (lapsed) => optionalSource(source, () => shared(lapsed), null), budgetMs, null);
-  if (fresh || !hold) return fresh;
-  const held = new Map(types.flatMap((coinType) => {
-    const row = hold.rows.get(coinType);
-    return row ? [[coinType, row] as const] : [];
-  }));
-  return held.size > 0 ? held : null;
+): Promise<HealthRows | null> {
+  if (hold) return hold.read(coins, read, budgetMs);
+  return withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
+    try {
+      return await read(lapsed);
+    } catch (error) {
+      throw lapsed.aborted ? new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error }) : error;
+    }
+  }, null), budgetMs, null);
 }
 
 /** Dollars to the cent as text, never "-0.00". */
@@ -148,6 +198,16 @@ export function sidesNetUsd(sides: readonly Pick<SideRow, "kind" | "usd" | "unpr
     net += sign * Number(row.usd);
   }
   return centsText(net);
+}
+
+/**
+ * A page row's `trader_stats`, or none. The read answers every coin it is asked, so only a held fallback lacks a
+ * row, and that coin goes without. A Top 10 or a dev over an unknown supply would read as "no share" (`shareBps`),
+ * so that coin goes without too until its supply is known; an untracked Top 10 with no dev needs no supply and stands.
+ */
+export function knownTraderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number): HomeTraderStats | undefined {
+  if (!health || (supply === null && (health.top10 !== null || health.launcher !== null))) return undefined;
+  return traderStatsOf(health, supply, netUsd, netAsOfMs);
 }
 
 /** The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it was counted to. */
