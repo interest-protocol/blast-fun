@@ -306,11 +306,13 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly TrendingCoin[];
   view: DesktopView;
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  /** The move each row's change shows, when it is not the live figure's own (a timeframe's move). */
+  changeOf?: Parameters<typeof listStandouts>[2];
   pops: ReadonlyMap<string, TradePop>;
   ctx: DesktopListContext;
   loading: boolean;
@@ -321,7 +323,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   const held = useRankHold(rows, homeCoinKey);
   const rankedGrid = view === "grid" && rankGroup !== undefined;
   const shown = rankedGrid ? held.rows : rows;
-  const standouts = listStandouts(rows, figuresOf);
+  const standouts = listStandouts(rows, figuresOf, changeOf);
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -475,8 +477,9 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
     return links ? { ...row, links } : row;
   }) : ordered;
   const buys = new Map<string, RowBuy>();
-  // The change cell shows the timeframe's own move, or nothing, so pink ranks that move.
-  const standouts = view === "list" ? listStandouts(ordered, figuresOf, (row, figures) => windowMove(row, figures, window, ctx.nowMs)) : null;
+  // Pink ranks the timeframe's own move, never a fallback from the other window, in the table and the cards.
+  const changeOf = (row: AppHomeCoin, figures: LiveFigures) => windowMove(row, figures, window, ctx.nowMs);
+  const standouts = view === "list" ? listStandouts(ordered, figuresOf, changeOf) : null;
   const tableRows = view !== "list" ? [] : ordered.map((row, index) => {
     if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
     const figures = figuresOf(row);
@@ -498,7 +501,7 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
-  return <CoinList ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
+  return <CoinList changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
     rows={cards} showEmptyDance={showEmptyDance} view={view} />;
 }
 

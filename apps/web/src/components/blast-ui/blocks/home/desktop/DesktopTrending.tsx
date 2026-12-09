@@ -217,23 +217,44 @@ function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Rea
       <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
       <ChangeCell change={row.c1} className="tr-n" pending={pending} pink={pink?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />
       <ChangeCell change={row.c2} className="tr-n tr-c2" pending={pending} window={other} />
-      <span className="tr-sp" role="cell">
-        {hasSpark(coin.spark) ? <Sparkline form="table-s" trend={row.chartTrend} values={coin.spark} /> : null}
-        {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
-      </span>
-      {coin.activity?.firstBuy ? <span className="tr-n tr-vol" role="cell"><FirstBuyCue press={firstBuyPress(row, onQuickBuy)} /></span> : (
-        <Figure key={`volume-${timeframe}`} className="tr-vol" pink={pink?.volume} note={missingReason(row.volume, row.volumeLabel)} pending={row.detailsPending} say={row.volumeLabel} text={row.volume}>
-          {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
-        </Figure>
-      )}
+      <SparkCell row={row} />
+      <VolumeCell onQuickBuy={onQuickBuy} pink={pink?.volume} row={row} timeframe={timeframe} />
       <Figure className="tr-cap" pink={pink?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap} />
-      {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className={clsx("tr-n tr-liq", pink?.liquidity && standout.pink)} role="cell" title={coin.activity?.liquidity?.label}>
-        {row.liquidity ? <LiveRollText text={row.liquidity} /> : pending ? <FigurePlaceholder /> : null}
-      </span> : null}
+      {liquidity ? <LiquidityCell pending={pending} pink={pink?.liquidity} row={row} /> : null}
       <HoldersCell change={coin.holderChange} count={coin.holders} pink={pink?.holders} pending={pending} text={row.holders} />
       <TradesCell key={`trades-${timeframe}`} pending={pending} trades={row.trades} />
       {LIST_STATS.map((key) => <StatCell key={key} name={key} pending={row.detailsPending} stat={coin.stats?.[key]} />)}
     </div>
+  );
+}
+
+function SparkCell({ row }: Readonly<{ row: DesktopTrendingRow }>) {
+  const { spark } = row.coin;
+  return (
+    <span className="tr-sp" role="cell">
+      {hasSpark(spark) ? <><Sparkline form="table-s" trend={row.chartTrend} values={spark} /><span className="vh">{row.chartSay}</span></> : null}
+    </span>
+  );
+}
+
+/** A coin's first buy takes the volume cell as a buy cue; otherwise it shows the timeframe's volume. */
+function VolumeCell({ row, pink, onQuickBuy, timeframe }: Readonly<{ row: DesktopTrendingRow; pink: boolean | undefined; onQuickBuy: QuickBuyPress; timeframe: string }>) {
+  const { activity } = row.coin;
+  if (activity?.firstBuy) return <span className="tr-n tr-vol" role="cell"><FirstBuyCue press={firstBuyPress(row, onQuickBuy)} /></span>;
+  return (
+    <Figure key={`volume-${timeframe}`} className="tr-vol" pink={pink} note={missingReason(row.volume, row.volumeLabel)} pending={row.detailsPending} say={row.volumeLabel} text={row.volume}>
+      {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
+    </Figure>
+  );
+}
+
+function LiquidityCell({ row, pink, pending }: Readonly<{ row: DesktopTrendingRow; pink: boolean | undefined; pending: boolean }>) {
+  const label = row.coin.activity?.liquidity?.label;
+  const placeholder = pending ? <FigurePlaceholder /> : null;
+  return (
+    <span aria-label={label} className={clsx("tr-n tr-liq", pink && standout.pink)} role="cell" title={label}>
+      {row.liquidity ? <LiveRollText text={row.liquidity} /> : placeholder}
+    </span>
   );
 }
 
