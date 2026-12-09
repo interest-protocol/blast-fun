@@ -345,20 +345,13 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 }
 .hm-srch{flex:1 1 200px;max-width:300px;min-width:0}
 .hm-lhd-r{flex:0 0 auto;margin-left:auto;padding-left:8px;display:flex;align-items:center;gap:8px}
-/* A tab's key is a reminder, not a label (Jose, 2026-12-04: shortcut keys may only show on
-   hover). It keeps its room while hidden, so no word moves when a hand arrives; it fades in for
-   the whole strip at once, since a reader looking for one key is looking for all four. */
 .hm-tabs.k-seg{background:transparent;box-shadow:none}
 .hm-tabs.k-seg>.k-thumb{background:var(--track,var(--c-track,#1D1D23));box-shadow:none}
 .hm-tabs.k-seg>button:focus-visible{outline-color:var(--focus-color,var(--ink,var(--c-ink,#F5F5F7)))}
 @media (hover:hover) and (pointer:fine){.hm-tabs.k-seg>button[aria-selected="false"]:hover{background:var(--card,var(--c-card,#121217));color:var(--ink,var(--c-ink,#F5F5F7))} }
 @media (prefers-contrast:more){.hm-tabs.k-seg>.k-thumb{box-shadow:inset 0 0 0 1px var(--muted,var(--c-muted,#98989F))} }
 @media (forced-colors:active){.hm-tabs.k-seg>button[aria-selected="true"]{text-decoration:underline} }
-/* Home tab chips float a little lower, clear of the tab pill's focus ring (the tab button is position:relative via .k-seg>button). */
-.hm-tabs button>.k-key.kt-b.dn{top:calc(100% + 8px)}
-.hm-tabs:has(button:focus-visible) button>.kt-b{opacity:1;transform:translate(-50%,0)}
 /* The Home search field opens its panel in place (V60); "/" (remappable) focuses it. */
-.hm-srch .k-key{margin-right:-2px}
 .hm-go{text-decoration:none;cursor:pointer}
 .hm-go-t{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--c-muted-2,#8A8A92)}
 .hm-go:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
@@ -1382,7 +1375,6 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 /* A pressed control already did its job: its floating hotkey stays hidden until focus leaves, as a tooltip hides on press. */
 .k-ib:is(:active,:focus:not(:focus-visible))>.kt-b,.pf-b:is(:active,:focus:not(:focus-visible))>.kt-b,.k-seg button:is(:active,:focus:not(:focus-visible))>.kt-b{opacity:0;transition-delay:0s}
 .k-seg:has(>button:is(:active,:focus:not(:focus-visible)))>.kt-b{opacity:0;transition-delay:0s}
-.bb-swap .k-key{margin-left:2px}
 /* V60 Hotkeys panel: same chip-and-key flow as the Tabs panel. */
 .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
 .ky-hd{display:flex;align-items:center;gap:12px}
@@ -1625,15 +1617,15 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 /* The dock drops its least valuable controls when its row stops fitting, and takes them back the
    moment it fits again. `data-fit` names what has gone, and the dock sets it by measuring itself
    (`dock-fit.ts`, and `dockFit` in this board's script).
-   It used to hide at window widths instead: .pf-io and .pf-d at 900px, the links at 880px, the
-   hotkeys button at 840px. But the dock's width comes from the window while its content's width
+   It used to hide at window widths instead: .pf-io and .pf-d at 900px and the links at 880px.
+   But the dock's width comes from the window while its content's width
    comes from the data, and the window never knows the balance. A trader holding $225 needs 873px
    of row; one holding $1,284,000,000 needs 989px. So every balance had a band just above 900px
    where the row had already outgrown the dock and the X and Telegram links hung outside its glass
    edge with nothing hidden yet: 45px out at a 1024px window, 129px at 940px.
    The order is cheapest first. The two social links have nothing to do with a trade and sit in the
-   footer as well. The hotkeys button goes next; its own key still opens the panel. Then sound,
-   which also has a key. Then Deposit, Withdraw and Bridge, which the portfolio sheet repeats. Last
+   footer as well. Then sound, which also has a key. Then Deposit, Withdraw and Bridge, which
+   the portfolio sheet repeats. Last
    of all today's change, because it is the only figure here, and a trader can still read it in the
    sheet. */
 .k-dock[data-fit~="links"] .bb-tools>a{display:none}
@@ -1668,7 +1660,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </a>
 <button type="button" aria-label="Swap" aria-haspopup="dialog" aria-keyshortcuts="{{kSwapKs}}" onClick="{{openSwapNone}}" class="nav press k-tip-host" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"></path></svg>
-<span class="k-tip" aria-hidden="true">Swap<span class="k-key" style="margin-left: 8px">{{kSwap}}</span></span>
+<span class="k-tip" aria-hidden="true">Swap</span>
 </button>
 <a href="Search.dc.html" aria-label="Search" class="nav press k-tip-host" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -1696,7 +1688,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </a>
 <a href="Blast.dc.html" id="bm-go" class="nav press k-tip-host bm" aria-label="Blast mode" aria-keyshortcuts="{{kBlastKs}}" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center">
 <svg aria-hidden="true" viewBox="572 461 110 167" width="14" height="21"><defs><filter id="bm-inset" x="-30%" y="-30%" width="160%" height="160%"><feComponentTransfer in="SourceAlpha"><feFuncA type="table" tableValues="1 0"></feFuncA></feComponentTransfer><feGaussianBlur stdDeviation="9"></feGaussianBlur><feOffset dy="12" result="sh"></feOffset><feFlood flood-color="#000" flood-opacity="0.75"></feFlood><feComposite in2="sh" operator="in"></feComposite><feComposite in2="SourceAlpha" operator="in" result="in"></feComposite><feMerge><feMergeNode in="SourceGraphic"></feMergeNode><feMergeNode in="in"></feMergeNode></feMerge></filter></defs><path d="M610.69,619.99C611.46,619.60 612.54,618.58 613.26,617.57C613.94,616.62 616.15,613.63 618.17,610.94C620.18,608.25 622.81,604.65 624.00,602.94C625.19,601.23 628.19,597.12 630.67,593.80C633.14,590.49 636.48,585.99 638.09,583.80C639.69,581.62 643.49,576.46 646.52,572.33C649.55,568.21 652.53,564.16 653.14,563.33C660.00,553.97 668.88,542.02 673.47,535.96C675.58,533.19 674.79,528.88 671.86,527.16C670.44,526.33 670.44,526.33 655.90,526.33C642.39,526.33 641.34,526.29 641.05,525.75C640.75,525.16 640.82,524.72 643.01,514.00C644.65,505.97 644.92,504.64 647.48,491.67C650.81,474.74 650.87,474.34 650.39,472.74C649.11,468.46 643.57,466.82 640.38,469.77C639.55,470.55 633.56,478.73 628.31,486.26C626.56,488.78 623.50,493.08 621.50,495.83C619.51,498.58 616.98,502.11 615.89,503.67C614.80,505.22 613.24,507.40 612.44,508.50C611.63,509.60 609.59,512.46 607.90,514.85C606.21,517.25 603.51,521.07 601.90,523.35C600.28,525.63 597.45,529.68 595.59,532.33C593.74,534.99 590.25,539.94 587.84,543.33C579.24,555.43 578.59,556.47 578.41,558.30C578.22,560.33 579.34,562.54 581.12,563.64C582.21,564.31 582.63,564.33 596.40,564.33C610.21,564.33 610.58,564.35 611.18,565.01C611.71,565.60 611.74,565.88 611.41,567.26C611.21,568.13 610.79,570.11 610.49,571.67C609.76,575.48 608.75,580.25 607.49,585.83C607.24,586.93 606.80,589.03 606.52,590.50C605.40,596.20 604.92,598.58 604.48,600.67C604.23,601.86 603.72,604.33 603.34,606.17C602.96,608.00 602.42,610.55 602.15,611.83C601.49,614.97 601.53,615.93 602.42,617.68C603.83,620.48 607.64,621.54 610.69,619.99Z"></path></svg>
-<span class="k-tip" aria-hidden="true">Blast mode<span class="k-key" style="margin-left: 8px">{{kBlast}}</span></span>
+<span class="k-tip" aria-hidden="true">Blast mode</span>
 </a>
 <button type="button" class="nav press k-tip-host" aria-label="{{themeLabel}}" onClick="{{toggleTheme}}" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-muted,#98989F)">
 <span class="k-tip" aria-hidden="true">Theme</span>
@@ -1706,6 +1698,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <span class="k-tip" aria-hidden="true">Notifications</span>
 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg>
 </a>
+<button type="button" class="nav press k-tip-host" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-muted,#98989F)" id="ky-b" aria-label="Hotkeys" aria-haspopup="dialog" aria-expanded="{{kyOpenStr}}" aria-keyshortcuts="{{kHelpKs}}" onClick="{{toggleKeys}}"><span class="k-tip" aria-hidden="true">Hotkeys</span><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"></path></svg></button>
 <a href="#" class="nav press k-tip-host" aria-label="Your profile" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center">
 <span class="k-tip" aria-hidden="true">Your profile</span>
 <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
@@ -1724,7 +1717,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </a>
 <a href="{{tkHref}}" class="tk press" data-fx="{{tkFx}}" aria-label="{{tkAria}}"><span class="{{tkCls}}" aria-hidden="true"><span class="k-av tk-av" style="--k-av-bg: {{tkWbg}}; --k-av-fg: {{tkWfg}}">{{tkWl}}</span><span class="tk-tx"><b class="tk-who">{{tkWho}}</b> {{tkVerb}} <b class="num tk-amt">{{tkAmt}}</b></span><span class="k-tile xs tk-c" style="--k-tile-bg: {{tkBg}}; --k-tile-fg: {{tkFg}}">{{tkLetter}}</span><b class="tk-t">{{tkT}}</b></span></a>
 <div class="hd-r">
-<a href="#" id="launch-b" class="k-btn pri sm" aria-keyshortcuts="{{kLaunchKs}}"><svg class="k-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M12 5v14M5 12h14"></path></svg><span>Launch</span><span class="k-key" aria-hidden="true">{{kLaunch}}</span></a>
+<a href="#" id="launch-b" class="k-btn pri sm" aria-keyshortcuts="{{kLaunchKs}}"><svg class="k-ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"><path d="M12 5v14M5 12h14"></path></svg><span>Launch</span></a>
 <div class="am-host">
 <button type="button" class="am-b press" aria-label="Account" aria-haspopup="menu" aria-expanded="{{acctOpenStr}}" aria-controls="acct-menu" onClick="{{toggleAcct}}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg></button>
 <sc-if value="{{acctOpen}}" hint-placeholder-val="{{ false }}">
@@ -1753,7 +1746,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="k-seg hm-tabs" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
 <span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
-<button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if><span class="k-key kt-b dn" aria-hidden="true">{{t.key}}</span></button>
+<button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if></button>
 </sc-for>
 </div>
 <div class="hm-sw">
@@ -1761,7 +1754,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <label class="{{srFieldCls}}">
 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
 <input id="hm-sq" ref="{{srchRef}}" type="text" role="combobox" autocomplete="off" spellcheck="false" placeholder="Search coins, people" aria-label="Search coins, people and posts" aria-expanded="{{srOpenStr}}" aria-controls="sr-list" aria-autocomplete="list" aria-activedescendant="{{srActId}}" aria-keyshortcuts="{{kSearchKs}}" onInput="{{srInput}}" onClick="{{srOpenFn}}">
-<span class="k-key" aria-hidden="true">{{kSearch}}</span>
 </label>
 <sc-if value="{{srOpen}}" hint-placeholder-val="{{ false }}">
 <div class="{{srCls}}" id="sr-pop" role="dialog" aria-label="Search">
@@ -1787,7 +1779,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </sc-for>
 <sc-if value="{{srNone}}" hint-placeholder-val="{{ false }}"><p class="sr-none" role="presentation">Try a ticker or a name</p></sc-if>
 </div>
-<div class="sr-ft"><span aria-hidden="true"><span class="k-key">&#8593;&#8595;</span>Move</span><span aria-hidden="true"><span class="k-key">&#8629;</span>Open</span><span aria-hidden="true"><span class="k-key">Esc</span>Close</span><button type="button" class="sr-hk" aria-keyshortcuts="{{kHelpKs}}" onClick="{{openKeysFn}}"><span class="k-key" aria-hidden="true">{{kHelp}}</span>Hotkeys</button></div>
+<div class="sr-ft"><span aria-hidden="true"><span class="k-key">&#8593;&#8595;</span>Move</span><span aria-hidden="true"><span class="k-key">&#8629;</span>Open</span><span aria-hidden="true"><span class="k-key">Esc</span>Close</span><button type="button" class="sr-hk" aria-keyshortcuts="{{kHelpKs}}" onClick="{{openKeysFn}}">Hotkeys</button></div>
 </div>
 </sc-if>
 </div>
@@ -1795,7 +1787,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="hm-lhd-r">
 <sc-if value="{{showView}}" hint-placeholder-val="{{ true }}">
 <div class="k-seg sm fit hm-view" role="radiogroup" aria-label="View" aria-keyshortcuts="{{kViewKs}}" style="--n: 2; --i: {{viewIdx}}">
-<span class="k-thumb" aria-hidden="true"></span><span class="k-key kt-b dn" aria-hidden="true">{{kView}}</span>
+<span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{viewOpts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}"><sc-if value="{{o.isList}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"></path></svg></sc-if><sc-if value="{{o.isGrid}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"></rect><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"></rect><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"></rect></svg></sc-if><span>{{o.label}}</span></button></sc-for>
 </div>
 </sc-if>
@@ -2235,7 +2227,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </sc-if>
 <footer class="k-glass k-dock" aria-label="Portfolio and quick buy" style="position: relative; padding: 6px 8px 6px 14px; justify-content: space-between; gap: 20px">
 <div class="pf-l">
-<button type="button" id="pf-b" class="pf-b" aria-label="{{pfAria}}" aria-expanded="{{pfOpenStr}}" aria-controls="pf-sheet" aria-keyshortcuts="{{kPfKs}}" onClick="{{togglePf}}"><span class="k-key kt-b" aria-hidden="true">{{kPf}}</span><span class="num pf-v" aria-hidden="true">{{pfWhole}}<small>{{pfCents}}</small></span><span class="k-delta num pf-d" aria-hidden="true" data-dir="{{pfDir}}" data-fx="{{pfFx}}">{{pfChg}}</span><svg class="pf-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button>
+<button type="button" id="pf-b" class="pf-b" aria-label="{{pfAria}}" aria-expanded="{{pfOpenStr}}" aria-controls="pf-sheet" aria-keyshortcuts="{{kPfKs}}" onClick="{{togglePf}}"><span class="num pf-v" aria-hidden="true">{{pfWhole}}<small>{{pfCents}}</small></span><span class="k-delta num pf-d" aria-hidden="true" data-dir="{{pfDir}}" data-fx="{{pfFx}}">{{pfChg}}</span><svg class="pf-chev" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"></path></svg></button>
 <div class="pf-io">
 <button type="button" class="k-btn line xs" aria-label="Wallet: deposit, withdraw or bridge" title="Wallet" onClick="{{openWal}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"></path></svg>Wallet</button>
 </div>
@@ -2265,15 +2257,15 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </sc-if>
 </div>
 <div class="k-seg sm in-glass fit" role="radiogroup" aria-label="Pay with" aria-keyshortcuts="{{kPayKs}}" style="--n: 2; --i: {{payIdx}}">
-<span class="k-thumb" aria-hidden="true"></span><span class="k-key kt-b" aria-hidden="true">{{kPay}}</span>
+<span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{payCoins}}" as="q" hint-placeholder-count="2">
 <button type="button" role="radio" class="num" aria-checked="{{q.on}}" aria-label="{{q.aria}}" onClick="{{q.pick}}"><img src="{{q.icon}}" alt="" width="16" height="16" style="flex: 0 0 auto; width: 16px; height: 16px; object-fit: contain"><span>{{q.bal}}</span></button>
 </sc-for>
 </div>
-<button type="button" class="k-btn line xs bb-swap" aria-haspopup="dialog" aria-keyshortcuts="{{kSwapKs}}" onClick="{{openSwapNone}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4"></path></svg>Swap<span class="k-key" aria-hidden="true">{{kSwap}}</span></button>
+<button type="button" class="k-btn line xs bb-swap" aria-haspopup="dialog" aria-keyshortcuts="{{kSwapKs}}" onClick="{{openSwapNone}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4"></path></svg>Swap</button>
 <div class="bb-tools">
 <div>
-<button type="button" class="k-ib xs muted" aria-label="{{sndAria}}" title="Sound" aria-haspopup="dialog" aria-expanded="{{sndOpenStr}}" aria-keyshortcuts="{{kSoundKs}}" onClick="{{toggleSnd}}"><span class="k-key kt-b" aria-hidden="true">{{kSound}}</span><sc-if value="{{sndOn}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg></sc-if><sc-if value="{{sndMuted}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="m16 9 5 5M21 9l-5 5"></path></svg></sc-if></button>
+<button type="button" class="k-ib xs muted" aria-label="{{sndAria}}" title="Sound" aria-haspopup="dialog" aria-expanded="{{sndOpenStr}}" aria-keyshortcuts="{{kSoundKs}}" onClick="{{toggleSnd}}"><sc-if value="{{sndOn}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path></svg></sc-if><sc-if value="{{sndMuted}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="m16 9 5 5M21 9l-5 5"></path></svg></sc-if></button>
 <sc-if value="{{sndPop}}" hint-placeholder-val="{{ false }}">
 <button type="button" class="k-catch" tabindex="-1" aria-label="Close sound" onClick="{{closePops}}"></button>
 <div class="k-glass-thick k-pop from-br lane-pop sm" role="dialog" aria-labelledby="snd-t">
@@ -2282,9 +2274,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="bb-vol"><span>Volume</span><input id="snd-vol" type="range" min="0" max="100" step="5" aria-label="Volume" value="{{sndVol}}" onInput="{{setVol}}"><span class="num">{{sndVolText}}</span></div>
 </div>
 </sc-if>
-</div>
-<div>
-<button type="button" class="k-ib xs muted" id="ky-b" aria-label="Hotkeys" title="Hotkeys" aria-haspopup="dialog" aria-expanded="{{kyOpenStr}}" aria-keyshortcuts="{{kHelpKs}}" onClick="{{toggleKeys}}"><span class="k-key kt-b" aria-hidden="true">{{kHelp}}</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"></path></svg></button>
 </div>
 <a class="k-ib xs muted" href="#" aria-label="X" title="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a>
 <a class="k-ib xs muted" href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.5M21 4l-3 16-9-6.5M21 4 9 13.5V19l3-3"></path></svg></a>
@@ -3910,7 +3899,7 @@ class Component extends DCLogic {
   }
   openKeys(on) {
     this.setState({ kyPop: on, kyEdit: null, kyErr: null, kyMsg: '', sndPop: false, lanePop: null, srch: false, tabsPop: false, filters: false });
-    if (on) { this.tbFocus('#ky-dialog .tb-kb'); } else { this.tbFocus('.k-dock[data-fit~="sound"] .bb-swap, #ky-b'); }
+    if (on) { this.tbFocus('#ky-dialog .tb-kb'); } else { this.tbFocus('#ky-b'); }
   }
   // What each hotkey does. Returns false when there is nothing to do here (List / Grid on a tab without it).
   kyRun(act) {

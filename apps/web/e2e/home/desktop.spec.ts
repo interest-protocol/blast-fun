@@ -157,7 +157,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   assert.match(await pop.getByRole("status").innerText(), /Q is Launches\. Pick another key/);
   await page.keyboard.press("Escape");
 
-  // Sound takes K; its dock chip follows.
+  // Remap Sound to K.
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
   await page.keyboard.press("k");
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
@@ -239,7 +239,8 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
   const pay = footer.getByRole("radiogroup", { name: "Pay with" });
   const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
   await assertEventually(async () => await options.count() === 2, "both currency balances");
-  for (const width of [1440, 960, 761]) {
+  // 1600 is the corner's tightest row; 1599 and 901/900 sit either side of its breakpoints.
+  for (const width of [1600, 1599, 1440, 960, 901, 900, 761]) {
     await page.setViewportSize({ width, height: 900 });
     const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
       const label = button.querySelector(":scope > span");
@@ -258,9 +259,18 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
     await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
-    const docs = footer.getByRole("link", { name: "Docs, opens in a new tab" });
+    // The corner's icons sit in the right margin, clear of the lists and the dock, at every width.
+    const corner = page.getByRole("group", { name: "Sound and links" });
+    const docs = corner.getByRole("link", { name: "Docs, opens in a new tab" });
     await docs.focus();
-    assert.ok(await docs.evaluate((link) => document.activeElement === link && link.getBoundingClientRect().right <= link.closest("footer")!.getBoundingClientRect().right), `Docs stays reachable at ${width}px`);
+    assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
+    assert.ok(await corner.evaluate((box) => {
+      const mine = box.getBoundingClientRect();
+      return [...document.querySelectorAll("footer, [data-desktop-home] main section")].every((other) => {
+        const them = other.getBoundingClientRect();
+        return them.right <= mine.left || them.left >= mine.right || them.bottom <= mine.top || them.top >= mine.bottom;
+      });
+    }), `the corner clears the lists and the dock at ${width}px`);
   }
 });
 
@@ -375,29 +385,52 @@ test("desktop: Sound toggles in one click and stays off after a reload", async (
   await dockButton(home.page, "Sound, off").waitFor();
 });
 
-test("desktop: Home keeps primary actions on the rail and moves Docs into the footer", async (t) => {
+test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
+  const home = await openHome(t, { frame: "desktop" });
+  await home.row("MOON").waitFor();
+  const page = home.page;
+  const corner = page.getByRole("group", { name: "Sound and links" });
+  for (const [name, href] of [
+    ["Docs", "https://docs.blast.fun/"],
+    ["X", "https://x.com/blastdotfun"],
+    ["Telegram", "https://t.me/blastdofun"],
+  ]) {
+    const link = corner.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
+    assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
+    assert.equal(await link.getAttribute("href"), href);
+  }
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const hotkeys = rail.locator(".rail-foot").getByRole("button", { name: "Hotkeys", exact: true });
+  assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
+  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
+  await hotkeys.click();
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the rail's Hotkeys button");
+
+  // Sound and the services dot live in the corner too, and the dot opens its status.
+  await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
+  const status = corner.getByRole("button", { name: /^Service status: / });
+  await status.click();
+  await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
+});
+
+test("desktop: Home keeps primary actions on the rail", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Home", "Search", "Swap", "Vesting", "Notifications",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Hotkeys",
   ]);
-  assert.equal(await rail.getByRole("link", { name: "Home" }).getAttribute("href"), "/");
-  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/vesting");
+  assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
+  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
-  const dock = page.locator('footer[aria-label="Portfolio and quick buy"]');
-  for (const [name, href] of [
-    ["Docs", "https://docs.blast.fun/"],
-    ["X", "https://x.com/blastdotfun"],
-    ["Telegram", "https://t.me/blastdofun"],
-  ]) {
-    const link = dock.getByRole("link", { name: `${name}, opens in a new tab`, exact: true });
-    assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
-    assert.equal(await link.getAttribute("href"), href);
-  }
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
 

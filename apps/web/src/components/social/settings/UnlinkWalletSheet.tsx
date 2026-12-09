@@ -8,6 +8,7 @@ import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.ts
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { WalletChoices, type LinkWallets } from "./LinkWalletSheet";
+import styles from "./LinkWalletSheet.module.css";
 import type { LinkWalletChoice } from "./link-wallet-flow";
 import { UNLINK_FAILED, shortWallet, walletNoun } from "./settings-model";
 import type { UnlinkAttempt } from "./use-unlink-wallet";
@@ -117,6 +118,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
+        {!pickApp && wallets === null ? <p className={styles.actionStatus} role="status">Finding Sui wallets…</p> : null}
         {pickApp ? null : (
           <Button
             disabled={wallets === null}
@@ -146,13 +148,12 @@ function UnlinkWalletHeading({
   wallets,
 }: Pick<Props, "address" | "app" | "callsign" | "deleteAccount" | "name" | "wallets"> &
   Readonly<{ leadId: string; pickApp: boolean; titleId: string }>) {
-  const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
   const title = deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`;
   const wallet = `${name} ${shortWallet(address)}`;
   const lead = deleteAccount
     ? `${wallet} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
     : `Remove ${wallet} from @${callsign}. You can then link it to another Blast account.`;
-  return <SheetHeading id={titleId} leadId={leadId} title={title} lead={`${lead} ${leadAction(pickApp, hasChoices, name)}`.trimEnd()} />;
+  return <SheetHeading id={titleId} leadId={leadId} title={title} lead={`${lead} ${leadAction(pickApp, wallets, name)}`.trimEnd()} />;
 }
 
 function sendingLabel(closesAccount: boolean): string {
@@ -160,7 +161,8 @@ function sendingLabel(closesAccount: boolean): string {
 }
 
 /** The lead's last sentence: what the trader does next, or nothing when the picker shows an alert or install link. */
-function leadAction(pickApp: boolean, hasChoices: boolean, name: string): string {
-  if (!pickApp) return `${name} asks for one signature, with no gas.`;
+function leadAction(pickApp: boolean, wallets: LinkWallets, name: string): string {
+  if (!pickApp) return wallets === null ? "" : `${name} asks for one signature, with no gas.`;
+  const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
   return hasChoices ? "Pick the app that holds it." : "";
 }

@@ -2,6 +2,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialLinkedWalletKind } from "@blast/core/web/contracts/wallets.ts";
+import type { UiWallet } from "@mysten/dapp-kit-react";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
 import { SLUSH_WEB_NAME, isSlushWalletId } from "#web/components/sign-in/wallet-sign-in-client.ts";
@@ -22,7 +23,7 @@ import { linkWallet, requestWalletChallenge } from "./settings-client";
  * `wallet` the registration the row was made from: two wallets may share an
  * id, so the adapter connects that exact one, never another with its id.
  */
-export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string; wallet?: unknown }>;
+export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string; wallet?: UiWallet }>;
 
 /**
  * The installed wallet that signs for a linked address whose app is known: the

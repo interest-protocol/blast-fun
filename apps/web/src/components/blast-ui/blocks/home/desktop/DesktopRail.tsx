@@ -10,10 +10,10 @@ import { BellIcon, PlusIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { useRailOpen } from "../../../use-rail-open.ts";
-import { BlastModeBolt, ExternalArrow } from "./desktop-icons.tsx";
+import { BlastModeBolt, ExternalArrow, KeyboardIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
+import { keyShortcuts } from "./hotkeys.ts";
 import { useLandFocus } from "./land-focus.ts";
 
 type RailItemBase = Readonly<{
@@ -22,7 +22,7 @@ type RailItemBase = Readonly<{
   label: string;
   /** A 24 px line icon; the rail draws it at 18 px. */
   icon: ReactNode;
-  /** The key chip beside the name in the open rail ("S"). */
+  /** The action's keyboard shortcut ("S"). */
   hotkey?: string;
 }>;
 
@@ -51,6 +51,8 @@ export type DesktopRailProps = Readonly<{
   /** The theme now showing, when the rail owns the toggle. */
   theme?: Readonly<{ current: "dark" | "light"; onToggle: () => void }>;
   notificationsHref: string;
+  /** Opens the keyboard shortcuts dialog. */
+  hotkeys?: Readonly<{ shortcut: string; onOpen: () => void }>;
   /** Signed in: the profile ball. Null leaves it out. */
   profileHref: string | null;
   /** Where the helmet at the top goes. */
@@ -62,10 +64,10 @@ export type DesktopRailProps = Readonly<{
 
 /**
  * Launch under the helmet, then the primary actions, with notifications and optional
- * utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key
+ * utilities at the foot, on a flush 64 px strip that opens over the page to show each name
  * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
+export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, hotkeys, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   const railOpen = useRailOpen();
@@ -80,7 +82,7 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
           // `data-header-launch` marks the Home board as painted (AppShell hands its header over on it).
           <Link aria-keyshortcuts={launch.hotkey} aria-label="Launch" className={clsx("nav press", styles.nav, styles.launch)} data-header-launch="" href={launch.href} prefetch>
             <PlusIcon />
-            <Name hotkey={launch.hotkey}>Launch</Name>
+            <Name>Launch</Name>
           </Link>
         ) : null}
         <div className={clsx("rail-navs", styles.navs)}>
@@ -106,7 +108,7 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
           {blastMode === null ? null : (
             <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press bm", styles.nav)} href={blastMode.href}>
               <BlastModeBolt className={styles.bolt} />
-              <Name hotkey={blastMode.hotkey}>Blast mode</Name>
+              <Name>Blast mode</Name>
             </Link>
           )}
           {theme ? (
@@ -121,6 +123,13 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
             <BellIcon />
             <Name>Notifications</Name>
           </Link>
+          {hotkeys ? (
+            <Button aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(hotkeys.shortcut)} aria-label="Hotkeys"
+              className={clsx("nav press", styles.nav, styles.muted)} onClick={hotkeys.onOpen}>
+              <KeyboardIcon />
+              <Name>Hotkeys</Name>
+            </Button>
+          ) : null}
           {profileHref === null ? null : (
             <Link aria-label="Your profile" className={clsx("nav press", styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
@@ -135,19 +144,14 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
   );
 }
 
-/** A control's name (and its key) beside the icon while the rail is open; the control's `aria-label` names it. */
-function Name({ children, hotkey }: Readonly<{ children: ReactNode; hotkey?: string }>) {
-  return (
-    <>
-      <span aria-hidden="true" className={styles.name}>{children}</span>
-      {hotkey ? <span aria-hidden="true" className={styles.key}><KeyChip>{hotkey}</KeyChip></span> : null}
-    </>
-  );
+/** The visible label while the rail is open. The control supplies its own accessible name. */
+function Name({ children }: Readonly<{ children: ReactNode }>) {
+  return <span aria-hidden="true" className={styles.name}>{children}</span>;
 }
 
 function RailItem({ item, active }: Readonly<{ item: DesktopRailItem; active: boolean }>) {
   const className = clsx("nav press", styles.nav);
-  const content = <>{item.icon}<Name hotkey={item.hotkey}>{item.label}</Name></>;
+  const content = <>{item.icon}<Name>{item.label}</Name></>;
   return "href" in item ? (
     <Link aria-current={active ? "page" : undefined} aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} href={item.href}>
       {content}

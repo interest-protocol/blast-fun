@@ -624,6 +624,23 @@ test("each Settings proof stays with its account while another proof connects", 
   assert.deepEqual(wallet.signed, [ADDRESS, OTHER]);
 });
 
+test("a cached Settings choice connects the same wallet after its account list changes", async (t) => {
+  const wallet = walletFixture("Updated Wallet");
+  t.after(wallet.cleanup);
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  const id = getWalletUniqueIdentifier(wallet.uiWallet);
+  const cached = { id, name: wallet.uiWallet.name, kind: "external", wallet: wallet.uiWallet } as const;
+
+  wallet.change([wallet.other]);
+  const current = wallet.kit.stores.$wallets.get().find((candidate) => getWalletUniqueIdentifier(candidate) === id);
+  assert.ok(current);
+  assert.notEqual(current, cached.wallet, "the registry issued a new snapshot");
+  const connected = await dappKitWalletAdapter.connect(cached);
+  assert.equal(connected.address, OTHER);
+  await connected.sign(bytes);
+  assert.deepEqual(wallet.signed, [OTHER]);
+});
+
 test("Settings cannot sign with a replacement for the wallet registration picked", async (t) => {
   const wallet = walletFixture("Proof Wallet");
   const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");

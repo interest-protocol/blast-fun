@@ -56,7 +56,7 @@ export type SearchPanelProps = Readonly<{
   typed: boolean;
   /** Waiting for the first answer: placeholder rows hold the panel's height. */
   loading?: boolean;
-  /** The Hotkeys button's chip and action; left out, the button is not drawn. */
+  /** The keyboard shortcut and action for opening Hotkeys. */
   helpKey?: string;
   onHotkeys?: () => void;
 }>;
@@ -113,7 +113,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
         <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
         {helpKey && onHotkeys ? (
-          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}><KeyChip>{helpKey}</KeyChip>Hotkeys</Button>
+          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}>Hotkeys</Button>
         ) : null}
       </div>
     </div>

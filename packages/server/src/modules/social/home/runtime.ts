@@ -18,6 +18,7 @@ import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -96,6 +97,13 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
  * permits (`docs/architecture/latency-and-capacity.md`), so no answer is older than 30 s.
  */
 export const HOME_DISCOVER_STALE_MS = 20_000;
+/**
+ * The process's one holder health hold: the public Home route and the Dev Home publisher's Trending seed share it,
+ * so both serve the same last good Top 10 and Dev, and their reads together stay under `BLAST_HOME_HOLDER_HEALTH_READS`.
+ */
+export function homeHolderHealthHold() {
+  return homeReadCaches().holderHealth;
+}
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
     activity: createReadCache<HomeActivityStreamPage>(HOME_PAGE_READ_TTL_MS, 64),
@@ -116,5 +124,7 @@ function homeReadCaches() {
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),
+    // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
+    holderHealth: createHolderHealthHold({ maxReads: runtimeConfig().homeHolderHealthReads }),
   }));
 }
