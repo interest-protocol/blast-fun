@@ -56,6 +56,8 @@ export type CoinCreator = Readonly<{
   address?: string;
   /** False when `name` is the shortened wallet: the line then offers a copy control. */
   named?: boolean;
+  /** True when the coin was launched for the X account `name` and that account has not claimed it: the line reads "for @handle". */
+  madeFor?: boolean;
   /** X followers with their word ("48K followers", "1 follower"); absent when unknown or none. */
   followers?: string;
   /** Earlier Blast launches in words ("4 launches · 1 graduated", "1 launch"); absent when none. */

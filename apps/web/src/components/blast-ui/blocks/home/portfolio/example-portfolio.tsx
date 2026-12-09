@@ -8,7 +8,7 @@ import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 import { DesktopDock } from "../desktop/DesktopDock.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "../desktop/DesktopPortfolio.tsx";
 import styles from "../desktop/example-home.module.css";
-import { DESKTOP_TAB_ORDER } from "../desktop/DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER } from "../desktop/desktop-tabs.ts";
 import { DEFAULT_HOTKEYS } from "../desktop/hotkeys.ts";
 import { PhoneWalletSheet } from "../wallet/PhoneWalletSheet.tsx";
 import type { PortfolioWalletProps } from "./PortfolioWallet.tsx";

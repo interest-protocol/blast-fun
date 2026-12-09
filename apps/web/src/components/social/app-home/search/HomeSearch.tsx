@@ -13,7 +13,7 @@ import { useHomeSearch } from "./use-home-search.ts";
 export type HomeSearchProps = Readonly<{
   /** The key that jumps to the field ("/"); its chip sits in the field. */
   hotkey?: string;
-  /** Home's coin views with live figures (every lane and Following). */
+  /** Home's coin views with live figures (every lane and Trending). */
   coins: readonly HomeCoinView[];
   /** The page clock, for post ages. */
   nowMs: number;

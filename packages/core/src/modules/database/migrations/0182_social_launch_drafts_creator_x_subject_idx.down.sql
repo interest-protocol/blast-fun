@@ -1,0 +1,1 @@
+DROP INDEX social_launch_drafts_creator_x_subject_idx;

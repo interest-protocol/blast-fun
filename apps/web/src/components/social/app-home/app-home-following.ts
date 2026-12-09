@@ -93,19 +93,66 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
   return rowsOf(coins, homeRow);
 }
 
+/**
+ * What the Following list shows: its rows, its loading rows, a failed read, or why it is empty
+ * (`none`: you follow nobody; `quiet`: your traders bought nothing in the timeframe).
+ */
+export type FollowingState = "rows" | "loading" | "failed" | "none" | "quiet";
+
+/** What the Following list shows, from its read. */
+export function followingState(read: Readonly<{ rows: number; failed: boolean; swept: boolean; unread: boolean; follows: number | null }>): FollowingState {
+  if (read.rows > 0) return "rows";
+  if (read.failed) return "failed";
+  // Empty so far, with pages still to read (after a retried page, say): not empty yet.
+  if (!read.swept || read.unread) return "loading";
+  return read.follows === 0 ? "none" : "quiet";
+}
+
+/** A Following row a followed account bought in the window; a coin they only sold is left out. */
+export function boughtByFollows(row: AppHomeCoin): boolean {
+  return row.activity.buyers > 0;
+}
+
+/**
+ * The Following rows in Trending's sort: by the sort's figure, highest first, rows with no figure
+ * last, ties in the read's order (the coins the traders you follow bought most recently first).
+ */
+export function followedOrder<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): readonly T[] {
+  return rows
+    .map((row) => ({ row, value: figure(row, sort) }))
+    .toSorted((a, b) => highFirst(a.value, b.value))
+    .map(({ row }) => row);
+}
+
+function highFirst(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return b - a;
+}
+
 /** The most Following pages one open reads, so follows that trade mostly presales stop at a bound. */
 export const FOLLOWING_PAGE_CAP = 4;
 
 /**
- * Whether to read the next Following page: presales drop out of every page, so read on while fewer than
- * `want` rows qualify, the source has more pages, and fewer than the cap are read. Only from a settled
- * read (`idle`: enabled, not fetching, not failed): a failed page waits for the query's own recheck.
+ * Whether to read the next Following page: the list ranks the whole set, so read on while the source
+ * has more pages and fewer than the cap are read. Only from a settled read (`idle`: enabled, not
+ * fetching, not failed): a failed page waits for the query's own recheck.
  */
-export function followingNeedsMore(rows: number, want: number, read: readonly FollowingPageNumber[], idle: boolean): boolean {
-  return idle && rows < want && followingHasMore(read);
+export function followingNeedsMore(read: readonly FollowingPageNumber[], idle: boolean): boolean {
+  return idle && followingHasMore(read);
 }
 
 type FollowingPageNumber = Readonly<{ page: number; pages: number }>;
+
+/**
+ * Whether a Following list's first read is settled, so its rows may show: every page (to the cap) is in,
+ * or a later page failed with rows already read. A failed first read has none, so its retry loads afresh.
+ */
+export function followingSettled(read: readonly FollowingPageNumber[] | undefined, failed: boolean): boolean {
+  if (read === undefined) return false;
+  return failed || !followingHasMore(read);
+}
 
 export function followingHasMore(read: readonly FollowingPageNumber[]): boolean {
   const last = read.at(-1);

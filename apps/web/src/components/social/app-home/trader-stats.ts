@@ -231,6 +231,10 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
   });
 }
 
+/** X followers in words ("48K followers", "1 follower"); absent when unknown or none. */
+function followersText(count: number | null | undefined): string | undefined {
+  return count != null && count > 0 ? `${count < 10_000 ? count.toLocaleString("en-US") : shortQty(count)} ${count === 1 ? "follower" : "followers"}` : undefined;
+}
 
 /** "4 launches · 1 graduated", "1 launch"; absent with no earlier launch. */
 function launchesText(launches: number, graduated: number): string | undefined {
@@ -242,12 +246,11 @@ function launchesText(launches: number, graduated: number): string | undefined {
  * The creator line: the linked X handle, else the Blast callsign, else the wallet shortened (with
  * a copy control). Unknown creator (null, or absent from an older server) shows nothing.
  */
-export function creatorView(creator: AppHomeCoin["creator"]): CoinCreator | undefined {
-  if (!creator) return undefined;
+export function creatorView(creator: AppHomeCoin["creator"], madeFor?: AppHomeCoin["made_for"]): CoinCreator | undefined {
+  if (!creator) return madeFor ? madeForView(madeFor) : undefined;
   const handle = creator.x_handle ? `@${creator.x_handle}` : creator.callsign;
   const name = handle ?? shortAddress(creator.address);
-  const count = creator.x_followers;
-  const followers = count != null && count > 0 ? `${count < 10_000 ? count.toLocaleString("en-US") : shortQty(count)} ${count === 1 ? "follower" : "followers"}` : undefined;
+  const followers = followersText(creator.x_followers);
   const launches = launchesText(creator.launches, creator.graduated);
   const said = [`by ${handle ?? `wallet ${name}`}`, ...(followers ? [followers] : []), ...(launches ? [`earlier ${launches.replace(" · ", ", ")}`] : [])];
   return {
@@ -255,6 +258,26 @@ export function creatorView(creator: AppHomeCoin["creator"]): CoinCreator | unde
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
+    ...(followers ? { followers } : {}),
+    ...(launches ? { launches } : {}),
+    say: said.join(", "),
+  };
+}
+
+/**
+ * A coin launched for an X account that has not claimed it yet: "for @handle", with that account's
+ * followers and earlier launches. The server sends it only with a known handle, never a raw X id.
+ */
+function madeForView(madeFor: NonNullable<AppHomeCoin["made_for"]>): CoinCreator {
+  const name = `@${madeFor.x_handle}`;
+  const followers = followersText(madeFor.x_followers);
+  const launches = launchesText(madeFor.launches, madeFor.graduated);
+  const said = [`for ${name}`, ...(followers ? [followers] : []), ...(launches ? [`earlier ${launches.replace(" · ", ", ")}`] : [])];
+  return {
+    name,
+    avatar: null,
+    named: true,
+    madeFor: true,
     ...(followers ? { followers } : {}),
     ...(launches ? { launches } : {}),
     say: said.join(", "),

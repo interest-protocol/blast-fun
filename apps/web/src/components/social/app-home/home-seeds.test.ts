@@ -367,7 +367,6 @@ test("the reopened list's key is the one each tree reads", () => {
   assert.deepEqual(reopenedListKey(PREFS_TRENDING, "desktop"), DESKTOP_TRENDING);
   assert.deepEqual(reopenedListKey({ ...PREFS_TRENDING, tab: "posts" }, "phone"), POSTS_KEY);
   assert.equal(reopenedListKey({ ...PREFS_TRENDING, tab: "launches" }, "desktop"), null);
-  assert.equal(reopenedListKey({ ...PREFS_TRENDING, tab: "following" }, "phone"), null);
 });
 
 test("a return to Home with no seed reads the reopened list once when its one page is old, rows on screen throughout", async () => {

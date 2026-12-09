@@ -10,7 +10,6 @@ import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
-import { Switch } from "../../../kit/Switch.tsx";
 import { capNumber } from "../dollar-text.ts";
 import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
 import type { MoneyRange } from "../money-range.ts";
@@ -137,9 +136,6 @@ export type DesktopFilterPopoverProps<V extends string> = Readonly<{
   ranges: readonly MoneyRange[];
   values: DesktopRangeValues;
   onRangeChange: (id: string, end: "min" | "max", text: string) => void;
-  /** Verified teams only; leave out to hide the switch (Trending). */
-  verifiedOnly?: boolean;
-  onVerifiedOnlyChange?: (on: boolean) => void;
   /** Trending's sort orders, at the top. */
   sort?: DesktopSortProps<V>;
   /** Clears every filter (and the sort); the popover closes. */
@@ -150,20 +146,20 @@ export type DesktopFilterPopoverProps<V extends string> = Readonly<{
 
 /**
  * Home's Filters (`hm-flt`): the raised button with the pink dot while anything is set, and its
- * popover: Trending's sort chips, a Min and Max box per range, Verified, Reset and Apply. Ranges
+ * popover: Trending's sort chips, a Min and Max box per range, Reset and Apply. Ranges
  * apply as typed; Apply only closes.
  */
-export function DesktopFilterPopover<V extends string>({ ranges, values, onRangeChange, verifiedOnly, onVerifiedOnlyChange, sort, onReset, open, onOpenChange }: DesktopFilterPopoverProps<V>) {
+export function DesktopFilterPopover<V extends string>({ ranges, values, onRangeChange, sort, onReset, open, onOpenChange }: DesktopFilterPopoverProps<V>) {
   const id = useId();
   const rangeOn = ranges.some(({ id: key }) => capNumber(values[key]?.min) !== null || capNumber(values[key]?.max) !== null);
   const sorted = sort && sort.value !== sort.options[0]?.value ? sort.options.find((option) => option.value === sort.value) : undefined;
-  const label = filterLabel({ sorted: sorted?.label, verifiedOnly: !!verifiedOnly, rangeOn });
-  const on = !!sorted || !!verifiedOnly || rangeOn;
+  const label = filterLabel({ sorted: sorted?.label, rangeOn });
+  const on = !!sorted || rangeOn;
   const [own, setOwn] = useState(false);
   const shown = open ?? own;
   const actions = useRef<HTMLDivElement>(null);
-  // The board lands on the chosen sort, else the Verified switch, else the first button.
-  useLandFocus(shown, actions, '[role="radio"][aria-checked="true"], [role="switch"], .k-btn');
+  // The board lands on the chosen sort, else the first button.
+  useLandFocus(shown, actions, '[role="radio"][aria-checked="true"], .k-btn');
   return (
     <div className={styles.anchor}>
       <KitPopover open={shown}
@@ -188,12 +184,6 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
             <HomeMoneyRange bounds={values[range.id]} key={range.id} range={range}
               onChange={(end, text) => onRangeChange(range.id, end, text)} />
           ))}
-          {verifiedOnly !== undefined ? (
-            <div className="flt-ver">
-              <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
-              <Switch aria-labelledby={`${id}-ver`} checked={verifiedOnly} onCheckedChange={(next) => onVerifiedOnlyChange?.(next)} />
-            </div>
-          ) : null}
           <div className="k-actions" ref={actions}>
             <KitButton className="lead" variant="text"
               onClick={() => {
@@ -214,8 +204,8 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
 }
 
 /** The Filters button's spoken name, as the board words it. */
-function filterLabel({ sorted, verifiedOnly, rangeOn }: Readonly<{ sorted?: string; verifiedOnly: boolean; rangeOn: boolean }>): string {
-  const parts = [sorted ? `sorted by ${sorted}` : "", verifiedOnly ? "verified teams only" : "", rangeOn ? "range set" : ""].filter(Boolean);
+function filterLabel({ sorted, rangeOn }: Readonly<{ sorted?: string; rangeOn: boolean }>): string {
+  const parts = [sorted ? `sorted by ${sorted}` : "", rangeOn ? "range set" : ""].filter(Boolean);
   return parts.length ? `Filters: ${parts.join(", ")}` : "Filters";
 }
 

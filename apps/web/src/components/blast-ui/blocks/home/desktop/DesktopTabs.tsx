@@ -16,19 +16,9 @@ import { Seg, SegTabs } from "../../../kit/Seg.tsx";
 import styles from "./DesktopTabs.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
-/** Home's four lists. */
-export type DesktopHomeTab = "launches" | "trending" | "following" | "posts";
+import { DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
-export const DESKTOP_TAB_NAME: Readonly<Record<DesktopHomeTab, string>> = {
-  launches: "Launches",
-  trending: "Trending",
-  following: "Following",
-  posts: "Posts",
-};
-
-/** The board's starting order and shortcuts. */
-export const DESKTOP_TAB_ORDER: readonly DesktopHomeTab[] = ["launches", "trending", "following", "posts"];
-export const DESKTOP_TAB_KEYS: Readonly<Record<DesktopHomeTab, string>> = { launches: "Q", trending: "W", following: "E", posts: "R" };
+export type { DesktopHomeTab } from "./desktop-tabs.ts";
 
 export type DesktopView = "list" | "grid";
 
@@ -42,7 +32,7 @@ export type DesktopTabsProps = Readonly<{
   unread?: Readonly<Partial<Record<DesktopHomeTab, boolean>>>;
   /** The search field (`DesktopSearch`), between the tabs and the buttons. */
   search?: ReactNode;
-  /** List or grid; null hides the switch (Following, Posts). */
+  /** List or grid; null hides the switch. */
   view: DesktopView | null;
   onView?: (view: DesktopView) => void;
   /** The switch's key ("G"), shown under it on hover or focus. */
@@ -67,7 +57,7 @@ export type DesktopTabOrderProps = Readonly<{
 }>;
 
 /**
- * Home's list row on desktop: the four lists with their keys, the search field, then the list or
+ * Home's list row on desktop: the three lists with their keys, the search field, then the list or
  * grid switch, the filters and the Tabs button that reorders the lists.
  */
 function observeTabHeight(node: HTMLDivElement | null) {

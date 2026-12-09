@@ -444,7 +444,7 @@ function changeFields(row: AppHomeCoin, figures: LiveFigures, nowMs: number, tra
 export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, hot, nowMs, tick, trail, standout }: HomeCoinViewContext): HomeCoinView {
   const progress = row.curve && column !== "graduated" ? figures.progressBps : null;
   const firstBuy = neverTraded(row, figures);
-  const creator = creatorView(row.creator);
+  const creator = creatorView(row.creator, row.made_for);
   const window = figures.changeWindow;
   // An untraded coin has no move to show, never "0%".
   const traded = firstBuy ? false : windowHasTrades(row, figures, window, nowMs);

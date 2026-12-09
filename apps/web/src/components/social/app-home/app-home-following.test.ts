@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -40,6 +40,20 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
 });
 
+test("followed coins: one a followed account bought shows; one they only sold does not", () => {
+  const [row] = followingRows([coin("8")]);
+  assert.ok(row);
+  assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 1, sellers: 0 } }), true);
+  assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 0, sellers: 2 } }), false);
+});
+
+test("followed coins rank by the sort's figure, high first; unknown last; ties keep the newest buys first", () => {
+  const rows = ["a", "b", "c", "d", "e"] as const;
+  const figures: Record<string, number | null> = { a: 5, b: null, c: 50, d: 20, e: 5 };
+  assert.deepEqual(followedOrder(rows, "marketCap", (row) => figures[row] ?? null), ["c", "d", "a", "e", "b"]);
+  assert.deepEqual(followedOrder(rows, "trending", () => null), rows, "no figure at all keeps the read's order");
+});
+
 test("discover rows: Trending keeps every coin the read ranked, not only Blast launches", () => {
   const curve = coin("1");
   const presale = coin("3", { presale_id: PRESALE, launch_id: null, sale: { start_ms: 1 } });
@@ -61,14 +75,33 @@ test("discover rows: volume falls back to the window's priced trades, so a track
   assert.equal(discoverRows([dex])[0]!.volume_usd, "42.50", "the one dex figure wins when the read carries it");
 });
 
-test("following pages: read on while too few rows qualify and more exist, never past the cap", () => {
+test("following pages: read on while more exist, never past the cap", () => {
   const read = (count: number, pages = 9) => Array.from({ length: count }, (_, index) => ({ page: index + 1, pages }));
-  assert.equal(followingNeedsMore(0, 20, [], true), false, "nothing to follow before the first page");
-  assert.equal(followingNeedsMore(3, 20, read(1), true), true, "a page of mostly presales reads the next");
-  assert.equal(followingNeedsMore(3, 20, read(1), false), false, "a fetching or failed read waits, so a failed page never loops");
-  assert.equal(followingNeedsMore(20, 20, read(1), true), false, "enough rows stop");
-  assert.equal(followingNeedsMore(3, 20, read(2, 2), true), false, "the last page stops");
-  assert.equal(followingNeedsMore(0, 20, read(FOLLOWING_PAGE_CAP), true), false, "the cap stops");
+  assert.equal(followingNeedsMore([], true), false, "nothing to follow before the first page");
+  assert.equal(followingNeedsMore(read(1), true), true, "more pages read the next, so the list ranks the whole set");
+  assert.equal(followingNeedsMore(read(1), false), false, "a fetching or failed read waits, so a failed page never loops");
+  assert.equal(followingNeedsMore(read(2, 2), true), false, "the last page stops");
+  assert.equal(followingNeedsMore(read(FOLLOWING_PAGE_CAP), true), false, "the cap stops");
+});
+
+test("a Following list is empty only once every page is read; a failure says so; rows show as soon as there are any", () => {
+  const read = { rows: 0, failed: false, swept: true, unread: false, follows: 3 };
+  assert.equal(followingState(read), "quiet", "your traders bought nothing in the window");
+  assert.equal(followingState({ ...read, follows: 0 }), "none", "you follow nobody");
+  assert.equal(followingState({ ...read, unread: true }), "loading", "pages still to read (after a retried page): not empty yet");
+  assert.equal(followingState({ ...read, swept: false }), "loading");
+  assert.equal(followingState({ ...read, failed: true, unread: true }), "failed");
+  assert.equal(followingState({ ...read, rows: 2, failed: true }), "rows", "rows read before a failed page stay up");
+});
+
+test("a Following list shows its rows once every page is in, or a later page failed; a failed first read loads afresh", () => {
+  const read = (count: number, pages = 9) => Array.from({ length: count }, (_, index) => ({ page: index + 1, pages }));
+  assert.equal(followingSettled(undefined, false), false, "nothing read yet");
+  assert.equal(followingSettled(undefined, true), false, "a failed first read: its retry shows loading, not an empty list");
+  assert.equal(followingSettled(read(1), false), false, "more pages to come: rows wait, so none moves as they land");
+  assert.equal(followingSettled(read(2, 2), false), true, "the last page");
+  assert.equal(followingSettled(read(FOLLOWING_PAGE_CAP), false), true, "the cap");
+  assert.equal(followingSettled(read(2), true), true, "a failed later page keeps the rows read so far");
 });
 
 test("following column: filling under 40 % is New, past it or ready is Graduating, migrated is Graduated", () => {

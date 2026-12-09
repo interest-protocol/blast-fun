@@ -106,11 +106,10 @@ export function MenuBolt() {
   );
 }
 
-/** The four Home lists' glyphs, as the filter sheet's Tabs row lists them in order. */
+/** The three Home lists' glyphs, as the filter sheet's Tabs row lists them in order. */
 export const LIST_GLYPH = {
   launches: "M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1zM12 15l-3-3a22 22 0 0 1 2-4A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22 22 0 0 1-4 2zM9 12H4s.5-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.5 4-2c1.1-1.6 0-5 0-5",
   trending: "M22 7l-8.5 8.5-5-5L2 17M16 7h6v6",
-  following: "M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM16 11l2 2 4-4",
   posts: "M4 10v4h3l9 5V5l-9 5zM7 14l1 5h2.5l-.8-4.4M19 9.5a3 3 0 0 1 0 5",
 } as const;
 

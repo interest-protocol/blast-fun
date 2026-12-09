@@ -12,10 +12,10 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-tabs-grid-filtered",
-    title: "List row on Trending, grid view, a range set, Following has news",
+    title: "List row on Trending, grid view, a range set, Posts has news",
     frame: "desktop",
     height: 64,
-    render: () => <TabsRowExample ranges={{ mc: { min: "10K" } }} tab="trending" unread={{ following: true }} view="grid" />,
+    render: () => <TabsRowExample ranges={{ mc: { min: "10K" } }} tab="trending" unread={{ posts: true }} view="grid" />,
   },
   {
     id: "desktop-tabs-trending-sorted",
@@ -43,7 +43,7 @@ const examples: KitExample[] = [
     title: "Tabs popover, order changed",
     frame: "desktop",
     height: 340,
-    render: () => <TabsRowExample order={["trending", "launches", "following", "posts"]} orderOpen />,
+    render: () => <TabsRowExample order={["trending", "launches", "posts"]} orderOpen />,
   },
 ];
 

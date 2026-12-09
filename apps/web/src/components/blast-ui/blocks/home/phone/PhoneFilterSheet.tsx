@@ -37,7 +37,7 @@ export type PhoneFilterSheetProps = Readonly<{
     bounds: Readonly<Record<string, string>>;
     onChange: (bounds: Readonly<Record<string, string>>) => void;
   }>;
-  /** The verified-teams-only switch (a Launches lane's, or Following's); null hides it. */
+  /** A Launches lane's verified-teams-only switch; null hides it. */
   verified?: PhoneFilterToggle | null;
   /** Clears this list's filters, then the sheet closes; null while none is set (Reset shows, disabled). */
   onReset?: (() => void) | null;
@@ -55,7 +55,7 @@ function chips(options: readonly LaneFilterOption[]) {
 
 /**
  * The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's
- * sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
+ * sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
 export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {

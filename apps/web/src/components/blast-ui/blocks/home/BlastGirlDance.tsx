@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { EmptyState } from "../../EmptyState.tsx";
 import { useReducedMotion } from "../../use-shell-prefs.ts";
@@ -54,6 +54,6 @@ export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean 
 }
 
 /** A confirmed empty Home grid, with its message and the shared mascot. */
-export function HomeGridEmpty({ title, active = true }: Readonly<{ title: string; active?: boolean }>) {
-  return <EmptyState compact illustration={<BlastGirlDance animate={active} />} role={active ? "status" : undefined} title={title} />;
+export function HomeGridEmpty({ title, active = true, action }: Readonly<{ title: string; active?: boolean; action?: ReactNode }>) {
+  return <EmptyState action={action} compact illustration={<BlastGirlDance animate={active} />} role={active ? "status" : undefined} title={title} />;
 }

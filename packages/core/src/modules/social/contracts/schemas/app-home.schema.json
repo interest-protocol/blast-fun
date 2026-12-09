@@ -1551,6 +1551,44 @@
             "net_usd"
           ],
           "additionalProperties": false
+        },
+        "made_for": {
+          "description": "The X account a coin was launched for, while `creator` is null because that account has not claimed it yet. Absent otherwise and from older servers.",
+          "type": "object",
+          "properties": {
+            "x_handle": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,15}$"
+            },
+            "x_followers": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              ]
+            },
+            "launches": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "graduated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "x_handle",
+            "x_followers",
+            "launches",
+            "graduated"
+          ]
         }
       },
       "required": [

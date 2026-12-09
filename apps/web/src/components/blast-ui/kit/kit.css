@@ -1935,7 +1935,8 @@
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .sr-hk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.06)}}
 [data-blast-ui] .k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 4px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
 [data-blast-ui] .k-key.kt-b.dn{bottom:auto;top:calc(100% + 4px);transform:translate(-50%,-4px)}
-[data-blast-ui] .k-ib:focus-visible>.kt-b,[data-blast-ui] .k-seg:has(>button:focus-visible)>.kt-b,[data-blast-ui] .k-seg button:focus-visible>.kt-b{opacity:1;transform:translate(-50%,0)}
+[data-blast-ui] .k-ib:focus-visible>.kt-b,[data-blast-ui] .k-seg button:focus-visible>.kt-b{opacity:1;transform:translate(-50%,0)}
+[data-blast-ui] .k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .k-ib:hover>.kt-b,[data-blast-ui] .k-seg:hover>.kt-b,[data-blast-ui] .k-seg:hover button>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s}}
 [data-blast-ui] .bb-swap .k-key{margin-left:2px}
 [data-blast-ui] .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
