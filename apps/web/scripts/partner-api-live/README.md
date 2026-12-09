@@ -148,9 +148,8 @@ fails if the pin ever closes an object with `unevaluatedProperties` instead.
 ### When blast-infra changes a partner schema
 
 Once blast-infra's partner contracts check lands (branch
-`ci/partner-contract-guard`), its merge gate fails while a changed
-`docs/api/schemas` file that the docs vendor differs from docs main. Follow
-this order.
+`ci/partner-contract-guard`), its merge gate fails while a partner schema it
+changes, one the docs vendor, differs from docs main. Follow this order.
 
 Adding a field:
 
