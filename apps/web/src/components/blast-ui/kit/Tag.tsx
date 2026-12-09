@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
 import { HelmetMark } from "../Icons.tsx";
 import { HoverTip } from "./HoverTip.tsx";
@@ -20,12 +20,16 @@ export const VERIFIED_MARK_LABEL = "Team verified by Blast";
  */
 type MarkTip = Readonly<{ tip?: boolean; href?: string }>;
 
-/** The mark itself: a link to its row's coin, or a plain image. Its words are its accessible name. */
-function MarkFace({ label, className, href, children }: Readonly<{ label: string; className: string; href?: string; children: ReactNode }>) {
+/**
+ * The mark itself: a link to its row's coin, or a plain image. Its words are its accessible name.
+ * `HoverTip` renders it as the tip's trigger, so the trigger's handlers and ref (a prop in React 19)
+ * arrive in `trigger` and must reach the element, or the tip never opens.
+ */
+function MarkFace({ label, className, href, children, ...trigger }: Readonly<{ label: string; className: string; href?: string; children: ReactNode }> & Omit<HTMLAttributes<HTMLElement>, "children" | "className">) {
   return href ? (
-    <Link aria-label={label} className={className} href={href} prefetch={false} tabIndex={-1}>{children}</Link>
+    <Link {...trigger} aria-label={label} className={className} href={href} prefetch={false} tabIndex={-1}>{children}</Link>
   ) : (
-    <span aria-label={label} className={className} role="img">{children}</span>
+    <span {...trigger} aria-label={label} className={className} role="img">{children}</span>
   );
 }
 

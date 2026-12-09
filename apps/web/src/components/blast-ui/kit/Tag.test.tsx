@@ -85,3 +85,15 @@ test("the Known deployer mark carries the styled tip and no browser title", () =
   assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark tip={false} />), /data-base-ui-tooltip-trigger/);
   assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark decorative />), /data-base-ui-tooltip-trigger|aria-label/);
 });
+
+/*
+ * `HoverTip` renders the mark as its trigger and hands it the hover handlers, the ref and the
+ * trigger attribute; a face that drops them shows no tip at all (CodeRabbit on #497). The test DOM
+ * cannot drive a Base UI hover, so the attribute on the face itself stands for the whole hand-off.
+ */
+test("a desktop mark takes the tip trigger's props, in a row and alone", () => {
+  for (const mark of [<BlastTag href="/coin/a" tip />, <BlastTag tip />, <VerifiedMark href="/coin/a" tip />, <VerifiedMark size="s" tip />]) {
+    const html = renderToStaticMarkup(mark);
+    assert.match(html, /^<(a|span) [^>]*data-base-ui-tooltip-trigger/, html);
+  }
+});

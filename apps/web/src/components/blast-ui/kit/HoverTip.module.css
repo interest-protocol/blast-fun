@@ -10,19 +10,19 @@
 .tip {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
   max-width: min(20rem, calc(100vw - 1.5rem));
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border-radius: var(--rd-s);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 16px;
+  line-height: 1rem;
   color: var(--c-ink, #f5f5f7);
   background: linear-gradient(180deg, var(--c-btn-hi, #232329), var(--c-btn-lo, #1a1a20));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.06),
-    0 10px 20px -12px rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
+    0 0.625rem 1.25rem -0.75rem rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
   pointer-events: none;
   transform-origin: var(--transform-origin);
   transition: opacity var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
@@ -31,7 +31,7 @@
 .tip[data-starting-style],
 .tip[data-ending-style] {
   opacity: 0;
-  transform: translateY(2px) scale(0.97);
+  transform: translateY(0.125rem) scale(0.97);
 }
 
 .tip[data-instant] {
@@ -39,7 +39,7 @@
 }
 
 .hint {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--c-muted, #98989f);
 }
@@ -80,7 +80,7 @@
 }
 
 :global([data-blast-ui]) .trigger:focus-visible {
-  outline: 2px solid var(--focus-color, var(--c-ink, #f5f5f7));
-  outline-offset: 2px;
-  border-radius: 4px;
+  outline: 0.125rem solid var(--focus-color, var(--c-ink, #f5f5f7));
+  outline-offset: 0.125rem;
+  border-radius: var(--rd-xs, 0.25rem);
 }
