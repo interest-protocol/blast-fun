@@ -5,109 +5,324 @@
 }
 
 /*
- * Glue for the picture card. The picture's art is the kit's `tileFace`; a coin's own picture
- * covers it, cropped to the card's 16:10 (the kit's picture is square). The creator ball lives in
- * `CoinCreatorLine`.
+ * The coin grid card (boards 2026-12-09 Main and Graduating). The kit's `gc-*` rules are the base;
+ * the doubled classes here beat them without touching the generated kit.css. The boards' 10, 14, 6
+ * and 3 px values are snapped to the 4/8 px scale (spacing-scale.test.ts).
+ *
+ * Grid: as many columns of at least 240 px as fit, 16 px apart. On a phone width the kit's two
+ * columns stay.
  */
+@media not all and (max-width: 760px) {
+  [data-blast-ui] .grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: 1rem;
+  }
+}
 
-/* The coin's links close the meta line at the kit's 16 px (a 26 px hit area). A coarse pointer
-   needs 44 px targets, which the line cannot hold: there the links take a row of their own. */
+[data-blast-ui] .card.card {
+  border-radius: var(--rd-f, 1rem);
+  box-shadow: inset 0 0 0 1px var(--c-line, #1E1E25), 0 .375rem 1rem -.625rem rgba(0, 0, 0, calc(.6 * var(--c-sh, 1)));
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .card.card:hover {
+    box-shadow: inset 0 0 0 1px var(--c-line-2, #2C2C36), 0 .875rem 1.75rem -.75rem rgba(0, 0, 0, calc(.75 * var(--c-sh, 1)));
+  }
+}
+
+[data-blast-ui] .body.body {
+  block-size: 100%;
+  gap: .75rem;
+  padding: .5rem;
+}
+
+/* Controls above the stretched coin link take the pointer back (the kit's body passes it through). */
+.body :is(button, a) { pointer-events: auto; }
+
+/*
+ * The picture: square, the whole logo (never cropped), a dark fade over its bottom 45 % with the
+ * price line 6 px above the edge. The picture stays dark in both themes, as the HOT pill does.
+ */
+[data-blast-ui] .art.art {
+  aspect-ratio: 1 / 1;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--rd-m, 0.5rem);
+  font-size: 2.25rem;
+  --pop-r: .5rem;
+}
+[data-blast-ui] .art:has(> .logo[data-ready]) { background: #18181E; }
+
+.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
+.fade {
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 45%;
+  background: linear-gradient(to bottom, rgba(10, 10, 13, 0), rgba(10, 10, 13, .88));
+  pointer-events: none;
+}
+
+[data-blast-ui] .art.art > :global(.gc-sp) {
+  inset: auto 0 .5rem;
+  block-size: 3.5rem;
+}
+[data-blast-ui] .art.art > :global(.gc-sp) :global(.ar) { display: none; }
+[data-blast-ui] .art.art > :global(.gc-sp) :global(.ln) { stroke-width: 1.75; }
+
+[data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
+
+/* HOT moves to the top left; the quick buy owns the top right. */
+[data-blast-ui] .art.art > :global(.gc-hot) { inset: .5rem auto auto .5rem; }
+
+/*
+ * The ⚡ quick buy (and a holder's Sell), always showing on the top right: a 28 px dark glass chip
+ * with a hairline edge. On touch the kit centres a 44 px hit area on each button.
+ */
+[data-blast-ui] .actions.actions {
+  inset: .5rem .5rem auto auto;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  --quick-trade-height: 1.75rem;
+  --trade-contrast-edge: #2C2C36;
+}
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt) {
+  opacity: 1;
+  transform: none;
+  border-radius: 62.4375rem;
+  padding-inline: .5rem;
+  gap: .25rem;
+  color: #F5F5F7;
+  background: rgba(10, 10, 13, .85);
+  font-size: .75rem;
+  font-weight: 500;
+}
+[data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
+
+/* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */
+.info {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: .5rem;
+  min-inline-size: 0;
+  padding: 0 .25rem .25rem;
+}
+/* A card beside a taller one (a creator line) keeps its figures on the shared foot line, so the
+   row's stats line up and no card ends in an empty strip. */
+.info > .bonding,
+.info > .stats:not(.bonding + .stats) { margin-block-start: auto; }
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  min-inline-size: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  min-inline-size: 0;
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+.name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title > :global(svg) { flex: none; }
+.age {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: .5rem;
+  color: var(--c-muted, #8B8B96);
+  font-size: .75rem;
+  font-weight: 400;
+}
+
+/* A long ticker is never cut: it takes the line, and the copy button and links wrap under it. */
+.tickerLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .5rem;
+  min-inline-size: 0;
+  min-block-size: 1.375rem;
+  color: var(--c-muted, #8B8B96);
+  font-size: .75rem;
+  line-height: 1rem;
+}
+.symbol { min-inline-size: 0; letter-spacing: .02em; }
+.copy { flex: none; margin-inline-start: -.25rem; }
+
+/* The coin's links sit at the kit's 16 px (a 26 px hit area); a coarse pointer needs 44 px targets. */
 @media (pointer: coarse) {
   .social:global(.gc-so) { min-inline-size: 44px; min-block-size: 44px; }
   .social:global(.gc-so)::after { content: none; }
 }
 
-.logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-
-[data-blast-ui] .art:has(> .logo[data-ready]) { background: transparent; }
-
-[data-blast-ui] .art.art {
-  aspect-ratio: 16 / 10;
-  margin-bottom: .25rem;
-  padding-bottom: 10%;
-  font-size: 2.25rem;
-  --pop-r: .5rem;
-}
-
-[data-blast-ui] .art.art > :global(.hm-pop) { top: 42%; }
-
-/* The market cap headline sits in the kit's `gc-mc` (13 px, muted, green figure); the card's
-   headline is 15 px in ink. */
-[data-blast-ui] .headline.headline { font-size: .9375rem; line-height: 1.25rem; }
-[data-blast-ui] .headline.headline b { color: var(--c-ink, #F5F5F7); }
-
-/* Buy and Sell fade in by opacity alone (the kit's also rises 4 px): nothing on the card moves. */
-[data-blast-ui] .actions.actions,
-[data-blast-ui] .actions.actions > :global(.k-qbuy) { transform: none; }
-
-/* Touch screens have no hover, so the kit keeps both showing there; give them 44 px targets. */
-@media (hover: none) {
-  [data-blast-ui] .actions.actions > :global(.k-qbuy),
-  [data-blast-ui] .actions.actions :global(.k-btn) { min-block-size: 44px; height: 44px; }
-}
-
-/*
- * Trader data. The creator block (the creator line, the copy control's 22 px, then the launches
- * line), the activity line and the two-row stat block are always drawn at a fixed height, filled
- * or not, so every card in a row is the same size and nothing arriving, loading or going moves
- * the lines under it.
- */
+/* The creator line truncates itself; this row never clips its copy button or focus ring. */
 .creator {
-  display: grid;
-  grid-template-rows: 1.375rem 1rem;
-  min-inline-size: 0;
-  padding-inline: var(--card-pad, 0);
-}
-.creatorRow { display: block; block-size: 1.375rem; }
-.launches {
   display: flex;
   align-items: center;
+  gap: .5rem;
   min-inline-size: 0;
-  block-size: 1rem;
-  overflow: hidden;
-  color: var(--c-muted, #98989F);
-  font-size: .75rem;
-  line-height: 1rem;
+  min-block-size: 1.375rem;
   white-space: nowrap;
 }
-.launches > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-
-/* One line, always there, so a long or empty activity line never changes the card's height. */
-.body > .activity.activity { display: block; block-size: 1rem; overflow: hidden; white-space: nowrap; }
-.body > .activity.activity > * { flex-wrap: nowrap; }
-/* With the First buy press, the line is not clipped (the press's 44 px hit area and focus ring reach past
-   it); its text figures clip instead, so the line still never grows. */
-.body > .activity.activity:has(button) { overflow: visible; }
-.body > .activity.activity:has(button) > * > :not(button) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-
-.statGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(2, 1rem);
-  column-gap: .5rem;
-  row-gap: .0625rem;
-  margin-block-start: .25rem;
-  padding-inline: var(--card-pad, 0);
-  color: var(--c-muted, #98989F);
+.creator > * { min-inline-size: 0; }
+.launches {
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--c-muted, #8B8B96);
   font-size: .75rem;
-  line-height: 1rem;
+  text-overflow: ellipsis;
 }
 
-.stat {
+/* The market cap leads at 20 px in ink; the change sits beside it in a tinted pill. */
+[data-blast-ui] .cap.cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-inline-size: 0;
+  color: var(--c-ink, #F5F5F7);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
+}
+[data-blast-ui] .cap.cap .capValue {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--c-ink, #F5F5F7);
+  font-weight: 600;
+  letter-spacing: -.01em;
+  text-overflow: ellipsis;
+}
+[data-blast-ui] .cap.cap button.capValue { overflow: visible; color: var(--c-muted, #8B8B96); }
+
+[data-blast-ui] .cap.cap .pill {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: .25rem;
+  padding: .125rem .5rem;
+  border-radius: var(--rd-s, 0.375rem);
+  color: var(--c-muted, #8B8B96);
+  background: var(--c-fill, #1A1A20);
+  font-size: .75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+[data-blast-ui] .cap.cap .pill[data-dir="up"] { background: color-mix(in srgb, var(--c-up, #3DDC97) 12%, transparent); }
+[data-blast-ui] .cap.cap .pill[data-dir="down"] { background: color-mix(in srgb, var(--c-down, #FF6B7A) 12%, transparent); }
+[data-blast-ui] .cap.cap .pill :global(.k-delta) { font-weight: 500; }
+/* On touch, the reason button reaches 44 px. */
+@media (hover: none) {
+  [data-blast-ui] .cap.cap .pill::after,
+  [data-blast-ui] .cap.cap button.capValue::after { inset: -.75rem -.5rem; }
+}
+
+/* Stats under a hairline: a 10 px uppercase word over a 13 px figure. Every card draws every cell. */
+.stats {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: .5rem;
+  row-gap: .5rem;
+  padding-block-start: .5rem;
+  border-block-start: 1px solid var(--c-line, #1E1E25);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  min-inline-size: 0;
+}
+
+.label {
+  overflow: hidden;
+  color: var(--c-muted, #8B8B96);
+  font-size: .625rem;
+  line-height: .75rem;
+  letter-spacing: .05em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.value {
   display: flex;
   align-items: center;
   gap: .25rem;
   min-inline-size: 0;
+  block-size: 1rem;
+  overflow: hidden;
+  color: var(--c-ink, #F5F5F7);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1rem;
   white-space: nowrap;
 }
-.stat > svg { flex: none; opacity: .85; }
-.stat > [aria-hidden] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-.stat b { color: var(--c-ink-2, #D1D1D6); font-weight: 500; }
-.stat b[data-tone="up"] { color: var(--c-up, #3FD38B); }
-.stat b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
-.stat[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
-/* A stalled feed: the held figures go muted and the block says "old" once, in its own column. */
-.statGrid[data-old] { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.statGrid[data-old] > .old { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
-.stat[data-old] b { color: var(--c-muted, #98989F); }
-.old { color: var(--c-muted, #98989F); font-size: .75rem; font-weight: 400; }
+.value[data-tone="up"] { color: var(--c-up, #3DDC97); }
+.value[data-tone="down"],
+.value[data-tone="sold"] { color: var(--c-down, #FF6B7A); }
+.cell[data-old] .value { color: var(--c-muted, #8B8B96); }
+/* The count never gives way; a recent change beside it shrinks first. */
+.holders { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.holders > span:first-child { flex: none; }
+.holders > [data-holder-change] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The First buy press keeps its 44 px hit area, so the cell does not clip it; at 12 px it fits the
+   narrowest (66 px) cell. */
+.value:has(.firstBuy) { overflow: visible; }
+[data-blast-ui] .value > .firstBuy.firstBuy { gap: .125rem; font-size: .75rem; }
+
+/* A stalled feed: the held figures go muted and the block says "old" once, on the hairline. */
+.old {
+  position: absolute;
+  inset-block-start: -.5rem;
+  inset-inline-end: 0;
+  padding-inline-start: .25rem;
+  background: var(--c-card, #121217);
+  color: var(--c-muted, #8B8B96);
+  font-size: .625rem;
+  line-height: .75rem;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+/* Graduating: "Bonding curve" and its percent in pink over a 6 px bar. */
+.bonding {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "word percent" "track track";
+  row-gap: .5rem;
+  font-size: .6875rem;
+  line-height: .75rem;
+}
+.bondingWord { grid-area: word; color: var(--c-muted, #8B8B96); }
+.bondingPercent { grid-area: percent; color: var(--c-pink-text, #FF7AA8); font-weight: 600; }
+.track {
+  grid-area: track;
+  display: block;
+  inline-size: 100%;
+  block-size: .375rem;
+  border: 0;
+  border-radius: 62.4375rem;
+  overflow: hidden;
+  appearance: none;
+  background: var(--c-track, #22222A);
+}
+.track::-webkit-progress-bar { background: var(--c-track, #22222A); }
+.track::-webkit-progress-value { background: var(--c-pink-ink, #FF4D8D); transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
+.track::-moz-progress-bar { background: var(--c-pink-ink, #FF4D8D); }
+/* From 90% the curve turns gold, as the graduation ring does (Jose's ruling for the last stretch). */
+.bonding[data-gold] > .bondingPercent { color: var(--c-warn, #F4C063); }
+.bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); }
+.bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); }
+@media (prefers-reduced-motion: reduce) {
+  .track::-webkit-progress-value { transition: none; }
+}

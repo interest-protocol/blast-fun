@@ -410,12 +410,13 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, who launched it, the live market cap with its change, the activity line and the four trader stats.
+A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade, HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched it, the live market cap with its change pill, then the variant's stats under a hairline.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-coin-card-states` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | desktop |
 | `desktop-coin-card-grid` | Grid cards, New lane (board) | desktop |
+| `desktop-coin-card-graduating` | Grid cards, Graduating lane | desktop |
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
 | `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |

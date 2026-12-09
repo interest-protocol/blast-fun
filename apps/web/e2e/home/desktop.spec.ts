@@ -472,25 +472,29 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   await row("MOON").waitFor();
   await page.getByRole("radio", { name: "Grid" }).click();
 
+  // New: the Trending card layout, its stat rows under the market cap and no bonding bar.
   const pico = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
-  await pico.getByText("Market cap", { exact: true }).waitFor();
   await pico.getByText("$6.7K", { exact: true }).waitFor();
   await pico.getByRole("link", { name: /\b\d+ holders\b/ }).waitFor();
-  await pico.locator("[data-holder-count] svg").waitFor();
+  await pico.locator("[data-holder-count]").waitFor();
   assert.equal(await pico.getByRole("link", { name: "Pico website" }).getAttribute("href"), "https://pico.example");
   await pico.getByRole("link", { name: "Pico website" }).click({ trial: true });
   await pico.getByRole("link", { name: "Pico on X" }).click({ trial: true });
-  const [card, x, telegram, image, track, bonding] = await Promise.all([
-    pico.boundingBox(),
+  assert.equal(await pico.locator("progress").count(), 0);
+  const [image, x, telegram] = await Promise.all([
+    pico.locator(".gc-img").boundingBox(),
     pico.getByRole("link", { name: "Pico on X" }).boundingBox(),
     pico.getByRole("link", { name: "Pico on Telegram" }).boundingBox(),
-    pico.locator(".gc-img").boundingBox(),
-    pico.locator("progress").boundingBox(),
-    pico.locator("progress + span").boundingBox(),
   ]);
-  assert.ok(card && x && telegram && Math.abs((x.x + telegram.x + telegram.width) / 2 - card.x - card.width / 2) <= 1);
-  assert.ok(image && track && bonding && track.y > image.y + image.height);
-  assert.ok(track.height <= 3 && Math.abs(track.y + track.height / 2 - bonding.y - bonding.height / 2) <= 1);
+  assert.ok(image && x && telegram && Math.abs(image.width - image.height) <= 1, "the picture is square");
+  assert.ok(x.y > image.y + image.height && Math.abs(x.y - telegram.y) <= 1, "the links share the ticker line under the picture");
+
+  // Graduating: the bonding curve's bar and its percent under the market cap.
+  await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduating" }).click();
+  const graduating = page.getByRole("listitem").filter({ has: page.locator("progress") }).first();
+  await graduating.getByText("Bonding curve", { exact: true }).waitFor();
+  const [picture, track] = await Promise.all([graduating.locator(".gc-img").boundingBox(), graduating.locator("progress").boundingBox()]);
+  assert.ok(picture && track && track.y > picture.y + picture.height && track.height === 6);
 
   await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduated" }).click();
   const august = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
@@ -515,7 +519,7 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   const trending = page.getByRole("list", { name: "Trending", exact: true });
   const trendingPico = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
   await trendingPico.getByRole("link", { name: "Pico website" }).waitFor();
-  await trendingPico.locator("[data-holder-count] svg").waitFor();
+  await trendingPico.locator("[data-holder-count]").waitFor();
   const trendingAugust = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
   await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
 });
