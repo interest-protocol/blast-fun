@@ -219,7 +219,7 @@ export function quoteWithUsd(quote: SocialTradeQuote | null, inSide: PricedSide,
 
 /** The collapsed row: the price line and the fee chip (`Free` only when Blast pays, OA-17). */
 /** `price` is null when no quote or price answers the rate: the line then shows no rate rather than a dash. */
-export type TxSummary = Readonly<{ price: string | null; gas: string | null }>;
+export type TxSummary = Readonly<{ price: string | null }>;
 
 /**
  * Who pays the network fee, as the wallet read says: `reading` while that read is out, null with no
@@ -227,7 +227,10 @@ export type TxSummary = Readonly<{ price: string | null; gas: string | null }>;
  */
 export type SwapWalletFee = SocialTransferFee | "reading" | null;
 
-const FEE_PAYER = { sponsored: "blast", wallet: "wallet" } as const;
+/** The wallet read's payer when it has landed, else `reading` while the read is out, else null. */
+export function swapWalletFeeOf(fee: SocialTransferFee | null, reading: boolean): SwapWalletFee {
+  return fee ?? (reading ? "reading" : null);
+}
 
 /** SUI from MIST, as the gate writes an amount: `0.00257`. */
 export function suiText(mist: string): string {
@@ -243,9 +246,8 @@ export function suiText(mist: string): string {
  * exactly and rounded as the gate rounds, never a price from elsewhere.
  * Before any answer for the pair the line has no rate (`1 USDC = — SUI`),
  * except that a coin sold for USDC shows its USD price from the wallet read
- * (the gate's `1 SUI = $3.42` before an amount). The chip says who pays the
- * network fee: `Free` only when Blast does; a wallet that pays reads the dry
- * run's estimate in SUI, or `Paid from your SUI`.
+ * (the gate's `1 SUI = $3.42` before an amount). Who pays the network fee is
+ * the `Network fee` row's (`txRows`).
  */
 export function txSummary(input: Readonly<{
   inCoin: WalletCoinView;
@@ -253,7 +255,6 @@ export function txSummary(input: Readonly<{
   quote: SocialTradeQuote | null;
   /** The last answer for any amount, whose rate the line keeps while a new amount is asked. */
   shown?: SocialTradeQuote | null;
-  walletFee: SwapWalletFee;
 }>): TxSummary {
   const { inCoin, outCoin, quote } = input;
   const usdc = outCoin.key === "usdc";
@@ -270,16 +271,13 @@ export function txSummary(input: Readonly<{
   } else {
     rate = usdc && inCoin.price !== null ? priceText(inCoin.price) : null;
   }
-  const payer = quote?.network_fee?.payer ?? (input.walletFee === null || input.walletFee === "reading" ? null : FEE_PAYER[input.walletFee]);
-  const estimate = quote?.network_fee?.estimate_mist ?? null;
-  const gas = payer === null ? null : payer === "blast" ? "Free" : estimate !== null ? `≈ ${amountWith(suiText(estimate), "SUI")}` : "Paid from your SUI";
-  return { price: rate === null ? null : `${amountWith("1", inCoin.symbol)} = ${rate}`, gas };
+  return { price: rate === null ? null : `${amountWith("1", inCoin.symbol)} = ${rate}` };
 }
 
 /** `placeholder`: the value is not known yet; it only sizes the line, and nothing reads it. */
 export type TxRow = Readonly<{ label: string; value: string; tone: "warn" | "down" | null; numeric: boolean; placeholder?: true }>;
 
-/** The network fee row before a quote prices it: the wallet's payer, a placeholder while the read is out, or no row. */
+/** The network fee row before a quote prices it: the wallet's payer, a placeholder while the read is out, or no row (`NO_VALUE`). */
 function walletFeeRow(walletFee: SwapWalletFee): TxRow {
   const row = { label: "Network fee", tone: null, numeric: false } as const;
   if (walletFee === "reading") return { ...row, value: "Paid by Blast", placeholder: true };

@@ -357,13 +357,6 @@
 }
 
 .chart .chartEmpty { justify-content: center; background: transparent; }
-.chartSkeleton {
-  visibility: hidden;
-  animation: showChartSkeleton 0s var(--t4) both;
-}
-@keyframes showChartSkeleton {
-  to { visibility: visible; }
-}
 
 .filterLayer { z-index: 1100; }
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: 14rem; max-width: calc(100vw - 1.5rem); padding: .75rem; border-radius: var(--r-sm); }

@@ -16,7 +16,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import type { CoinSheetTrading, TradeAsk, TradeOutcome } from "../../coins/SwapForm.tsx";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
-import { tradableCoinView, type SwapWalletFee } from "../../coins/swap-model.ts";
+import { swapWalletFeeOf, tradableCoinView, type SwapWalletFee } from "../../coins/swap-model.ts";
 import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
@@ -92,5 +92,5 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     trade,
   };
   // Who pays is promised only once the wallet read says so: a placeholder while it is out, nothing without a wallet.
-  return { trading, walletFee: wallet !== null ? wallet.fee : trading.sessionPending ? "reading" : null };
+  return { trading, walletFee: swapWalletFeeOf(wallet?.fee ?? null, trading.sessionPending === true) };
 }
