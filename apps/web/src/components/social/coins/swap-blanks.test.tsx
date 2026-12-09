@@ -309,3 +309,16 @@ test("a low payout already on screen at the press needs no second press when the
 
   assert.equal(sent, 1);
 });
+
+test("a flip keeps the receive box's lines: a dollar coin's blank dollar line holds its place", async (t) => {
+  server(t, { balances: {}, prices: {} });
+  const screen = await openSwap(t, [USDC, { ...SUI, price: 2 }], routes((from) => (from === USDC.coinType ? 4_000_000_000n : 6_400_000n)));
+  await screen.type("10");
+  const lines = () => screen.container.querySelectorAll("[data-panel]")[1]!.children.length;
+  const before = lines();
+
+  await screen.flip();
+
+  assert.match(screen.panels()[1]!, /USDC/, "the receive box now holds the dollar coin");
+  assert.equal(lines(), before, "its dollar line stays, blank, so nothing under it moves");
+});

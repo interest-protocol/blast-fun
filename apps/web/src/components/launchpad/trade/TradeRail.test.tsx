@@ -198,3 +198,12 @@ test("before the route read lands, the page's own coin names the field and the a
   const sells = render(editing, { asset: null, coin, reading: true, direction: "sell" }).html;
   assert.match(sells.slice(0, sells.indexOf('class="amt amtOut')), /<span class="amtUnit"><span class="identity">.*?<b>TOAD<\/b>/);
 });
+
+test("on desktop Buy keeps the curve sell note's line, blank, so switching sides never moves the button", () => {
+  const lines = (html: string) => html.match(/<p\b/g)?.length ?? 0;
+  const buy = render(editing).html;
+  const sell = render(editing, { direction: "sell" }).html;
+  assert.match(sell, /Curve sells receive TEST_SUI only\./);
+  assert.doesNotMatch(buy, /Curve sells receive/);
+  assert.equal(lines(buy), lines(sell), "Buy holds the note's slot");
+});
