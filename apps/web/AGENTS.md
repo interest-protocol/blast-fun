@@ -33,7 +33,9 @@ three before committing any Home V2 change.
 For UI or CSS changes and reviews, use the
 [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,
 states, the lint guard, browser captures and independent review. Use the
-trader-arcade skill for motion, colour, sound and copy, and the
+workspace trader-arcade skill (`.agents/skills/trader-arcade/SKILL.md` in
+blast-home) for motion, colour, sound, copy and celebration; it wins over any
+calmer wording here. Use the
 [design system](../../docs/design-system/BLAST-DESIGN-SYSTEM.md) for layout and
 other design decisions.
 
