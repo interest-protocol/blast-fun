@@ -3,9 +3,9 @@
 /*
  * Home on a desktop (761 px and wider): the board's page. The rail, the header with the latest buy,
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
- * Trending, Following or Posts). The header carries your money (balance and ⚡ Preset) and you; the
- * portfolio slides in from the right. Every control
- * runs on what the phone Home and the shell already read; nothing here polls.
+ * Trending or Posts). The header carries your money (balance and ⚡ Preset) and you; the portfolio
+ * slides in from the right. Every control runs on what the phone Home and the shell already read;
+ * nothing here polls.
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
