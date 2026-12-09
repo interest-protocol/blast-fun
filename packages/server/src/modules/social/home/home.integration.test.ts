@@ -2457,10 +2457,16 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, published_launch_id, published_at, creator_x_subject, creator_x_commitment)
       SELECT gen_random_uuid(), $1, 1, '{}', '{}', '0x' || lpad('e' || n, 64, '0') || $2, '0x' || lpad('e' || n, 64, '0'), now() - interval '1 day' - n * interval '1 second', $3, sha256(convert_to('e' || n, 'UTF8'))
       FROM generate_series(1, 201) n`, [A.maya, "::coin::OLD", busy]);
+    // Each earlier launch has a pool, so all 201 would count without the cap.
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      SELECT 'blast_curve:0x' || lpad('e' || n || '0', 64, '0'), 'blast_curve', '0x' || lpad('e' || n, 64, '0') || '::coin::OLD', $1, 'live', 41000, $2::bigint - n * 1000, '0', '{"graduation_target":"8000000000"}'
+      FROM generate_series(1, 201) n`, [QUOTE, now - DAY]);
+    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      SELECT '0x' || lpad('e' || n, 64, '0') || '::coin::OLD', 9, $1, NULL, '{}', 'blast_curve:0x' || lpad('e' || n || '0', 64, '0'), 41000, $2::bigint - n * 1000, 1000000000000, 0
+      FROM generate_series(1, 201) n`, [W.anon, now - DAY]);
     const newest = await launch("f8", "NEWEST", MINUTE, busy);
     const [busyRow] = await readMadeForCounts({ replica, primary }, [newest]);
-    assert.equal(busyRow?.coin_type, newest.coin_type, "a coin past the per-account cap is still named");
-    assert.equal(busyRow?.x_subject, busy);
+    assert.deepEqual(busyRow, { coin_type: newest.coin_type, x_subject: busy, launches: 200, graduated: 0 }, "a coin past the cap is still named; its count stops at the cap");
     assert.deepEqual(await readMadeForCounts({ replica }, page), [], "without the primary, no coin is named");
     // X lookups are off in tests: the page shows these coins without a line rather than a raw id.
     assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);

@@ -1,7 +1,8 @@
 -- Home's "made for @handle" read takes the X accounts of the page's launches,
 -- then each account's earliest published launches (`creator-facts.ts`,
 -- MADE_FOR_SQL). Without this index that second step scans every published
--- draft. With it, each account is one short ordered walk that stops at the cap.
+-- draft. With it, each account reads only its own published drafts, usually as
+-- an ordered walk that stops at the cap.
 --
 -- Lock impact: plain CREATE INDEX, since the runner wraps each migration in a
 -- transaction. It holds a SHARE lock on social_launch_drafts while it builds,

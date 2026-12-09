@@ -115,7 +115,11 @@ export async function readAppHomeCreators(
   }));
 }
 
-/** The most launches read per X account: bounds the read, so an account's earlier-launch count tops out here. */
+/**
+ * The most launches read per X account: bounds the read, so an account's
+ * earlier-launch count tops out near here (a page holding several of the
+ * account's later coins can add those few on top).
+ */
 const MADE_FOR_PER_ACCOUNT = 200;
 
 /**
