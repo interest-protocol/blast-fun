@@ -78,5 +78,10 @@ export type PrivyAccountReadProof = Readonly<z.infer<typeof privyAccountReadProo
 
 export const SOCIAL_ME_ROUTE = "GET /api/social/me";
 export const SOCIAL_ME_PATH = "/api/social/me";
+/**
+ * Asks `me` for `x_or_google_sign_in`. Tabs from before the tolerant schema parse `me` strictly and never send it,
+ * so the server adds the field only for a client that can read it (as `PRESALE_COMMIT_FIELDS_HEADER` does).
+ */
+export const SOCIAL_ME_SIGN_IN_FIELD_HEADER = "x-blast-me-sign-in-field";
 
 export const socialXHandleRefreshSchema = z.strictObject({ updated: z.boolean() });
