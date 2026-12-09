@@ -10,6 +10,7 @@ import {
   LINK_COPY,
   LINK_MESSAGES,
   LINK_WALLETS,
+  pickAccount,
   walletMonogram,
   runWalletLink,
   WalletNotInstalledError,
@@ -142,4 +143,12 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
   });
   assert.equal(isRejection(new Error("Popup closed")), true);
   assert.equal(isRejection(new Error("timeout")), false);
+});
+
+test("a wallet signs as the linked account, else its first one", () => {
+  const accounts = [{ address: "0xaa" }, { address: "0xBB" }];
+  assert.equal(pickAccount(accounts, "0xbb"), accounts[1]);
+  assert.equal(pickAccount(accounts, "0xcc"), accounts[0]);
+  assert.equal(pickAccount(accounts), accounts[0]);
+  assert.equal(pickAccount([], "0xaa"), undefined);
 });

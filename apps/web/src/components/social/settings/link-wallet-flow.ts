@@ -45,10 +45,19 @@ export const LINK_COPY = {
 export type ConnectedWallet = Readonly<{ address: string; sign(message: Uint8Array): Promise<string> }>;
 
 export interface WalletAdapter {
-  /** Connects the named wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
-  connect(name: string): Promise<ConnectedWallet>;
+  /**
+   * Connects the named wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it.
+   * With `address`, returns that account when the wallet exposes it, so a multi-account wallet signs as the right one.
+   */
+  connect(name: string, address?: string): Promise<ConnectedWallet>;
   /** Forgets the connection after the link (best effort). */
   release?(): Promise<void>;
+}
+
+/** The account at `address` (any letter case), else the wallet's first account. */
+export function pickAccount<T extends Readonly<{ address: string }>>(accounts: readonly T[], address?: string): T | undefined {
+  const wanted = address?.toLowerCase();
+  return accounts.find((account) => account.address.toLowerCase() === wanted) ?? accounts[0];
 }
 
 export class WalletNotInstalledError extends Error {
