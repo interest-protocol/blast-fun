@@ -78,7 +78,7 @@ const examples: KitExample[] = [
     title: "Home frame, portfolio drawer on its Deposit page",
     frame: "desktop",
     height: 900,
-    render: () => <HomeFrameExample open="portfolio" page="deposit" />,
+    render: () => <HomeFrameExample initialPage="deposit" open="portfolio" />,
   },
   {
     id: "desktop-home-frame-preset",

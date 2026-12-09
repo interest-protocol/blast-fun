@@ -94,6 +94,43 @@ export type DesktopHomeProps = Readonly<{
   live: boolean;
 }>;
 
+/**
+ * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
+ * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset. A guest sees the Preset only.
+ */
+function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, onCashSwap, preset }: Readonly<{
+  home: HomeController;
+  keys: HomeHotkeys;
+  balances: Readonly<Record<QuickPay, string>> | null;
+  desktop: ReturnType<typeof usePortfolio>["desktop"];
+  loading: boolean;
+  signedIn: boolean;
+  onCashSwap: (key: string) => void;
+  preset: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>;
+}>) {
+  const { amountsHidden } = useShellPrefs();
+  const payBalances = usePayBalanceText(signedIn, balances);
+  const pages = useDrawerPages();
+  const { quick } = home;
+  const presetPop = (
+    <DesktopPreset
+      amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
+      onAmount={(amount) => home.setQuick({ ...quick, amount })}
+      onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
+      onSlippage={(text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) })}
+      pay={PAY_COIN[quick.pay]} payKey={keys.actions.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
+      slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
+      {...preset}
+    />
+  );
+  if (!signedIn) return presetPop;
+  const portfolio = desktop ? { ...desktop, hotkey: keys.actions.portfolio, onSwap: onCashSwap, ...pages } : null;
+  return <>
+    <DesktopBalance loading={loading} onWallet={() => openWallet("deposit")} portfolio={portfolio} />
+    {presetPop}
+  </>;
+}
+
 /** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
 function useDrawerPages() {
   const wallet = useWallet();
@@ -165,9 +202,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading && tab !== "posts",
   });
-  const pages = useDrawerPages();
   const signedIn = viewer.signedIn && !viewer.sessionPending;
-  const payBalances = usePayBalanceText(signedIn, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const openHotkeys = () => setHeaderOpen("hotkeys");
@@ -190,26 +225,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   ];
   const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true), { key: keys.actions.help, open: openHotkeys });
   const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
-  const preset = (
-    <DesktopPreset
-      amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
-      onAmount={(amount) => home.setQuick({ ...quick, amount })}
-      onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
-      onSlippage={(text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) })}
-      pay={PAY_COIN[quick.pay]} payKey={keys.actions.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
-      slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
-      {...popover("preset")}
-    />
+  const money = (
+    <HeaderMoney balances={balances} desktop={portfolio.desktop} home={home} keys={keys} loading={portfolio.state.status === "loading"}
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} />
   );
-  // Deposit, Withdraw and Bridge open as pages inside the drawer, drawn by a wallet host of their own.
-  const desktopPortfolio = portfolio.desktop ? {
-    ...portfolio.desktop, hotkey: keys.actions.portfolio, onSwap: (key: string) => swap.open({ from: cashTradeCoin(key) }),
-    ...pages,
-  } : null;
-  const money = signedIn ? <>
-    <DesktopBalance loading={portfolio.state.status === "loading"} onWallet={() => openWallet("deposit")} portfolio={desktopPortfolio} />
-    {preset}
-  </> : preset;
 
   const ctx: DesktopListContext = {
     home, nowMs, trading, balances, quickSell: portfolio.quickSell,
