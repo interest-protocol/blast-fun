@@ -220,7 +220,7 @@ test("Home volume distinguishes partial USD, unknown USD and confirmed zero in t
     [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "<$1", "24h volume: <$1"],
     [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "—", "24h volume: trades still being priced"],
     [{ ...zero, usd_complete: false, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume: trades still being priced"],
-    [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
+    [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume: trades still being priced"],
     [{ ...zero, venues: { cetus: zero, bluefin: zero } }, coin.activity, "$0", "24h volume: $0"],
     [undefined, coin.activity, "—", "24h volume unavailable"],
     [undefined, tracked, "$1.2K", "24h volume: $1.2K (priced tracked trades)"],
