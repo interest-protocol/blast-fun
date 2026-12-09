@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BudgetLapsed, optionalSource, withinBudget } from "./optional-source.ts";
+import { BudgetLapsed, optionalSource, optionalWithinBudget, withinBudget } from "./optional-source.ts";
 
 function captureSources(t: test.TestContext) {
   const info = console.info;
@@ -42,4 +42,14 @@ test("a read stopped by its lapsed budget is counted once, as late", async (t) =
   assert.deepEqual(sources, ["late"]);
   assert.equal(await optionalSource("test", () => Promise.reject(new Error("down")), "none"), "none");
   assert.deepEqual(sources, ["late", "unavailable"], "any other failure is still reported");
+});
+
+test("a budgeted read that fails after its budget lapsed is counted once, as late; one that fails in time, as unavailable", async (t) => {
+  const sources = captureSources(t);
+  const failsLate = optionalWithinBudget("test", () => new Promise<string>((_, reject) => setTimeout(() => reject(new Error("db")), 60)), 20, "none");
+  assert.equal(await failsLate, "none");
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(sources, ["late"]);
+  assert.equal(await optionalWithinBudget("test", () => Promise.reject(new Error("db")), 200, "none"), "none");
+  assert.deepEqual(sources, ["late", "unavailable"]);
 });
