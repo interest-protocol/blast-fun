@@ -369,8 +369,9 @@ export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string 
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
   const partial = text !== null && amount?.usd_complete === false;
   // A partial sum under a dollar shows no figure, since its unpriced trades may take it past one: its cell says why.
-  // `usd` null with `usd_complete` false is a window whose every trade is unpriced (`dex-volume.ts`): it traded.
-  const pricing = text === null && amount?.usd_complete === false && (amount.usd === null || Number(amount.usd) >= 0);
+  // A priced part ("0" included) proves the window traded. A null `usd` does not: the contract reads it as unknown
+  // (a curve's activity row with no trades has the same shape as a DEX window whose every swap is unpriced).
+  const pricing = text === null && amount?.usd_complete === false && amount.usd !== null && Number(amount.usd) >= 0;
   const label = pricing ? `${window} volume: trades still being priced` : volumeLabel(window, text, scope, partial);
   return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
 }
