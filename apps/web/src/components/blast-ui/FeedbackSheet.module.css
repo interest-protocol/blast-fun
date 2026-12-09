@@ -3,9 +3,9 @@
   display: grid;
 }
 
-.form { gap: 1.25rem; }
+.form { gap: 1.5rem; }
 
-.field { gap: 0.375rem; }
+.field { gap: 0.5rem; }
 
 .field label {
   color: var(--ink-2);
