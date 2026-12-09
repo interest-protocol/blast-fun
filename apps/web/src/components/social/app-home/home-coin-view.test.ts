@@ -298,7 +298,7 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
 });
 
 test("Trending and the activity line show one total trade count, never a DEX tag", () => {
-  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null});
+  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null, venue: "cetus", lifecycle: "migrated" });
   const figures = { ...liveFigures(row), dexTrades: 1_184, dexTradeSides: { buys: 800, sells: 384 } };
   const card = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
   const table = trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
@@ -317,6 +317,9 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   const curveCard = homeCoinView(curve, tape, { column: "new", hot: false, nowMs: NOW });
   assert.equal(curveCard.activity?.trades?.text, "4");
   assert.deepEqual([curveCard.activity?.tradeSides?.buys, curveCard.activity?.tradeSides?.sells], ["3", "1"]);
+  // A graduated coin with no covered count and no fresh tape shows no total: its tracked events are not all its trades.
+  const uncovered = { ...liveFigures(row), dexTrades: null, dexTradeSides: undefined, tapeTrades: undefined };
+  assert.equal(homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW }).activity?.trades, undefined);
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {

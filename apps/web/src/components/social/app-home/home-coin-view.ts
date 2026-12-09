@@ -330,6 +330,8 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
 
 /** Activity events give the scoped tape count when the physical swap count is unknown. */
 export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | null {
+  // A DEX market's tracked events are not its total: without the read's covered count it stays unknown.
+  if (isDexMarket(row)) return null;
   const { events, backers, claimers } = row.activity;
   return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
 }
