@@ -1,7 +1,7 @@
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { matchesSchema, contractObject, contractValue, listSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { z } from "zod";
-import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN, SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import {
   parseCoinMarket,
   parseOptionalHolders,
@@ -60,6 +60,7 @@ export type DiscoveryRow = Readonly<{
    * strict for open older clients: the parser copies it from the response's `verifiedTeam` list.
    */
   verifiedTeam?: true;
+  postQuantum?: string;
 }>;
 
 export type DiscoveryPageData = Readonly<{
@@ -98,12 +99,13 @@ export type DiscoveryResponse = Readonly<{
   legacyMarket?: Readonly<Record<string, LegacyCoinMarket>>;
   /** R3-23: the launch IDs on this page whose coin Blast verified; absent when none (and from older servers). */
   verifiedTeam?: readonly string[];
+  postQuantum?: Readonly<Record<string, string>>;
   /** The opening rounds of this page's `opening_round` rows, keyed by launch ID; outside the strict row like `metrics`. Absent when none (and from older servers). */
   openingRounds?: Readonly<Record<string, DiscoveryOpeningRound>>;
 }>;
 
 /** What `GET /api/launchpad/wallets/{address}/launches` serves: one page of the wallet's launches as display rows. */
-export type WalletLaunchesResponse = Readonly<{ section: Section<DiscoveryPageData>; verifiedTeam?: readonly string[] }>;
+export type WalletLaunchesResponse = Readonly<{ section: Section<DiscoveryPageData>; verifiedTeam?: readonly string[]; postQuantum?: Readonly<Record<string, string>> }>;
 
 const PARTNER_STATUSES = ["admitted", "removal_scheduled", "unknown"];
 const ROW_KEYS = [
@@ -199,7 +201,7 @@ export function parseDiscoveryResponse(value: unknown): DiscoveryResponse {
     "featured",
     "must be a boolean",
   );
-  const section = withVerifiedTeam(parseSections(value, { section: parsePageData }).section, value);
+  const section = withCoinMarks(parseSections(value, { section: parsePageData }).section, value);
   const rawMetrics = (value as { metrics?: Record<string, unknown> }).metrics;
   const metrics: Record<string, DiscoveryMetrics> = {};
   if (
@@ -236,7 +238,7 @@ export function parseDiscoveryResponse(value: unknown): DiscoveryResponse {
  * first by creation. A section that breaks the contract is Unavailable, never shown in part.
  */
 export function parseWalletLaunchesResponse(value: unknown): WalletLaunchesResponse {
-  return { section: withVerifiedTeam(parseSections(value, { section: parsePageData }).section, value) };
+  return { section: withCoinMarks(parseSections(value, { section: parsePageData }).section, value) };
 }
 
 function parseLegacyFdv(view: unknown, value: unknown): Pick<DiscoveryResponse, "legacyFdvUsd"> {
@@ -288,12 +290,18 @@ function parseOpeningRounds(section: Section<DiscoveryPageData>, value: unknown)
   return Object.keys(rounds).length > 0 ? { openingRounds: rounds } : {};
 }
 
-/** Marks the rows the response's `verifiedTeam` names. The mark is extra: a malformed list marks nothing. */
-function withVerifiedTeam(section: Section<DiscoveryPageData>, value: unknown): Section<DiscoveryPageData> {
-  const raw = (value as { verifiedTeam?: unknown }).verifiedTeam;
-  if (!Array.isArray(raw) || (section.state !== "available" && section.state !== "stale")) return section;
-  const verified = new Set(raw.filter((id): id is string => typeof id === "string"));
-  if (!section.data.rows.some((row) => verified.has(row.launchId))) return section;
-  const rows = section.data.rows.map((row) => (verified.has(row.launchId) ? { ...row, verifiedTeam: true as const } : row));
+/** Marks sit beside the strict row contract. Older clients can ignore them. */
+function withCoinMarks(section: Section<DiscoveryPageData>, value: unknown): Section<DiscoveryPageData> {
+  if (section.state !== "available" && section.state !== "stale") return section;
+  const marks = value as { verifiedTeam?: unknown; postQuantum?: unknown };
+  const idSet = (ids: unknown) => new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+  const verified = idSet(marks.verifiedTeam);
+  const postQuantum = z.record(z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN)).safeParse(marks.postQuantum).data ?? {};
+  if (!verified.size && Object.keys(postQuantum).length === 0) return section;
+  const rows = section.data.rows.map((row) => ({
+    ...row,
+    ...(verified.has(row.launchId) ? { verifiedTeam: true as const } : {}),
+    ...(postQuantum[row.launchId] ? { postQuantum: postQuantum[row.launchId] } : {}),
+  }));
   return { ...section, data: { ...section.data, rows } };
 }

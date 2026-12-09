@@ -1352,6 +1352,78 @@ test("the existing deployment builds the coin, registration and launch with a 0x
     await refusal(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet } }), testClient()), 409, "draft_published");
   }));
 
+test("post-quantum publishing charges the worker fee only in the user launch and exposes only its confirmed digest", { skip }, () =>
+  withDatabase(async ({ admin, database, routes: make, png }) => {
+    const id = uuid(0x10c);
+    const launchId = OBJECT("1a");
+    const feeMist = "1234567890";
+    const terms = { worker: MIRA.wallet, fee_mist: feeMist };
+    const launchDigest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+    let confirmed = false;
+    const routes = make({
+      readPublishedLaunch: async (saved) => {
+        assert.equal(saved.digest, launchDigest);
+        return confirmed ? { launchId, memeType: COIN } : null;
+      },
+      preparePublication: async (transaction) => ({
+        transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: launchDigest,
+      }),
+    });
+    const draft = await finishedDraft(routes, png, id, named({ first_buy: 0 }));
+    const publish = (step: string, coin: object) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step, creator: KAI.wallet, coin },
+    }), testClient());
+    const recorded = (launch: string) => routes.published.POST(request(KAI.did, path(id, "/published"), {
+      method: "POST", json: { launch_id: launch },
+    }), testClient());
+
+    // Stand in for the worker after successful publication and delivery. The
+    // worker transactions themselves are exercised against Sui separately.
+    await admin.query("UPDATE social_launch_drafts SET publication = $2::jsonb WHERE draft_id = $1", [
+      id, JSON.stringify({ creator: KAI.wallet, fee: "wallet", steps: {}, postQuantum: terms }),
+    ]);
+    const currency = { object_id: OBJECT("cc"), version: "12", digest: DIGEST };
+    const registration = await ok<LaunchPublishPlan>(await publish("register_currency", { coin_type: COIN, currency }));
+    assert.equal(commands(registration).sender, KAI.wallet);
+    assert.ok(!commands(registration).commands.some((command) => command.MoveCall?.function === "send_funds"));
+    const creation = await ok<LaunchPublishPlan>(await publish("create_launch", {
+      coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST },
+      currency: { object_id: currency.object_id, initial_shared_version: "13" },
+    }));
+    const tx = commands(creation);
+    assert.equal(tx.sender, KAI.wallet);
+    const workerPayment = tx.commands.find((command) => command.MoveCall?.module === "coin" && command.MoveCall.function === "send_funds")?.MoveCall;
+    assert.ok(workerPayment);
+    const workerAddress = workerPayment.arguments[1];
+    assert.equal(workerAddress?.$kind, "Input");
+    assert.equal(bcs.Address.parse(Buffer.from(tx.inputs[workerAddress.Input]!.Pure!.bytes, "base64")), terms.worker);
+    const spend = tx.commands.find((command) => command.$kind === "$Intent" && command.$Intent.name === "CoinWithBalance" &&
+      String(command.$Intent.data.balance) === feeMist);
+    assert.ok(spend, "the publishing fee is included in the final user transaction");
+
+    await refusal(await routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { version: draft.version, draft: named({ first_buy: 10 }) },
+    }), testClient()), 409, "draft_published");
+    await refusal(await recorded(launchId), 404, "not_found");
+    assert.equal(await readLaunchDetails(launchId, database()), null);
+    assert.deepEqual((await admin.query("SELECT * FROM social_post_quantum_launches")).rows, []);
+    confirmed = true;
+    await refusal(await recorded(OBJECT("1b")), 404, "not_found");
+    await ok<LaunchDraftResponse>(await recorded(launchId));
+    assert.equal((await readLaunchDetails(launchId, database()))?.postQuantum, launchDigest);
+    const replica = await admin.connect();
+    try {
+      await replica.query("BEGIN");
+      await replica.query("SET LOCAL ROLE blast_replica");
+      assert.deepEqual((await replica.query("SELECT * FROM social_post_quantum_launches")).rows, [
+        { coin_type: COIN, published_launch_id: launchId, launch_digest: launchDigest },
+      ]);
+    } finally {
+      await replica.query("ROLLBACK");
+      replica.release();
+    }
+  }));
+
 test("a published X assignment recovers after a closed tab and only the assigned X identity gets a claim", { skip }, () =>
   withDatabase(async ({ admin, database, kit, routes: make, png }) => {
     const id = uuid(0x10a);

@@ -53,6 +53,7 @@ export type CoinRecord = Readonly<{
   icon_url?: string | null;
   /** Blast checked who is behind the coin's sale; absent or false for every other coin. */
   verified_team?: boolean;
+  post_quantum?: string;
   change_24h_bps?: number | null;
   fdv_usd?: string | null;
   holders?: number | null;
@@ -202,8 +203,8 @@ export function createCoinReads(
       if (discovered) return discovered;
       if (metadataFailure) throw metadataFailure;
       if (!known) return null;
-      const { coin_type, symbol, name, decimals, presale_id, verified_team } = known.coin;
-      return withMarket({ coin_type, symbol, name, decimals, presale_id, verified_team, usd_price: null }, known, now());
+      const { coin_type, symbol, name, decimals, presale_id, verified_team, post_quantum } = known.coin;
+      return withMarket({ coin_type, symbol, name, decimals, presale_id, verified_team, post_quantum, usd_price: null }, known, now());
     },
     async chart(asset, window, signal, interval) {
       if (asset.network !== "mainnet") throw new WorkspaceDataUnavailable("This network has no price history source.");

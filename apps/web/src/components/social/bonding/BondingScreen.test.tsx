@@ -427,7 +427,7 @@ test("the featured curve is compact without a cover and only appears on the Live
 });
 
 /** What the page's server read hands the screen: the backend's featured answer, every slide's details. */
-async function heroSeed(savedFeature: readonly string[], read: VerifiedReader = async () => new Set()): Promise<BondingHeroSeed> {
+async function heroSeed(savedFeature: readonly string[], read: VerifiedReader = async () => new Set(), postQuantum?: Record<string, string>): Promise<BondingHeroSeed> {
   const engine = discoveryFixtureEngine({ state: () => "serving", now: () => FIXTURE_TIMESTAMP_MS });
   const response = await handleDiscoveryRequest(
     new Request("https://blast.test/api/launchpad/discovery?catalog=featured"),
@@ -435,7 +435,7 @@ async function heroSeed(savedFeature: readonly string[], read: VerifiedReader = 
     async () => savedFeature,
     read,
   );
-  const answer = parseDiscoveryResponse(await response.json());
+  const answer = parseDiscoveryResponse({ ...await response.json(), postQuantum });
   const rows = answer.section.state === "available" ? answer.section.data.rows : [];
   const details = { tagline: "A server-read story", cover: { url: "https://cdn.test/cover.webp", width: 1536, height: 512 }, links: [] };
   return { answer, details: Object.fromEntries(rows.map((row) => [row.launchId, details])), nowMs: Date.now() };
@@ -450,6 +450,20 @@ test("a server-read hero is in the first paint, above the tabs, with its tagline
   assert.equal(html.match(/data-has-cover/g)?.length, 2, "every slide reserves its cover");
   const bare = renderToString(withQueryClient(createTestQueryClient(), <BondingScreen />));
   assert.equal(bare.includes("Selected bonding curves"), false, "without the server read the browser reads the hero");
+});
+
+test("a marked featured curve has separate coin and launch transaction links", async () => {
+  const id = `0x${"04".repeat(32)}`;
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const hero = await heroSeed([id], async (coinTypes) => new Set(coinTypes), { [id]: digest });
+  const html = renderToString(withQueryClient(createTestQueryClient(), <BondingScreen hero={hero} />));
+  assert.match(html, /aria-label="Known deployer"/);
+  assert.match(html, new RegExp(`href="https://suiscan.xyz/mainnet/tx/${digest}"`));
+  assert.match(html, /href="\/coin\/0x[0-9a-f]{64}%3A%3Ameme%3A%3AMEME"/);
+  const host = document.createElement("div");
+  host.innerHTML = html;
+  const explorer = host.querySelector('a[aria-label="Post-quantum publishing. View launch transaction"]');
+  assert.equal(explorer?.parentElement?.closest("a, button"), null);
 });
 
 test("a server-read hero is not read again by the browser", async (t) => {

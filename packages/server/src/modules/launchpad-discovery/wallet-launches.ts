@@ -10,7 +10,7 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { sectionFromRead } from "@blast/core/modules/launchpad-contract/section.ts";
 import { PRIVATE_NO_STORE } from "@blast/server/modules/read-routing/cache-policy.ts";
 import { discoveryRow } from "./row.ts";
-import { verifiedTeamOf } from "./verified.ts";
+import { coinMarksOf } from "./verified.ts";
 import type { WalletLaunchesResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 
 /**
@@ -115,6 +115,6 @@ export async function handleWalletLaunchesRequest(
     },
     (data) => data.rows.length === 0,
   );
-  const body: WalletLaunchesResponse = { section, ...(await verifiedTeamOf(rows)) };
+  const body: WalletLaunchesResponse = { section, ...(await coinMarksOf(rows)) };
   return publicJson(body, { headers: { "Cache-Control": PRIVATE_NO_STORE } });
 }

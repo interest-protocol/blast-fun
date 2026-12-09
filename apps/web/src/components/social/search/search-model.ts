@@ -52,10 +52,10 @@ export function rememberRecent(storage: RecentStorage | null, recents: readonly 
  * as the gate does, or a launched sale's coin from `GET
  * /api/social/trades/coins`. `presaleId` is null for SUI.
  */
-export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean }>;
+export type SearchCoinListing = Readonly<{ key: string; name: string; symbol: string; coinType: string; iconUrl: string | null; presaleId: string | null; launchId?: string; usdPrice: string | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
 /** A listed coin with its price and R3-20's 24-hour move, each null when unknown (the row omits it). */
-export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean }>;
+export type SearchCoin = Readonly<{ coinType?: string; key: string; name: string; symbol: string; iconUrl: string | null; presaleId: string | null; launchId?: string; price: number | null; changePct: number | null; verifiedTeam?: boolean; postQuantum?: string }>;
 
 /** Coins shown with nothing typed, and with a term (the gate's `slice(0, qq ? 5 : 3)`). */
 export const SEARCH_COINS_SUGGESTED = 3;
@@ -85,6 +85,7 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
     usdPrice: coin.usd_price,
     ...(coin.launch_id && { launchId: coin.launch_id }),
     ...(coin.verified_team === true && { verifiedTeam: true }),
+    ...(coin.post_quantum && { postQuantum: coin.post_quantum }),
   }));
   return [...sui, ...sales].slice(0, term ? SEARCH_COINS_LIMIT : SEARCH_COINS_SUGGESTED);
 }
@@ -119,6 +120,7 @@ export function pricedCoins(coins: readonly SearchCoinListing[], prices: readonl
       changePct: bpsToPct(read?.change_24h_bps ?? null),
       ...(coin.launchId && { launchId: coin.launchId }),
       ...(coin.verifiedTeam && { verifiedTeam: true }),
+      ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     };
   });
 }

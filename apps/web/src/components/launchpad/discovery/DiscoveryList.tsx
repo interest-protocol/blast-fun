@@ -2,7 +2,7 @@
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/Icons.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
 
@@ -20,21 +20,15 @@ function DiscoveryRowLink({
   selected,
   onChoose,
 }: Readonly<{ view: DiscoveryViewName; row: DiscoveryRow; selected: boolean; onChoose?: (launchId: string) => void }>) {
-  return (
-    <li>
-      <Link
-        className={styles.row}
-        href={coinPagePath(row.coinType)}
-        data-launch-id={row.launchId}
-        aria-current={selected ? "page" : undefined}
-        onClick={() => onChoose?.(row.launchId)}
-      >
+  const href = coinPagePath(row.coinType);
+  const choose = () => onChoose?.(row.launchId);
+  const content = <>
         <span className={styles.icon}>
           <MetadataIcon src={row.iconUrl} identity={row.coinType} size={32} />
         </span>
         <span className={styles.symbol} data-missing={row.symbol === null || undefined}>
-          {row.verifiedTeam
-            ? <span className="coinNamed sm"><span className="nm">{row.symbol ?? "No ticker"}</span><CoinVerifiedMark size="sm" /></span>
+          {(row.verifiedTeam || row.postQuantum)
+            ? <span className="coinNamed sm"><span className="nm">{row.symbol ?? "No ticker"}</span><CoinIdentityMarks size="sm" verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span>
             : row.symbol ?? "No ticker"}
         </span>
         <span className={styles.name} data-missing={row.name === null || undefined}>
@@ -50,9 +44,15 @@ function DiscoveryRowLink({
             : view === "graduated" && row.graduatedAtMs !== null ? <>Graduated <DateStamp at={row.graduatedAtMs} plain /></>
               : orderFact(view, row)}
         </span>
-      </Link>
-    </li>
-  );
+    </>;
+  const current = selected ? "page" : undefined;
+  return <li>{row.postQuantum
+    ? <div className={`${styles.row} coinActionSurface`} data-launch-id={row.launchId} aria-current={current}>
+        {content}
+        <Link aria-label={`Open ${row.symbol ?? row.name ?? "coin"}`} className="coinPrimaryAction" href={href} onClick={choose} />
+      </div>
+    : <Link className={styles.row} data-launch-id={row.launchId} aria-current={current} href={href} onClick={choose}>{content}</Link>}
+  </li>;
 }
 
 /** The next useful actions when a view lists nothing. */

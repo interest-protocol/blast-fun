@@ -1,3 +1,5 @@
+import { trafficRateLimiter } from "@blast/core/modules/web-security/traffic-rate-limits.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
 import { evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
 import { getLaunch, LAUNCHPAD_PAUSE_BITS } from "@interest-protocol/blast-sdk/launchpad";
@@ -28,6 +30,7 @@ import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-tem
 import { createSocialLaunchRoutes, type SocialLaunchRoutes } from "@blast/server/modules/social/launch/route.ts";
 import { launchDeployment, readLaunchRules } from "@blast/server/modules/social/launch/rules.ts";
 import type { LaunchStepPlan } from "@blast/server/modules/social/launch/store.ts";
+import { createPostQuantumPublisher, readWorkerHandoff, readWorkerPublication } from "./post-quantum.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 
 const RULES_TTL_MS = 60_000;
@@ -59,6 +62,12 @@ export function launchRules(): Promise<LaunchRules> {
   return cache.pending;
 }
 
+const postQuantumPublisher = () => processSingleton("social.launch.post-quantum", () => {
+  const config = runtimeConfig().launchPostQuantum;
+  const client = config && createNode();
+  return { worker: client && config ? createPostQuantumPublisher(client, config.signer, config.terms) : null };
+}).worker;
+
 /** What `/launch` renders with before a draft loads: the rules, or why launching is off. */
 export async function launchPageContext(): Promise<LaunchPageContext> {
   if (!launchDeployment() || !createNode()) return { rules: null, publish: { available: false, reasons: ["launchpad_not_deployed"] } };
@@ -66,9 +75,11 @@ export async function launchPageContext(): Promise<LaunchPageContext> {
     const rules = await launchRules();
     if (rules.quotes.length === 0) return { rules, publish: { available: false, reasons: ["quote_not_admitted"] } };
     const config = runtimeConfig();
+    const terms = postQuantumPublisher()?.terms;
     return {
       rules,
       creator_x_available: Boolean(config.launchCreatorXSocialDataKey && config.creatorClaimSigner),
+      ...(terms ? { post_quantum: terms } : {}),
       publish: { available: true, reasons: [] },
     };
   } catch {
@@ -102,9 +113,15 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
     const accounts = socialAccounts();
     const config = runtimeConfig();
     const database = () => autocommitReader(primaryPool(), "social", { label: "social.launch" });
+    const limiter = trafficRateLimiter();
     return createSocialLaunchRoutes({
       kit: sharedSocialRouteKit(),
       rules: launchRules,
+      postQuantumPublisher: postQuantumPublisher(),
+      async reservePostQuantumPublish() {
+        const decision = await limiter.consume("social_post_quantum_publish_global", {});
+        if (!decision.allowed) throw new SocialRouteError("rate_limited", { retryAfterSeconds: decision.retryAfterSeconds });
+      },
       deployment: launchDeployment,
       async canPublish(deployment, venue) {
         const client = createNode();
@@ -183,7 +200,16 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         const saved = publication.steps.publish_coin;
         if (!saved) throw new LaunchStepError("launch_publication_missing");
         const result = await withNamedSuiErrors(client.core.getTransaction({ digest: saved.digest, include: { effects: true, objectTypes: true } }));
-        return publicationCoinOf({ result, saved, deployment: launchDeployment(), creator: publication.creator });
+        const deployment = launchDeployment();
+        const worker = publication.postQuantum;
+        if (!worker) return publicationCoinOf({ result, saved, deployment, creator: publication.creator });
+        if (!deployment || !worker.handoff || result.$kind !== "Transaction") throw new LaunchStepError("launch_ticket_not_delivered");
+        const delivered = await withNamedSuiErrors(client.core.getTransaction({
+          digest: worker.handoff.digest, include: { effects: true, objectTypes: true },
+        }));
+        if (delivered.$kind !== "Transaction") throw new LaunchStepError("launch_ticket_not_delivered");
+        const coin = readWorkerPublication({ deployment, fingerprint: saved.plan.deployment_fingerprint, terms: worker, published: result.Transaction });
+        return readWorkerHandoff(coin, delivered.Transaction, publication.creator).coin;
       },
       findBlockedTerm,
       async sponsorCreation({ transaction, ...request }) {

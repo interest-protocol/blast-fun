@@ -25,6 +25,9 @@ import {
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
+  LAUNCH_POST_QUANTUM_CAPABILITY,
+  launchPostQuantumDeliverySchema,
+  launchPostQuantumTermsSchema,
   launchCreationStampSchema,
   launchGasReserve,
   LAUNCH_DRAFT_BODY_LIMIT_BYTES,
@@ -43,6 +46,7 @@ import {
   type LaunchFunding,
   type LaunchDraftList,
   type LaunchDraftResponse,
+  type LaunchPostQuantumTerms,
   type LaunchPublishCoin,
   type LaunchPublishPlan,
   type LaunchPublishStep,
@@ -70,6 +74,7 @@ import {
   reopenLaunchDraft,
   saveLaunchDraft,
   saveLaunchPublication,
+  saveWorkerHandoff,
   type LaunchCreatorX,
   type LaunchPublication,
   type LaunchStepPlan,
@@ -84,6 +89,7 @@ import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/soc
 import { draftLogoFolder, launchDraftCoverFolder, retireRefusedLaunchMedia, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "./media.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { HANDOFF_GAS_BUDGET, readWorkerHandoff, readWorkerPublication, workerHandoffTransaction, type PostQuantumPublisher } from "./post-quantum.ts";
 
 export type SocialLaunchRoutesDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -122,6 +128,8 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   ownedBalance?: (owner: string, coinType: string, signal: AbortSignal) => Promise<bigint | null>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<LaunchPublishStep["sponsorship"]>>;
+  postQuantumPublisher?: PostQuantumPublisher | null;
+  reservePostQuantumPublish?: () => Promise<void>;
   database?: () => ReadableDatabase;
 }>;
 
@@ -252,6 +260,23 @@ function launchOwnNeeds(draft: LaunchDraft, rules: LaunchRules): readonly Readon
   if (firstBuy === 0n) return [gas];
   // The same coin, so the first buy is checked on top of the fee, not instead.
   return [gas, { coinType: quote, amount: quote === sui ? fee + firstBuy : firstBuy, code: "insufficient_first_buy" }];
+}
+
+function publishRequestOf(body: Readonly<Record<string, unknown>>) {
+  const step = socialInput(z.enum([...LAUNCH_PUBLISH_STEPS, "post_quantum"]), body.step);
+  const fee = socialInput(z.enum(["wallet", "sponsored"]).optional(), body.fee) ?? "wallet";
+  if (step === "post_quantum") {
+    if (body.coin !== undefined || fee !== "wallet") throw new SocialRouteError("invalid_request");
+    return { step, terms: socialInput(launchPostQuantumTermsSchema, body.post_quantum) } as const;
+  }
+  if (body.post_quantum !== undefined) throw new SocialRouteError("invalid_request");
+  // A draft part-published while Blast still paid keeps its original fee mode.
+  return { step, fee } as const;
+}
+
+function withPublishingFee(rules: LaunchRules, terms?: LaunchPostQuantumTerms): LaunchRules {
+  if (!terms) return rules;
+  return { ...rules, creation_fee: String(BigInt(rules.creation_fee) + BigInt(terms.fee_mist)) };
 }
 
 function fundingRefusal(balance: bigint | null, gas: bigint | null, launch: bigint, kind: LaunchFunding["kind"] = "gas"): SocialRouteError {
@@ -385,7 +410,7 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
 function firstStepForReopening(row: LaunchDraftRow) {
   const publication = row.publication;
   const saved = publication?.steps.publish_coin;
-  if (!publication || !saved || row.coinType !== null || row.publishedLaunchId !== null
+  if (!publication || publication.postQuantum || !saved || row.coinType !== null || row.publishedLaunchId !== null
     || publication.steps.register_currency || publication.steps.create_launch) return null;
   return { saved, creator: publication.creator };
 }
@@ -428,6 +453,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       created_at_ms: row.createdAtMs,
       ...(searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1" ? { creation_stamp: row.creationStamp } : {}),
       ...(searchParams.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1" && firstStepForReopening(row) ? { can_request_edit: true } : {}),
+      ...(searchParams.get(LAUNCH_POST_QUANTUM_CAPABILITY) === "1" && row.publication?.postQuantum
+        ? { post_quantum: { worker: row.publication.postQuantum.worker, fee_mist: row.publication.postQuantum.fee_mist } }
+        : {}),
       updated_at_ms: row.updatedAtMs,
       draft,
       logo_url: row.logoUrl,
@@ -550,19 +578,16 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
    * is the launchpad instead: `create_launch` consumes the coin's ticket, so
    * whichever transaction lands first is the only one that can.
    *
-   * A draft with an X fee assignment keeps a plan that is only live, because
-   * recording its launch and its claim both read the creation plan's own
-   * digest: dropping one the sponsor may still submit would leave that creator
-   * unable to claim. One the node reports failed holds no claim either, so it
-   * goes like any other, and only such a draft's unsubmitted plan is left
-   * alone rather than revoked.
+   * A draft with an X fee assignment or post-quantum publication needs the
+   * creation digest for on-chain verification. Keep it until the node proves
+   * the transaction cannot succeed.
    */
   async function creationSpent(context: Context, stored: LaunchDraftRow, creation: LaunchStepPlan): Promise<boolean> {
     const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
-    const status = await dependencies.publicationStatus(creation, stored.publication!.creator, accountKey, stored.creatorX === null);
-    if (status === "failed") return true;
-    if (stored.creatorX !== null) return false;
-    return status === "pending" && stored.publication!.fee === "wallet";
+    const publication = stored.publication!;
+    const needsDigest = stored.creatorX !== null || publication.postQuantum !== undefined;
+    const status = await dependencies.publicationStatus(creation, publication.creator, accountKey, !needsDigest);
+    return status === "failed" || (!needsDigest && status === "pending" && publication.fee === "wallet");
   }
 
   /**
@@ -777,6 +802,100 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return { step: { kind: step, transaction: await Transaction.from(bytes).toJSON(), sponsorship }, digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
   }
 
+  type WorkerPublicationInput = Readonly<{
+    row: LaunchDraftRow;
+    draft: LaunchDraft;
+    current: LaunchRules;
+    deployment: BlastDeployment;
+    creator: string;
+    terms: LaunchPostQuantumTerms;
+  }>;
+
+  async function saveWorkerPublication(context: Context, input: WorkerPublicationInput, worker: Readonly<{
+    publisher: PostQuantumPublisher;
+    template: MemeTemplate;
+    reserve: () => Promise<void>;
+    replaces: string | null;
+  }>): Promise<LaunchStepPlan> {
+    const { row, draft, current, deployment, creator, terms } = input;
+    const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
+    if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
+    await assertAllowedText(draft);
+    await assertLaunchAffordable(context, draft, withPublishingFee(current, terms), creator, "wallet", "create_launch");
+    await context.consumeAccount("social_post_quantum_publish");
+    await worker.reserve();
+    const recipient = await publicationRecipient(context, row, draft, creator);
+    const tx = await launchStepTransaction({
+      step: "publish_coin", deployment, draft, rules: current, logoUrl: row.logoUrl!, creator: terms.worker,
+      creatorRecipient: recipient.selection, template: worker.template, coin: null, sponsored: false,
+    });
+    const executable = await worker.publisher.prepare(tx, context.request.signal);
+    const plan: LaunchPublishPlan = {
+      draft_id: row.draftId, version: row.version, deployment_fingerprint: deploymentFingerprint(deployment),
+      launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
+      core_original_package_id: deployment.packages.core.originalPackageId,
+      steps: [{ kind: "publish_coin", transaction: executable.transaction }],
+    };
+    return context.transaction((social) =>
+      saveLaunchPublication(social, context.account!.account_id, row.draftId, row.version, creator, "wallet", "publish_coin",
+        { digest: executable.digest, plan }, worker.replaces, recipient.creatorX, terms),
+    { label: "social.launch_post_quantum_publish" });
+  }
+
+  async function publishPostQuantum(context: Context, input: WorkerPublicationInput) {
+    const { row, deployment, creator, terms } = input;
+    const publisher = dependencies.postQuantumPublisher;
+    const template = dependencies.template;
+    if (row.publication && (row.publication.creator !== creator || !row.publication.postQuantum)) throw new SocialRouteError("draft_published");
+    const agreed = row.publication?.postQuantum ?? publisher?.terms;
+    if (!agreed || terms.worker !== agreed.worker || terms.fee_mist !== agreed.fee_mist) throw new SocialRouteError("publish_unavailable");
+    const fingerprint = deploymentFingerprint(deployment);
+    if (!publisher || agreed.worker !== publisher.terms.worker) {
+      if (!row.publication?.postQuantum?.handoff) throw new SocialRouteError("publish_unavailable");
+      const coin = await dependencies.publicationCoin(row.publication);
+      return launchPostQuantumDeliverySchema.parse({ launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId, coin });
+    }
+    if (!template || !dependencies.reservePostQuantumPublish) throw new SocialRouteError("publish_unavailable");
+    const signal = context.request.signal;
+    const prior = row.publication?.steps.publish_coin;
+    const priorResult = prior ? await publisher.read(prior.digest, signal) : null;
+    const priorExpired = prior && priorResult === null && await publisher.expiredWithoutExecution({
+      digest: prior.digest, transaction: prior.plan.steps[0].transaction,
+    }, signal);
+    const saved = !prior || priorResult?.$kind === "FailedTransaction" || priorExpired
+      ? await saveWorkerPublication(context, input, { publisher, template, reserve: dependencies.reservePostQuantumPublish, replaces: prior?.digest ?? null })
+      : prior;
+    if (saved.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("publish_unavailable");
+
+    const published = priorResult?.$kind === "Transaction" ? priorResult.Transaction :
+      await publisher.execute({ digest: saved.digest, transaction: saved.plan.steps[0].transaction }, signal);
+    const publication = readWorkerPublication({ deployment, fingerprint, terms, published });
+    return deliverPostQuantum(context, { publisher, publication, creator, digest: saved.digest });
+  }
+
+  async function deliverPostQuantum(context: Context, input: Readonly<{
+    publisher: PostQuantumPublisher;
+    publication: ReturnType<typeof readWorkerPublication>;
+    creator: string;
+    digest: string;
+  }>) {
+    const { publisher, publication, creator, digest } = input;
+    const signal = context.request.signal;
+    const row = await ownedDraft(context);
+    const prior = row.publication?.postQuantum?.handoff;
+    const result = prior ? await publisher.read(prior.digest, signal) : null;
+    if (result?.$kind === "Transaction") return readWorkerHandoff(publication, result.Transaction, creator);
+    const expired = prior && result === null && await publisher.expiredWithoutExecution(prior, signal);
+    const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
+      await (async () => {
+        const proposed = await publisher.prepare(workerHandoffTransaction(publication.coin, creator), signal, HANDOFF_GAS_BUDGET);
+        return context.transaction((social) => saveWorkerHandoff(social, {
+          accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,
+        }), { label: "social.launch_post_quantum_handoff" });
+      })();
+    return readWorkerHandoff(publication, await publisher.execute(handoff, signal), creator);
+  }
+
   return Object.freeze({
     list: Object.freeze({
       GET: kit.route({ ...account, name: SOCIAL_LAUNCH_DRAFTS_ROUTE, bucket: "social_read" }, async (context) => {
@@ -929,8 +1048,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         }
         if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         if (row.coinType === null || row.publication === null) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: 1 } });
-        if (row.creatorX) {
-          const saved = row.publication.steps.create_launch;
+        const saved = row.publication.steps.create_launch;
+        if (row.creatorX || row.publication.postQuantum) {
           const verified = saved && await dependencies.readPublishedLaunch(saved, context.request.signal);
           if (!verified || verified.launchId !== launchId || storedCoinType(verified.memeType) !== row.coinType) {
             throw new SocialRouteError("not_found");
@@ -939,7 +1058,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           await verifyStandardLaunch(row.coinType, row.publication, launchId);
         }
         const accountId = context.account!.account_id;
-        const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId), { label: "social.launch_published" }), { operation: "published" });
+        const outcome = await timed("social.launch", () => context.transaction((social) => recordLaunchPublished(social, accountId, row.draftId, launchId, saved?.digest), { label: "social.launch_published" }), { operation: "published" });
         if (outcome.kind === "not_found") throw new SocialRouteError("not_found");
         if (outcome.kind === "conflict") throw new SocialRouteError("draft_published");
         await cleanMedia(context);
@@ -952,11 +1071,8 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const row = await ownedDraft(context);
         if (row.publishedLaunchId !== null) throw new SocialRouteError("draft_published");
         const body = await readJson(context.request, 4 * 1_024);
-        exactKeys(body, ["version", "step", "creator"], ["coin", "fee"]);
-        const step = socialInput(z.enum(LAUNCH_PUBLISH_STEPS), body.step);
-        // A draft part-published before the creator-pays ruling keeps the fee it
-        // started with, so its remaining steps are not locked out as `draft_published`.
-        const requestedFee = socialInput(z.enum(["wallet", "sponsored"]).optional(), body.fee) ?? "wallet";
+        exactKeys(body, ["version", "step", "creator"], ["coin", "fee", "post_quantum"]);
+        const publish = publishRequestOf(body);
         if (versionOf(body.version) !== row.version) throw new SocialRouteError("draft_conflict", { extra: { draft: await respond(context, row) } });
         const deployment = dependencies.deployment();
         if (!deployment || !dependencies.template) throw new SocialRouteError("publish_unavailable", { extra: { reasons: [deployment ? "template_unavailable" : "launchpad_not_deployed"] } });
@@ -966,6 +1082,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const current = await rules();
         const draft = storedDraftOf(row.body, current);
         await assertDeployable(deployment, draft, current);
+        if (publish.step === "post_quantum") {
+          return context.json(await publishPostQuantum(context, { row, draft, current, deployment, creator, terms: publish.terms }));
+        }
+        const { step, fee: requestedFee } = publish;
+        if (step === "publish_coin" && row.publication?.postQuantum) throw new SocialRouteError("draft_published");
+        const postQuantum = row.publication?.postQuantum;
+        const fundingRules = withPublishingFee(current, postQuantum);
         const fingerprint = deploymentFingerprint(deployment);
         const fee = row.publication?.creator === creator ? row.publication.fee : requestedFee;
         const retained = await savedPlan(context, row, creator, step);
@@ -973,12 +1096,12 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (reusable) return context.json(reusable);
         const issues = launchIssues(draft, { rules: current, logoUrl: row.logoUrl });
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
-        const held = await assertLaunchAffordable(context, draft, current, creator, fee, step);
+        const held = await assertLaunchAffordable(context, draft, fundingRules, creator, fee, step);
         const coin = await verifiedCoin(context, row, step, body.coin);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
         const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
-          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored" });
-        const executable = await executablePlan(context, transaction, step, fee, creator, draft, current, held);
+          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored", postQuantum });
+        const executable = await executablePlan(context, transaction, step, fee, creator, draft, fundingRules, held);
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,

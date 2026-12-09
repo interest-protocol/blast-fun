@@ -6,6 +6,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
 import { CloseIcon, CoinVerifiedMark, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -31,7 +32,7 @@ import { countWords } from "@blast/core/web/format.ts";
 import { useTablePage } from "./use-table-pagination";
 
 function HoldingIdentity({ holding, share = false }: Readonly<{ holding: HomeTraderHolding; share?: boolean }>) {
-  return <Link className={styles.holdingIdentity} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent} data-seed-num>{shareText(holding.share_bps)}</small> : null}</Link>;
+  return <span className={styles.holdingIdentity}><Link className={styles.holdingLink} title={holding.symbol} href={holding.launch_id ? coinPagePath(holding.coin_type ?? holding.launch_id) : presaleHref(holding.presale_id!)}><PresaleMark coinType={holding.coin_type} presaleId={holding.launch_id ?? holding.presale_id!} src={holding.icon_url} size={20} /><span className={styles.holdingSymbol}>{holding.symbol}</span>{holding.verified_team ? <CoinVerifiedMark size="sm" /> : null}{share && holding.share_bps !== null ? <small className={styles.holdingPercent} data-seed-num>{shareText(holding.share_bps)}</small> : null}</Link>{holding.post_quantum ? <CoinPostQuantumLink digest={holding.post_quantum} size="sm" /> : null}</span>;
 }
 
 function Pnl({ value, private: hidden = false, full = false }: Readonly<{ value: string | null; private?: boolean; full?: boolean }>) {

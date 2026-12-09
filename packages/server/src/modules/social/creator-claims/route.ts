@@ -99,7 +99,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     if (!proof || proof.launchId !== launch.objectId || normalizeStructTag(proof.memeType) !== normalizeStructTag(launch.memeType)) {
       throw new SocialRouteError("not_creator_recipient");
     }
-    return { accountId: assignedX.account_id, draftId: assignedX.draft_id };
+    return { accountId: assignedX.account_id, draftId: assignedX.draft_id, digest: assignedX.creation?.digest };
   }
 
   async function admittedSigner(reads: CreatorCapsChain, signal: AbortSignal): Promise<CreatorClaimSigner> {
@@ -173,7 +173,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
       const assignment = account?.assignment;
       if (assignment) {
         const outcome = await context.transaction(
-          (social) => recordLaunchPublished(social, assignment.accountId, assignment.draftId, launch.objectId),
+          (social) => recordLaunchPublished(social, assignment.accountId, assignment.draftId, launch.objectId, assignment.digest),
           { label: "social.launch_published" },
         );
         if (outcome.kind !== "already" && outcome.kind !== "recorded") throw new SocialRouteError("not_creator_recipient");

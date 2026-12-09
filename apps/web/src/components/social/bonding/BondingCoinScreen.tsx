@@ -50,7 +50,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks, CoinLegacyMark, CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
@@ -132,7 +132,7 @@ function CreatorByline({ page }: Readonly<{ page: CoinPage }>) {
 }
 
 /** `compact`: a chart shows, and on a phone the creator and the coin's address move under it. */
-function Identity({ page, view, fallbackLogo, verified, compact }: Readonly<{ page: CoinPage; view: View; fallbackLogo?: string; verified: boolean; compact: boolean }>) {
+function Identity({ page, view, fallbackLogo, verified, postQuantum, compact }: Readonly<{ page: CoinPage; view: View; fallbackLogo?: string; verified: boolean; postQuantum?: string; compact: boolean }>) {
   const { identity, lifecycle } = view;
   return <CoinIdentityHeader
     coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || fallbackLogo || null, round: false }}
@@ -140,7 +140,7 @@ function Identity({ page, view, fallbackLogo, verified, compact }: Readonly<{ pa
     symbol={identity.symbol}
     status={statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
-    mark={<>{verified ? <CoinVerifiedMark /> : null}{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
+    mark={<><CoinIdentityMarks verified={verified} postQuantum={postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
     compact={compact}
     metadataInChart={compact}
   >
@@ -442,7 +442,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
   const origin = useListOrigin(page.launchId);
   return <>
     <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "bonding"} />
-    {!compact && <Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} compact={false} />}
+    {!compact && <Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} postQuantum={details?.postQuantum} compact={false} />}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">Live data is catching up with this launch. Trading follows the latest chain read.</p> : null}
@@ -814,7 +814,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
         {showMarket ? (
           <CoinPriceCurrencyProvider key={page.launchId} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol}>
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
-              identity={<Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} compact />}
+              identity={<Identity page={page} view={view} fallbackLogo={details?.iconUrl} verified={verified} postQuantum={details?.postQuantum} compact />}
               chart={charted ? slot("chart") : null}
               activity={marketOffline ? null : <CoinTradingActivity key={page.launchId} trades={slots.activity} holders={slots.holders} lazyHolders={liveScreen} />}
             />

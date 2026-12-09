@@ -1,0 +1,162 @@
+import { deploymentFingerprint, launchpadDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { readMemePublication } from "@interest-protocol/blast-sdk/launchpad";
+import { TransactionError, type SuiClientTypes } from "@mysten/sui/client";
+import { RpcError, type SuiGrpcClient } from "@mysten/sui/grpc";
+import { MLDSA65Keypair } from "@mysten/sui/keypairs/mldsa65";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+
+import {
+  launchPostQuantumTermsSchema,
+  type LaunchOwnedObject,
+  type LaunchPostQuantumDelivery,
+  type LaunchPostQuantumTerms,
+} from "@blast/core/modules/social/contracts/launch.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+
+export type PublisherTransaction = Readonly<{ transaction: string; digest: string }>;
+
+type EffectsTransaction = SuiClientTypes.Transaction<{ effects: true; objectTypes: true }>;
+const PUBLISH_GAS_BUDGET = 2_000_000_000n;
+export const HANDOFF_GAS_BUDGET = 100_000_000n;
+const effectsFields = { effects: true, objectTypes: true } as const;
+
+export function postQuantumSignerFromEnvironment(environment: Readonly<Record<string, string | undefined>>) {
+  const secret = environment.LAUNCH_POST_QUANTUM_WORKER_KEY?.trim();
+  const fee = environment.LAUNCH_POST_QUANTUM_FEE_MIST?.trim();
+  if (!secret && !fee) return null;
+  try {
+    if (secret) {
+      const signer = MLDSA65Keypair.fromSecretKey(secret);
+      const terms = launchPostQuantumTermsSchema.safeParse({ worker: signer.toSuiAddress(), fee_mist: fee });
+      if (terms.success) return { signer, terms: terms.data };
+    }
+  } catch {
+    // Key parsers can include input in errors. Report only the failure category.
+  }
+  observeMetric("social.source", { source: "launch_post_quantum", outcome: "unavailable", error: "invalid_config" });
+  return null;
+}
+
+export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA65Keypair, terms: LaunchPostQuantumTerms) {
+  const address = signer.toSuiAddress();
+  if (address !== terms.worker) throw new Error("Post-quantum publisher terms do not match its signer.");
+
+  async function read(digest: string, signal: AbortSignal) {
+    try {
+      return await client.core.getTransaction({ digest, include: effectsFields, signal });
+    } catch (error) {
+      if (error instanceof TransactionError && error.reason === "notFound") return null;
+      throw error;
+    }
+  }
+
+  return {
+    terms,
+    read,
+    async expiredWithoutExecution(saved: PublisherTransaction, signal: AbortSignal): Promise<boolean> {
+      const expiration = Transaction.from(saved.transaction).getData().expiration;
+      if (expiration?.$kind !== "ValidDuring") return false;
+      const { minEpoch, maxEpoch } = expiration.ValidDuring;
+      if (minEpoch == null || maxEpoch == null) return false;
+      try {
+        const { response: { epoch, lowestAvailableCheckpoint } } = await client.ledgerService.getServiceInfo({}, { abort: signal });
+        // Allow a full epoch for a load-balanced node to catch up. Require the
+        // full validity window to be retained before trusting a digest miss.
+        if (epoch === undefined || epoch <= BigInt(maxEpoch) + 1n || lowestAvailableCheckpoint === undefined) return false;
+        const { response } = await client.ledgerService.getEpoch({
+          epoch: BigInt(minEpoch), readMask: { paths: ["epoch", "first_checkpoint"] },
+        }, { abort: signal });
+        const first = response.epoch?.firstCheckpoint;
+        return response.epoch?.epoch === BigInt(minEpoch) && first !== undefined &&
+          lowestAvailableCheckpoint <= first && (await read(saved.digest, signal)) === null;
+      } catch (error) {
+        if (error instanceof RpcError && error.code === "NOT_FOUND") return false;
+        throw error;
+      }
+    },
+    async prepare(transaction: Transaction, signal: AbortSignal, budget = PUBLISH_GAS_BUDGET): Promise<PublisherTransaction> {
+      // Pin the empty list so the SDK cannot fall back to shared Coin<SUI> objects.
+      transaction.setSender(address);
+      transaction.setGasOwner(address);
+      transaction.setGasPayment([]);
+      transaction.setGasBudget(budget);
+      signal.throwIfAborted();
+      const bytes = await transaction.build({ client });
+      signal.throwIfAborted();
+      return { transaction: await Transaction.from(bytes).toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
+    },
+    async execute(saved: PublisherTransaction, signal: AbortSignal): Promise<EffectsTransaction> {
+      const confirmed = await read(saved.digest, signal);
+      const transaction = Transaction.from(saved.transaction);
+      const gas = transaction.getData().gasData;
+      const budget = gas.budget;
+      if (transaction.getData().sender !== address || gas.owner !== address || gas.payment?.length !== 0 || !budget) {
+        throw new SocialRouteError("publish_unavailable");
+      }
+      const bytes = await transaction.build();
+      if (TransactionDataBuilder.getDigestFromBytes(bytes) !== saved.digest) throw new SocialRouteError("publish_unavailable");
+      const result = confirmed ?? await (async () => {
+        const { balance } = await client.core.getBalance({ owner: address, coinType: SUI_COIN_TYPE, signal });
+        if (BigInt(balance.addressBalance) < BigInt(budget)) throw new SocialRouteError("publish_unavailable");
+        const { signature } = await signer.signTransaction(bytes);
+        return client.core.executeTransaction({ transaction: bytes, signatures: [signature], include: effectsFields, signal });
+      })();
+      if (result.$kind !== "Transaction" || result.Transaction.digest !== saved.digest) {
+        throw new SocialRouteError("publish_unavailable");
+      }
+      return result.Transaction;
+    },
+  };
+}
+
+export type PostQuantumPublisher = ReturnType<typeof createPostQuantumPublisher>;
+
+type Publication = Readonly<{
+  deployment: BlastDeployment;
+  fingerprint?: string;
+  terms: LaunchPostQuantumTerms;
+  published: EffectsTransaction;
+}>;
+
+export function readWorkerPublication(input: Publication): LaunchPostQuantumDelivery {
+  if (deploymentFingerprint(input.deployment) !== input.fingerprint) throw new SocialRouteError("publish_unavailable");
+  const launchpad = launchpadDeployment(input.deployment);
+  const coin = readMemePublication(input.published, launchpad);
+  if (coin.ticket.owner !== input.terms.worker) throw new SocialRouteError("publish_unavailable");
+  const ref = (object: { objectId: string; version: string | number; digest: string }) => ({
+    object_id: object.objectId, version: String(object.version), digest: object.digest,
+  });
+  return {
+    launchpad_original_package_id: launchpad.originalPackageId,
+    coin: {
+      coin_type: coin.memeType,
+      ticket: ref(coin.ticket),
+      sealed_treasury_cap: ref(coin.sealedTreasuryCap),
+      currency: ref(coin.pendingCurrency),
+    },
+  };
+}
+
+export function workerHandoffTransaction(coin: LaunchPostQuantumDelivery["coin"], recipient: string): Transaction {
+  const tx = new Transaction();
+  const owned = ({ object_id, version, digest }: LaunchOwnedObject) => tx.objectRef({ objectId: object_id, version, digest });
+  tx.transferObjects([owned(coin.ticket), owned(coin.sealed_treasury_cap)], recipient);
+  return tx;
+}
+
+export function readWorkerHandoff(publication: LaunchPostQuantumDelivery, delivered: EffectsTransaction, recipient: string): LaunchPostQuantumDelivery {
+  const effects = delivered.effects;
+  function received(object: LaunchOwnedObject): LaunchOwnedObject {
+    const change = effects.changedObjects.find((entry) => entry.objectId === object.object_id);
+    if (!change || change.inputVersion !== object.version || change.inputDigest !== object.digest ||
+      change.outputOwner?.$kind !== "AddressOwner" || change.outputOwner.AddressOwner !== recipient ||
+      change.outputState !== "ObjectWrite" || !change.outputVersion || !change.outputDigest) {
+      throw new SocialRouteError("publish_unavailable");
+    }
+    return { object_id: object.object_id, version: change.outputVersion, digest: change.outputDigest };
+  }
+
+  return { ...publication, coin: { ...publication.coin, ticket: received(publication.coin.ticket), sealed_treasury_cap: received(publication.coin.sealed_treasury_cap) } };
+}

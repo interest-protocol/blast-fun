@@ -851,3 +851,11 @@
 @container blast-header (max-width:64rem) { .pendingSearch { flex:none; width:2.25rem; min-width:0; } }
 @container workspace-frame (max-width:1099px) { .frame .headerToolbar > .toolbar[data-pending-toolbar],.frame .headerToolbar > .pendingSettings { display:none; } }
 @media (max-width:1099px) { .layout[data-presentation="focus"] > .dataEdge:has(> .pendingEdge) { display:none; } }
+
+.railCoinShortcut { display: grid; position: relative; }
+.railCoinShortcut > :global(.coinPostQuantumLink) {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  background: var(--card);
+}

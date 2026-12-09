@@ -17,7 +17,7 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type Keyboa
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName } from "@blast/core/web/format.ts";
-import { CloseIcon, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, CoinIdentityMarks, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { Sheet } from "#web/components/blast-ui/Sheet.tsx";
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
@@ -141,7 +141,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          {verifiedCommunity || coin.verifiedTeam ? <CoinVerifiedMark community={verifiedCommunity} /> : null}
+          <CoinIdentityMarks verified={coin.verifiedTeam} community={verifiedCommunity} postQuantum={coin.postQuantum} />
         </b>
         <span>{coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`}</span>
       </span>
@@ -288,15 +288,24 @@ export function SearchSheet() {
     }
     if (row.kind === "coin") {
       const href = row.href;
+      const navigate = (event: { preventDefault(): void }) => {
+        if (href === null) return;
+        event.preventDefault();
+        openCoinPage(href);
+      };
+      if (href && row.coin.postQuantum) {
+        const { className, onMouseMove, ...option } = common;
+        return <div className={`${className} coinActionSurface`} key={row.key} onMouseMove={onMouseMove}>
+          <CoinRowBody coin={row.coin} />
+          <Link {...option} aria-label={row.coin.name} className="coinPrimaryAction" href={href} onNavigate={navigate} />
+        </div>;
+      }
       return href === null ? (
         <div aria-disabled="true" aria-selected={false} className={styles.item} key={row.key} role="option">
           <CoinRowBody coin={row.coin} />
         </div>
       ) : (
-        <Link key={row.key} {...common} href={href} onNavigate={(event) => {
-          event.preventDefault();
-          openCoinPage(href);
-        }}>
+        <Link key={row.key} {...common} href={href} onNavigate={navigate}>
           <CoinRowBody coin={row.coin} />
         </Link>
       );

@@ -24,7 +24,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { terminalUsd } from "./panels/coin-facts";
 import { walletAmount } from "../../portfolio/portfolio-model";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/Icons.tsx";
 import { useWorkspace } from "./workspace-context";
 import { PanelAddButton, RefreshButton } from "./CoinsRows";
 import { LoadFailed, RefreshFailed } from "./DataStates";
@@ -179,7 +179,7 @@ function PortfolioCoinFigures({ coin, canonical, quickTrade, pnl, pnlLoading }: 
   return <>
     <span className={styles.tile}><CoinMark coin={{ key: coinType, coinType, symbol: coin.symbol, iconUrl: coin.icon_url ?? null, round: true }} size={28} /></span>
     <span className={`${styles.text} ${portfolioStyles.holdingText}`}>
-      <span className={styles.t1}><InspectValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={`ticker ${portfolioStyles.holdingTicker}`}>{coin.symbol}</strong></InspectValue>{coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}</span>
+      <span className={styles.t1}><InspectValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={`ticker ${portfolioStyles.holdingTicker}`}>{coin.symbol}</strong></InspectValue><CoinIdentityMarks size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} /></span>
       <span className={`${styles.t2} ${portfolioStyles.balance}`}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${coin.symbol} balance`} value={amount}>{(coin.decimals == null ? null : compactFigure(coin.balance, coin.decimals)) ?? walletAmount(coin.balance, coin.decimals)}</InspectValue>}</span>
     </span>
     <span className={`${styles.figs} ${portfolioStyles.holdingFigures}`}>

@@ -1,6 +1,7 @@
 /** A canonical Sui object id or address: `0x` and 64 lowercase hex digits. */
 export const SUI_OBJECT_ID_SOURCE = "0x[0-9a-f]{64}";
 export const SUI_OBJECT_ID_PATTERN = new RegExp(`^${SUI_OBJECT_ID_SOURCE}$`);
+export const SUI_TRANSACTION_DIGEST_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export const SUI_ADDRESS_INPUT_PATTERN = /^0x[0-9a-fA-F]{1,64}$/;
 
 const COIN_TYPE_SOURCE = `${SUI_OBJECT_ID_SOURCE}::[A-Za-z_][A-Za-z0-9_]{0,127}::[A-Za-z_][A-Za-z0-9_]{0,127}`;

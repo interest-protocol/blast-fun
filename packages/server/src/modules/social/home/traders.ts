@@ -92,7 +92,7 @@ export function traderHoldingsOf(wallet: WalletHoldings, pnl: SocialPnl, nowMs: 
   const pnlByCoin = new Map(pnl.assets.map((asset) => [asset.coin_type, asset.unrealized_usd]));
   return holdings.map((holding) => {
     const value = walletHoldingValue(holding, nowMs);
-    return { coin_type: holding.coin_type, presale_id: holding.presale_id, ...(holding.launch_id ? { launch_id: holding.launch_id } : {}), symbol: holding.symbol, icon_url: holding.icon_url, ...(holding.verified_team === true ? { verified_team: true } : {}), decimals: holding.decimals!,
+    return { coin_type: holding.coin_type, presale_id: holding.presale_id, ...(holding.launch_id ? { launch_id: holding.launch_id } : {}), symbol: holding.symbol, icon_url: holding.icon_url, ...(holding.verified_team === true ? { verified_team: true } : {}), ...(holding.post_quantum ? { post_quantum: holding.post_quantum } : {}), decimals: holding.decimals!,
       balance: holding.balance, value_usd: value,
       share_bps: value !== null && total !== null && centsOf(total) > 0n ? Number(centsOf(value) * 10_000n / centsOf(total)) : null,
       pnl_usd: pnlByCoin.get(holding.coin_type) ?? null };

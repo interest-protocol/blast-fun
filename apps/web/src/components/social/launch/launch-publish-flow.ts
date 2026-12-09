@@ -7,12 +7,12 @@ import { match } from "ts-pattern";
 import { z } from "zod";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
-import { recordLaunchPublished, requestLaunchStep, type LaunchApiOptions } from "./launch-client.ts";
+import { recordLaunchPublished, requestLaunchStep, requestPostQuantumPublication, type LaunchApiOptions } from "./launch-client.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { launchSignLabel } from "./launch-publish-labels.ts";
 import { signLabelText } from "../create/create-review-model.ts";
@@ -45,6 +45,7 @@ export type LaunchPublishInput = Readonly<{
   creator: string;
   fee: PublishSigner["fee"];
   launchSuiMist?: bigint;
+  postQuantum?: LaunchPostQuantumTerms;
   sign: PublishSigner["sign"];
   /** The step now running, for the progress sheet. */
   progress(step: LaunchPublishStepKind): void;
@@ -62,37 +63,32 @@ export const launchProgressKey = (draftId: string, creator: string) => `blast:la
  */
 export async function publishLaunch(input: LaunchPublishInput): Promise<string> {
   const checkpoint = loadProgress(input);
-  const publication = await confirmStep(input, checkpoint, "publish_coin", null);
-  const saved = checkpoint.transactions.publish_coin!;
-  const launchpad = saved.package;
-  if (!saved.corePackage) throw new PublicError("This coin belongs to an earlier Blast deployment. Keep the draft and contact support.");
-  const coin = readMemePublication(publication, { originalPackageId: launchpad, core: { originalPackageId: saved.corePackage } });
-  if (coin.ticket.owner !== input.creator) throw new PublicError("This publication did not deliver the launch ticket to your wallet.");
+  const { coin, launchpad } = input.postQuantum
+    ? await publishWithWorker(input, input.postQuantum)
+    : await publishFromWallet(input, checkpoint);
 
   input.api.signal?.throwIfAborted();
   input.progress("register_currency");
-  let currency = await findPublishedCurrency(input, coin.memeType, checkpoint.transactions.register_currency);
+  let currency = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
   if (!currency) {
     try {
       const registration = await confirmStep(input, checkpoint, "register_currency", {
-        coin_type: coin.memeType,
-        currency: { object_id: coin.pendingCurrency.objectId, version: coin.pendingCurrency.version, digest: coin.pendingCurrency.digest },
+        coin_type: coin.coin_type,
+        currency: coin.currency,
       });
-      const shared = readCurrencyRegistration(registration, coin.memeType);
+      const shared = readCurrencyRegistration(registration, coin.coin_type);
       currency = { objectId: shared.objectId, initialSharedVersion: String(shared.initialSharedVersion) };
     } catch (error) {
       input.api.signal?.throwIfAborted();
       // Registration is permissionless; Blast's worker may have shared the currency first.
-      currency = await findPublishedCurrency(input, coin.memeType, checkpoint.transactions.register_currency);
+      currency = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
       if (!currency) throw error;
     }
   }
 
   if (!currency) throw new PublicError("The coin registration could not be confirmed. Retry to resume.");
   const created = await confirmStep(input, checkpoint, "create_launch", {
-    coin_type: coin.memeType,
-    sealed_treasury_cap: { object_id: coin.sealedTreasuryCap.objectId, version: coin.sealedTreasuryCap.version, digest: coin.sealedTreasuryCap.digest },
-    ticket: { object_id: coin.ticket.objectId, version: coin.ticket.version, digest: coin.ticket.digest },
+    ...coin,
     currency: { object_id: currency.objectId, initial_shared_version: String(currency.initialSharedVersion) },
   });
   const launchId = readLaunchCreation(created, launchpad).launch.objectId;
@@ -108,6 +104,34 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
     // The launch is recorded; storage cleanup cannot undo it.
   }
   return launchId;
+}
+
+async function publishFromWallet(input: LaunchPublishInput, checkpoint: Checkpoint) {
+  const publication = await confirmStep(input, checkpoint, "publish_coin", null);
+  const saved = checkpoint.transactions.publish_coin!;
+  const launchpad = saved.package;
+  if (!saved.corePackage) throw new PublicError("This coin belongs to an earlier Blast deployment. Keep the draft and contact support.");
+  const coin = readMemePublication(publication, { originalPackageId: launchpad, core: { originalPackageId: saved.corePackage } });
+  if (coin.ticket.owner !== input.creator) throw new PublicError("This publication did not deliver the launch ticket to your wallet.");
+  const ref = ({ objectId, version, digest }: { objectId: string; version: string; digest: string }) =>
+    ({ object_id: objectId, version, digest });
+  return {
+    launchpad,
+    coin: { coin_type: coin.memeType, currency: ref(coin.pendingCurrency), ticket: ref(coin.ticket), sealed_treasury_cap: ref(coin.sealedTreasuryCap) },
+  };
+}
+
+async function publishWithWorker(input: LaunchPublishInput, terms: LaunchPostQuantumTerms) {
+  input.api.signal?.throwIfAborted();
+  input.progress("publish_coin");
+  const response = await requestPostQuantumPublication(input.api, input.draftId, input.version, input.creator, terms);
+  if (response.status === "refused" && response.code === "insufficient_gas") {
+    const funding = launchFundingSchema.safeParse(response.error.funding);
+    if (funding.success) throw new LaunchFundingError(input.creator, funding.data);
+  }
+  if (response.status === "refused") throw new PublicError(refusalMessage(response.code, response.error), response);
+  if (response.status !== "ok") throw new PublicError("Blast couldn’t confirm delivery to your wallet. Try again.", response);
+  return { launchpad: response.body.launchpad_original_package_id, coin: response.body.coin };
 }
 
 async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<ConfirmedTransaction> {

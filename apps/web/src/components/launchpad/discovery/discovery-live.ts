@@ -34,10 +34,15 @@ export function useLiveDiscovery(enabled: boolean) {
 export function liveDiscoveryPage(streamed: DiscoveryResponse | undefined, cached: DiscoveryResponse | undefined) {
   if (!streamed || streamed.section.state === "unavailable" || (streamed.section.provenance?.checkpoint ?? -1) < (cached?.section.provenance?.checkpoint ?? -1)) return cached;
   if (streamed.section.state !== "available" || (cached?.section.state !== "available" && cached?.section.state !== "stale")) return streamed;
+  const postQuantum = new Map(cached.section.data.rows.map((row) => [row.launchId, row.postQuantum]));
   const verified = new Set(cached.section.data.rows.filter((row) => row.verifiedTeam).map((row) => row.launchId));
   if (!verified.size) return streamed;
   return { ...streamed, section: { ...streamed.section, data: {
     ...streamed.section.data,
-    rows: streamed.section.data.rows.map((row) => verified.has(row.launchId) ? { ...row, verifiedTeam: true as const } : row),
+    rows: streamed.section.data.rows.map((row) => ({
+      ...row,
+      ...(verified.has(row.launchId) ? { verifiedTeam: true as const } : {}),
+      ...(postQuantum.get(row.launchId) ? { postQuantum: postQuantum.get(row.launchId) } : {}),
+    })),
   } } };
 }

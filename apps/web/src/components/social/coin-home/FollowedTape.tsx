@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { CoinVerifiedMark, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { HomeTapeEvent, HomeV1Window } from "@blast/core/web/contracts/home.ts";
@@ -54,7 +54,7 @@ function TapeItem({ event, nowMs }: Readonly<{ event: HomeTapeEvent; nowMs: numb
         {actor.type === "account" ? <Link className={styles.tapeName} href={actor.path}>{firstName(actor)}</Link> : null}
         {actor.type === "account" && actor.verified ? <VerifiedBadge className="verified" /> : null}
         {` ${parts.before} `}
-        <span className="coinNamed sm"><Link className={styles.tapeCoin} href={event.coin.presale_id === null ? coinPagePath(event.coin.coin_type) : presaleHref(event.coin.presale_id)}>{event.coin.symbol}</Link>{event.coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}</span>
+        <span className="coinNamed sm"><Link className={styles.tapeCoin} href={event.coin.presale_id === null ? coinPagePath(event.coin.coin_type) : presaleHref(event.coin.presale_id)}>{event.coin.symbol}</Link><CoinIdentityMarks size="sm" verified={event.coin.verified_team} postQuantum={event.coin.post_quantum} /></span>
         {parts.after ? ` ${parts.after}` : null}
       </span>
       <span className={styles.tapeWhen}>{bxAgo(event.occurred_at_ms, nowMs)}</span>

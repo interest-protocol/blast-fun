@@ -195,6 +195,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_launch_drafts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   // 0180: a published launch's four public link fields, read by the replica role and nobody else.
   social_launch_draft_links: ["blast_replica:SELECT"],
+  social_post_quantum_launches: ["blast_replica:SELECT", "blast_web:SELECT"],
   social_launch_retired_media: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).

@@ -1,0 +1,2 @@
+DROP VIEW social_post_quantum_launches;
+DROP INDEX social_launch_drafts_post_quantum_coin_idx;

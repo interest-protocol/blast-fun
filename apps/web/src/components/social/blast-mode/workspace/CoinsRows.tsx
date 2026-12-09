@@ -9,7 +9,7 @@ import { Fragment, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNod
 import { NOT_OPEN_YET, opensAt, timeUntil, utc, ago } from "@blast/core/web/format.ts";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/Icons.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -262,7 +262,7 @@ function CoinRow({
         <span className={styles.text}>
           <span className={styles.t1}>
             <strong>{coin.symbol}</strong>
-            {coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}
+            <CoinIdentityMarks size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
             {stale && <span aria-hidden="true" className={styles.staleMark}>·</span>}
           </span>
           <RowPeople coin={coin} followed={followed} nowMs={nowMs} shared={shared} />

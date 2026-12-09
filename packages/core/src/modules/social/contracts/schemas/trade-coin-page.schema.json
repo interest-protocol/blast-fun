@@ -76,6 +76,10 @@
             "type": "string",
             "pattern": "^0x[0-9a-f]{64}$",
             "description": "Original Blast launch ID, when requested."
+          },
+          "post_quantum": {
+            "type": "string",
+            "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
           }
         },
         "required": [
