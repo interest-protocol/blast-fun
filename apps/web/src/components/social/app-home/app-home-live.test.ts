@@ -484,4 +484,7 @@ test("a coin's own frame hands its rolling windows their buckets, so the tab rol
   const minute = live.windows["1m"]!;
   assert.deepEqual([minute.volumeUsd, minute.buckets, minute.rolled], ["7.00", [[NOW + 9_999, "3.00"], [NOW + 49_999, "4.00"]], true]);
   assert.equal(minute.untilMs, NOW + 49_999);
+  // A newer block with only the price change keeps the roll, so a read's expired trades cannot come back.
+  const changed = mergeStat(live, frame(2, { windows: { "1m": { change_bps: "25" } } } as Partial<CoinStatsFrame>)).windows["1m"]!;
+  assert.deepEqual(changed, { ...minute, changeBps: 25 });
 });

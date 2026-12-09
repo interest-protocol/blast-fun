@@ -188,7 +188,8 @@ const isRolling = (window: HomeTrendingWindow): window is (typeof HOME_ROLLING_W
 
 /**
  * Each window the frame carries. A rolling window takes the frame's buckets: its volume is their exact roll at the
- * frame's time, and the tab rolls it on (`windowFlow`). One whose trades the frame does not say keeps its total.
+ * frame's time, and the tab rolls it on (`windowFlow`). One whose trades the frame does not say keeps its total,
+ * and a block with only the price change keeps the volume it had, roll and all.
  */
 function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame, stat: HomeLaneStat, buckets: HomeLaneBuckets): LiveStat["windows"] {
   const windows: Partial<Record<HomeTrendingWindow, LiveWindow>> = { ...current };
@@ -197,6 +198,12 @@ function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinS
     if (!flow) continue;
     const held = isRolling(window) ? buckets.w[window] : undefined;
     const untilMs = isRolling(window) ? stat.wu?.[window] : undefined;
+    const before = windows[window];
+    // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
+    if (before && !held && flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null) {
+      windows[window] = { ...before, changeBps: bpsOrNull(flow.change_bps) };
+      continue;
+    }
     windows[window] = held
       ? { volumeUsd: stat.w[window]?.[0] ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms, buckets: held, rolled: true, ...(untilMs !== undefined && { untilMs }) }
       : { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
