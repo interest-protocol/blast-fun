@@ -2,16 +2,9 @@ import type { TransactionContext } from "@blast/core/modules/database/transactio
 import { SOCIAL_LINKED_WALLET_KINDS, type SocialWalletUnlinked } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
+import { PRIVY_SIGN_IN, WALLETS_BY_ACCOUNT } from "../accounts/repository.ts";
 import type { SocialCaller } from "../route-kit/route.ts";
 import { lockActiveWalletAccount } from "./store.ts";
-
-/** Whether the account can still sign in with Privy: its own DID, or its Mission Control profile's Privy identity. */
-const PRIVY_SIGN_IN = `
-  SELECT a.privy_did IS NOT NULL
-    OR EXISTS (SELECT 1 FROM mission_control_account_identities i WHERE i.profile_id = a.profile_id AND i.provider = 'privy') AS privy
-  FROM social_accounts a
-  WHERE a.account_id = $1`;
 
 /** Any wallet the trader linked (Slush or an outside wallet) can be unlinked; the Blast wallet cannot. */
 export async function unlinkLinkedWallet(

@@ -16,7 +16,7 @@ import { syntheticSlushSigner } from "../../../../../core/test/fixtures/modules/
 import { WalletChallengeService } from "@blast/server/modules/mission-control/wallet-challenges/index.ts";
 import { createSocialMeRoute } from "@blast/server/modules/social/accounts/me-route.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
-import type { SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
+import { SOCIAL_ME_SIGN_IN_FIELD_HEADER, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { SOCIAL_WALLET_SESSION_COOKIE } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
 import { createWalletSessionToken, liveWalletSession, walletSessionTokenHash } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
@@ -241,6 +241,9 @@ test("the last Slush wallet requires confirmation, retains a deleted account, an
       unlinkRequest({ account_id: accountId, address, confirm_account_deletion: confirm }, headers),
       testClient(),
     );
+    // Me tells the wallet session there is no X or Google sign-in, so Settings warns before the account closes.
+    const read = await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, { headers: { ...headers, origin: ORIGIN, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" } }), testClient()), 200, "me-response");
+    assert.equal(read.account?.x_or_google_sign_in, false);
     await refusal(await unlink(false), 409, "wallet_unlink_changed");
     assert.equal((await liveWalletSession(web, walletToken, new Date()))?.sessionId, sessionId);
     assert.deepEqual(await json(await unlink(true), 200, "wallet-unlink-response"), { account_deleted: true, signed_out: true });
@@ -497,7 +500,7 @@ function sessionToken(response: Response): string {
 }
 
 test("a Privy caller opens a linked wallet with no signature; the session resolves to the same account and ends on unlink", { skip }, () =>
-  withDatabase(async ({ admin, web, routes }) => {
+  withDatabase(async ({ admin, web, routes, me }) => {
     const slush = wallet("5a1");
     const backup = wallet("5a2");
     await admin.query(
@@ -514,6 +517,11 @@ test("a Privy caller opens a linked wallet with no signature; the session resolv
     assert.equal(live?.address, slush);
     const accounts = new PostgresSocialAccounts(() => web);
     assert.equal((await accounts.resolveWallet(slush, live!.sessionId))?.account_id, KAI.id);
+    // The wallet session sees the account's X sign-in, so Settings never offers to close it.
+    const walletMe = await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, {
+      headers: { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}`, origin: ORIGIN, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" },
+    }), testClient()), 200, "me-response");
+    assert.equal(walletMe.account?.x_or_google_sign_in, true);
 
     // Unlinking the wallet ends the session it opened.
     const unlinked = await routes.unlink.DELETE(unlinkRequest({ account_id: KAI.id, address: slush, confirm_account_deletion: false }, bearer), testClient());
@@ -556,6 +564,8 @@ test("an X account unlinking its only listed wallet keeps the account and its X 
     await admin.query("UPDATE social_accounts SET sui_address = $2 WHERE account_id = $1", [KAI.id, slush]);
     const bearer = { authorization: `Bearer ${token(KAI.did)}` };
     assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address), [slush]);
+    const read = await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, { headers: { ...bearer, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" } }), testClient()), 200, "me-response");
+    assert.equal(read.account?.x_or_google_sign_in, true);
     // A browser that cannot see the X sign-in may still confirm deletion; nothing closes.
     const body = { account_id: KAI.id, address: slush, confirm_account_deletion: true };
     assert.deepEqual(await json(await routes.unlink.DELETE(unlinkRequest(body, bearer), testClient()), 200, "wallet-unlink-response"),
