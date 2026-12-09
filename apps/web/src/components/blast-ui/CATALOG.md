@@ -21,6 +21,21 @@ The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839
 | --- | --- | --- |
 | `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
 
+### WalletMenuFrame
+
+[WalletMenuFrame.tsx](WalletMenuFrame.tsx) · examples [WalletMenuFrame.example.tsx](WalletMenuFrame.example.tsx) · `/dev/ui#WalletMenuFrame`
+
+Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-menu-x-only` | Wallets menu: X only (press Wallets) | both |
+| `wallet-menu-x-active` | Wallets menu: X active, Slush and Nightly linked | both |
+| `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
+| `wallet-menu-switching` | Wallets menu: switching to Slush | both |
+| `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
+| `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
+
 ### AvatarBall
 
 [kit/AvatarBall.tsx](kit/AvatarBall.tsx) · examples [kit/AvatarBall.example.tsx](kit/AvatarBall.example.tsx) · `/dev/ui#kit/AvatarBall`

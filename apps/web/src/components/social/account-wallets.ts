@@ -1,5 +1,8 @@
 import { useCallback } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+import type { SocialAccountWallet, SocialWalletKind } from "@blast/core/web/contracts/me.ts";
+import { shortAddress } from "@blast/core/web/format.ts";
 
 import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { rememberedWalletName } from "#web/components/sign-in/wallet-sign-in-client.ts";
@@ -8,6 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { resolveDefaultSuiName } from "#web/lib/sui-address-input.ts";
 
 import type { AccountSession } from "./account-selection";
+import { walletName } from "./settings/settings-model";
 import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { walletIdentityScope } from "./queries";
@@ -30,8 +34,109 @@ export function signInMethodName(user: PrivySession["user"]): string {
   return name;
 }
 
-export function walletSessionName(address?: string | null): string {
-  return (address && rememberedWalletName(address)) || "Sui wallet";
+export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null): string {
+  return (address && rememberedWalletName(address)) || (kind ? walletName(kind) : "Sui wallet");
+}
+
+export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null }>;
+
+/**
+ * The outside wallets the Wallets menu lists after the Privy wallet: each wallet the
+ * account lists that a browser wallet signs for (never an embedded one, never the Privy
+ * wallet itself), then the live wallet session's address when the list lacks it (a
+ * wallet-only sign-in, or a list still loading). Addresses are canonical, each once.
+ */
+export function outsideWalletRows(
+  wallets: readonly SocialAccountWallet[],
+  privyAddress: string | null | undefined,
+  sessionAddress: string | null | undefined,
+): readonly OutsideWalletRow[] {
+  const privy = privyAddress ? normalizeSuiAddress(privyAddress) : null;
+  const rows = new Map<string, OutsideWalletRow>();
+  for (const { address, kind } of wallets) {
+    const canonical = normalizeSuiAddress(address);
+    if (kind !== "embedded" && canonical !== privy && !rows.has(canonical)) rows.set(canonical, { address: canonical, kind });
+  }
+  if (sessionAddress) {
+    const canonical = normalizeSuiAddress(sessionAddress);
+    if (!rows.has(canonical)) rows.set(canonical, { address: canonical, kind: null });
+  }
+  return [...rows.values()];
+}
+
+/** A menu row: the Privy wallet, or an outside wallet by its canonical address. */
+export type RowValue = "privy" | `wallet:${string}`;
+/** The live wallet session's row while its address is still loading. */
+export const LIVE_WALLET: RowValue = "wallet:session";
+
+export function walletValue(address: string): RowValue {
+  return `wallet:${normalizeSuiAddress(address)}`;
+}
+
+export type WalletMenuRows = Readonly<{
+  liveValue: RowValue | null;
+  activeValue: RowValue;
+  outside: readonly OutsideWalletRow[];
+  /** The live session's address is still loading: a linked row may be that session, so none opens yet. */
+  sessionLoading: boolean;
+  /** The stand-in row for a live session whose address is unknown, offered only when no linked row shows. */
+  placeholderRow: boolean;
+  /** Some row has Disconnect: every row keeps its column, so copy icons and checks line up down the menu. */
+  disconnectSlot: boolean;
+}>;
+
+/**
+ * The Wallets menu's rows. Only a Privy session can open a linked wallet, so without one the
+ * menu lists the live wallet session alone. A failed session read settles: the linked rows open
+ * (picking one replaces a dead session); alone, the stand-in row offers Disconnect.
+ */
+export function walletMenuRows({ active, walletActive, readAddress, readPending, privySignedIn, wallets, privyAddress }: Readonly<{
+  active: AccountSession;
+  walletActive: boolean;
+  readAddress: string | null | undefined;
+  readPending: boolean;
+  privySignedIn: boolean;
+  wallets: readonly SocialAccountWallet[];
+  privyAddress: string | null | undefined;
+}>): WalletMenuRows {
+  const walletAddress = walletActive ? readAddress : undefined;
+  let liveValue: RowValue | null = null;
+  if (walletActive) liveValue = walletAddress ? walletValue(walletAddress) : LIVE_WALLET;
+  const outside = outsideWalletRows(privySignedIn ? wallets : [], privyAddress, walletAddress);
+  const sessionUnknown = liveValue === LIVE_WALLET;
+  const placeholderRow = sessionUnknown && outside.length === 0;
+  return {
+    liveValue,
+    activeValue: active === "privy" ? "privy" : liveValue ?? LIVE_WALLET,
+    outside,
+    sessionLoading: sessionUnknown && readPending,
+    placeholderRow,
+    disconnectSlot: placeholderRow || outside.some(({ address }) => walletValue(address) === liveValue),
+  };
+}
+
+/** The account lists a wallet a browser wallet signs for (Slush or an outside wallet). */
+export function hasOutsideWallet(wallets: readonly SocialAccountWallet[] | undefined): boolean {
+  return wallets?.some(({ kind }) => kind !== "embedded") ?? false;
+}
+
+/** The header Wallets trigger's words: the sign-in's name, the shown label, and its accessible text. */
+export function walletTriggerText({ active, activeWallet, user, phone }: Readonly<{
+  active: AccountSession;
+  activeWallet: Readonly<{ address: string; label: string }> | undefined;
+  user: PrivySession["user"];
+  phone: boolean;
+}>): Readonly<{ name: string; label: string; description: string; ariaLabel: string; title: string }> {
+  const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(user);
+  if (!activeWallet) return { name, label: "Wallets", description: name, ariaLabel: "Wallets", title: name };
+  const short = phone && activeWallet.label === shortAddress(activeWallet.address);
+  return {
+    name,
+    label: short ? shortAddress(activeWallet.address, 4, 4) : activeWallet.label,
+    description: `${name} · ${activeWallet.address}`,
+    ariaLabel: `Wallets, active: ${activeWallet.label}`,
+    title: activeWallet.address,
+  };
 }
 
 export function useWalletSuiName(address?: string | null) {
@@ -44,6 +149,12 @@ export function useWalletSuiName(address?: string | null) {
     refetchOnReconnect: false,
     retry: false,
   }, useAppQueryClient()).data ?? null;
+}
+
+/** A menu row's SuiNS name: the live lookup, or a catalog row's given name (null for none), which makes no request. */
+export function useRowSuiName(address: string | null | undefined, known: string | null | undefined): string | null {
+  const lookedUp = useWalletSuiName(known === undefined ? address : null);
+  return known === undefined ? lookedUp : known;
 }
 
 /** Keep the two credentials explicit. A missing OAuth token cannot fall back to the wallet cookie. */

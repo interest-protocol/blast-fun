@@ -24,6 +24,7 @@ const SETTINGS: SocialSettingsResponse = {
 const WALLETS = [
   { address: "0x88e1d0a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c35c907af", kind: "slush" as const, linked_at_ms: Date.UTC(2026, 9, 2, 12) },
   { address: "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21d", kind: "embedded" as const, linked_at_ms: Date.UTC(2026, 9, 1, 12) },
+  { address: "0x12ab9f0352c4e1d7a8b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d69f03", kind: "external" as const, linked_at_ms: Date.UTC(2026, 9, 3, 12) },
 ];
 const noop = () => undefined;
 
@@ -87,7 +88,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.match(html, /<select aria-label="Explorer"[^>]*><option value="suiscan" selected="">Suiscan<\/option><option value="suivision">SuiVision<\/option><\/select>/);
   // Wallets: the Blast wallet first, short addresses, dates, copy labels; then the link row.
   const wallets = html.slice(html.indexOf(">Wallets<"), html.indexOf(">Account<"));
-  assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "Link a Sui wallet"]);
+  assert.deepEqual([...wallets.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]), ["Blast wallet", "Slush", "External wallet", "Link a Sui wallet"]);
   assert.match(wallets, /0x3f9a8c21…e7b1c21d/);
   assert.match(wallets, /0x88e1d0a4…35c907af/);
   assert.match(wallets, /Created Oct 1/);
@@ -111,10 +112,10 @@ test("UI-07 (§7): the switches' lines follow their state; privacy is available 
   assert.match(early, /aria-label="Public portfolio" class="switch" disabled=""/);
 });
 
-test("Settings offers unlink only for Slush on an active account", () => {
+test("Settings offers unlink for every linked wallet, never the Blast wallet, on an active account", () => {
   const props = { onUnlinkWallet: noop };
   const labels = [...view(props).matchAll(/aria-label="(Unlink [^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(labels, ["Unlink Slush wallet 0x88e1d0a4…35c907af"]);
+  assert.deepEqual(labels, ["Unlink Slush 0x88e1d0a4…35c907af", "Unlink External wallet 0x12ab9f03…c7d69f03"]);
   assert.doesNotMatch(view({ ...props, mode: "error", settings: null }), /aria-label="Unlink/);
 });
 

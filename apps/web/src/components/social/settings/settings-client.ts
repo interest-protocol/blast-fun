@@ -7,13 +7,16 @@ import {
 import {
   SOCIAL_WALLET_CHALLENGE_PATH,
   SOCIAL_WALLET_LINK_PATH,
+  SOCIAL_WALLET_SWITCH_PATH,
   type SocialLinkedWalletKind,
   socialWalletChallengeSchema,
   socialWalletLinkedSchema,
+  socialWalletSwitchedSchema,
   socialWalletUnlinkedSchema,
   type SocialWalletUnlinkRequest,
   type SocialWalletChallenge,
   type SocialWalletLinked,
+  type SocialWalletSwitched,
   type SocialWalletUnlinked,
 } from "@blast/core/web/contracts/wallets.ts";
 
@@ -55,6 +58,11 @@ export function linkWallet(
     },
     socialWalletLinkedSchema,
   );
+}
+
+/** Opens a wallet linked to the Privy caller's account as this browser's wallet session (sets its cookies); no signature. */
+export function openLinkedWallet(options: Options, address: string): Promise<ApiResult<SocialWalletSwitched>> {
+  return callSocialApi(options, SOCIAL_WALLET_SWITCH_PATH, { method: "POST", body: { address } }, socialWalletSwitchedSchema);
 }
 
 export function unlinkWallet(options: Options, body: SocialWalletUnlinkRequest): Promise<ApiResult<SocialWalletUnlinked>> {

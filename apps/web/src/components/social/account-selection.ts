@@ -26,6 +26,19 @@ export function setAccountSwitchVerifying(verifying: boolean): void {
   for (const listener of switchListeners) listener();
 }
 
+// An inactive wallet's Disconnect: its DELETE clears whichever wallet cookie it meets, so no wallet opens
+// until it lands. Module state, so a closed and reopened menu still waits; not shown as "Switching wallets".
+let endingWallet = false;
+
+export function walletEndPending(): boolean {
+  return endingWallet;
+}
+
+export function setWalletEnding(ending: boolean): void {
+  endingWallet = ending;
+  for (const listener of switchListeners) listener();
+}
+
 /** A non-secret preference. Authentication still requires the chosen session. */
 export function selectedAccountSession(cookie: string): AccountSession | null {
   const selection = cookie.split(";").map((part) => part.trim())

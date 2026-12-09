@@ -14,7 +14,7 @@
     "signed_out"
   ],
   "additionalProperties": false,
-  "title": "Unlinked Slush wallet",
+  "title": "Unlinked wallet",
   "description": "DELETE /api/social/me/wallets 200. Indicates whether the account was closed and whether the caller must sign in again.",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-unlink-response.schema.json"
 }

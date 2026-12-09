@@ -14,13 +14,17 @@ type CopyAction = () => boolean | void | Promise<boolean | void>;
 
 const stopPress = (event: SyntheticEvent) => event.stopPropagation();
 
-/** The copied state: success shows only for an acknowledged write, and a throw becomes the failure toast. */
-function useCopy(onCopy: CopyAction, failureMessage: string) {
+/**
+ * The copied state: success shows only for an acknowledged write, and a throw becomes the
+ * failure toast (`notifyFailure`, default the shell's toast).
+ */
+export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailure?: (message: string) => void, holdMs = 1800) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef(false);
   const mounted = useRef(false);
-  const toast = useToast();
+  const shellToast = useToast();
+  const toast = notifyFailure ?? shellToast;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -42,7 +46,7 @@ function useCopy(onCopy: CopyAction, failureMessage: string) {
     pending.current = false;
     if (!success || !mounted.current) return;
     setCopied(true);
-    timer.current = setTimeout(() => setCopied(false), 1800);
+    timer.current = setTimeout(() => setCopied(false), holdMs);
   }
   return { copied, copy };
 }
@@ -81,15 +85,25 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
   return (
     <>
       <Control variant={variant} size={size} aria-label={copied ? COPIED : label} className={className} data-copied={copied || undefined} disabled={disabled} onClick={(event) => { stopHere?.(event); void copy(); }} onMouseUp={stopHere} tabIndex={tabIndex} title={copied ? COPIED : hoverExcerpt(title)} type="button">
-        {glyph ? (
-          <span aria-hidden="true" className={styles.icon}>
-            <span data-visible={!copied}><CopyIcon /></span>
-            <span data-visible={copied}><CheckIcon strong /></span>
-          </span>
-        ) : null}
+        {glyph ? <CopyGlyph copied={copied} /> : null}
         {children === undefined ? null : <CopyLabel copied={copied}>{children}</CopyLabel>}
       </Control>
-      <span className={styles.status} role="status">{copied ? "Copied to clipboard" : ""}</span>
+      <CopyStatus copied={copied} />
     </>
   );
+}
+
+/** The copy glyph that turns into a check in place (Reduce Motion: an instant swap). */
+export function CopyGlyph({ copied }: Readonly<{ copied: boolean }>) {
+  return (
+    <span aria-hidden="true" className={styles.icon}>
+      <span data-visible={!copied}><CopyIcon /></span>
+      <span data-visible={copied}><CheckIcon strong /></span>
+    </span>
+  );
+}
+
+/** Announces a copy to screen readers, since no toast does. */
+export function CopyStatus({ copied }: Readonly<{ copied: boolean }>) {
+  return <span className={styles.status} role="status">{copied ? "Copied to clipboard" : ""}</span>;
 }

@@ -24,6 +24,7 @@ export const IDENTITY_HANDLERS = {
   "social.wallet.challenge": (request, { client }) =>
     socialWalletRoutes().challenge.POST(request, client),
   "social.wallet.link": (request, { client }) => socialWalletRoutes().link.POST(request, client),
+  "social.wallet.session": (request, { client }) => socialWalletRoutes().session.POST(request, client),
   "social.wallet.unlink": (request, { client }) => socialWalletRoutes().unlink.DELETE(request, client),
   "social.sign-in.challenge": (request, { client }) =>
     socialWalletSignInRoutes().challenge.POST(request, client),

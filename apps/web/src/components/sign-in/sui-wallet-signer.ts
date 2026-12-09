@@ -132,32 +132,60 @@ export async function forgetWalletConnection(): Promise<void> {
   await kit.disconnectWallet();
 }
 
+/** Our own words for a wallet that cannot sign for the address here; safe to show as is (a wallet's own errors are not). */
+export class WalletAccountError extends Error {
+  override name = "WalletAccountError";
+}
+
 /** Signing uses the session's wallet and authorized address, independently of its selected account. */
 export async function suiSigningAccount(address: string) {
   const kit = socialDAppKit();
   const expected = normalizeSuiAddress(address);
   const matches = (account: { address: string }) => normalizeSuiAddress(account.address) === expected;
   const connection = kit.stores.$connection.get();
-  const id = rememberedWalletId(expected);
-  const legacyName = id === null ? (rememberedWalletName(expected) ?? SLUSH_WALLET_NAME) : null;
+  const wallets = kit.stores.$wallets.get();
+  const savedId = rememberedWalletId(expected);
+  const savedName = savedId === null ? rememberedWalletName(expected) : null;
+  // No saved choice in this browser (linked elsewhere, or in Settings): the installed wallet that already
+  // authorized this address for the site, listed without a popup; Slush when none has.
+  const discovered = savedId === null && savedName === null ? authorizingWalletId(connection.wallet, wallets, matches) : null;
+  const id = savedId ?? discovered;
+  const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
   const matchesWallet = (wallet: UiWallet) => id === null ? wallet.name === legacyName : getWalletUniqueIdentifier(wallet) === id;
   const authorized = connection.wallet && matchesWallet(connection.wallet)
     ? connection.wallet.accounts.find(matches)
     : undefined;
-  if (connection.isConnected && authorized) return authorized;
+  if (connection.isConnected && authorized) {
+    if (discovered && connection.wallet) rememberWallet(expected, connection.wallet);
+    return authorized;
+  }
 
-  const wallet = kit.stores.$wallets.get().find(matchesWallet);
-  if (!wallet) throw new Error(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
+  const wallet = wallets.find(matchesWallet);
+  if (!wallet) throw new WalletAccountError(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
   // answer with no accounts would clear its selected account.
   const silent = connection.isConnected ? null : await silentConnect(kit, wallet);
   const restored = silent?.accounts.find(matches);
-  if (restored) return restored;
-  const { accounts } = await kit.connectWallet({ wallet });
-  const account = accounts.find(matches);
-  if (!account) throw new Error(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
+  const account = restored ?? (await kit.connectWallet({ wallet })).accounts.find(matches);
+  if (!account) throw new WalletAccountError(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
+  // A discovered wallet becomes this browser's choice for the address, so later signs skip the search.
+  if (discovered) rememberWallet(expected, wallet);
   return account;
+}
+
+/**
+ * The installed wallet that lists this address among the accounts it already authorized for the site, if any:
+ * the connected wallet first, so a key held by two wallets keeps signing where it is connected, with no popup.
+ */
+function authorizingWalletId(
+  connected: UiWallet | null | undefined,
+  wallets: readonly UiWallet[],
+  matches: (account: { address: string }) => boolean,
+): string | null {
+  const authorizes = (candidate: UiWallet) => candidate.features.includes("sui:signPersonalMessage") && candidate.accounts.some(matches);
+  const wallet = connected && authorizes(connected) ? connected : wallets.find(authorizes);
+  return wallet ? getWalletUniqueIdentifier(wallet) : null;
 }
 
 /**

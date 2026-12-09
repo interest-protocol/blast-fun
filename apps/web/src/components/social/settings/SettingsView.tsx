@@ -194,8 +194,8 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       </span>
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
-        {wallet.kind === "slush" && onUnlink ? (
-          <Button aria-label={`Unlink Slush wallet ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
+        {wallet.kind !== "embedded" && onUnlink ? (
+          <Button aria-label={`Unlink ${name} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
           </Button>
         ) : null}
