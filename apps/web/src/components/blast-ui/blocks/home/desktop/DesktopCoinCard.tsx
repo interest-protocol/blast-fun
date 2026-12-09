@@ -250,9 +250,18 @@ function figure(text: string | null | undefined, pending: boolean | undefined, s
   return spoken;
 }
 
+/** Why a settled cell is empty when the read gave no reason of its own; nothing while it is still on the way. */
+function emptyReason(say: string | undefined, waiting: boolean | undefined): string | undefined {
+  return say ?? (waiting ? undefined : "No reading yet");
+}
+
 /** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
 function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old"> {
-  if (!stat || stat.none) return { value: figure(null, pending && !stat, stat?.say), say: stat?.say };
+  if (!stat || stat.none) {
+    const waiting = pending && !stat;
+    const say = emptyReason(stat?.say, waiting);
+    return { value: figure(null, waiting, say), say };
+  }
   if (stat.sold) return { value: figure(soldWord, false, stat.say), say: stat.say, tone: "sold" };
   return { value: figure(stat.text, false, stat.say), say: stat.say, tone: stat.tone, old: stat.old };
 }
@@ -263,18 +272,30 @@ function volumeFigure(activity: CoinActivityView | undefined, pending: boolean |
   // A "$0" volume says nothing: the cell stays empty, as for an unknown one. A shown volume is in
   // the card's link label already; a missing one says why here.
   const volume = shownVolume(activity);
-  const label = activity?.volume.label;
+  const label = volume ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity);
   return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
 }
 
-function holdersFigure(coin: DesktopCoin): ReactNode {
+/** A plain figure with its own label; an empty one says why. `spoken` overrides what is read aloud. */
+function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken = line?.label): Pick<Cell, "value" | "say"> {
+  if (line?.text) return { value: figure(line.text, false, spoken), say: line.label };
+  const say = emptyReason(line?.label, waiting);
+  return { value: figure(null, waiting, say), say };
+}
+
+function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
   const counted = coin.holders != null && coin.holders > 0 ? coin.holders : null;
-  return (
-    <span className={styles.holders} data-holder-count={counted ?? undefined}>
-      {counted === null ? figure(null, coin.statsPending && coin.holders == null) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
-      <HolderChange change={coin.holderChange} />
-    </span>
-  );
+  const waiting = Boolean(coin.statsPending) && coin.holders == null;
+  const say = counted === null ? emptyReason(undefined, waiting) : undefined;
+  return {
+    say,
+    value: (
+      <span className={styles.holders} data-holder-count={counted ?? undefined}>
+        {counted === null ? figure(null, waiting, say) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
+        <HolderChange change={coin.holderChange} />
+      </span>
+    ),
+  };
 }
 
 /** Trending's 3 × 2: the window's volume, the last 5 minutes, trades, holders, the top 10's share and the dev. */
@@ -286,9 +307,9 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const tradesSaid = activity?.trades ? undefined : trades?.label;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
-    { key: "vol5", label: "Vol 5m", value: figure(activity?.recentVolume?.text, statsPending && !activity, activity?.recentVolume?.label), say: activity?.recentVolume?.label },
-    { key: "txns", label: `Txns ${window}`, value: figure(trades?.text, statsPending && !trades, tradesSaid), say: trades?.label },
-    { key: "holders", label: "Holders", value: holdersFigure(coin) },
+    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity) },
+    { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending) },
     { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending) },
   ];
@@ -300,7 +321,7 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
 function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const cells: Cell[] = [
-    { key: "holders", label: "Holders", value: holdersFigure(coin) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
     { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending) },
   ];

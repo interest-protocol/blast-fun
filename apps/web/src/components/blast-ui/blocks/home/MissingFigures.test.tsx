@@ -264,7 +264,14 @@ test("every desktop card draws the same stat rows, an empty cell where a figure 
     }
   }
   const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
-  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map((value) => value.textContent), ["", "", "", "", "", ""]);
+  // Each empty cell shows nothing, and says why to a pointer (title) and a screen reader (hidden text).
+  const shown = (value: Element) => {
+    const copy = value.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
+    return copy.textContent;
+  };
+  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map(shown), ["", "", "", "", "", ""]);
+  assert.deepEqual([...blank.querySelectorAll(".cell")].map((cell) => Boolean(cell.getAttribute("title"))), [true, true, true, true, true, true]);
   const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
   assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
 });
