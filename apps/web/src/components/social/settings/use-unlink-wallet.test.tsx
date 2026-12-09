@@ -263,3 +263,30 @@ test("a dismissed unlink sends nothing and releases the wallet it connected", as
     t.mock.restoreAll();
   }
 });
+
+test("an unlink dismissed while an earlier run's release finishes never opens the wallet", async (t) => {
+  const { LINK_WALLETS, WalletNotInstalledError, runWalletLink } = await import("./link-wallet-flow.ts");
+  let finishRelease!: () => void;
+  const releasing = new Promise<void>((resolve) => { finishRelease = resolve; });
+  const earlier = runWalletLink({
+    choice: LINK_WALLETS[0]!,
+    adapter: { connect: async () => { throw new WalletNotInstalledError("Slush"); }, release: () => releasing },
+    getAccessToken: async () => "tok",
+  });
+  let connects = 0;
+  const adapter: WalletAdapter = {
+    connect: async () => { connects += 1; throw new Error("the wallet must not open"); },
+    release: async () => {},
+  };
+  const state = await mountUnlink(t, account, adapter);
+  const attempt: UnlinkAttempt = { cancelled: false, sending: false };
+  let confirming!: Promise<string | null>;
+  await act(async () => {
+    confirming = state.unlink.confirm(undefined, attempt);
+    for (let tick = 0; tick < 5; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+  });
+  attempt.cancelled = true;
+  finishRelease();
+  await act(async () => { await Promise.all([confirming, earlier]); });
+  assert.deepEqual([connects, state.deletes.length], [0, 0]);
+});

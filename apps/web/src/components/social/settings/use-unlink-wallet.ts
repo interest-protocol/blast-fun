@@ -68,6 +68,8 @@ async function signUnlink(
 ): Promise<Signed> {
   const leave = await joinWalletRun(adapter);
   try {
+    // Joining may have waited for a release, long enough for the trader to dismiss.
+    if (attempt?.cancelled) return { status: "cancelled" };
     const connected = await adapter.connect(app, address);
     if (attempt?.cancelled) return { status: "cancelled" };
     if (connected.address.toLowerCase() !== address.toLowerCase()) {
