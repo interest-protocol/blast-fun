@@ -53,7 +53,7 @@ import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
 import { qrMatrix } from "./qr";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair } from "./swap-model";
+import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, type SwapWalletFee } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -502,7 +502,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           onPick={(side) => go({ kind: "pickt", side })}
           outCoin={outCoin}
           trading={props.trading}
-          walletFee={wallet.fee}
+          walletFee={swapWalletFee(props.wallet)}
           draftSurface={props.walletDraftSurface}
           slippageBps={props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
         />
@@ -1099,6 +1099,12 @@ function initialTrade(screen: CoinScreen): TradeState {
   const pair = screen.kind === "trade" ? { in: screen.key, out: screen.out ?? pairFor(screen.key).out } : pairFor("usdc");
   const field = screen.kind === "trade" && screen.amount ? { typed: screen.amount, mode: "typed", unit: "token" } as const : EMPTY_TRADE_AMOUNT;
   return { pair, field, detail: false, focus: screen.kind === "trade" ? screen.focus ?? null : null };
+}
+
+/** The swap's fee payer from the wallet read: a placeholder while it loads, nothing without a wallet. */
+function swapWalletFee(wallet: CoinSheetWallet): SwapWalletFee {
+  if (wallet.status === "ready") return wallet.fee;
+  return walletPending(wallet.status) ? "reading" : null;
 }
 
 /** The wallet is still being read (or made): its balances show as skeletons, not as nothing. */

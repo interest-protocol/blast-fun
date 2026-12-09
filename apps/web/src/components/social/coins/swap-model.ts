@@ -219,7 +219,15 @@ export function quoteWithUsd(quote: SocialTradeQuote | null, inSide: PricedSide,
 
 /** The collapsed row: the price line and the fee chip (`Free` only when Blast pays, OA-17). */
 /** `price` is null when no quote or price answers the rate: the line then shows no rate rather than a dash. */
-export type TxSummary = Readonly<{ price: string | null; gas: string }>;
+export type TxSummary = Readonly<{ price: string | null; gas: string | null }>;
+
+/**
+ * Who pays the network fee, as the wallet read says: `reading` while that read is out, null with no
+ * wallet to read (a visitor, a failed read). Before the read, who pays is never promised.
+ */
+export type SwapWalletFee = SocialTransferFee | "reading" | null;
+
+const FEE_PAYER = { sponsored: "blast", wallet: "wallet" } as const;
 
 /** SUI from MIST, as the gate writes an amount: `0.00257`. */
 export function suiText(mist: string): string {
@@ -245,7 +253,7 @@ export function txSummary(input: Readonly<{
   quote: SocialTradeQuote | null;
   /** The last answer for any amount, whose rate the line keeps while a new amount is asked. */
   shown?: SocialTradeQuote | null;
-  walletFee: SocialTransferFee;
+  walletFee: SwapWalletFee;
 }>): TxSummary {
   const { inCoin, outCoin, quote } = input;
   const usdc = outCoin.key === "usdc";
@@ -262,13 +270,21 @@ export function txSummary(input: Readonly<{
   } else {
     rate = usdc && inCoin.price !== null ? priceText(inCoin.price) : null;
   }
-  const payer = quote?.network_fee?.payer ?? (input.walletFee === "sponsored" ? "blast" : "wallet");
+  const payer = quote?.network_fee?.payer ?? (input.walletFee === null || input.walletFee === "reading" ? null : FEE_PAYER[input.walletFee]);
   const estimate = quote?.network_fee?.estimate_mist ?? null;
-  const gas = payer === "blast" ? "Free" : estimate !== null ? `≈ ${amountWith(suiText(estimate), "SUI")}` : "Paid from your SUI";
+  const gas = payer === null ? null : payer === "blast" ? "Free" : estimate !== null ? `≈ ${amountWith(suiText(estimate), "SUI")}` : "Paid from your SUI";
   return { price: rate === null ? null : `${amountWith("1", inCoin.symbol)} = ${rate}`, gas };
 }
 
-export type TxRow = Readonly<{ label: string; value: string; tone: "warn" | "down" | null; numeric: boolean }>;
+/** `placeholder`: the value is not known yet; it only sizes the line, and nothing reads it. */
+export type TxRow = Readonly<{ label: string; value: string; tone: "warn" | "down" | null; numeric: boolean; placeholder?: true }>;
+
+/** The network fee row before a quote prices it: the wallet's payer, a placeholder while the read is out, or no row. */
+function walletFeeRow(walletFee: SwapWalletFee): TxRow {
+  const row = { label: "Network fee", tone: null, numeric: false } as const;
+  if (walletFee === "reading") return { ...row, value: "Paid by Blast", placeholder: true };
+  return { ...row, value: walletFee === null ? NO_VALUE : walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI" };
+}
 
 /** Why a quote shows no price impact (OA-29), in the screen's words; nothing stands in for the figure. */
 export function impactUnavailableText(reason: SocialTradeQuote["price_impact_unavailable"]): string {
@@ -310,7 +326,7 @@ export function swapPayoutWarning(quote: SocialTradeQuote | null): string | null
  * quote's string, or the gate's helper copy before one). The minimum
  * received and the Blast fee are in `costSentence`, beside the button.
  */
-export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialTradeQuote | null; walletFee: SocialTransferFee }>): readonly TxRow[] {
+export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialTradeQuote | null; walletFee: SwapWalletFee }>): readonly TxRow[] {
   const quote = input.quote !== null && input.quote.unavailable_reason === null && input.quote.out_coin === input.outCoin.coinType ? input.quote : null;
   const impact: TxRow = quote?.price_impact_bps != null
     ? { label: "Price impact", value: impactText(quote.price_impact_bps), tone: ((tone) => (tone === "plain" ? null : tone))(impactTone(quote.price_impact_bps)), numeric: true }
@@ -319,7 +335,7 @@ export function txRows(input: Readonly<{ outCoin: WalletCoinView; quote: SocialT
   return [
     impact,
     { label: "Max slippage", value: `Auto · ${bpsPercent(quote?.slippage_bps ?? SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS)}`, tone: null, numeric: false },
-    { label: "Network fee", value: quote?.network_fee?.label ?? (input.walletFee === "sponsored" ? "Paid by Blast" : "Paid from your SUI"), tone: null, numeric: false },
+    quote?.network_fee ? { label: "Network fee", value: quote.network_fee.label, tone: null, numeric: false } : walletFeeRow(input.walletFee),
     { label: "Route", value: quote?.route_label ?? NO_VALUE, tone: null, numeric: false },
   ].filter((row) => row.value !== NO_VALUE);
 }

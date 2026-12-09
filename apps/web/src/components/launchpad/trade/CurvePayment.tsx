@@ -70,6 +70,7 @@ export function useCurvePayment(
   const refresh = () => snapshot.refresh({ cancel: true });
   const { quote } = snapshot;
   const { status, ready, payment } = curveRoutePayment(routed, snapshot, body, payBalance, selected);
+  const heldNotice = useBuyNotice(buy, payingByRoute && !ready ? status : null);
   return {
     control: curvePaymentControl({
       visible: connected && buy,
@@ -97,11 +98,27 @@ export function useCurvePayment(
       />
     ),
     ready: !buy || ready,
+    // Buy's notice, unseen, for the Sell side to hold its space (TradeRail places it on desktop only).
+    held: !buy && heldNotice && selected && accepted
+      ? <PaymentNote status={heldNotice} quote={quote} selected={selected} accepted={accepted} symbol={curve?.symbol} refresh={noop} />
+      : null,
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
     payBalance: payingByRoute ? payBalance : undefined,
   };
+}
+
+const noop = () => undefined;
+
+/**
+ * The status of the payment notice the Buy side last showed above its button (a route still being found,
+ * or refused), kept while the trader is on Sell so that side can hold its space. Null when Buy shows none.
+ */
+function useBuyNotice(buy: boolean, status: PaymentStatus | null): PaymentStatus | null {
+  const [last, setLast] = useState<PaymentStatus | null>(null);
+  if (buy && last !== status) setLast(status);
+  return last;
 }
 
 function selectedCurvePayment(accepted: WalletCoinView | null, picked: WalletCoinView | null) {

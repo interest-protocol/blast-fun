@@ -9,7 +9,7 @@ import { EASE_OUT_ARRAY, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
@@ -19,7 +19,6 @@ import clsx from "clsx";
 import { useAnimate } from "motion/react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -28,7 +27,7 @@ import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { FlipIcon, KnowCheckIcon } from "./icons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary } from "./swap-model";
+import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary, type SwapWalletFee } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
@@ -185,7 +184,7 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   inLine: ShownBalance; outLine: ShownBalance;
   inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean;
   key: string | null; fee: Readonly<{ key: string | null; mist: string }> | null; failure: Failure | null;
-  walletFee: SocialTransferFee; focus: string | null; atoms: bigint | null;
+  walletFee: SwapWalletFee; focus: string | null; atoms: bigint | null;
 }>) {
   const quoteError = quoteDiagnostic(snapshot);
   const panels = swapPanels({ inCoin: inLine.coin, outCoin: outLine.coin, snapshot, hidden, balanceKnown: inLine.known, outBalanceKnown: outLine.known });
@@ -347,7 +346,8 @@ export function useSwapFormControls({
   onFlip: (field: TradeAmount) => void;
   onPick: (side: "in" | "out") => void;
   trading: CoinSheetTrading;
-  walletFee: SocialTransferFee;
+  /** Who pays the network fee; see `SwapWalletFee`. */
+  walletFee: SwapWalletFee;
   hidden: boolean;
   focusAmount?: boolean;
   draftSurface?: string;
@@ -671,7 +671,7 @@ function SwapDetails({ id, open, onDetail, rows, rate, rateState, showRate }: Re
       {rows.map((row) => (
         <div key={row.label}>
           <dt>{row.label}</dt>
-          <dd className={clsx(row.numeric && "num", row.tone === "warn" && styles.warnT, row.tone === "down" && styles.down) || undefined}>{row.value}</dd>
+          <dd className={clsx(row.numeric && "num", row.tone === "warn" && styles.warnT, row.tone === "down" && styles.down) || undefined}>{row.placeholder ? <SkeletonText>{row.value}</SkeletonText> : row.value}</dd>
         </div>
       ))}
     </dl></div></Collapse>

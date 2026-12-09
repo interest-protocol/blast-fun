@@ -11,7 +11,7 @@ import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trad
 import { priceText, type WalletCoinView } from "./coin-model";
 
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
-import { canTrade, curveBuyOf, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, FINDING_PRICE, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, txRows, txSummary, usdText } from "./swap-model";
+import { canTrade, curveBuyOf, ECOSYSTEM_COIN_VIEWS, costSentence, decodeTradeAction, encodeTradeAction, FINDING_PRICE, flippedField, fullName, impactUnavailableText, noMatchText, pairFor, pickedPair, pickerFigures, pickerGroups, pxRatio, quoteWithUsd, ratioText, salePair, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradableCoinView, tradeAction, tradeLabel, tradeOpening, tradeTitle, txRows, txSummary, usdText, type SwapWalletFee } from "./swap-model";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /**
@@ -267,6 +267,19 @@ test("R3-33-AC-7: the network fee tells the truth — Paid by Blast while sponso
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, walletFee: "wallet" }).gas, "Paid from your SUI");
   assert.equal(txRows({ outCoin: USDC, quote: null, walletFee: "sponsored" }).find((row) => row.label === "Network fee")!.value, "Paid by Blast");
   assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: null, walletFee: "sponsored" }).gas, "Free");
+});
+
+test("before the wallet read lands nobody is promised to pay the fee: a same-size placeholder, or no row without a wallet", () => {
+  const unpriced = quoteOf({ network_fee: null });
+  const feeRow = (walletFee: SwapWalletFee) => txRows({ outCoin: USDC, quote: unpriced, walletFee }).find((row) => row.label === "Network fee");
+  assert.deepEqual(feeRow("reading"), { label: "Network fee", value: "Paid by Blast", tone: null, numeric: false, placeholder: true }, "the value only sizes the placeholder");
+  assert.equal(feeRow(null), undefined, "a visitor or a failed read gets no fee line");
+  assert.equal(feeRow("wallet")!.placeholder, undefined);
+  assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: unpriced, walletFee: "reading" }).gas, null, "never `Free` before the read");
+  assert.equal(txSummary({ inCoin: SUI, outCoin: USDC, quote: unpriced, walletFee: null }).gas, null);
+  // A quote that priced the fee answers for itself, read or not.
+  const priced = quoteOf({ network_fee: { payer: "wallet", label: "Paid from your SUI", estimate_mist: "2565136" } });
+  assert.equal(txRows({ outCoin: USDC, quote: priced, walletFee: "reading" }).find((row) => row.label === "Network fee")!.value, "Paid from your SUI");
 });
 
 test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", () => {
