@@ -332,7 +332,9 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 
   const balanceKnown = props.wallet.status === "ready";
   const balancePending = walletPending(props.wallet.status);
-  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "wallet" as const, coins: PUBLIC_PREFERRED_COINS };
+  // Until the wallet read lands the fee is taken as sponsored, as Home's Swap does: most wallets are, so the
+  // "Paid from your SUI" line never shows and then drops, moving the button, when the read says otherwise.
+  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: PUBLIC_PREFERRED_COINS };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
   const pins = storedPins;
@@ -769,13 +771,18 @@ function withdrawLabel(check: ReturnType<typeof withdrawCheck>, funded: boolean,
   return funded ? check.label : "Withdraw";
 }
 
-function WithdrawTerms({ coinType, fee }: Readonly<{ coinType: string; fee: SocialTransferFee }>) {
+/**
+ * `known` is false until the wallet read lands: who pays is not promised before it is known. A loading read
+ * holds the line with a placeholder; with no wallet to read (a visitor, a failed read) the line is gone.
+ */
+function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: string; fee: SocialTransferFee; known: boolean; pending: boolean }>) {
+  const value = coinType === USDC_COIN_TYPE ? "Free" : known ? (fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI") : pending ? <SkeletonText>Paid by Blast</SkeletonText> : null;
   return (
     <dl className={styles.terms}>
-      <div>
+      {value === null ? null : <div>
         <dt>Network fee</dt>
-        <dd>{coinType === USDC_COIN_TYPE ? "Free" : fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI"}</dd>
-      </div>
+        <dd>{value}</dd>
+      </div>}
       <div>
         <dt>Arrives</dt>
         <dd>In a few seconds</dd>
@@ -986,7 +993,7 @@ function WithdrawForm({
           setTouched(true);
         }}
       />
-      <WithdrawTerms coinType={coin.coinType} fee={fee} />
+      <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
       <WalletFundingSwitch draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
         funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
     </>

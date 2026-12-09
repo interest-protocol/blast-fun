@@ -633,11 +633,10 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
             </AmountFit>
             <CoinChip coin={outCoin} disabled={locked} label={`Change receive token (${outCoin.symbol})`} onPress={() => onPick("out")} side="out" />
           </div>
-          {panels.outUsd === null ? null : (
-            <div className={styles.amtFoot}>
-              <span className={clsx(panels.out.pending && styles.pending)}><UsdFigure text={panels.outUsd} /></span>
-            </div>
-          )}
+          {/* A dollar coin has no dollar line, but its line keeps its height: a flip never moves the button. */}
+          <div className={styles.amtFoot}>
+            <span className={clsx(panels.out.pending && styles.pending)}><UsdFigure text={panels.outUsd ?? NO_VALUE} /></span>
+          </div>
         </div>
       </div></>;
 }
