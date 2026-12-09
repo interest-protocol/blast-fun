@@ -183,12 +183,6 @@
   }
 }
 
-/* Colour is signal: a market cap or a rise at the top of its lane (`laneStandouts`). */
-[data-blast-ui] .pink,
-[data-blast-ui] .pink:global(.k-delta)[data-dir] {
-  color: var(--c-pink-text, #FF80B8);
-}
-
 /* Last, so it beats the 24rem gap above. Up to 344px the row's two gaps halve and every ticker steps to 12px, so an eight-letter ticker such
    as MERIDIAN still fits whole between the avatar and the figures. */
 @media (max-width: 21.5rem) {

@@ -12,6 +12,7 @@ import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
 import styles from "./PostsPanel.module.css";
+import standout from "../Standout.module.css";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
@@ -90,7 +91,7 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
         {figure ? (
           <span className="k-row-sub">
             {coin.marketCap ? "MC " : "Price "}
-            <span aria-hidden="true">
+            <span aria-hidden="true" className={coin.marketCap && coin.standout?.marketCap ? standout.pink : undefined}>
               <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
             </span>
             <span className="vh">{figure}</span>
@@ -98,7 +99,9 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
         ) : null}
       </span>
       {/* The board draws the phone's change as one run; the market cap's digits carry the roll. */}
-      {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
+      {coin.change ? (
+        <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
+      ) : null}
     </Link>
   );
 }

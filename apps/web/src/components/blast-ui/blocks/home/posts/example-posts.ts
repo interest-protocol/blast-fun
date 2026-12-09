@@ -14,8 +14,8 @@ const BOARD_BUY = { label: "", busy: false } as const;
 
 /** The desktop board's coins, as each post's well shows them. */
 const DESKTOP_COINS = {
-  STONE: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": [0, 23.3, 16.9, 25], "curve": 92}),
-  AUG: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": [5.3, 0, 8.5, 25], "curve": null}),
+  STONE: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": [0, 23.3, 16.9, 25], "curve": 92, "standout": {"change": true}}),
+  AUG: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": [5.3, 0, 8.5, 25], "curve": null, "standout": {"marketCap": true}}),
   SNOW: coin({"symbol": "SNOW", "name": "Snowball", "marketCap": "$52.1K", "change": {"text": "+8.1%", "dir": "up"}, "spark": [5.3, 0, 20.9, 25], "curve": null}),
   GLINT: coin({"symbol": "GLINT", "name": "Glint", "marketCap": "$45.8K", "change": {"text": "+9.2%", "dir": "up"}, "spark": [0, 19.1, 1.7, 25], "curve": 87}),
   DRIFT: coin({"symbol": "DRIFT", "name": "Drift", "marketCap": "$29K", "change": {"text": "−0.8%", "dir": "down"}, "spark": [13.1, 0, 25, 5.5], "curve": null}),
@@ -66,13 +66,13 @@ export const DESKTOP_POSTS: readonly PostView[] = [
 /** Mobile.dc.html's Posts tab, newest first. */
 export const PHONE_POSTS: readonly PostView[] = [
   { id: "p1", author: {"kind": "person", "name": "Stonecutter", "handle": "@stonecutter", "verified": false, "avatar": null, "toneKey": "Stonecutter", "tone": "cyan"}, ago: "2m", head: null, headKind: "", multiple: null,
-    text: "Curve is 92% done and the team keeps shipping. Adding again before it graduates.", coin: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": null, "curve": null, "tone": "cyan"}), replies: { count: 6, shown: [], allHref: "#post", draft: "" },
+    text: "Curve is 92% done and the team keeps shipping. Adding again before it graduates.", coin: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": null, "curve": null, "tone": "cyan", "standout": {"change": true}}), replies: { count: 6, shown: [], allHref: "#post", draft: "" },
     rockets: { count: 41, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of Stone Cut" }, open: false, label: "Stonecutter" },
   { id: "p2", author: {"kind": "team", "name": "Stone Cut", "handle": "@stonecut", "verified": true, "logo": null, "symbol": "STONE", "toneKey": "STONE", "tone": "cyan"}, ago: "12m", head: null, headKind: "", multiple: null,
-    text: "Team tokens vest for a year. We expect to move to Cetus this week, and liquidity locks at launch.", coin: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": null, "curve": null, "tone": "cyan"}), replies: { count: 8, shown: [], allHref: "#post", draft: "" },
+    text: "Team tokens vest for a year. We expect to move to Cetus this week, and liquidity locks at launch.", coin: coin({"symbol": "STONE", "name": "Stone Cut", "marketCap": "$48.2K", "change": {"text": "+12.4%", "dir": "up"}, "spark": null, "curve": null, "tone": "cyan", "standout": {"change": true}}), replies: { count: 8, shown: [], allHref: "#post", draft: "" },
     rockets: { count: 41, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of Stone Cut" }, open: false, label: "Stone Cut" },
   { id: "p3", author: {"kind": "person", "name": "kai", "handle": "@kai", "verified": false, "avatar": null, "toneKey": "kai", "tone": "warn"}, ago: "18m", head: null, headKind: "", multiple: null,
-    text: "Called it on the curve at $0.0000463. Up 3.2× and still early.", coin: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": null, "curve": null, "tone": "warn"}), replies: { count: 2, shown: [], allHref: "#post", draft: "" },
+    text: "Called it on the curve at $0.0000463. Up 3.2× and still early.", coin: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": null, "curve": null, "tone": "warn", "standout": {"marketCap": true}}), replies: { count: 2, shown: [], allHref: "#post", draft: "" },
     rockets: { count: 9, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of August" }, open: false, label: "kai" },
   { id: "p4", author: {"kind": "team", "name": "Glint", "handle": "@glint", "verified": true, "logo": null, "symbol": "GLINT", "toneKey": "GLINT", "tone": "warn"}, ago: "38m", head: null, headKind: "", multiple: null,
     text: "Glint is closing in on graduation. Liquidity locks the moment the pool moves to Cetus.", coin: coin({"symbol": "GLINT", "name": "Glint", "marketCap": "$45.8K", "change": {"text": "+9.2%", "dir": "up"}, "spark": null, "curve": null, "tone": "warn"}), replies: { count: 12, shown: [], allHref: "#post", draft: "" },
@@ -81,7 +81,7 @@ export const PHONE_POSTS: readonly PostView[] = [
     text: "Taking some off after the run. Still holding most of my bag.", coin: coin({"symbol": "DRIFT", "name": "Drift", "marketCap": "$29K", "change": {"text": "−0.8%", "dir": "down"}, "spark": null, "curve": null, "tone": "neutral"}), replies: { count: 1, shown: [], allHref: "#post", draft: "" },
     rockets: { count: 2, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of Drift" }, open: false, label: "Mira" },
   { id: "p6", author: {"kind": "team", "name": "August", "handle": "@august", "verified": false, "logo": null, "symbol": "AUG", "toneKey": "AUG", "tone": "warn"}, ago: "2h", head: null, headKind: "", multiple: null,
-    text: "Thank you to everyone who bought on the curve. The pool is live with locked liquidity.", coin: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": null, "curve": null, "tone": "warn"}), replies: { count: 5, shown: [], allHref: "#post", draft: "" },
+    text: "Thank you to everyone who bought on the curve. The pool is live with locked liquidity.", coin: coin({"symbol": "AUG", "name": "August", "marketCap": "$148K", "change": {"text": "+3.8%", "dir": "up"}, "spark": null, "curve": null, "tone": "warn", "standout": {"marketCap": true}}), replies: { count: 5, shown: [], allHref: "#post", draft: "" },
     rockets: { count: 33, pressed: false }, shared: false, quickBuy: { ...BOARD_BUY, label: "Quick buy 10 SUI of August" }, open: false, label: "August" },
   { id: "p7", author: {"kind": "team", "name": "Vela", "handle": "@vela", "verified": true, "logo": null, "symbol": "VELA", "toneKey": "VELA", "tone": "cyan"}, ago: "3h", head: null, headKind: "", multiple: null,
     text: "Every wallet holding 100,000 VELA or more gets a share of trading fees, paid weekly in SUI.", coin: coin({"symbol": "VELA", "name": "Vela", "marketCap": "$94K", "change": {"text": "+6.3%", "dir": "up"}, "spark": null, "curve": null, "tone": "cyan"}), replies: { count: 9, shown: [], allHref: "#post", draft: "" },
@@ -124,8 +124,8 @@ export const PHONE_POSTS: readonly PostView[] = [
 /** The desktop rail's "Talked about": coins with more than one post, most posts first. */
 export const BOARD_TALK: readonly RailTalk[] = [
   { key: "SNOW", symbol: "SNOW", logo: null, toneKey: "SNOW", href: "#snow", posts: 3, marketCap: "$52.1K", change: {"text": "+8.1%", "dir": "up"}, label: "SNOW, 3 posts, market cap $52.1K, +8.1%" },
-  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", posts: 2, marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, label: "STONE, 2 posts, market cap $48.2K, +12.4%" },
-  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", posts: 2, marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, label: "AUG, 2 posts, market cap $148K, +3.8%" },
+  { key: "STONE", symbol: "STONE", logo: null, toneKey: "STONE", href: "#stone", posts: 2, marketCap: "$48.2K", change: {"text": "+12.4%", "dir": "up"}, standout: { change: true }, label: "STONE, 2 posts, market cap $48.2K, +12.4%" },
+  { key: "AUG", symbol: "AUG", logo: null, toneKey: "AUG", href: "#aug", posts: 2, marketCap: "$148K", change: {"text": "+3.8%", "dir": "up"}, standout: { marketCap: true }, label: "AUG, 2 posts, market cap $148K, +3.8%" },
   { key: "VELA", symbol: "VELA", logo: null, toneKey: "VELA", href: "#vela", posts: 2, marketCap: "$94K", change: {"text": "+6.3%", "dir": "up"}, label: "VELA, 2 posts, market cap $94K, +6.3%" },
 ];
 
