@@ -75,6 +75,24 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
   }) };
 }
 
+/**
+ * Keep each coin's last-known `trader_stats` through a refresh that lacks them. The server drops the field from a
+ * whole page when its holder-health read misses its budget, and the edge can serve that page for a few seconds;
+ * only a row that carries the field replaces it. Same key means same window; a row of another window is never kept.
+ * A net from a server older than `net_as_of_ms` keeps its own read's time, so a newer live frame still wins.
+ */
+export function keepTraderStats<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
+  const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as HomeCoin[] : [];
+  const byId = new Map(previous.flatMap((coin) => coin.trader_stats ? [[homeCoinKey(coin), coin] as const] : []));
+  if (byId.size === 0) return next;
+  return { ...next, coins: next.coins.map((coin) => {
+    const before = coin.trader_stats ? undefined : byId.get(homeCoinKey(coin));
+    if (!before?.trader_stats || before.coin_type !== coin.coin_type || before.activity.window !== coin.activity.window) return coin;
+    const stats = before.trader_stats;
+    return { ...coin, trader_stats: stats.net_as_of_ms === undefined ? { ...stats, net_as_of_ms: before.activity.to_ms } : stats };
+  }) };
+}
+
 export const marketReadPolicy = { retry: retryMarketRead, retryDelay: marketRetryDelay, gcTime: 30 * 60_000 };
 
 /**

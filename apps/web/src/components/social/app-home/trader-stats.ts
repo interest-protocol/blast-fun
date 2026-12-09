@@ -36,6 +36,8 @@ export type TraderHealth = Readonly<{
   noDev?: true;
   /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
   top10Untracked?: true;
+  /** The read has no net for this window (its trades or swaps carry no buy or sell side yet), and no frame has one. */
+  netUntracked?: true;
   /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
   inSale?: "open" | "ended";
 }>;
@@ -52,7 +54,7 @@ function usd(cents: string | null | undefined): number | null {
  * whose window has rolled past it, or one older than the read, gives way to the read.
  */
 function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
-  const fromRead: TraderHealth = { netUsd: readNet, ...(readNet !== null && { fromRead: { net: true } }) };
+  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
@@ -65,6 +67,12 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
 export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+
+/** The read's net for the shown window, marked untracked when the read counted this window and had no net for it. */
+function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null): TraderHealth {
+  const untracked = readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
+  return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
+}
 
 /** The dev's share: the frame's when it carries one, else the read's last-known one. */
 function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
@@ -105,7 +113,7 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, n
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), { netUsd: readNet }) : {};
+  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), readNetOf(row, window, readNet)) : {};
   return merged(devShare(stat, read), top10Share(stat, read), netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
@@ -159,7 +167,8 @@ function none(say: string): CoinStat {
 
 const IN_SALE = { open: "Trading opens after the sale", ended: "Not trading yet" } as const;
 
-function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined): CoinStat | undefined {
+function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined, untracked: true | undefined): CoinStat | undefined {
+  if (usd == null && untracked) return none("Net flow shows once buys and sells are tracked for this coin");
   const net = dollars(usd);
   if (usd != null && net === null) return none(trades && trades.total > 0 ? `Buys and sells even over the last ${period}` : `No trades in the last ${period}`);
   if (net === null || usd == null) return undefined;
@@ -224,7 +233,7 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
   const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
   return present({
     tx: txStat(trades, period),
-    net: shown(netStat(health.netUsd, period, trades), health.fromRead?.net),
+    net: shown(netStat(health.netUsd, period, trades, health.netUntracked), health.fromRead?.net),
     top10: shown(top10Stat(health), health.fromRead?.top10),
     dev: shown(devStat(health), health.fromRead?.dev),
     ...extraStats(row, health, liquidity),

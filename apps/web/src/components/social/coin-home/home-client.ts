@@ -28,7 +28,7 @@ import {
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
+import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
@@ -112,7 +112,7 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
     placeholderData: keepPreviousData,
     staleTime: "static",
     ...marketReadPolicy,
-    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsPage),
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsPage)),
   });
 }
 

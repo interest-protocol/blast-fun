@@ -227,6 +227,12 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
   assert.equal(even.dev?.say, "The dev holds less than 0.01%");
+  // No buy or sell side on the window's swaps: Net stays empty with its reason, like Top 10 and Dev.
+  const unsided = coin("unsided", { venue: "cetus", trader_stats: { top10_bps: 2_000, dev: null, net_usd: null, net_as_of_ms: null } });
+  const blank = coinStatsOf({}, { window: "24h", trades: { total: 9 }, health: traderHealthOf(undefined, "24h", NOW, false, unsided) });
+  assert.equal(blank.net?.none, true);
+  assert.equal(blank.net?.say, "Net flow shows once buys and sells are tracked for this coin");
+  assert.equal(coinStatsOf({}, { window: "1h", health: traderHealthOf(undefined, "1h", NOW, false, unsided) }).net, undefined, "another window's read says nothing about this one");
 
   const figures = liveFigures(ecosystem, { window: "24h", nowMs: NOW });
   assert.equal(rankFigure(ecosystem, figures, "dev", "24h", NOW), null);
