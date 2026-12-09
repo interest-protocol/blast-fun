@@ -1,0 +1,40 @@
+/*
+ * Fixed to the window's bottom-right, in the page's right margin: the lists stop 1100 px wide
+ * (`DesktopHome.module.css` .gut: 1180 px less 40 px padding each side), so the margin is
+ * (window − rail − 1100) / 2, and never under 40 px.
+ *
+ * A column (28 px wide) fits the 40 px floor. The icons stack below 1600 px to stay clear of the lists.
+ */
+.corner {
+  position: fixed;
+  right: .5rem;
+  bottom: .75rem;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .125rem;
+}
+
+/* Up to 900 px the dock widens to 16 px from the edge (DesktopDock.module.css), so the column stands on it. */
+@media (max-width: 900px) {
+  .corner { bottom: 4.25rem; }
+}
+
+@media (min-width: 100rem) and (pointer: fine) {
+  .corner { flex-direction: row; right: 1rem; bottom: 1rem; }
+}
+
+/* A touch screen grows each kit button's hit area to 44 px (kit.css, pointer: coarse): space them 44 px apart so
+   neighbours never share a tap, and keep the column, since a 44 px-pitch row no longer fits the margin. */
+@media (pointer: coarse) {
+  /* A 44 px hit area reaches 8 px past each 28 px button; 4 px from the edge keeps it inside the 40 px margin. */
+  .corner { right: .25rem; gap: 1rem; }
+}
+
+/* Repeated class: kit.css sizes `.k-ib.xs` at 32 px under `[data-blast-ui]`. */
+.corner.corner :global(.k-ib.xs) { --s: 1.75rem; }
+
+/* The board's range keeps the browser's own colours; app-wide input styles would repaint it. */
+.volume.volume.volume input { color-scheme: light; color: revert; background-color: revert; border-color: revert; }
+.soundRow.soundRow.soundRow { grid-template-columns: minmax(0, 1fr) auto; }

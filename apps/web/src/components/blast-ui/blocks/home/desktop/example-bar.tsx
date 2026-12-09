@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
 import { DocsIcon } from "./desktop-icons.tsx";
+import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopDock } from "./DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "./DesktopPortfolio.tsx";
@@ -199,13 +200,16 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTot
           },
           balances: { SUI: "140.1", USDC: "1,930" },
         }}
-        hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+        hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }}
         onPay={setPay} onSwap={() => undefined} pay={pay}
         quickBuy={{
           amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
           slippage, slippages: ["0.5", "1", "3", "5"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
-        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} />
+      />
+      <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} soundKey={keys.actions.sound}
+        status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} />
     </div>
   );
 }

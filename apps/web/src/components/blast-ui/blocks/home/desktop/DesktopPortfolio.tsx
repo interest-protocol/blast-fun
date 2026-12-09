@@ -12,7 +12,6 @@ import { ChipGroup } from "../../../kit/Chip.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
-import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
 import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
@@ -179,7 +178,6 @@ function Left({ portfolio, shown }: Readonly<{ portfolio: DesktopPortfolioProps;
     <div className="pf-l">
       {/* Base UI's dialog trigger carries the board's classes; the kit has no portfolio button. */}
       <Dialog.Trigger aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={`Portfolio ${total}${todaySaid(today)}. ${shown ? "Close" : "Open"}. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd()} className="pf-b" id="pf-b" title={pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
-        <KeyChip placement="above">{hotkey}</KeyChip>
         <span aria-hidden="true" className="num pf-v">
           <span className={short ? styles.dockExact : undefined}>{whole}<small>{cents}</small></span>
           {short ? <span className={styles.dockCompact}>{short}</span> : null}

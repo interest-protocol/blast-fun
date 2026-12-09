@@ -75,12 +75,10 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   return (
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} showAge={lane === "new"} />}
-      {sell ? (
-        <div className={styles.actions}>
-          <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>
-          {bolt}
-        </div>
-      ) : bolt}
+      <div className={styles.actions}>
+        {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+        {bolt}
+      </div>
     </div>
   );
 }

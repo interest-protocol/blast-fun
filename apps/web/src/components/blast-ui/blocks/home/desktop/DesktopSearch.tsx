@@ -6,7 +6,6 @@ import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
-import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
@@ -76,7 +75,6 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       >
         <SearchIcon />
         <span>Search coins, people</span>
-        {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
       </KitDialogTrigger>
       <KitDialogPopup
         className={styles.searchDialog}

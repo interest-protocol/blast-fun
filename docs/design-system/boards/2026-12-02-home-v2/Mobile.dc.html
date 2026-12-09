@@ -919,8 +919,13 @@ i.hm-pop{font-style:normal}
 .lr-r40{position:relative;flex:0 0 40px;width:40px;height:40px;display:inline-flex}
 .lr-r40>.lr-rsvg{left:-4px;top:-4px;width:48px;height:48px}
 .lr-r40>.lr-rsvg path{stroke-width:1.5}
-.lr-l1{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:700;line-height:20px}
-.lr-l1>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr-l1{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;font-size:15px;font-weight:700;line-height:20px}
+/* The line clips at its own edge, so a tick or pill that cannot fit never paints over the money beside it. */
+/* The ticker never shrinks below its own width, so a short one such as DOGE never splits into
+   "DOG E"; the tick and the HOT pill give way instead. Only a ticker wider than the whole line is
+   capped at that width and wraps inside itself, and the row grows a line. Never an ellipsis.
+   `break-word`, not `anywhere`: `anywhere` shrinks the ticker's minimum to one letter. */
+.lr-l1>.lr-tk{flex-shrink:0;max-width:100%;overflow-wrap:break-word}
 /* How the row's first line narrows, in the order a trader can afford to lose things.
    The line carries a ticker, a verified tick and a HOT pill, with the money and the buy button
    beside it. On a 375px phone it wants 111px and has about 93, so something must give — and the ticker
@@ -932,10 +937,9 @@ i.hm-pop{font-style:normal}
    `.lr-l1>.lr-tk` rule above at (0,2,0) wherever it sits, and a dead rule reads like a live one.
    First the gap tightens; the buy keeps its 84px, the room its widest amount needs.
    Then the HOT pill goes, because it is the largest thing here (49px for three letters) and the
-   only one with a free substitute — the row's own label still reads out "hot". 384px and not 400,
-   because once the gap is trimmed the full line costs 107px and a 390px phone has
-   109: the common phones keep their flame, and only those that genuinely cannot hold it give it up.
-   Between 385 and 387px the flame stays and the ticker gives up to 3px, which its 2rem floor allows.
+   only one with a free substitute — the row's own label still reads out "hot". 400px and not 384:
+   a 390px phone fits the flame beside a four-letter ticker but not beside MERIDIAN, and the pill
+   then painted over the market cap.
    The verified tick holds out longest, and below 360px it stops taking room without going quiet:
    `display:none` would drop it from the accessibility tree and silence "Team verified by Blast",
    so it is hidden the way `vh` hides text — still announced, no longer measured.
@@ -950,7 +954,7 @@ i.hm-pop{font-style:normal}
    has. A point off the label, and the row's own 8px gap in place of the strip's margin, and all four fit at 390 and 375
    with the 8px floor between them; below that the strip scrolls, as it already could. */
 @media (max-width:400px){.mn-tabs{margin-right:0}.mn-tabs>button{font-size:14px} }
-@media (max-width:384px){.lr-l1>.lr-hot{display:none} }
+@media (max-width:400px){.lr-l1>.lr-hot{display:none} }
 @media (max-width:360px){.lr-l1>.k-vb{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0} }
 .lr-hot{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;height:18px;padding:0 4px 0 4px;border-radius:var(--rd-xs);font-size:12px;font-weight:700;letter-spacing:.3px;line-height:1;color:var(--c-pink-text,#FF80B8);box-shadow:inset 0 0 0 1px var(--c-pink-ink,#FF4C98)}
 .lr-hot>svg{width:12px;height:12px}

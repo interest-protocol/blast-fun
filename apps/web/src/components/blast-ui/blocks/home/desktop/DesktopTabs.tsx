@@ -23,7 +23,7 @@ export type { DesktopHomeTab } from "./desktop-tabs.ts";
 export type DesktopView = "list" | "grid";
 
 export type DesktopTabsProps = Readonly<{
-  /** The tabs in the user's order, and each one's key. */
+  /** The tabs in the user's order and their keyboard shortcuts. */
   tabs: readonly DesktopHomeTab[];
   keys: Readonly<Record<DesktopHomeTab, string>>;
   tab: DesktopHomeTab;
@@ -35,7 +35,7 @@ export type DesktopTabsProps = Readonly<{
   /** List or grid; null hides the switch. */
   view: DesktopView | null;
   onView?: (view: DesktopView) => void;
-  /** The switch's key ("G"), shown under it on hover or focus. */
+  /** The switch's keyboard shortcut ("G"). */
   viewKey?: string;
   /**
    * Filters and sort (`DesktopFilterPopover`, `DesktopSortPopover`), before the Tabs button. A tab with
@@ -57,7 +57,7 @@ export type DesktopTabOrderProps = Readonly<{
 }>;
 
 /**
- * Home's list row on desktop: the three lists with their keys, the search field, then the list or
+ * Home's list row on desktop: the three lists, the search field, then the list or
  * grid switch, the filters and the Tabs button that reorders the lists.
  */
 function observeTabHeight(node: HTMLDivElement | null) {
@@ -75,12 +75,12 @@ function observeTabHeight(node: HTMLDivElement | null) {
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
     <div className={`hm-lhd ${styles.toolbar}`} ref={observeTabHeight}>
-      <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} hotkeyPlacement="below" onValueChange={onTab} value={tab}
-        items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], hotkey: keys[id], dot: id !== tab && !!unread?.[id] }))} />
+      <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
+        items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], keyshortcuts: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {search}
       <div className={`hm-lhd-r ${styles.actions}`}>
         {view ? (
-          <Seg aria-keyshortcuts={viewKey} aria-label="View" className="hm-view" fit hotkey={viewKey ? { key: viewKey, placement: "below" } : undefined}
+          <Seg aria-keyshortcuts={viewKey} aria-label="View" className="hm-view" fit
             onValueChange={(next) => onView?.(next)} value={view}
             items={[
               { value: "list", label: <span>List</span>, icon: <ListIcon /> },

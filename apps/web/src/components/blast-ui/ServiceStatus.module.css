@@ -138,3 +138,17 @@
 /* A wrapped Try again lines its label up with the text (the ghost button's 12px inset). */
 .late > button { margin-inline-start: -0.75rem; }
 .lateText { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }
+/* Desktop Home's corner: the dot alone, the size of the icons beside it. */
+.corner .trigger {
+  justify-content: center;
+  width: 1.75rem;
+  min-height: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  /* The 44 px tap area the kit buttons beside it get on touch screens. */
+  .corner .trigger { position: relative; }
+  .corner .trigger::after { content: ""; position: absolute; inset: -.5rem; }
+}

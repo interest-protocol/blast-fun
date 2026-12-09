@@ -3,6 +3,7 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -37,8 +38,10 @@ export type TraderHealth = Readonly<{
   fromRead?: Readonly<{ net?: true; dev?: true; top10?: true }>;
   /** The coin has no dev wallet (an ecosystem coin, a sale's coin): its Dev never has a figure. */
   noDev?: true;
-  /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
-  top10Untracked?: true;
+  /** The read has no Top 10 share and its coverage is unclear. */
+  top10Missing?: true;
+  /** The indexer policy explicitly excludes this coin from holder tracking. */
+  top10OutsideCoverage?: true;
   /** The read has no net for this window and the frame carries no flow at all: a lapsed frame's quiet window is not this. */
   netUntracked?: true;
   /** A 1m or 5m net that a slice leaving the window made wrong: unknown until the next count. */
@@ -83,7 +86,7 @@ function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | un
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
 /**
  * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
@@ -115,12 +118,19 @@ function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"])
   return { devBps: read.dev.bps, devSold: read.dev.sold, fromRead: { dev: true } };
 }
 
-/** The top ten's share: the frame's when it carries one, else the read's last-known one. */
-function top10Share(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
+/** Prefer a measured share. When it is absent, give the reason only when the policy supports it. */
+function top10Share(stat: LiveStat | undefined, row: ReadTraderStats | undefined): TraderHealth {
   if (stat?.top10Bps !== undefined) return { top10Bps: stat.top10Bps };
-  if (!read) return {};
-  if (read.top10_bps === null) return { top10Untracked: true };
-  return { top10Bps: read.top10_bps, fromRead: { top10: true } };
+  const read = row?.trader_stats;
+  if (read && read.top10_bps !== null) return { top10Bps: read.top10_bps, fromRead: { top10: true } };
+  if (outsideTop10Coverage(row)) return { top10OutsideCoverage: true };
+  return read ? { top10Missing: true } : {};
+}
+
+function outsideTop10Coverage(row: ReadTraderStats | undefined): boolean {
+  if (row?.launch_id !== null || row.presale_id !== null || row.coin_type === undefined) return false;
+  const coin = coreCoin(row.coin_type);
+  return coin !== undefined && "holderCoverage" in coin && coin.holderCoverage === "untracked";
 }
 
 /** Each part's figures, with the read-sourced flags of all parts kept together. */
@@ -147,8 +157,9 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingW
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), readNetOf(row, window, readNet)) : {};
-  return merged(devShare(stat, read), top10Share(stat, read), netOf(stat, window, nowMs, row, readNet), {
+  const top10 = top10Share(stat, row);
+  if (!stat) return read ? merged(devShare(undefined, read), top10, readNetOf(row, window, readNet)) : top10;
+  return merged(devShare(stat, read), top10, netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
@@ -224,8 +235,8 @@ function devStat(health: TraderHealth): CoinStat | undefined {
 }
 
 function top10Stat(health: TraderHealth): CoinStat | undefined {
-  // Null top ten covers untracked holders and an unknown supply alike, so the reason stays neutral.
-  if (health.top10Untracked) return none("No Top 10 share for this coin yet");
+  if (health.top10OutsideCoverage) return none("Top 10 shows for coins launched on Blast");
+  if (health.top10Missing) return none("No Top 10 share for this coin yet");
   // Shares are floored basis points: 0 is under 0.01%, not proof of none.
   if (health.top10Bps === 0) return none("Top 10 holders own less than 0.01%");
   return share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
