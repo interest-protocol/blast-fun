@@ -297,11 +297,10 @@ function dollars(value: number): string {
   return value < 0.01 ? dollarsText(value) : readableUsd(numberDecimal(value));
 }
 
-/** `dollars` rounded down to the step it prints: `$1.1K` for 1,199.99; to four places under a dollar. */
+/** A dollar or more, rounded down to the step `dollars` prints: `$1.1K` for 1,199.99. */
 function flooredCompact(value: number): string {
   const exact = exactNumber(value);
-  if (exact === null) return dollars(value);
-  return value < 1 ? dollars(Number(unitsAt(exact, 4, "floor")) / 1e4) : `$${shortFloorExact(exact)}`;
+  return exact === null ? dollars(value) : `$${shortFloorExact(exact)}`;
 }
 
 /**
@@ -354,7 +353,7 @@ export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: bool
   // A partial sum under a dollar says nothing, since its unpriced trades may take it past one.
   if (value > 0 && value < 1) return volume.usd_complete ? "<$1" : null;
   if (volume.usd_complete) return compactUsdText(volume.usd);
-  return atLeast(value, flooredCompact(value));
+  return value < 1 ? null : flooredCompact(value);
 }
 
 export type MarketVolume = Readonly<{
@@ -369,13 +368,16 @@ export type MarketVolume = Readonly<{
 export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
   const partial = text !== null && amount?.usd_complete === false;
-  return { window, usd: text === null ? null : amount?.usd ?? null, text, label: volumeLabel(window, text, scope, partial), partial };
+  // A partial sum under a dollar shows no figure, since its unpriced trades may take it past one: its cell says why.
+  const pricing = text === null && amount?.usd_complete === false && Number(amount.usd) > 0;
+  const label = pricing ? `${window} volume: trades still being priced` : volumeLabel(window, text, scope, partial);
+  return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
 }
 
 export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
   const scope = row.volume_source === "activity" ? "pool" : undefined;
   if (row.volume_below_cent && row.volume_complete && row.volume_usd !== null) {
-    const text = "<$0.01";
+    const text = "<$1";
     return { window, usd: row.volume_usd, text, label: volumeLabel(window, text, scope) };
   }
   return volumeFigure(window, { usd: row.volume_usd, usd_complete: row.volume_complete }, scope);

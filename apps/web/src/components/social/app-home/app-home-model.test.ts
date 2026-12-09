@@ -427,6 +427,8 @@ test("HTTP can advance the presale clock without wiping the socket's confirmed D
   const sameMarket = liveFigures(row, { window: "1h", rank });
   assert.equal(sameMarket.volume.text, "$600");
   assert.equal(sameMarket.dexTrades, 12);
+  const belowCent = liveFigures(row, { window: "1h", rank: { ...rank, metrics: { ...rank.metrics, volume_usd: "0.004", volume_below_cent: true } } });
+  assert.equal(belowCent.volume.text, "<$1", "a ranked volume under a cent reads as every volume under a dollar does");
   const olderRank = liveFigures(row, { window: "1h", rank: { ...rank, marketCheckpoint: 49 } });
   assert.equal(olderRank.volume.text, "$500");
   assert.equal(olderRank.dexTrades, 12);

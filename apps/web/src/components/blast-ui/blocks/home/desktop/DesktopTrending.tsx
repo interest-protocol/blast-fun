@@ -220,7 +220,7 @@ function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Rea
         {hasSpark(coin.spark) ? <span className="vh">{row.chartSay}</span> : null}
       </span>
       {coin.activity?.firstBuy ? <span className="tr-n tr-vol" role="cell"><FirstBuyCue press={firstBuyPress(row, onQuickBuy)} /></span> : (
-        <Figure key={`volume-${timeframe}`} className="tr-vol" pending={row.detailsPending} say={row.volumeLabel} text={row.volume}>
+        <Figure key={`volume-${timeframe}`} className="tr-vol" note={missingReason(row.volume, row.volumeLabel)} pending={row.detailsPending} say={row.volumeLabel} text={row.volume}>
           {coin.activity?.recentVolume ? <RecentVolume volume={coin.activity.recentVolume} /> : null}
         </Figure>
       )}
@@ -353,6 +353,11 @@ function ChangeCell({ change, className, window, pending, other }: Readonly<{ ch
  * and, when missing, keeps its place with the reason spoken; an optional one leaves its cell empty. While the read is
  * on the way (`pending`) the cell holds a placeholder.
  */
+/** The reason an empty cell gives on hover and to a screen reader; none while the figure shows. */
+function missingReason(text: string | null | undefined, reason: string | undefined): string | undefined {
+  return text ? undefined : reason;
+}
+
 function Figure({ text, say, className, note, pending, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; pending?: boolean; children?: ReactNode }>): ReactNode {
   return (
     <span className={clsx("tr-n", className)} role="cell">

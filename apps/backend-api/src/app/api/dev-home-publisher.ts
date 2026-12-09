@@ -127,6 +127,9 @@ export const PUBLISHER_PASS_WAIT_MS = 500;
 /** The publisher connection's statement timeout: the longest an aborted pass's statement can still run. */
 export const PUBLISHER_STATEMENT_TIMEOUT_MS = 2_500;
 
+/** Room for the server to cancel the statement and tear down its socket once the statement timeout fires. */
+const PUBLISHER_TEARDOWN_MS = 250;
+
 /**
  * Runs one pass at a time on the single publisher connection. A pass that finds it busy waits briefly for the
  * running one, then is skipped and counted, instead of queueing on the pool, timing out, and making the pass
@@ -139,7 +142,7 @@ export const PUBLISHER_STATEMENT_TIMEOUT_MS = 2_500;
  */
 export function onePassAtATime(
   waitMs = PUBLISHER_PASS_WAIT_MS,
-  settleMs = PUBLISHER_STATEMENT_TIMEOUT_MS,
+  settleMs = PUBLISHER_STATEMENT_TIMEOUT_MS + PUBLISHER_TEARDOWN_MS,
 ) {
   type Running = { pass: string; done: Promise<void> };
   let running: Running | null = null;
@@ -299,8 +302,15 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         signal: seedSignal,
         timeouts: { statementTimeoutMs: TRENDING_SEED_BUDGET_MS },
       },
-    ).catch((error: unknown) => {
+    ).catch(async (error: unknown) => {
       observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
+      // An aborted seed destroyed its client while its statement may still run: the rank pass holds the
+      // connection's gate until that statement's own timeout has passed, as an aborted pass does.
+      if (seedSignal.aborted) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, TRENDING_SEED_BUDGET_MS + PUBLISHER_TEARDOWN_MS).unref(),
+        );
+      }
       return null;
     });
     return trendingSeed ? { ...source, trendingSeed } : source;

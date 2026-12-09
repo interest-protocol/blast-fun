@@ -332,6 +332,28 @@ test("desktop Trending keeps its optional columns before their figures arrive, a
   assert.equal(container.querySelector(".tr-liq"), null);
 });
 
+test("a Trending volume Home cannot state yet keeps an empty cell that says why, never a dash", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const reason = "1h volume: trades still being priced";
+  const row = {
+    coin: priced, rank: 1, sub: priced.symbol, blast: false, price: null, c1: null, c2: null, chartSay: "",
+    volume: null, volumeLabel: reason, holders: null, liquidity: null, trades: null, quickBuy: null,
+  };
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={false} rows={[row]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  const cell = container.querySelector('[data-tr] [role="cell"].tr-vol')!;
+  assert.equal(cell.textContent?.includes("\u2014"), false, "no dash for a volume still being priced");
+  assert.equal(cell.querySelector(`[title="${reason}"]`) !== null, true, "the empty cell's title gives the reason");
+  assert.equal(cell.querySelector(".vh")?.textContent, reason, "and a screen reader hears it");
+});
+
 test("a phone row with no figures shows no dash and keeps its link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
