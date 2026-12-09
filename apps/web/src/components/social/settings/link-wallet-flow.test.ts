@@ -193,6 +193,27 @@ test("link and unlink share one connection: the last run to finish releases it, 
   assert.deepEqual(events, ["connect Slush", "release", "released", "connect Suiet", "release", "released"]);
 });
 
+test("a wallet whose disconnect never settles holds the next run back only for a few seconds", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const connects: string[] = [];
+  const stuck: WalletAdapter = {
+    async connect(name) {
+      connects.push(name);
+      throw new WalletNotInstalledError(name);
+    },
+    release: () => new Promise<void>(() => {}),
+  };
+  const first = runWalletLink({ choice: SLUSH, adapter: stuck, getAccessToken: token });
+  await new Promise((resolve) => setImmediate(resolve));
+  const next = runWalletLink({ choice: SUIET, adapter: { connect: stuck.connect, release: async () => {} }, getAccessToken: token });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(connects, ["Slush"]);
+  mock.timers.tick(3_000);
+  await Promise.all([first, next]);
+  mock.timers.reset();
+  assert.deepEqual(connects, ["Slush", "Suiet"]);
+});
+
 test("a wallet signs as the linked account, else its first one", () => {
   const accounts = [{ address: "0xaa" }, { address: "0xBB" }];
   assert.equal(pickAccount(accounts, "0xbb"), accounts[1]);
