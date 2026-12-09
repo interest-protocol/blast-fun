@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { chipSort, filterLabel, gridHoldings, gridSell, payAtoms, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -179,15 +179,13 @@ test("quick buy sheet: presets are 25, 50, 75 and 100% of the balance, each the 
   assert.deepEqual(presets("usdc", { sui: "0", usdc: "20000" }).map((preset) => preset.amount), ["0.005", "0.01", null, "0.02"], "a share that comes to the amount before it is not pickable, so one tap lights one chip");
 });
 
-test("the phone grid loads holdings and offers Sell only on the Launches grid for a tradable coin", () => {
-  assert.equal(gridHoldings(true, { tab: "launches", view: "grid" }), true);
-  assert.equal(gridHoldings(true, { tab: "launches", view: "list" }), false);
-  assert.equal(gridHoldings(true, { tab: "trending", view: "grid" }), false);
-  assert.equal(gridHoldings(false, { tab: "launches", view: "grid" }), false);
-  const buy = (route: string) => ({ route }) as unknown as Parameters<typeof gridSell>[1];
-  assert.equal(gridSell("grid", buy("curve")), true);
-  assert.equal(gridSell("grid", buy("swap")), true);
-  assert.equal(gridSell("list", buy("curve")), false);
-  assert.equal(gridSell("grid", buy("join")), false);
-  assert.equal(gridSell("grid", null), false);
+test("phone Launches loads holdings and offers Sell on a tradable coin, in either view", () => {
+  assert.equal(launchHoldings(true, { tab: "launches" }), true);
+  assert.equal(launchHoldings(true, { tab: "trending" }), false);
+  assert.equal(launchHoldings(false, { tab: "launches" }), false);
+  const buy = (route: string) => ({ route }) as unknown as Parameters<typeof rowSell>[0];
+  assert.equal(rowSell(buy("curve")), true);
+  assert.equal(rowSell(buy("swap")), true);
+  assert.equal(rowSell(buy("join")), false);
+  assert.equal(rowSell(null), false);
 });

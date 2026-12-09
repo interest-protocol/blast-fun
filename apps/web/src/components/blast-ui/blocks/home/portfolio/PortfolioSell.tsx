@@ -24,7 +24,7 @@ export type QuickSellControl = Readonly<{
 export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card }: QuickSellControl & Readonly<{
   name: string;
   compact?: boolean;
-  /** On a grid picture card, which keeps Sell on touch screens. */
+  /** On a phone grid card or list row, which keeps Sell on touch screens. */
   card?: boolean;
 }>) {
   const label = `Sell ${name}`;

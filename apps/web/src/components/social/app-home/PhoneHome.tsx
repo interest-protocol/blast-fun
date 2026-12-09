@@ -48,10 +48,8 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows,
+  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows,
   type RowBuy,
-  gridHoldings,
-  gridSell,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
@@ -123,7 +121,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
-    rowTrades: gridHoldings(trading, home),
+    rowTrades: launchHoldings(trading, home),
     funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
@@ -322,7 +320,7 @@ type RowContext = Readonly<{
   arrival?: number;
   showChart?: boolean;
   standout?: Standouts;
-  /** The grid card's Sell; the card shows it only while the trader holds the coin. */
+  /** The row's or card's Sell; it shows only while the trader holds the coin. */
   quickSell?: QuickSellControl;
   onBuy: QuickBuyTap;
 }>;
@@ -334,7 +332,7 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
     ? <PhoneCoinCard key={coin.key} quickSell={quickSell} {...shared} />
-    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} showChart={showChart} {...shared} />;
+    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} quickSell={quickSell} showChart={showChart} {...shared} />;
 }
 
 function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
@@ -406,7 +404,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            quickSell: gridSell(home.view, buy) ? quickSell(row.coin_type) : undefined,
+            quickSell: rowSell(buy) ? quickSell(row.coin_type) : undefined,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
           })}</div>;
         })}
