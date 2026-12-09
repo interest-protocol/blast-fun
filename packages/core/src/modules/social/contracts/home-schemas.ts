@@ -155,8 +155,8 @@ const homeDexSwapsSchema = z.strictObject({
 
 /**
  * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
- * `coin_stats.health` frame's shares, and the window's net flow, which the frame carries only for a
- * curve. Shares are floored basis points of the coin's live supply.
+ * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
+ * next frame. Shares are floored basis points of the coin's live supply.
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
@@ -166,7 +166,7 @@ export const homeTraderStatsSchema = z.strictObject({
     sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
   })]).describe("The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."),
   net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
-    .describe("Dollars bought minus dollars sold in the window: curve trades plus Cetus and Bluefin swaps. Null when a trade in the window is unpriced or the DEX coverage does not reach the window start."),
+    .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, or no trade was classified while the DEX read counted swaps or did not answer."),
 });
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 
