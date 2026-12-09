@@ -1120,7 +1120,7 @@ export async function assembleCoins(
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     const hour = hourSwaps?.get(candidate.coinType);
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, span.toMs, dexUnread);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
     if (!dex && !hour && !context.includeLiveMetrics) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
     const liquidity = poolLiquidityOf(coin, market, poolKey, context.nowMs);
