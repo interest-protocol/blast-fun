@@ -1,5 +1,5 @@
 /**
- * The Home portfolio: the desktop dock's total, today's change and portfolio sheet (Main.dc.html `.pf-*`), and the
+ * The Home portfolio: the desktop header's balance, today's change and portfolio drawer (Main.dc.html `.pf-*`), and the
  * phone wallet sheet's money (Mobile.dc.html `.wl-*`), against the stub's portfolio (MOON, SNOW and AUG with what
  * they cost, 140.1 SUI, 25 USDC, valued at the board's prices) and its trade routes. The stub wallet records each
  * signing request; nothing reaches a chain.
@@ -67,7 +67,32 @@ test("desktop: the total and today's change show; the total button and P open th
 
   await home.page.keyboard.press("p");
   await sheet(home.page).waitFor();
+  // × and a click outside close it too, each handing focus back to the balance.
+  await sheet(home.page).getByRole("button", { name: "Close portfolio" }).click();
+  await sheet(home.page).waitFor({ state: "hidden" });
+  await total.click();
+  await sheet(home.page).waitFor();
+  await home.page.mouse.click(400, 450);
+  await sheet(home.page).waitFor({ state: "hidden" });
+  await eventuallyFocused(home.page, '[data-header-balance="ready"]');
 });
+
+test("desktop: with reduced motion the drawer fades without sliding", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await totalButton(home.page).click({ timeout: 20_000 });
+  await sheet(home.page).waitFor();
+  const motion = await sheet(home.page).evaluate((drawer) => getComputedStyle(drawer).transitionProperty);
+  assert.doesNotMatch(motion, /transform|translate/, `the drawer animates only opacity: ${motion}`);
+  assert.match(motion, /opacity/);
+});
+
+async function eventuallyFocused(page: Page, selector: string) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (await page.evaluate((query) => document.activeElement?.matches(query) ?? false, selector)) return;
+    await page.waitForTimeout(50);
+  }
+  assert.fail(`focus never reached ${selector}`);
+}
 
 for (const theme of ["dark", "light"] as const) {
   test(`desktop: the Sui holding uses the shared transparent mark in ${theme} mode`, async (t) => {
@@ -316,6 +341,32 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   await expectTradeReceipt(home.page, /Sold AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
+});
+
+test("desktop: a sale from the drawer lands its toast above the drawer and its scrim at every desktop width", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.live();
+  for (const width of [1024, 1280, 1440]) {
+    await home.page.setViewportSize({ width, height: 900 });
+    if (!(await sheet(home.page).isVisible())) await openSheet(home.page);
+    await holding(home.page, "AUG").getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
+    await sellPreset(home.page, 25).click();
+    const request = await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
+    if (process.env.E2E_SHOTS) await home.page.screenshot({ path: `${process.env.E2E_SHOTS}/${width}-6-drawer-sale-toast.png` });
+    // The receipt is the trader's result: it paints over the scrim, clear of the drawer, and its link takes a click.
+    const toast = await expectTradeReceipt(home.page, /Sold AUG/, request);
+    const placement = await toast.evaluate((card) => {
+      const box = card.getBoundingClientRect();
+      const drawer = document.querySelector("#pf-sheet")?.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { onTop: Boolean(hit && card.contains(hit)), clear: !drawer || box.right <= drawer.left || box.left >= drawer.right || box.bottom <= drawer.top };
+    });
+    assert.ok(placement.onTop, `at ${width}px the toast paints above the scrim`);
+    assert.ok(placement.clear, `at ${width}px the drawer does not cover the toast`);
+    await toast.waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined);
+  }
 });
 
 for (const theme of ["dark", "light"] as const) {

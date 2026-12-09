@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
@@ -41,8 +41,28 @@ export type DesktopPresetProps = Readonly<{
 const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /** Keeps only digits and one run of dots, at most 10 characters, as the board's field does. */
+/** Digits and one point, at most 9 whole and 6 decimal places: the amounts a saved Preset can hold. */
 function cleanAmount(text: string): string {
-  return text.replace(/[^0-9.]/g, "").slice(0, 10);
+  const [whole = "", ...rest] = text.replace(",", ".").replace(/[^0-9.]/g, "").split(".");
+  return rest.length === 0 ? whole.slice(0, 9) : `${whole.slice(0, 9)}.${rest.join("").slice(0, 6)}`;
+}
+
+/**
+ * The pay key works inside the open popover too, where its chip shows: Home's own keys stay quiet while
+ * a popover is open. The Custom field takes no letters, so the key never doubles as typing.
+ */
+function usePayKey(shown: boolean, popId: string, key: string, toggle: () => void): void {
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== key.toUpperCase()) return;
+    if (!(event.target instanceof Node) || !document.getElementById(popId)?.contains(event.target)) return;
+    event.preventDefault();
+    toggle();
+  });
+  useEffect(() => {
+    if (!shown) return undefined;
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [shown]);
 }
 
 /**
@@ -60,6 +80,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   const shown = open ?? own;
   // The board opens on the Custom field, ready to type.
   useLandFocus(shown, popId, ".lane-amt input");
+  usePayKey(shown, popId, payKey, () => onPay(PAY_COINS[(PAY_COINS.indexOf(pay) + 1) % PAY_COINS.length]!));
   const setOpen = (next: boolean) => {
     setOwn(next);
     if (!next) setDraft("");
@@ -69,8 +90,9 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   // A set amount no preset matches shows in the field, so the popover always says what ⚡ spends.
   const custom = picked || amount === null || amountsHidden ? "Custom" : amount;
   const apply = () => {
-    const value = parseFloat(draft);
-    if (value > 0) onAmount(String(value));
+    // The typed text, never String(parseFloat()): that turns 0.0000001 into "1e-7".
+    const typed = draft.replace(/\.$/, "").replace(/^\./, "0.");
+    if (parseFloat(typed) > 0) onAmount(typed);
     setOpen(false);
   };
   return (

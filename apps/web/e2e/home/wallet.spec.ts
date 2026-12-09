@@ -25,6 +25,9 @@ async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" 
     await page.locator("#pf-sheet").getByRole("button", { name: tab, exact: true }).click();
     await dialog(page).waitFor({ timeout: 10_000 });
     await dialog(page).getByRole("tab", { name: tab, selected: true }).waitFor();
+    // The drawer steps aside for the wallet and leaves focus there once its exit ends.
+    await page.locator("#pf-sheet").waitFor({ state: "detached" });
+    assert.ok(await dialog(page).evaluate((box) => box.contains(document.activeElement)), "focus stays in the wallet after the drawer goes");
     return;
   }
   await page.locator(".mp").first().click({ timeout: 20_000 });
@@ -180,8 +183,8 @@ for (const frame of ["desktop", "phone"] as const) {
 
   test(`${frame}: signed out, the wallet opener leads to sign-in`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: false });
-    // Signed out, the phone header draws Sign in where the wallet pill goes; the desktop dock draws no funds
-    // buttons (they sit on the portfolio), so its opener is the header's Sign in.
+    // Signed out, the phone header draws Sign in where the wallet pill goes; the desktop header has no balance
+    // to open (the funds buttons sit in the portfolio drawer), so its opener is the header's Sign in.
     const opener = frame === "desktop"
       ? home.page.getByRole("button", { name: "Sign in", exact: true })
       : home.page.locator("header.bar").getByRole("button", { name: "Sign in" });

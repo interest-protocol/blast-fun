@@ -267,6 +267,14 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
   }
+  // As the header narrows the balance drops its cents first, then its 24-hour move; the total stays.
+  const balance = page.locator('[data-header-balance="ready"]');
+  for (const [width, cents, move] of [[1024, true, true], [900, false, true], [800, false, false]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertEventually(async () => await balance.locator("[data-total] small").isVisible() === cents
+      && await balance.locator(".k-delta").isVisible() === move, `at ${width}px cents ${cents ? "show" : "hide"}, the move ${move ? "shows" : "hides"}`);
+    assert.ok(await balance.locator("[data-total]").isVisible(), `at ${width}px the total shows`);
+  }
 });
 
 test("desktop: a huge ⚡ amount keeps the header in the window at the desktop breakpoint", async (t) => {

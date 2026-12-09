@@ -1,7 +1,7 @@
 /*
  * The desktop Home's pure rules: its lane filters as the phone's saved choices (one set of filters
  * per lane on every device), the hotkeys a key press runs, the tab order, the portfolio figures the
- * dock and its sheet show, and the header's latest buy.
+ * header's balance and its drawer show, and the header's latest buy.
  */
 import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -221,7 +221,7 @@ export function sheetDollars(usd: number): string {
   return usd < 0 && /[1-9]/.test(text) ? `${MINUS}${text}` : text;
 }
 
-/** The rolling 24-hour move, shown consistently in the Home dock and mobile wallet. */
+/** The rolling 24-hour move, shown the same in the desktop header and the phone wallet. */
 export function portfolioMove(pct: number | null): DesktopMove | null {
   if (pct === null || !Number.isFinite(pct)) return null;
   const rounded = Math.round(Math.abs(pct) * 100) / 100;
@@ -229,8 +229,8 @@ export function portfolioMove(pct: number | null): DesktopMove | null {
   return { amount: `${amount}%`, dir: rounded === 0 ? "flat" : pct > 0 ? "up" : "down" };
 }
 
-/** The dock's total and 24-hour price move from the shell's portfolio read. */
-export function dockFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
+/** The header balance's total and 24-hour move from the shell's portfolio read. */
+export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
@@ -347,8 +347,8 @@ export const PAY_COIN_TYPE: Readonly<Record<PayCoin, string>> = { SUI: SUI_COIN_
 /**
  * The wallet's own SUI or USDC as a sheet row. Without these two the rows did not add up to the
  * total over them, which left people counting the difference themselves. Cash has nothing to
- * compare against and no coin page of its own, so the row carries no gain, no link and no actions:
- * the dock's Deposit, Withdraw, Bridge and Swap are where cash moves.
+ * compare against and no coin page of its own, so the row carries no gain and no link; the drawer
+ * gives it Swap, and its Deposit, Withdraw and Bridge are where cash moves.
  */
 export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): DesktopPortfolioCoin {
   const type = PAY_COIN_TYPE[pay];

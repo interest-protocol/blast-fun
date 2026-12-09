@@ -4,10 +4,9 @@ import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "../../../Icons.tsx";
-import type { HomeWallet } from "../../../portfolio.ts";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
@@ -17,6 +16,7 @@ import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
+import { blastUiRoot } from "../../../use-shell-prefs.ts";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import styles from "./DesktopPortfolio.module.css";
@@ -74,7 +74,6 @@ export type DesktopPortfolioCoin = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
-  activeWallet?: HomeWallet;
   allWallets?: boolean;
   pricedSubtotal?: boolean;
   sellSlippagePct?: number;
@@ -140,6 +139,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
   const [own, setOwn] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);
   const container = usePortalContainer();
+  useSideDrawerFlag(Boolean(portfolio && (portfolio.open ?? own)));
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={`k-sk ${styles.pillSkeleton}`} data-header-balance="loading" />;
     return (
@@ -169,6 +169,19 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+/**
+ * While the drawer is open the Blast UI root carries `data-side-drawer`, so the toast dock
+ * (KitToast.module.css) centres receipts in the room left of the drawer: a sale's result never lands under it.
+ */
+function useSideDrawerFlag(open: boolean): void {
+  useEffect(() => {
+    if (!open) return undefined;
+    const root = blastUiRoot();
+    root?.setAttribute("data-side-drawer", "");
+    return () => root?.removeAttribute("data-side-drawer");
+  }, [open]);
 }
 
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
@@ -225,15 +238,23 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     onClose();
   };
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
-  // Moving money opens its own dialog: the drawer steps aside first, so one panel is open at a time.
+  // Moving money opens its own dialog: the drawer steps aside first, so one panel is open at a time,
+  // and leaves focus with that dialog instead of pulling it back to the pill when its exit ends.
+  const handedOff = useRef(false);
   const handOff = (open: () => void) => () => {
+    handedOff.current = true;
     onClose();
     open();
+  };
+  const returnFocus = () => {
+    const toPill = !handedOff.current;
+    handedOff.current = false;
+    return toPill ? finalFocus.current : false;
   };
   const { onSwap } = portfolio;
   const swap = onSwap && ((key: string) => handOff(() => onSwap(key))());
   return (
-    <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={finalFocus} id="pf-sheet" initialFocus={close} onKeyDown={onKeyDown} render={<section />}>
+    <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={close} onKeyDown={onKeyDown} render={<section />}>
       <div className={styles.head}>
         <Dialog.Title className="vh">Portfolio</Dialog.Title>
         <Hero portfolio={portfolio} />

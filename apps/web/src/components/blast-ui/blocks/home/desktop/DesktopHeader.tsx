@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
@@ -94,6 +94,8 @@ export function DesktopHeader({
   onSignIn,
 }: DesktopHeaderProps) {
   const ticker = useFocusedBuy(buy);
+  const live = useRef<HTMLDivElement>(null);
+  useInertWhenWrapped(live, ticker.current?.id);
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
@@ -101,7 +103,7 @@ export function DesktopHeader({
           * The live buy pill, on the left. The zero-width first item keeps the line, so a pill too
           * wide for the room left wraps to the hidden second line instead of squeezing the money.
           */}
-        <div className={styles.live}>
+        <div className={styles.live} ref={live}>
           <span aria-hidden="true" className={styles.liveLine} />
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
@@ -186,6 +188,27 @@ function useArrivals(id: string): number {
     return next.count;
   }
   return seen.count;
+}
+
+/**
+ * A pill that wrapped to the clipped second line is out of sight: take it out of the tab order and the
+ * accessibility tree too, so a Tab never lands on it and scrolls the clip box.
+ */
+function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string | undefined): void {
+  useLayoutEffect(() => {
+    const room = box.current;
+    if (!room || pill === undefined) return undefined;
+    const check = () => {
+      const top = room.getBoundingClientRect().top;
+      for (const item of room.querySelectorAll<HTMLElement>("[data-home-live-trade]")) {
+        item.inert = item.getBoundingClientRect().top - top > room.clientHeight / 2;
+      }
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(room);
+    return () => observer.disconnect();
+  }, [box, pill]);
 }
 
 function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {

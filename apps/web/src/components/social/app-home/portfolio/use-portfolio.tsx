@@ -31,7 +31,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
-import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { NOT_SOLD, quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
@@ -98,9 +98,9 @@ export type PortfolioInput = Readonly<{
 }>;
 
 export type Portfolio = Readonly<{
-  /** The shell's summary at live prices: the one source for the dock's and the header's figures. */
+  /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
-  /** The dock's portfolio and its sheet; null signed out or before the read. */
+  /** The header's balance and its drawer; null signed out or before the read. */
   desktop: Omit<DesktopPortfolioProps, "hotkey"> | null;
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
@@ -423,11 +423,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     };
   };
 
-  const figures = signedIn ? dockFigures(state, hidden) : null;
+  const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
-    activeWallet,
     allWallets,
     pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
@@ -487,11 +486,11 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
-    // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
+    // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? wallet.value,
     activeWallet,
     allWallets,

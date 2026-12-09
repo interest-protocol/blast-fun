@@ -19,7 +19,7 @@ import {
   boardCoins,
   cashCoinOf,
   desktopBuyOf,
-  dockFigures,
+  balanceFigures,
   HEADER_SORTS,
   headerOfSort,
   hotkeyTarget,
@@ -156,21 +156,21 @@ test("a lane's desktop filter and the phone's saved choice are the same filter",
 });
 
 test("the header balance shows the total with cents and today's move, or nothing before the read", () => {
-  assert.equal(dockFigures({ status: "loading" }, false), null);
-  assert.equal(dockFigures({ status: "ready", summary: { total_usd: null, today: null } }, false), null);
-  assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: { usd: -96.4, pct: -0.6 } } }, false), {
+  assert.equal(balanceFigures({ status: "loading" }, false), null);
+  assert.equal(balanceFigures({ status: "ready", summary: { total_usd: null, today: null } }, false), null);
+  assert.deepEqual(balanceFigures({ status: "ready", summary: { total_usd: 14251.95, today: { usd: -96.4, pct: -0.6 } } }, false), {
     total: "$14,251.95",
     today: { amount: "0.6%", dir: "down" },
     todayUsd: "$96.40",
     empty: false,
   });
-  assert.deepEqual(dockFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
-  const hidden = dockFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
+  assert.deepEqual(balanceFigures({ status: "ready", summary: { total_usd: null, known_value_usd: 12, today: { usd: 0, pct: 0 } } }, false)?.today?.dir, "flat");
+  const hidden = balanceFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
   assert.equal(hidden?.today, null);
   assert.equal(hidden?.empty, false);
   // A read $0 offers Deposit; an unpriced balance is not $0.
-  assert.equal(dockFigures({ status: "ready", summary: { total_usd: 0, today: null } }, false)?.empty, true);
-  assert.equal(dockFigures({ status: "ready", summary: { total_usd: 0, unpriced_assets: true, today: null } }, false)?.empty, false);
+  assert.equal(balanceFigures({ status: "ready", summary: { total_usd: 0, today: null } }, false)?.empty, true);
+  assert.equal(balanceFigures({ status: "ready", summary: { total_usd: 0, unpriced_assets: true, today: null } }, false)?.empty, false);
 });
 
 const COIN: PortfolioCoin = {
@@ -201,7 +201,7 @@ test("a held coin shows its value, cost and gain, or hides them", () => {
 
 test("the header balance shows the dollar amount available when some holdings have no price", () => {
   const summary = { total_usd: null, known_value_usd: 226.77, unpriced_assets: true as const, today: null };
-  assert.deepEqual(dockFigures({ status: "ready", summary }, false), { total: "$226.77", today: null, todayUsd: null, empty: false });
+  assert.deepEqual(balanceFigures({ status: "ready", summary }, false), { total: "$226.77", today: null, todayUsd: null, empty: false });
 });
 
 test("a row with no gain draws no dash and says why", () => {

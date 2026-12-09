@@ -285,12 +285,14 @@ test("desktop: signed out, the quote still shows and Bridge opens sign-in", asyn
   assert.deepEqual(home.wallet.requests(), []);
 });
 
-test("desktop: signed out, the dock offers no Bridge", async (t) => {
-  // The funds buttons sit on the portfolio, which a signed-out dock does not draw (portfolio.spec.ts).
+test("desktop: signed out, the header offers no Bridge", async (t) => {
+  // The funds buttons sit in the portfolio drawer, which a signed-out header has no balance to open (portfolio.spec.ts).
   const home = await openHome(t, { frame: "desktop" });
   await mayan(home.page);
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Swap", exact: true }).first().waitFor();
-  assert.equal(await home.page.getByRole("group", { name: "Move funds" }).count(), 0);
+  await home.page.locator("[data-header-preset]").waitFor();
+  assert.equal(await home.page.locator("[data-header-balance]").count(), 0);
+  assert.equal(await home.page.getByRole("button", { name: "Bridge", exact: true }).count(), 0);
   assert.deepEqual(home.wallet.requests(), []);
 });

@@ -9,12 +9,12 @@
 .cents { font-size: 13px; font-weight: 500; color: var(--c-muted, #98989F); }
 .move.move { margin: 0; padding: 0 2px; font-size: 13px; }
 /* While the total loads: a stand-in at the pill's usual width, so nothing beside it moves. */
-.pillSkeleton { display: block; width: 9.5rem; height: 36px; border-radius: var(--rd-s, 8px); }
+.pillSkeleton { display: block; width: 9rem; height: 36px; border-radius: var(--rd-s, 8px); }
 .deposit.deposit { height: 36px; }
 
 /* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
-@media (max-width: 57.5rem) { .cents { display: none; } }
-@media (max-width: 52.5rem) { .move { display: none; } }
+@media (max-width: 57.5rem) { .cents { display: none; } .pillSkeleton { width: 7.5rem; } }
+@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 5.5rem; } }
 
 /* The drawer: full height on the right, sliding in over the faded page. */
 .drawer.drawer {

@@ -94,8 +94,8 @@ export type DesktopHomeProps = Readonly<{
 }>;
 
 /**
- * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters, Quick
- * buy): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
+ * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters,
+ * Preset): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
  * focus until the exit ends; a key then is not typing.
  */
 function keysQuiet(target: EventTarget | null): boolean {
