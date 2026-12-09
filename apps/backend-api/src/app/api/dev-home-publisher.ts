@@ -343,11 +343,16 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         // The creators' own links come from their launch drafts, read through the replica's published-links view
         // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
         // X follower counts, as on the public route (`readAppHomeCreators`).
-        return readAppHome({ replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" }, window, read, {
-          new: fresh,
-          graduating,
-          all,
-        });
+        return readAppHome(
+          { replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" },
+          window,
+          read,
+          {
+            new: fresh,
+            graduating,
+            all,
+          },
+        );
       },
       { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
     );
