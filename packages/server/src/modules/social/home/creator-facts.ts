@@ -4,7 +4,7 @@ import { httpsUrlSchema, type AppHomeCreator, type AppHomeMadeFor } from "@blast
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 
 import { optionalWithinBudget } from "../optional-source.ts";
-import { xFollowersEnabled, xFollowersOf, xHandlesOf } from "./x-followers.ts";
+import { X_HANDLE, xFollowersEnabled, xFollowersOf, xHandlesOf } from "./x-followers.ts";
 
 export type CreatorRow = Readonly<{
   coin_type: string;
@@ -69,7 +69,6 @@ const CREATORS_SQL = `SELECT creators.* FROM (
 ) AS creators`;
 assertChainReadThroughViews(CREATORS_SQL);
 
-const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 const SUI_ADDRESS = /^0x[0-9a-f]{64}$/;
 
 /** The row's creator as the response carries it; a field the schema would refuse is left out, not the row. */
@@ -116,16 +115,30 @@ export async function readAppHomeCreators(
   }));
 }
 
+/** The most launches read per X account: bounds the read, so an account's earlier-launch count tops out here. */
+const MADE_FOR_PER_ACCOUNT = 200;
+
 /**
- * Every published Blast launch made for the X account of a requested launch:
- * the requested launches' X ids, then all published drafts of those ids. Read
- * on the primary: the replica role cannot read `social_launch_drafts`.
+ * The requested published launches made for an X account, plus each such
+ * account's earliest published launches (at most `MADE_FOR_PER_ACCOUNT`, walked
+ * on `social_launch_drafts_creator_x_subject_idx`), so each requested coin's
+ * earlier launches can be counted. Read on the primary: the replica role
+ * cannot read `social_launch_drafts`.
  */
-const MADE_FOR_SQL = `SELECT d.coin_type, d.creator_x_subject AS x_subject FROM social_launch_drafts d
-  WHERE d.published_launch_id IS NOT NULL AND d.creator_x_subject IN (
-    SELECT r.creator_x_subject FROM social_launch_drafts r
+const MADE_FOR_SQL = `SELECT made.* FROM (
+  WITH requested AS MATERIALIZED (
+    SELECT r.coin_type, r.creator_x_subject AS x_subject FROM social_launch_drafts r
     WHERE r.published_launch_id = ANY($1::text[]) AND r.creator_x_subject IS NOT NULL
-  )`;
+  )
+  SELECT requested.coin_type, requested.x_subject FROM requested
+  UNION
+  SELECT d.coin_type, s.x_subject FROM (SELECT DISTINCT requested.x_subject FROM requested) s
+  CROSS JOIN LATERAL (
+    SELECT e.coin_type FROM social_launch_drafts e
+    WHERE e.creator_x_subject = s.x_subject AND e.published_launch_id IS NOT NULL
+    ORDER BY e.published_at LIMIT ${MADE_FOR_PER_ACCOUNT}
+  ) d
+) AS made`;
 
 /**
  * Of the requested coins, those still without a creator wallet (their X

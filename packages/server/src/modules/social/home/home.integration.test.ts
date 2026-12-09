@@ -2433,6 +2433,15 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     assert.equal(byType.has(claimed.coin_type), false, "a claimed coin shows its wallet creator instead");
     assert.equal(byType.has(early.coin_type), false, "only the page's coins come back");
     assert.equal(rows.length, 3);
+    // An account with more earlier launches than the read walks: the page's own coin still comes back.
+    const busy = "4400000003";
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, published_launch_id, published_at, creator_x_subject, creator_x_commitment)
+      SELECT gen_random_uuid(), $1, 1, '{}', '{}', '0x' || lpad('e' || n, 64, '0') || $2, '0x' || lpad('e' || n, 64, '0'), now() - interval '1 day' - n * interval '1 second', $3, sha256(convert_to('e' || n, 'UTF8'))
+      FROM generate_series(1, 201) n`, [A.maya, "::coin::OLD", busy]);
+    const newest = await launch("f8", "NEWEST", MINUTE, busy);
+    const [busyRow] = await readMadeForCounts({ replica, primary }, [newest]);
+    assert.equal(busyRow?.coin_type, newest.coin_type, "a coin past the per-account cap is still named");
+    assert.equal(busyRow?.x_subject, busy);
     assert.deepEqual(await readMadeForCounts({ replica }, page), [], "without the primary, no coin is named");
     // X lookups are off in tests: the page shows these coins without a line rather than a raw id.
     assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);

@@ -34,7 +34,7 @@ export const X_FOLLOWERS_MAX_QUEUED = 1_000;
 /** Ours: at most this many counts are kept; the oldest read goes first. */
 export const X_FOLLOWERS_MAX_ENTRIES = 10_000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
-const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 
 /** `followers` and `handle` are null for an id SocialData answered without (suspended, deleted, protected): it waits like any other. */
 type Entry = Readonly<{ followers: number | null; handle: string | null; readMs: number }>;
