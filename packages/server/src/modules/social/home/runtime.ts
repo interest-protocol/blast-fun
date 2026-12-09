@@ -89,11 +89,11 @@ function homeReadCaches() {
     // Every Home tab reads this. Past ten seconds the last good page goes out
     // (no-store) while one load replaces it, so a slow or failed refresh
     // (57014 at the 2 s statement timeout) does not reach readers while that
-    // page is under 30 s old.
-    discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
-    // Each holds a whole window's rows. Discover: two windows times the few flag sets clients send, a Graduating and a New set
-    // beside each (about 12). The app Home: four windows times its three bases (12, the 1h and 24h New ones shared with Discover).
-    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 32),
+    // page is under 30 s old. Sized for Trending's five windows (1m, 5m, 1h, 6h, 24h): 2.5 times the two it held.
+    discover: createReadCache<HomeCoinsPage>(HOME_PAGE_READ_TTL_MS, 160, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "social.home.discover" }),
+    // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
+    // a New set beside each (about 30). The app Home: four windows times its three bases (12, some New ones shared with Discover).
+    discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
     // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
     appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),

@@ -8,7 +8,7 @@ import { activityOf, addDecimal, amountOf, countsOf, participantOf, previewOf, q
 import { decodeCursor, encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { newHoldersOf, topHoldersOf } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf } from "@blast/server/modules/social/home/fdv.ts";
-import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
+import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, relevanceSlots, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 import type { GroupedRow, SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { eventOf, parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { traderPortfolioOf } from "@blast/server/modules/social/home/traders.ts";
@@ -278,7 +278,11 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   // `ranked=1` asks for the count; without it the query (and so the answer and cache key) is unchanged.
   assert.equal(parseHomeQuery(new URLSearchParams("sort=trending&ranked=1")).ranked, true);
   assert.equal("ranked" in parseHomeQuery(new URLSearchParams("ranked=0")), false);
-  for (const bad of ["ranked=yes", "ranked=1&ranked=1", "window=2h", "sort=cap", "min_participants=-1", "min_participants=1.5", "min_participants=99999999", "age=1d", "tradable=yes", "known_deployer=yes", "known_deployer=1&known_deployer=1", "limit=0", "limit=51", "limit=abc", "window=1h&window=24h", "cursor=", "page=0", "page=1.5", "page=10000", "page=x", "page=2&cursor=abc"]) {
+  // Trending's tab picks any of its five windows, under every sort its Filters offer.
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "market_cap", "newest"]) assert.equal(parseHomeQuery(new URLSearchParams(`window=${window}&sort=${sort}`)).window, window);
+  }
+  for (const bad of ["ranked=yes", "ranked=1&ranked=1", "window=2h", "window=7d", "sort=cap", "min_participants=-1", "min_participants=1.5", "min_participants=99999999", "age=1d", "tradable=yes", "known_deployer=yes", "known_deployer=1&known_deployer=1", "limit=0", "limit=51", "limit=abc", "window=1h&window=24h", "cursor=", "page=0", "page=1.5", "page=10000", "page=x", "page=2&cursor=abc"]) {
     assert.throws(() => parseHomeQuery(new URLSearchParams(bad)), invalid, bad);
   }
 });
@@ -354,3 +358,11 @@ test("a trader's portfolio: the value of its sale coins at fresh prices, and the
   const outside = { rows: rows.map((row) => ({ ...row, actor: "external-wallet" })), truncated: false };
   assert.equal(portfolio(held, outside).pnl_usd, "5.00");
 });
+
+test("1m freshness ages a trade by the read's clock; the longer windows keep the whole-minute clock", () => {
+  const toMs = 60_000_000_000 + 30_000;
+  const candidate = { inputs: { breadth: 1, volume: 0 }, latestMs: toMs - 30_000 };
+  assert.equal(relevanceSlots(candidate, "1m", toMs).freshness, 0.5, "half the minute has passed, not all of it");
+  assert.equal(relevanceSlots(candidate, "1h", toMs).freshness, 1 - 60_000 / 3_600_000);
+});
+

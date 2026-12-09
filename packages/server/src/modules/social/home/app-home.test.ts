@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { HOME_TRENDING_WINDOWS } from "@blast/core/modules/social/contracts/home.ts";
 import { appHomeColumns, linksOf, livePoolKey, parseAppHomeWindow } from "@blast/server/modules/social/home/app-home.ts";
 import { parseActivityStreamQuery } from "@blast/server/modules/social/home/activity-stream.ts";
 import { parseHomeCoinsWindow, type Candidate } from "@blast/server/modules/social/home/coins.ts";
@@ -114,11 +115,10 @@ test("window: 5m and 6h are accepted, 1h is the default, anything else is refuse
   }
 });
 
-test("the social Home reads still refuse 5m and 6h: only the app Home takes them", () => {
+test("Trending's coins read takes every Trending window; the other social Home reads still refuse 5m and 6h", () => {
   const presale = `0x${"a".repeat(64)}`;
   for (const window of ["5m", "6h"]) {
     const reads: ReadonlyArray<readonly [string, () => unknown, string]> = [
-      ["/api/social/home", () => parseHomeQuery(new URLSearchParams({ window })), "invalid_parameter"],
       ["/home/coins", () => parseHomeCoinsWindow(new URLSearchParams({ presale, window })), "invalid_parameter"],
       ["/home/activity", () => parseThreadQuery(new URLSearchParams({ presale, window })), "invalid_parameter"],
       ["/home/traders", () => parseTradersQuery(new URLSearchParams({ window })), "invalid_parameter"],
@@ -128,7 +128,7 @@ test("the social Home reads still refuse 5m and 6h: only the app Home takes them
     ];
     for (const [route, read, code] of reads) assert.throws(read, { name: "SocialRouteError", code }, `${route} ${window}`);
   }
-  assert.equal(parseHomeQuery(new URLSearchParams({ window: "1h" })).window, "1h");
+  for (const window of HOME_TRENDING_WINDOWS) assert.equal(parseHomeQuery(new URLSearchParams({ window })).window, window);
 });
 
 test("links: the creator's own first, else the on-chain description's https links; junk is dropped", () => {
