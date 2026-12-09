@@ -9,7 +9,7 @@ import { test, type TestContext } from "node:test";
 
 import type { Page } from "playwright-core";
 
-import { openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
+import { FRAMES, openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
@@ -120,6 +120,40 @@ test("desktop: a withdrawal sent while the drawer closes shows its receipt", asy
   await receipt.waitFor();
   assert.ok(await receipt.getByRole("link", { name: "View" }).getAttribute("href"));
   assert.equal(await root.count(), 1, "the receipt arrives while the drawer is still animating");
+});
+
+test("desktop: resizing during a wallet withdrawal preserves the receipt and resets the drawer", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  const root = drawer(page);
+  await pick(page, "desktop", "sui");
+  await root.locator("#ws-wd-amt").fill("2");
+  await root.locator("#ws-wd-to").fill(FRIEND);
+  await root.locator(".ws-go .k-btn.pri").click();
+  await home.wallet.next();
+
+  await page.setViewportSize(FRAMES.phone);
+  await root.waitFor({ state: "detached" });
+  const opener = page.locator("[data-phone-home] header button.mp");
+  await opener.waitFor();
+  assert.equal(await opener.getAttribute("aria-expanded"), "false");
+  await opener.click();
+  const sheet = page.locator("#wl-sheet");
+  const firstAction = sheet.getByRole("button", { name: "Deposit", exact: true });
+  await firstAction.and(page.locator(":focus")).waitFor();
+  await home.wallet.approve();
+  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
+  await receipt.getByRole("link", { name: "View" }).waitFor();
+  assert.equal(await opener.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  await opener.and(page.locator(":focus")).waitFor();
+  assert.equal(await opener.getAttribute("aria-expanded"), "false");
+
+  await page.setViewportSize(FRAMES.desktop);
+  await page.locator('[data-header-balance="ready"]').click({ timeout: 20_000 });
+  await root.getByRole("list", { name: "Your coins" }).waitFor();
 });
 
 for (const frame of ["desktop", "phone"] as const) {

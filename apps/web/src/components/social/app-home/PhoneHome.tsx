@@ -69,7 +69,7 @@ import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/index.ts";
-import { openWallet, useWalletOpen, WalletHost } from "./wallet/index.ts";
+import { openWallet, useWalletSheetOpen, WalletHost } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
 const LANES: readonly PhoneLane[] = APP_HOME_COLUMNS;
@@ -242,7 +242,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   const gate = useSignInGate();
   const run = useShellActions();
   const { amountsHidden } = useShellPrefs();
-  const walletOpen = useWalletOpen();
+  const walletOpen = useWalletSheetOpen();
   const unread = useUnreadNotifications().count > 0;
   const [over, setOver] = useState<HTMLDivElement | null>(null);
   const [menu, setMenu] = useState(false);

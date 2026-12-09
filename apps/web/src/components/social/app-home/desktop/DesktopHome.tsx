@@ -67,7 +67,7 @@ import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { openWallet, showWallet, useWallet, WalletHost } from "../wallet";
+import { closeWallet, openWallet, useWallet, WalletHost } from "../wallet";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -102,19 +102,20 @@ export type DesktopHomeProps = Readonly<{
  * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
  * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset. A guest sees the Preset only.
  */
-function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, onCashSwap, preset }: Readonly<{
+function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, walletReady, onCashSwap, preset }: Readonly<{
   home: HomeController;
   keys: HomeHotkeys;
   balances: Readonly<Record<QuickPay, string>> | null;
   desktop: ReturnType<typeof usePortfolio>["desktop"];
   loading: boolean;
   signedIn: boolean;
+  walletReady: boolean;
   onCashSwap: (key: string) => void;
   preset: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>;
 }>) {
   const { amountsHidden } = useShellPrefs();
-  const payBalances = usePayBalanceText(signedIn, balances);
-  const pages = useDrawerPages(desktop?.open === true);
+  const payBalances = usePayBalanceText(walletReady, balances);
+  const pages = useDrawerPages(walletReady && desktop?.open === true);
   const { quick } = home;
   const presetPop = (
     <DesktopPreset
@@ -128,9 +129,9 @@ function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, onCashS
     />
   );
   if (!signedIn) return presetPop;
-  const portfolio = desktop ? { ...desktop, hotkey: keys.actions.portfolio, onSwap: onCashSwap, ...pages } : null;
+  const portfolio = walletReady && desktop ? { ...desktop, hotkey: keys.actions.portfolio, onSwap: onCashSwap, ...pages } : null;
   return <>
-    <DesktopBalance loading={loading} onWallet={() => openWallet("deposit")} portfolio={portfolio} />
+    <DesktopBalance loading={!walletReady || loading} onWallet={() => openWallet("deposit")} portfolio={portfolio} />
     {presetPop}
   </>;
 }
@@ -140,7 +141,7 @@ function useDrawerPages(open: boolean) {
   const wallet = useWallet();
   return {
     page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
-    onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : showWallet(null)),
+    onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),
     pageBody: <WalletHost active={open} frame="desktop" place="drawer" />,
   };
 }
@@ -167,6 +168,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
   const switchingWallet = useAccountSwitchPending();
+  const walletReady = accountState === "signed-in" && !switchingWallet;
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
@@ -190,6 +192,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
+
+  if (!walletReady && sheetOpen) setSheetOpen(false);
+  useEffect(() => {
+    if (walletReady) return () => closeWallet("drawer");
+  }, [walletReady]);
 
   const logOut = () => {
     setMenuOpen(false);
@@ -218,7 +225,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const traded = useTradedRefresh();
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
-    keys, home, sheet: portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    keys, home, sheet: walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
     onFollowing: () => {
       if (signedOut) {
         signIn();
@@ -251,8 +258,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true), { key: keys.actions.help, open: openHotkeys });
   const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
   const money = (
-    <HeaderMoney balances={balances} desktop={portfolio.desktop} home={home} keys={keys} loading={portfolio.state.status === "loading"}
-      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} />
+    <HeaderMoney balances={walletReady ? balances : null} desktop={portfolio.desktop} home={home} keys={keys} loading={portfolio.state.status === "loading"}
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
   );
 
   const ctx: DesktopListContext = {

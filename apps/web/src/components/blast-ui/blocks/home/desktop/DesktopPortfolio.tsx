@@ -209,8 +209,7 @@ function useSideDrawerFlag(open: boolean): void {
 
 /**
  * Every open starts on your coins, unless the $0 Deposit pill sent it to Deposit. A reopen during the exit's
- * slide never reaches `settled`, so the open itself drops a left-over page. A page left over when the header
- * unmounts (the window narrows to the phone layout) never shows: the phone sheet ignores the drawer's place.
+ * slide never reaches `settled`, so the open itself drops a left-over page.
  * Returns the flag the $0 Deposit pill sets so its own open keeps Deposit.
  */
 function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined): React.RefObject<boolean> {
@@ -313,11 +312,10 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   const close = useRef<HTMLButtonElement>(null);
   const { hotkey, page } = portfolio;
   usePageFocus(root, page);
-  // What the drawer opens on came in with the drawer; every later switch between your coins and a page slides.
-  // Derived during render (React's "previous render" pattern): no effect, no extra commit.
-  const [openedOn] = useState(page);
-  const [settledIn, setSettledIn] = useState(false);
-  if (!settledIn && page !== openedOn) setSettledIn(true);
+  // Only moves between the list and the funds pages slide. The first view comes in with the drawer.
+  const [openedOnPage] = useState(Boolean(page));
+  const [slides, setSlides] = useState(false);
+  if (!slides && Boolean(page) !== openedOnPage) setSlides(true);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
@@ -342,16 +340,14 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   );
   return (
     <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (page ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
-      {page ? <DrawerPage arrived={settledIn} page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} returned={settledIn} shut={shut} />}
+      {page ? <DrawerPage page={page} portfolio={portfolio} shut={shut} slides={slides} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} slides={slides} />}
     </Dialog.Popup>
   );
 }
 
 /** A money page inside the drawer: back to your coins, its name, the three pages as tabs, then its panel. */
-function DrawerPage({ arrived, page, portfolio, shut }: Readonly<{ arrived: boolean; page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode }>) {
+function DrawerPage({ page, portfolio, shut, slides }: Readonly<{ page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode; slides: boolean }>) {
   const { onPage } = portfolio;
-  // Only a page reached from your coins slides in; one the drawer opened on came in with the drawer.
-  const [slides] = useState(arrived);
   return (
     <div className={styles.page} data-pf-page={page} data-slide={slides || undefined}>
       <div className={styles.pageHead}>
@@ -368,10 +364,9 @@ function DrawerPage({ arrived, page, portfolio, shut }: Readonly<{ arrived: bool
 }
 
 /** The drawer's home: the total, the money buttons, then your coins. Back from a page, it slides in from the left. */
-function DrawerCoins({ portfolio, returned, shut, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; returned: boolean; shut: ReactNode; onSwap?: (key: string) => void }>) {
+function DrawerCoins({ portfolio, shut, slides, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; shut: ReactNode; slides: boolean; onSwap?: (key: string) => void }>) {
   const { coins, onPage } = portfolio;
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
-  const [slides] = useState(returned);
   return (
     <div className={styles.coins} data-slide={slides || undefined}>
       <div className={styles.head}>

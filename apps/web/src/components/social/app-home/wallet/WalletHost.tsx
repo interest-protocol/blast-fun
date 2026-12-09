@@ -46,7 +46,7 @@ import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
 import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
 import { qrPath, shortAddress } from "./wallet-model.ts";
-import { showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
+import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
@@ -241,7 +241,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const onSent = (sent: WithdrawSent, closing: boolean) => {
     const href = explorerTransactionUrl(explorer, sent.digest);
     kitToast({ text: `Sent ${sent.amountText}`, num: true, ...(href ? { action: { label: "View", href } } : {}) });
-    if (closing) showWallet(null);
+    if (closing) closeWallet(place);
   };
 
   const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
@@ -249,7 +249,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
-  const close = () => showWallet(null);
+  const close = () => closeWallet(place);
 
   const panel = (shown: WalletTab) => {
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
