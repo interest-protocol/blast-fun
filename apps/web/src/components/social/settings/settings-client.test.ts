@@ -9,6 +9,7 @@ import {
   requestWalletChallenge,
   saveFailureMessage,
   saveSettings,
+  unlinkWallet,
 } from "./settings-client.ts";
 
 const SETTINGS = {
@@ -129,7 +130,7 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
 
   const wallet = { address: challenge.address, kind: "slush", linked_at_ms: 5 };
   const linked = stub(201, { wallet });
-  assert.deepEqual(await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "slush"), {
+  assert.deepEqual(await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "slush", "Slush"), {
     status: "ok",
     body: { wallet },
     httpStatus: 201,
@@ -141,7 +142,23 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
     message: "Sign me",
     signature: "sig",
     wallet: "slush",
+    wallet_app: "Slush",
   });
+  const unlinkAsked = stub(201, challenge);
+  await requestWalletChallenge({ getAccessToken: token, fetch: unlinkAsked.fetch }, challenge.address, "unlink");
+  assert.deepEqual(JSON.parse(String(unlinkAsked.sent[0]!.init.body)), { address: challenge.address, purpose: "unlink" });
+  const proof = {
+    account_id: "00000000-0000-4000-8000-000000000001",
+    address: challenge.address,
+    confirm_account_deletion: false,
+    challenge_id: challenge.challenge_id,
+    message: "Sign me",
+    signature: "sig",
+  };
+  const unlinked = stub(200, { account_deleted: false, signed_out: false });
+  assert.equal((await unlinkWallet({ getAccessToken: token, fetch: unlinked.fetch }, proof)).status, "ok");
+  assert.equal(unlinked.sent[0]!.init.method, "DELETE");
+  assert.deepEqual(JSON.parse(String(unlinked.sent[0]!.init.body)), proof);
   assert.deepEqual(await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, address: "0x1" }).fetch }, "0x1"), {
     status: "error", code: "invalid_response", httpStatus: 201,
   });

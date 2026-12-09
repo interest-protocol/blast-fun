@@ -56,8 +56,8 @@ export function UnlinkWalletSheet({ address, callsign, closesAccount, deleteAcco
         leadId={leadId}
         title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${name}?`}
         lead={deleteAccount
-          ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
-          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`}
+          ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet. ${name} asks for one signature, with no gas.`
+          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account. ${name} asks for one signature, with no gas.`}
       />
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>

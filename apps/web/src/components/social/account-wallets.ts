@@ -36,7 +36,7 @@ export function signInMethodName(user: PrivySession["user"]): string {
 }
 
 export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null): string {
-  return (address && rememberedWalletName(address)) || (kind ? walletName(kind) : "Sui wallet");
+  return (address && rememberedWalletName(address)) || (kind ? walletName({ kind }) : "Sui wallet");
 }
 
 export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null }>;

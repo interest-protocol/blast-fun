@@ -9,6 +9,7 @@ import {
   SOCIAL_WALLET_LINK_PATH,
   SOCIAL_WALLET_SWITCH_PATH,
   type SocialLinkedWalletKind,
+  type SocialWalletChallengePurpose,
   socialWalletChallengeSchema,
   socialWalletLinkedSchema,
   socialWalletSwitchedSchema,
@@ -39,8 +40,14 @@ export function saveSettings(options: Options, patch: SettingsPatch): Promise<Ap
   return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, settingsResponse);
 }
 
-export function requestWalletChallenge(options: Options, address: string): Promise<ApiResult<SocialWalletChallenge>> {
-  return callSocialApi(options, SOCIAL_WALLET_CHALLENGE_PATH, { method: "POST", body: { address } }, socialWalletChallengeSchema);
+/** `purpose` "unlink" asks for the message that proves the wallet agrees to leave; the default is a link. */
+export function requestWalletChallenge(
+  options: Options,
+  address: string,
+  purpose?: SocialWalletChallengePurpose,
+): Promise<ApiResult<SocialWalletChallenge>> {
+  const body = purpose ? { address, purpose } : { address };
+  return callSocialApi(options, SOCIAL_WALLET_CHALLENGE_PATH, { method: "POST", body }, socialWalletChallengeSchema);
 }
 
 export function linkWallet(
@@ -48,13 +55,14 @@ export function linkWallet(
   challenge: SocialWalletChallenge,
   signature: string,
   wallet: SocialLinkedWalletKind,
+  walletApp: string,
 ): Promise<ApiResult<SocialWalletLinked>> {
   return callSocialApi(
     options,
     SOCIAL_WALLET_LINK_PATH,
     {
       method: "POST",
-      body: { challenge_id: challenge.challenge_id, address: challenge.address, message: challenge.message, signature, wallet },
+      body: { challenge_id: challenge.challenge_id, address: challenge.address, message: challenge.message, signature, wallet, wallet_app: walletApp },
     },
     socialWalletLinkedSchema,
   );

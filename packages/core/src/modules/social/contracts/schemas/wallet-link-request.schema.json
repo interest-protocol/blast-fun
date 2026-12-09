@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-link-request.schema.json",
   "title": "Wallet link request",
-  "description": "POST /api/social/me/wallets body. Closed: the challenge, its message and address as issued, the wallet's signature, and optionally which wallet signed.",
+  "description": "POST /api/social/me/wallets body. Closed: the challenge, its message and address as issued, the wallet's signature, and optionally which wallet and which wallet app signed.",
   "type": "object",
   "properties": {
     "challenge_id": {
@@ -28,6 +28,13 @@
         "slush",
         "external"
       ]
+    },
+    "wallet_app": {
+      "description": "The wallet-standard name of the app that signed (1 to 40 characters once trimmed, no control characters). GET /api/social/me returns it as the wallet's app.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^\\p{Cc}\\p{Cf}]+$"
     }
   },
   "required": [
