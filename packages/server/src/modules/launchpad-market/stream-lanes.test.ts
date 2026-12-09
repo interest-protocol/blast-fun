@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, type HomeLaneCoin, type HomeLanesSnapshot } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, mergeHomeLaneStat, type HomeLaneCoin, type HomeLanesSnapshot, type HomeLaneStat } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { MarketStreamRelay, type MarketSubscription, type RelaySocket } from "./stream-relay.ts";
-import { HomeLaneFeed, HomeLanes } from "./home-lanes.ts";
+import { HomeLaneFeed, HomeLanes, withRead } from "./home-lanes.ts";
 
 const fingerprint = "a".repeat(64);
 const hex = (n: number) => n.toString(16).padStart(64, "0");
@@ -814,4 +814,50 @@ test("a quiet coin's 5m volume rolls off with the clock: hints pushes each fall 
   } finally {
     lanes.stop();
   }
+});
+
+test("a lane that a lifecycle frame moved past refuses an older stats frame and keeps rolling by its own buckets", (t) => {
+  const minute = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const fiveMinutes = () => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w["5m"]).filter(Boolean);
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
+  const traded = (checkpoint: number, minutes: readonly (readonly [number, string])[]) => ({
+    ...stats(1, checkpoint, "11.00"), timestamp_ms: minute + 1_000,
+    windows: { "5m": { volume_usd: "0", trades: minutes.length, change_bps: null, minutes: minutes.map(([start, usd]) => ({ minute_ms: start, volume_usd: usd, trades: 1 })) } },
+  });
+  try {
+    lanes.apply(membership(1, [1]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    lanes.stats(traded(30, [[minute - 60_000, "3.00"], [minute, "2.00"]]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    // The row moves to checkpoint 40 by its stage alone; a stats frame at 35 is newer than its buckets but older than the row.
+    lanes.lifecycle(poolOf(1), "migration_ready", 40, minute + 1_200);
+    lanes.stats(traded(35, [[minute + 60_000, "900.00"]]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual(fiveMinutes().at(-1), ["5.00", null], "the refused frame's volume never shows");
+    t.mock.timers.tick(minute + 240_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["2.00", null], "the row's own first minute leaves on time");
+    t.mock.timers.tick(minute + 300_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["0", null], "and its last one");
+  } finally {
+    lanes.stop();
+  }
+});
+
+test("a read that retires a rolling window says so in the delta, and a connected tab ends where a fresh one starts", () => {
+  const streamed: HomeLaneStat = { k: 30, t: 1_000, l: "live", m: "10.00", c: null, h: 1, p: 100, w: { "5m": ["5.00", null], "1h": ["9.00", null] }, wu: { "5m": 1_300_000 } };
+  // Priced later (its pool stopped streaming), and its 5m volume is unknown.
+  const read: HomeLaneStat = { k: 0, t: 2_000, l: "live", m: "11.00", c: null, h: 1, p: 100, w: { "5m": [null, null], "1h": ["8.00", null] } };
+  const { stat, owned } = withRead(streamed, read, 9_000);
+  assert.deepEqual(stat.w["5m"], [null, null]);
+  assert.equal(stat.wu?.["5m"], 0, "0: the stream's buckets no longer own the window");
+  assert.deepEqual([...owned].sort(), ["1h", "5m"]);
+  const connected = mergeHomeLaneStat(streamed, stat);
+  assert.deepEqual([connected.w["5m"], connected.wu?.["5m"]], [[null, null], 0], "the delta replaces the held volume and its deadline");
+  // A later read at the same price time still replaces a window the reads own, so a quiet coin's volume keeps falling.
+  const later = withRead(stat, { ...read, w: { "5m": ["1.00", null], "1h": ["7.00", null] } }, 10_000, owned);
+  assert.deepEqual([later.stat.w["5m"], later.stat.w["1h"]], [["1.00", null], ["7.00", null]]);
 });

@@ -3,12 +3,13 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_WINDOW_MS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { shareText, type CoinCreator, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { holdersText as countText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
+import { SPOKEN_WINDOW } from "../coin-home/home-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 
 /**
@@ -45,7 +46,7 @@ function usd(cents: string | null | undefined): number | null {
  * A window's net is hidden once the window has rolled past the count (`flowAtMs`), since the feed
  * sends no frame for a window that empties. `old` marks figures held while the feed is not live.
  */
-export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false): TraderHealth {
+export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingWindow, nowMs: number | undefined, old = false): TraderHealth {
   if (!stat) return {};
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
@@ -63,13 +64,11 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, n
   };
 }
 
-const SPOKEN: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
-
 /** A window's trade count: the total, and its buys and sells when they are known. */
 export type WindowTrades = Readonly<{ total: number; buys?: number; sells?: number }>;
 
 export type StatFigures = Readonly<{
-  window: HomeWindow;
+  window: HomeTrendingWindow;
   /** Trades in the window (`windowTrades`), the same count the List's Trades column shows. */
   trades?: WindowTrades | null;
   health?: TraderHealth;
@@ -148,7 +147,7 @@ function present(stats: CoinStats): CoinStats {
 
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
 export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
-  const period = SPOKEN[window];
+  const period = SPOKEN_WINDOW[window];
   return present({
     tx: txStat(trades, period),
     net: held(netStat(health.netUsd, period), health.old),

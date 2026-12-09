@@ -7,6 +7,7 @@ import {
   type HomeLaneCoin, type HomeLaneFrame, type HomeLaneState, type HomeLaneStat,
 } from "./home-lanes.ts";
 import { coinStatsFrameSchema } from "../../launchpad-contract/market-stream.ts";
+import { volumeWindowStartMs } from "./home.ts";
 
 const decoder = new TextDecoder();
 const parse = (bytes: Uint8Array): HomeLaneFrame => {
@@ -349,4 +350,13 @@ test("rolling windows reach only trader-stats clients; older strict clients get 
   }
   const plain = encodeHomeLaneVariants("new", 1, { stat: [{ ...stat(0), i: 1 }] });
   assert.equal(plain.rowStats[0], plain.traderStats[0], "a frame without them is encoded once");
+});
+
+test("a window's count starts where blast-infra's does: 1m at the first 10 s slice still in it, the rest at a whole minute", () => {
+  const minute = 1_800_000_000_000;
+  // The slice at minute − 50 s counts while slice_ms + 60 s is after the clock (minute + 15 s): the one at − 50 s does not.
+  assert.equal(volumeWindowStartMs(minute + 15_000, "1m"), minute - 40_000);
+  assert.equal(volumeWindowStartMs(minute + 10_000, "1m"), minute - 40_000, "a slice exactly 60 s old has left");
+  assert.equal(volumeWindowStartMs(minute + 15_000, "5m"), minute - 240_000);
+  assert.equal(volumeWindowStartMs(minute, "6h"), minute - 21_600_000);
 });

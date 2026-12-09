@@ -34,7 +34,7 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -354,13 +354,12 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
 }
 
 /** Trending's table name: "Trending coins, 1 hour". */
-const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
 
 /** The headers that pick a sort, in the table's terms. */
 const SORT_HEADERS = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as HeaderSortColumn[]);
 
 /**
- * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
+ * Trending: the Home read's coins over the picked window (1m to 24h) in the chosen order, live. The list view is the
  * board's table, whose change, Volume and Market cap headers pick the same sort as Filters' chips;
  * reaching the end reads a longer page, up to 50.
  */
@@ -407,14 +406,14 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     };
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && page.loading);
-  const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
+  const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_WINDOW[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
     sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
     onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}
-        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_WINDOW[frame] }))} />
     </div>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     {tableRows.length > 0 || wait ? table() : (

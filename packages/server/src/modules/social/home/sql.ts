@@ -10,7 +10,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 
 import { HOME_DISCOVER_COIN_SOURCES, HOME_LIST_COIN_SOURCES, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
 
-import { HOME_KINDS, HOME_WINDOW_MS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
 /**
  * The SQL every Home read is built from. One shape, three scopes:
@@ -87,9 +87,9 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
 }
 
 /** The window a read scans: `(fromMs, toMs]`. */
-export type HomeSpan = Readonly<{ window: HomeWindow; fromMs: number; toMs: number }>;
+export type HomeSpan = Readonly<{ window: HomeTrendingWindow; fromMs: number; toMs: number }>;
 
-export function homeSpan(window: HomeWindow, bounds: HomeBounds): HomeSpan {
+export function homeSpan(window: HomeTrendingWindow, bounds: HomeBounds): HomeSpan {
   return { window, fromMs: bounds.clockMs - HOME_WINDOW_MS[window], toMs: bounds.clockMs };
 }
 

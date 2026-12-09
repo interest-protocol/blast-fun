@@ -25,7 +25,7 @@ import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/P
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
+import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -459,7 +459,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   </PhoneScreen>;
 }
 
-/** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
+/** Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
@@ -486,7 +486,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+    <TrendingBar onTimeframe={home.setTrendingWindow} timeframe={window} timeframes={TRENDING_WINDOWS} />
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}

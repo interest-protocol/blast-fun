@@ -44,7 +44,7 @@ export type DesktopCoin = Readonly<{
   verified: boolean;
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
-  sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
+  sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live";
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: the card's creator line and the List row's byline. */

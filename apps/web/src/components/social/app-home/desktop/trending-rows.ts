@@ -12,8 +12,8 @@ import type { LiveFigures, TrendingWindow } from "../app-home-model";
 import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
-/** The other timeframe: the table's second change column. */
-export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1h": "24h", "24h": "1h" };
+/** The table's second change column: the day, or the hour when the day is picked (as the boards show). */
+export const OTHER_WINDOW: Readonly<Record<TrendingWindow, TrendingWindow>> = { "1m": "24h", "5m": "24h", "1h": "24h", "6h": "24h", "24h": "1h" };
 
 /**
  * The move the change column shows for `window`, or null: the figure is another window's (the 24 h

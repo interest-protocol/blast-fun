@@ -7,10 +7,11 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
-  homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf, lastTrade,
-  mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations, type HomeLaneBuckets, type HomeLaneCoin, type HomeLaneFormat, type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
+  HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf,
+  isOlderHomeLaneStat, lastTrade, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations, type HomeLaneBuckets, type HomeLaneCoin, type HomeLaneFormat,
+  type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { HOME_WINDOWS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 
 /** How often a hints process asks whether the API published new lanes (ours): one small probe, the body only on a new revision. */
 export const HOME_LANES_POLL_MS = 250;
@@ -149,7 +150,15 @@ type Lane = {
   newestBorn: number;
   listeners: Map<Send, HomeLaneFormat>;
   snapshot?: { seq: number; frames: HomeLaneFrames };
+  /**
+   * Each coin's newest `5m` minutes and `1m` slices this lane took, and when one next leaves its window. Kept per
+   * lane: a lane whose numbers moved past a frame (a lifecycle frame) refuses it, and keeps the buckets its windows roll by.
+   */
+  rolls: Map<number, Roll>;
+  /** The windows whose volume a read set and no stream frame has replaced since (see `withRead`). */
+  readOwned: Map<number, Set<HomeTrendingWindow>>;
 };
+type Roll = { buckets: HomeLaneBuckets; rollAt: number };
 
 const NO_ORDER: HomeLaneOrder = Object.freeze({ "5m": [], "1h": [], "6h": [], "24h": [] });
 /** Past this, ids start over in a fresh snapshot, so they stay small. */
@@ -185,29 +194,38 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>) {
   };
 }
 
+const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
+
 /**
  * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
  * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
  * numbers win, under the stream's checkpoint so a tab's merge still takes them, and each window keeps
  * the streamed move (the read names none). A read with no price time (`t` is its clock) never wins.
+ *
+ * A window a read set stays the reads' (`owned`) until a stream frame carries it: each later read
+ * replaces its volume even at the same price time, so a quiet coin's volume keeps falling as trades
+ * leave the window. A rolling window a read takes has `wu` 0: the stream's buckets no longer roll it,
+ * and a tab's merge takes its volume as given, unknown included (a held volume and deadline go).
  */
-function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
-  if (current.k === 0) return withHomeLaneObservations(read, current);
+export function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number, owned: ReadonlySet<HomeTrendingWindow> = new Set()): Readonly<{ stat: HomeLaneStat; owned: ReadonlySet<HomeTrendingWindow> }> {
+  if (current.k === 0) return { stat: withHomeLaneObservations(read, current), owned: new Set() };
   const stat = withHomeLaneObservations(current, read);
-  if (read.t !== clockMs && read.t > current.t) {
-    const w = { ...current.w };
-    const { wu: rolled, ...rest } = stat;
-    const wu = { ...rolled };
-    for (const window of HOME_WINDOWS) {
-      const volume = read.w[window]?.[0];
-      if (volume === undefined) continue;
-      w[window] = [volume, current.w[window]?.[1] ?? null];
-      // The read's volume is not the stream's buckets: they no longer roll it.
-      if (window === "5m") delete wu[window];
-    }
-    return { ...rest, ...(Object.keys(wu).length ? { wu } : {}), t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: stat.ht === undefined ? read.h ?? stat.h : stat.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
+  const wins = read.t !== clockMs && read.t > current.t;
+  const w = { ...read.w, ...current.w };
+  const { wu: rolled, ...rest } = stat;
+  const wu = { ...rolled };
+  const taken = new Set(owned);
+  for (const window of Object.keys(read.w) as HomeTrendingWindow[]) {
+    const volume = read.w[window]?.[0];
+    if (volume === undefined || (!wins && !owned.has(window))) continue;
+    w[window] = [volume, current.w[window]?.[1] ?? null];
+    taken.add(window);
+    if (isRolling(window)) wu[window as keyof typeof wu] = 0;
   }
-  return { ...stat, m: current.m ?? read.m, c: current.c ?? read.c, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
+  const numbers = wins
+    ? { t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: stat.ht === undefined ? read.h ?? stat.h : stat.h, p: read.p ?? current.p }
+    : { m: current.m ?? read.m, c: current.c ?? read.c, p: current.p ?? read.p };
+  return { stat: { ...rest, ...(Object.keys(wu).length ? { wu } : {}), ...numbers, w, ...lastTrade(current.a, read.a) }, owned: taken };
 }
 
 /**
@@ -232,12 +250,7 @@ export class HomeLanes {
   #droppedLoggedAt = 0;
   /** Graduating's numbers or coins changed since it was last ranked. */
   #rankGraduating = false;
-  /**
-   * Each lane coin's newest `5m` minutes and `1m` slices (by coin key, shared by its lanes), and when one next
-   * leaves its window. The flush rolls a coin when that time comes, so a quiet coin's short volume falls with the clock.
-   */
-  #buckets = new Map<string, { buckets: HomeLaneBuckets; rollAt: number }>();
-  /** The soonest `rollAt`: until then a flush rolls nothing. */
+  /** The soonest `rollAt` of any lane's coin (`Lane.rolls`): until then a flush rolls nothing. */
   #rollAt = Number.POSITIVE_INFINITY;
 
   constructor(onPools: (pools: readonly string[]) => void, flushMs = HOME_LANE_FLUSH_MS) {
@@ -246,6 +259,7 @@ export class HomeLanes {
     const lane = (): Lane => ({
       coins: new Map(), ids: new Map(), next: 0, order: NO_ORDER, seq: 0, loaded: false, whole: false,
       added: new Set(), changed: new Set(), dropped: new Set(), orderChanged: false, launched: new Map(), newestBorn: 0, listeners: new Map(),
+      rolls: new Map(), readOwned: new Map(),
     });
     this.#lanes = { new: lane(), graduating: lane(), graduated: lane() };
   }
@@ -293,10 +307,12 @@ export class HomeLanes {
   stop(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
-    for (const lane of APP_HOME_COLUMNS) this.#lanes[lane].listeners.clear();
+    for (const lane of APP_HOME_COLUMNS) {
+      this.#lanes[lane].listeners.clear();
+      this.#lanes[lane].rolls.clear();
+    }
     this.#earlyLaunches = undefined;
     this.#bornAtNewest.clear();
-    this.#buckets.clear();
     this.#rollAt = Number.POSITIVE_INFINITY;
   }
 
@@ -320,65 +336,76 @@ export class HomeLanes {
     const parsed = coinStatsFrameSchema.safeParse(frame);
     if (!parsed.success) return;
     this.#countDropped(frame, parsed.data);
-    const stat = homeLaneStatOf(parsed.data);
+    const buckets = homeLaneBucketsOf(parsed.data);
+    const stat = homeLaneStatOf(parsed.data, buckets);
     const key = keyOf(parsed.data.coin);
     const nowMs = Date.now();
-    const buckets = this.#keepBuckets(key, homeLaneBucketsOf(parsed.data), nowMs);
     for (const name of APP_HOME_COLUMNS) {
       const lane = this.#lanes[name];
       const id = lane.ids.get(key);
       const coin = id === undefined ? undefined : lane.coins.get(id);
       if (!coin) continue;
-      // The frame can arrive after a bucket left: roll it to now before it is sent.
       const merged = mergeHomeLaneStat(coin.s, stat);
-      this.#setStat(lane, coin, buckets ? rollHomeLaneStat(merged, buckets, nowMs) : merged);
+      // A lane that refuses the frame keeps its buckets, so the windows it holds keep rolling by them.
+      const accepted = !isOlderHomeLaneStat(coin.s, stat);
+      if (accepted) this.#streamed(lane, coin.i, stat);
+      const roll = accepted ? this.#keepRoll(lane, coin.i, buckets, nowMs) : lane.rolls.get(coin.i)?.buckets;
+      // The frame can arrive after a bucket left: roll it to now before it is sent.
+      this.#setStat(lane, coin, roll ? rollHomeLaneStat(merged, roll, nowMs) : merged);
     }
   }
 
-  /** Keeps a frame's buckets when they are the coin's newest and have one still to leave; returns the coin's newest. */
-  #keepBuckets(key: string, next: HomeLaneBuckets, nowMs: number): HomeLaneBuckets | undefined {
-    const held = this.#buckets.get(key)?.buckets;
-    if (held && (held.k > next.k || (held.k === next.k && held.t > next.t))) return held;
-    // A window the newer frame omits keeps its held buckets, as the stat keeps its volume and `wu`; one it carries is replaced.
+  /** A stream frame the lane took: each window it carries is the stream's again, not the reads'. */
+  #streamed(lane: Lane, id: number, stat: HomeLaneStat): void {
+    const owned = lane.readOwned.get(id);
+    if (!owned) return;
+    for (const window of Object.keys(stat.w) as HomeTrendingWindow[]) owned.delete(window);
+    if (!owned.size) lane.readOwned.delete(id);
+  }
+
+  /**
+   * The lane coin's buckets after a frame it took: each window the frame carries replaces the held one, a window it
+   * omits keeps its held buckets (as the stat keeps its volume and `wu`). Returns them; they are kept while one is still to leave.
+   */
+  #keepRoll(lane: Lane, id: number, next: HomeLaneBuckets, nowMs: number): HomeLaneBuckets {
+    const held = lane.rolls.get(id)?.buckets;
     const kept: HomeLaneBuckets = held ? { ...next, w: { ...held.w, ...next.w } } : next;
     const rollAt = homeLaneRollAt(kept, nowMs);
     if (rollAt === undefined) {
-      this.#buckets.delete(key);
+      lane.rolls.delete(id);
       return kept;
     }
-    this.#buckets.set(key, { buckets: kept, rollAt });
+    lane.rolls.set(id, { buckets: kept, rollAt });
     this.#rollAt = Math.min(this.#rollAt, rollAt);
     return kept;
   }
 
   /**
-   * Rolls each coin whose next bucket has left its window: one pass over the held coins per rollover, whatever
-   * the number of tabs, and the changes go out in this flush. Coins no lane holds, or with nothing left to roll, are let go.
+   * Rolls each lane coin whose next bucket has left its window: one pass over the held coins per rollover, whatever
+   * the number of tabs, and the changes go out in this flush. Coins a lane no longer holds, or with nothing left to roll, are let go.
    */
   #roll(nowMs: number): void {
     if (nowMs < this.#rollAt) return;
     let soonest = Number.POSITIVE_INFINITY;
-    for (const [key, held] of this.#buckets) {
-      const lanes = APP_HOME_COLUMNS.flatMap((name) => {
-        const lane = this.#lanes[name];
-        const id = lane.ids.get(key);
-        const coin = id === undefined ? undefined : lane.coins.get(id);
-        return coin ? [{ lane, coin }] : [];
-      });
-      if (!lanes.length) {
-        this.#buckets.delete(key);
-        continue;
-      }
-      if (held.rollAt <= nowMs) {
-        for (const { lane, coin } of lanes) this.#setStat(lane, coin, rollHomeLaneStat(coin.s, held.buckets, nowMs));
-        const rollAt = homeLaneRollAt(held.buckets, nowMs);
-        if (rollAt === undefined) {
-          this.#buckets.delete(key);
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      for (const [id, held] of lane.rolls) {
+        const coin = lane.coins.get(id);
+        if (!coin) {
+          lane.rolls.delete(id);
           continue;
         }
-        held.rollAt = rollAt;
+        if (held.rollAt <= nowMs) {
+          this.#setStat(lane, coin, rollHomeLaneStat(coin.s, held.buckets, nowMs));
+          const rollAt = homeLaneRollAt(held.buckets, nowMs);
+          if (rollAt === undefined) {
+            lane.rolls.delete(id);
+            continue;
+          }
+          held.rollAt = rollAt;
+        }
+        soonest = Math.min(soonest, held.rollAt);
       }
-      soonest = Math.min(soonest, held.rollAt);
     }
     this.#rollAt = soonest;
   }
@@ -489,7 +516,7 @@ export class HomeLanes {
 
   #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
     if (lane.next + membership.coins.length > MAX_ID) {
-      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map() });
+      Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map(), rolls: new Map(), readOwned: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
@@ -520,7 +547,10 @@ export class HomeLanes {
       const key = keyOf(read.coin);
       const id = lane.ids.get(key) ?? lane.next++;
       const known = lane.coins.get(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: known ? withRead(known.s, read.s, clockMs) : read.s };
+      const merged = known ? withRead(known.s, read.s, clockMs, lane.readOwned.get(id)) : undefined;
+      if (merged?.owned.size) lane.readOwned.set(id, new Set(merged.owned));
+      else lane.readOwned.delete(id);
+      const coin: HomeLaneCoin = { ...read, i: id, s: merged?.stat ?? read.s };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
       else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
       lane.coins.set(id, coin);
@@ -581,6 +611,8 @@ export class HomeLanes {
 
   #drop(lane: Lane, id: number): void {
     lane.coins.delete(id);
+    lane.rolls.delete(id);
+    lane.readOwned.delete(id);
     lane.launched.delete(id);
     lane.added.delete(id);
     lane.changed.delete(id);

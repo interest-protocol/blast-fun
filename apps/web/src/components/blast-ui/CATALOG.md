@@ -727,6 +727,7 @@ Trending's controls on the phone, above its list: the timeframe and which coins 
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
 
 ### PortfolioSell
 

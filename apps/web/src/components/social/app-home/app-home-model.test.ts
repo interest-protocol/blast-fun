@@ -89,7 +89,8 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
   for (const tab of ["launches", "trending", "following", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
   for (const lane of ["new", "graduating", "graduated"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, lane }).lane, lane);
-  assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow: "24h" }).trendingWindow, "24h");
+  // Every Trending window comes back on the next visit (Jose, 2026-12-08: 1m, 5m, 1h, 6h, 24h).
+  for (const trendingWindow of ["1m", "5m", "1h", "6h", "24h"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow }).trendingWindow, trendingWindow);
   assert.equal(parseAppHomePrefs(undefined).lane, "new", "no cookie: Launches, New, as a list");
   assert.equal(parseAppHomePrefs(undefined).tab, "launches");
   assert.equal(parseAppHomePrefs(undefined).view, "list");

@@ -12,7 +12,7 @@ import {
   type HomeParticipant,
   type HomeSide,
   type HomeV1Window,
-  type HomeWindow,
+  type HomeTrendingWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -227,7 +227,7 @@ export function addDecimal(a: string, b: string): string {
 export function activityOf(
   input: Readonly<{
     scope: HomeActivity["scope"];
-    window: HomeWindow;
+    window: HomeTrendingWindow;
     fromMs: number;
     toMs: number;
     counts: WindowCountsRow | undefined;

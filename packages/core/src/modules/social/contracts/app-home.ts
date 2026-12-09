@@ -136,8 +136,8 @@ export const appHomeCreatorSchema = z.looseObject({
 });
 export type AppHomeCreator = z.infer<typeof appHomeCreatorSchema>;
 
-/** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
-export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
+/** A row's window counts, over any of Trending's windows (`HOME_TRENDING_WINDOWS`); the lanes send the app Home's. */
+export const appHomeActivitySchema = homeActivitySchema;
 
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({

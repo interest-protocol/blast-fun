@@ -1,5 +1,6 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW, HOME_WINDOW_MS, HOME_WINDOWS, type HomeV1Window, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -8,7 +9,7 @@ import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/ho
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
-import { marketVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
+import { marketVolume, noTradesVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
@@ -29,9 +30,9 @@ export type QuickPay = "sui" | "usdc";
 export const APP_HOME_TABS = ["launches", "trending", "following", "posts"] as const;
 export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 
-/** Trending's timeframes: the Home read answers 1 h and 24 h only. */
-export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1Window[];
-export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
+/** Trending's timeframes (Jose, 2026-12-08): 1m, 5m, 1h, 6h and 24h. Launches stays on the day (`LAUNCHES_WINDOW`). */
+export const TRENDING_WINDOWS = HOME_TRENDING_WINDOWS;
+export type TrendingWindow = HomeTrendingWindow;
 
 /**
  * The tabs with a tabs-row Filters: Trending and Following. Launches filters inside each lane
@@ -287,7 +288,7 @@ export type LiveFigures = Readonly<{
   marketCapUsd: string | null;
   /** The move over `changeWindow` (the picked window when known, else 24 h), in basis points. */
   changeBps: number | null;
-  changeWindow: HomeWindow;
+  changeWindow: HomeTrendingWindow;
   volume: MarketVolume;
   /** Count of physical Cetus and Bluefin swaps, when coverage exists for the selected window. */
   dexTrades: number | null;
@@ -295,7 +296,7 @@ export type LiveFigures = Readonly<{
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
   tapeTrades?: TapeTrades;
   /** Positive trade volume observed in the stream’s exact window, separate from ranking volume. */
-  liveTradeWindow: HomeWindow | null;
+  liveTradeWindow: HomeTrendingWindow | null;
   holders: number | null;
   holderChange?: RecentHolderChange;
   recentVolume?: LiveStat["recentVolume"];
@@ -315,7 +316,7 @@ export type LiveInputs = Readonly<{
   /** The coin's newest `coin_stats` (`useHomeLive`). */
   stat?: LiveStat;
   /** The picked window: change and volume follow it. */
-  window?: HomeWindow;
+  window?: HomeTrendingWindow;
   /** False while the live feed is stale or down: held holder shares then say they are old. */
   feedLive?: boolean;
   nowMs?: number;
@@ -383,7 +384,7 @@ function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined
 }
 
 /** The move over the picked window: the stream's, else the read's 1 h baseline, else the 24 h move labelled 24h. */
-function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeWindow }> {
+function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Readonly<{ changeBps: number | null; changeWindow: HomeTrendingWindow }> {
   const window = live.window ?? "24h";
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
@@ -484,7 +485,7 @@ function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_sw
 /** A quiet or disconnected pool can hold its last tape tally without advancing its window. */
 const TAPE_TRADES_FRESH_MS = 60_000;
 
-function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeWindow): TapeTrades | undefined {
+function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeTrendingWindow): TapeTrades | undefined {
   const tape = live.stat?.tapeTrades?.[window];
   if (!tape || (row.last_trade_ms ?? 0) > tape.atMs) return undefined;
   const nowMs = Math.max(row.activity.to_ms, live.nowMs ?? 0);
@@ -529,11 +530,11 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
  * Blast pool the 5 min volume its read or rank carries, are its only proof. A curve's 5 min volume counts
  * trades its trade time skips as tiny, so it proves nothing for a curve.
  */
-function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeWindow, nowMs: number): boolean {
+function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeTrendingWindow, nowMs: number): boolean {
   const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
   if (recent && Number(recent.usd ?? 0) > 0 && recent.atMs - HOME_WINDOW_MS["5m"] > from) return true;
   if (!stat) return false;
-  return HOME_WINDOWS.some((each) => {
+  return HOME_TRENDING_WINDOWS.some((each) => {
     if (HOME_WINDOW_MS[each] > HOME_WINDOW_MS[window]) return false;
     const flow = stat.windows[each];
     const tape = stat.tapeTrades?.[each];
@@ -560,14 +561,22 @@ function dexSwapFigures(
   return { dexTrades: read?.count ?? null, dexAsOfMs: read?.to_ms ?? null, dexTradeSides: read?.sides };
 }
 
-function windowFlow(stat: LiveStat | undefined, window: HomeWindow, observedAt: number, nowMs: number | undefined) {
+/**
+ * The stream's numbers for `window` when observed at or after `observedAt`. No frame comes as trades leave a short
+ * window, so a rolling one rolls on by the screen clock: its buckets' sum as each leaves, and past its last trade's
+ * span nothing, pushed or not.
+ */
+function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, observedAt: number, nowMs: number | undefined) {
   const flow = stat?.windows[window];
   if (!flow || (flow.atMs ?? stat?.atMs ?? -1) < observedAt) return undefined;
-  // No frame comes as trades leave a short window: past its last trade's span it traded nothing, pushed or not.
-  return nowMs !== undefined && flow.untilMs !== undefined && nowMs > flow.untilMs ? { ...flow, volumeUsd: "0" } : flow;
+  if (nowMs === undefined) return flow;
+  if (flow.untilMs !== undefined && nowMs > flow.untilMs) return { ...flow, volumeUsd: "0", rolled: true as const };
+  if (!flow.buckets) return flow;
+  const volumeUsd = rolledHomeLaneVolume(flow.buckets, nowMs);
+  return volumeUsd === flow.volumeUsd ? flow : { ...flow, volumeUsd };
 }
 
-function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeWindow, dexRead: AppHomeCoin["dex_swaps"]) {
+function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeTrendingWindow, dexRead: AppHomeCoin["dex_swaps"]) {
   const volume = live.stat?.dayVolume;
   if (window !== "24h" || !volume) return undefined;
   // The social activity clock cannot replace an indexed volume sample.
@@ -585,9 +594,9 @@ function rankForLegacyVolume(rank: LiveInputs["rank"], row: AppHomeCoin, hasDexV
   return current ? rank : undefined;
 }
 
-function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Readonly<{
+function activityWindowVolume(row: AppHomeCoin, window: HomeTrendingWindow, sources: Readonly<{
   rank: HomeRankRow | null;
-  currentFlow: LiveStat["windows"][HomeWindow];
+  currentFlow: LiveStat["windows"][HomeTrendingWindow];
   dayVolume: LiveStat["dayVolume"];
   hasDexRead: boolean;
   sameWindow: boolean;
@@ -598,6 +607,8 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
   }
   if (hasDexRead) return marketVolume(row);
   if (rank) return rankVolume(rank, window);
+  // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
+  if (currentFlow?.rolled && currentFlow.volumeUsd === "0") return noTradesVolume(window);
   if (currentFlow?.volumeUsd != null) return volumeFigure(window, { usd: currentFlow.volumeUsd, usd_complete: false }, "pool");
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }

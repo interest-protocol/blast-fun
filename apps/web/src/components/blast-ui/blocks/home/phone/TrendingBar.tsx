@@ -2,7 +2,7 @@
 
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 
-export type TrendingTimeframe = "5m" | "1h" | "6h" | "24h";
+export type TrendingTimeframe = "1m" | "5m" | "1h" | "6h" | "24h";
 export type TrendingScope = "all" | "blast" | "sui";
 
 export type TrendingBarProps = Readonly<{
@@ -16,6 +16,7 @@ export type TrendingBarProps = Readonly<{
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
+  { value: "1m", label: <span>1m</span>, "aria-label": "1 minute" },
   { value: "5m", label: <span>5m</span>, "aria-label": "5 minutes" },
   { value: "1h", label: <span>1h</span>, "aria-label": "1 hour" },
   { value: "6h", label: <span>6h</span>, "aria-label": "6 hours" },

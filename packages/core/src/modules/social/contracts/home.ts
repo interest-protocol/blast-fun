@@ -152,21 +152,32 @@ export function withHomeDiscoverDetails(path: string): string {
 
 /**
  * The activity window every count, total and preview is scoped to. Only the
- * app Home (`APP_HOME_PATH`) accepts `5m` and `6h`; every `/api/social/home`
- * read and its page schemas accept `HOME_V1_WINDOWS` only.
+ * app Home (`APP_HOME_PATH`) accepts `5m` and `6h`; the `/api/social/home`
+ * coins read accepts `HOME_TRENDING_WINDOWS` (Trending's tab), and every other
+ * read `HOME_V1_WINDOWS` only.
  */
 export const HOME_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 export type HomeWindow = (typeof HOME_WINDOWS)[number];
-export const HOME_WINDOW_MS: Readonly<Record<HomeWindow, number>> =
-  Object.freeze({ "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 });
 /**
- * Where a DEX count or sum over `window` ending at `toMs` starts: the first whole minute at or after
- * `window` before `toMs`, as blast-infra's minute windows count (`Minutes::since`), so a `coin_stats`
- * frame's `volume_24h`, the Home read's `dex_volume` and `dex_swaps`, and the rank's DEX metrics all
- * cover the same minutes. A reader judging what such a count proves must start it here, not at
- * `toMs - window`.
+ * Trending's windows (Jose, 2026-12-08: 1m, 5m, 1h, 6h and 24h). `1m` is Trending's alone: the app
+ * Home's lanes and every other read keep `HOME_WINDOWS`.
  */
-export function volumeWindowStartMs(toMs: number, window: HomeWindow): number {
+export const HOME_TRENDING_WINDOWS = ["1m", ...HOME_WINDOWS] as const;
+export type HomeTrendingWindow = (typeof HOME_TRENDING_WINDOWS)[number];
+export const HOME_WINDOW_MS: Readonly<Record<HomeTrendingWindow, number>> =
+  Object.freeze({ "1m": 60_000, "5m": 300_000, "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000 });
+/** blast-infra's `1m` window is six 10 s slices (`slices`); a slice counts while `slice_ms + 60000` is after the clock. */
+const SLICE_MS = 10_000;
+/**
+ * Where a DEX count or sum over `window` ending at `toMs` starts, as blast-infra's windows count, so a
+ * `coin_stats` frame's volumes, the Home read's `dex_volume` and `dex_swaps`, and the rank's DEX
+ * metrics all cover the same trades. Every window but `1m` starts at the first whole minute at or
+ * after `window` before `toMs` (`Minutes::since`: a minute counts through `minute_ms + window`);
+ * `1m` starts at the first 10 s slice still in it (`slice_ms + 60000 > toMs`). A reader judging what
+ * such a count proves must start it here, not at `toMs - window`.
+ */
+export function volumeWindowStartMs(toMs: number, window: HomeTrendingWindow): number {
+  if (window === "1m") return (Math.floor((toMs - HOME_WINDOW_MS["1m"]) / SLICE_MS) + 1) * SLICE_MS;
   return Math.ceil((toMs - HOME_WINDOW_MS[window]) / 60_000) * 60_000;
 }
 /** The windows the social Home reads accept. */
@@ -184,6 +195,11 @@ export function isHomeV1Window(value: unknown): value is HomeV1Window {
 /** The app Home's `window` (`HOME_WINDOWS`). */
 export function isHomeWindow(value: unknown): value is HomeWindow {
   return (HOME_WINDOWS as readonly unknown[]).includes(value);
+}
+
+/** Trending's `window` (`HOME_TRENDING_WINDOWS`). */
+export function isHomeTrendingWindow(value: unknown): value is HomeTrendingWindow {
+  return (HOME_TRENDING_WINDOWS as readonly unknown[]).includes(value);
 }
 
 /**
@@ -434,7 +450,8 @@ export type HomeFollowingResponse = HomeWire<
 
 /** The home page's query string, as the route and the page both parse it. */
 export type HomeQuery = Readonly<{
-  window: HomeWindow;
+  /** `HOME_TRENDING_WINDOWS`: the Trending tab picks any of them, whatever its sort. */
+  window: HomeTrendingWindow;
   sort: HomeSort;
   /** Which coins are listed (`HOME_STAGES`). */
   stage: HomeStage;
