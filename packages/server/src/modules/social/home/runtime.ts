@@ -16,6 +16,7 @@ import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -104,5 +105,7 @@ function homeReadCaches() {
     market: createReadCache<HomeCoinMarket>(HOME_PAGE_READ_TTL_MS, 256),
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),
+    // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
+    holderHealth: createHolderHealthHold({ maxReads: runtimeConfig().homeHolderHealthReads }),
   }));
 }

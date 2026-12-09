@@ -67,7 +67,7 @@ import {
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { HOLDER_BALANCE_SQL, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
+import { HOLDER_BALANCE_SQL, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -899,6 +899,8 @@ export type HomeReadContext = Readonly<{
   includePresales?: boolean;
   /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
   includeTraderStats?: boolean;
+  /** Each coin's last good holder health, served when a page's read misses `HOLDER_HEALTH_BUDGET_MS`; without it a miss drops the page's trader stats. */
+  holderHealth?: HolderHealthHold;
 }>;
 
 function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
@@ -989,10 +991,10 @@ export async function assembleCoins(
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
       ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
-    // Optional and bounded, on its own connection: a slow or failed read drops the rows' trader stats (Trending then
-    // waits for the live frames as before), never the page or the transaction the rest of it reads in.
+    // Optional and bounded, on its own connection: a slow or failed read serves each coin's held stats, or drops
+    // them (Trending then waits for the live frames as before), never the page or the transaction the rest of it reads in.
     withTraderStats && context.boundedRead && trading.length > 0
-      ? withinBudget("home_holder_health", (lapsed) => optionalSource("home_holder_health", () => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds.marketCheckpoint), lapsed)), null), HOLDER_HEALTH_BUDGET_MS, null)
+      ? holderHealthWithin(context.holderHealth, trading, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds.marketCheckpoint), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1042,7 +1044,10 @@ export async function assembleCoins(
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const hour = hourSwaps?.get(candidate.coinType);
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
+    // A tracked pool coin's supply comes only from optional node reads: one that failed takes the coin's last good supply.
+    const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
+    const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
@@ -1067,13 +1072,6 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
 /**
- * Ours, like the hour count's: how long a Discover read waits for the holder health beside its other reads, and
- * when the database cancels it. Past the budget the page ships without `trader_stats`.
- */
-export const HOLDER_HEALTH_BUDGET_MS = 400;
-export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 450;
-
-/**
  * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
  * A filling curve's net is its own trades. Past the curve it is the curve's part of the window plus every
  * Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades in the window.
@@ -1081,11 +1079,11 @@ export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 450;
 function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean): HomeTraderStats | undefined {
   if (!health || facts.lifecycle !== "migrated") return undefined;
   const row = health.get(facts.coin_type);
-  if (isFillingCurve(facts)) return traderStatsOf(row, supply, sidesNetUsd(sides), toMs);
+  if (isFillingCurve(facts)) return knownTraderStatsOf(row, supply, sidesNetUsd(sides), toMs);
   // A swap-sided net stands, unknown included: the classified trades stand in only where the swaps carry no side.
-  if (dex?.netUsd !== undefined) return traderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
-  if (dexUnread) return traderStatsOf(row, supply, null, toMs);
-  return traderStatsOf(row, supply, classifiedNetUsd(sides, dex), toMs);
+  if (dex?.netUsd !== undefined) return knownTraderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
+  if (dexUnread) return knownTraderStatsOf(row, supply, null, toMs);
+  return knownTraderStatsOf(row, supply, classifiedNetUsd(sides, dex), toMs);
 }
 
 /**
