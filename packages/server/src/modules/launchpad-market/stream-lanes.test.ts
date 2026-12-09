@@ -751,3 +751,67 @@ test("trader stats reach a tab that asks for them, under the same sequence a row
   rows.sub.stop();
   traders.sub.stop();
 });
+
+test("a newer frame that omits the 5m window keeps the held 5m buckets rolling", (t) => {
+  const minute = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const fiveMinutes = () => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w["5m"]).filter(Boolean);
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
+  try {
+    lanes.apply(membership(1, [1]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    lanes.stats({
+      ...stats(1, 30, "11.00"), timestamp_ms: minute + 1_000,
+      windows: { "5m": { volume_usd: "0", trades: 2, change_bps: null, minutes: [{ minute_ms: minute - 60_000, volume_usd: "3.00", trades: 1 }, { minute_ms: minute, volume_usd: "2.00", trades: 1 }] } },
+    });
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    // Newer, but its 5m block is missing (it failed to parse, or the frame carried only 1m).
+    lanes.stats({
+      ...stats(1, 31, "11.00"), timestamp_ms: minute + 1_500,
+      windows: { "1m": { volume_usd: "0", trades: 1, change_bps: null, slices: [{ slice_ms: minute, volume_usd: "1.00", trades: 1 }] } },
+    });
+    t.mock.timers.tick(minute + 240_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["2.00", null], "the first minute still leaves on time");
+    t.mock.timers.tick(minute + 300_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["0", null], "and the last one");
+  } finally {
+    lanes.stop();
+  }
+});
+
+test("a quiet coin's 5m volume rolls off with the clock: hints pushes each fall in the next flush, with no new frame", (t) => {
+  const minute = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const fiveMinutes = () => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w["5m"]);
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
+  const traded = (checkpoint: number, minutes: readonly (readonly [number, string])[]) => ({
+    ...stats(1, checkpoint, "11.00"), timestamp_ms: minute + 1_000,
+    windows: { "5m": { volume_usd: "0", trades: minutes.length, change_bps: null, minutes: minutes.map(([start, usd]) => ({ minute_ms: start, volume_usd: usd, trades: 1 })) } },
+  });
+  try {
+    lanes.apply(membership(1, [1]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    lanes.stats(traded(30, [[minute - 60_000, "3.005"], [minute, "2.004"]]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual(fiveMinutes(), [["5.00", null]], "the exact sum, cut to the cent");
+    // An older frame's buckets never replace the newest.
+    lanes.stats(traded(29, [[minute, "900.00"]]));
+    t.mock.timers.tick(minute + 240_000 - Date.now());
+    assert.equal(fiveMinutes().length, 1, "the first minute still counts at minute_ms + 300000");
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual(fiveMinutes(), [["5.00", null], ["2.00", null]], "it leaves once the clock passes, pushed in the next flush");
+    t.mock.timers.tick(minute + 300_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["0", null], "the last minute gone: zero");
+    const count = sent.length;
+    t.mock.timers.tick(10 * HOME_LANE_FLUSH_MS);
+    assert.equal(sent.length, count, "nothing left to roll, nothing sent");
+  } finally {
+    lanes.stop();
+  }
+});

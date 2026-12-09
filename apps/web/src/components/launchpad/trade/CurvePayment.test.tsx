@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { SocialTradeQuote } from "@blast/core/modules/social/contracts/trades.ts";
-import { paymentFunding } from "./CurvePayment";
+import { buyNoticeOf, nextBuyNotice, paymentFunding } from "./CurvePayment";
 
 const quote = { min_out: "123" } as SocialTradeQuote;
 
@@ -14,4 +14,16 @@ test("a routed payment above the balance is still priced from the refused quote"
   }
   assert.equal(paymentFunding(true, "insufficient-balance", null), null);
   assert.equal(paymentFunding(false, "insufficient-balance", quote), undefined, "unrouted pays with the typed amount");
+});
+
+test("Sell holds only a notice Buy draws above its button, with the quote it was drawn from", () => {
+  assert.equal(buyNoticeOf(true, false, "idle", null), null, "an idle route draws nothing, so nothing is held");
+  assert.equal(buyNoticeOf(true, true, "ready", quote), null, "a ready route sits in the details");
+  assert.equal(buyNoticeOf(false, false, "no-route", null), null, "paid directly");
+  assert.deepEqual(buyNoticeOf(true, false, "no-route", quote), { status: "no-route", quote });
+  const shown = { status: "quoting", quote: null } as const;
+  assert.equal(nextBuyNotice(null, true, shown), shown, "Buy's notice is taken");
+  assert.equal(nextBuyNotice(shown, false, null), shown, "Sell keeps it");
+  assert.equal(nextBuyNotice(shown, true, { status: "quoting", quote }), shown, "same status: the first quote stays, so a fresh quote object never re-renders");
+  assert.equal(nextBuyNotice(shown, true, null), null, "Buy's notice gone: nothing held");
 });

@@ -16,11 +16,6 @@
 .walletMethods .walletSkeleton {
   height: var(--wallet-tile-height);
   border-radius: var(--r-button-lg);
-  animation: showWalletSkeleton 0s var(--t4) backwards;
-}
-@keyframes showWalletSkeleton {
-  from { visibility: hidden; }
-  to { visibility: visible; }
 }
 .groupLabel { margin: 0; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
 .methods button.method {

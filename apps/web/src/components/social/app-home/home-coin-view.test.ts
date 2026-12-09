@@ -298,7 +298,7 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
 });
 
 test("Trending and the activity line show one total trade count, never a DEX tag", () => {
-  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null });
+  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null});
   const figures = { ...liveFigures(row), dexTrades: 1_184, dexTradeSides: { buys: 800, sells: 384 } };
   const card = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
   const table = trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
@@ -405,7 +405,9 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.deepEqual(standoutValues(["10", "20", "30", "90", null, "0"]), [false, false, false, true, false, false]);
   assert.deepEqual(standoutValues([5000]), [false]);
   assert.deepEqual(standoutValues([-900, 10, 20, 90]), [false, false, false, true], "a fall never stands out");
+  assert.deepEqual(standoutValues([1, 1, 1, 2, 40], 10), [false, false, false, false, true], "below the minimum stays white");
   assert.equal(fastHolderGrowth(40, { count: 3, expiresAtMs: 0 }), true);
   assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
   assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
+  assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
 });

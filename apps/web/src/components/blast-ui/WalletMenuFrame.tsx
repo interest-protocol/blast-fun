@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import type { Menu } from "@base-ui/react/menu";
 
-import { BlastMenu, BlastMenuItem, BlastMenuRadioGroup, BlastMenuTrigger } from "./BlastMenu.tsx";
+import { BlastMenu, BlastMenuItem, BlastMenuRadioGroup, BlastMenuSeparator, BlastMenuTrigger } from "./BlastMenu.tsx";
 import { DisclosureButton } from "./Button.tsx";
 import { PlusIcon } from "./Icons.tsx";
 import { accountMenuPlacement } from "./menu-placement.ts";
@@ -72,6 +72,7 @@ export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>)
                 disconnectSlot={rows.some((each: FixtureRow) => each.disconnect)} knownSuiName={row.suiName ?? null} />
             ))}
           </BlastMenuRadioGroup>
+          <BlastMenuSeparator className={walletStyles.actionRule} />
           <BlastMenuItem className={`mm-i ${walletStyles.action}`} closeOnClick={false} onClick={nothing}>
             <PlusIcon /> {action === "connect" ? "Connect wallet" : "Add Blast account"}
           </BlastMenuItem>
