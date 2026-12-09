@@ -1009,7 +1009,7 @@
           ]
         },
         "dex_swaps": {
-          "description": "Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction.",
+          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available; sides (buys and sells, summing to count) only with dex_sides=1 too, and only when every counted swap has a known direction.",
           "type": "object",
           "properties": {
             "scope": {
@@ -1064,7 +1064,7 @@
           "additionalProperties": false
         },
         "dex_swaps_1h": {
-          "description": "The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a swap in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start.",
+          "description": "The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start.",
           "type": "object",
           "properties": {
             "scope": {
