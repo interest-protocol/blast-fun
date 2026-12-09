@@ -136,8 +136,12 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
       const actual = await accounts.resolveWalletWithWallets(wallet(1));
       assert.equal(observed.count(), 2);
       assert.deepEqual(actual, expected);
-      assert.equal(actual?.verified, false);
-      assert.equal(actual?.avatar_url, "https://example.test/x.png");
+      // A wallet session shows the account's own name, photo choice and verified mark,
+      // the same as its Privy session.
+      assert.equal(actual?.verified, true);
+      assert.equal(actual?.display_name, "Own name");
+      assert.equal(actual?.avatar_url, "https://example.test/upload.png");
+      assert.deepEqual({ ...actual, wallets: undefined }, { ...(await accounts.resolveWithWallets("did:privy:compound-new")), wallets: undefined });
       observed.reset();
       assert.equal(await accounts.resolveWalletWithWallets(wallet(999)), null);
       assert.equal(observed.count(), 1);

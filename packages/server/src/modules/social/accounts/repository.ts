@@ -37,6 +37,26 @@ type WalletRow = {
 };
 
 /**
+ * An account's public fields, shared by every way in (Privy DID or wallet),
+ * so a wallet session shows the same name, picture and verified mark.
+ * Needs `a` (social_accounts) and `p` (mission_control_profiles).
+ */
+const ACCOUNT_FIELDS = `
+    COALESCE(p.callsign, a.callsign) AS callsign,
+    -- UI-06: the account's own name and picture choice win (as in social_account_identities, 0062).
+    COALESCE(a.display_name, p.display_name) AS display_name,
+    CASE a.picture WHEN 'upload' THEN a.picture_url WHEN 'none' THEN NULL
+      ELSE CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END
+    END AS avatar_url,
+    CASE WHEN a.profile_id IS NULL THEN a.x_handle ELSE p.x_handle END AS x_handle,
+    -- OA-8: verified means X linked (a member's profile always holds its X subject).
+    CASE WHEN a.profile_id IS NULL THEN a.x_subject IS NOT NULL ELSE p.x_subject IS NOT NULL END AS verified,
+    a.onboarding_shown_at IS NOT NULL AS onboarding_shown,
+    a.onboarded_at IS NOT NULL AS onboarding_completed,
+    a.privacy,
+    floor(extract(epoch FROM a.sharing_since) * 1000)::bigint AS sharing_since_ms`;
+
+/**
  * The caller's account, by Privy DID, in one statement. A member is the DID's
  * Mission Control profile (`mission_control_account_identities`, provider
  * `privy`); its account is the `social_accounts` row of that profile, and its
@@ -50,19 +70,7 @@ const ACCOUNT_BY_DID = `
     CASE WHEN a.deleted_at IS NULL THEN member.profile_id END AS member_profile_id,
     CASE WHEN a.deleted_at IS NULL THEN a.account_id END AS account_id,
     CASE WHEN a.account_id IS NULL THEN NULL WHEN a.profile_id IS NULL THEN 'new' ELSE 'member' END AS kind,
-    COALESCE(p.callsign, a.callsign) AS callsign,
-    -- UI-06: the account's own name and picture choice win (as in social_account_identities, 0062).
-    COALESCE(a.display_name, p.display_name) AS display_name,
-    CASE a.picture WHEN 'upload' THEN a.picture_url WHEN 'none' THEN NULL
-      ELSE CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END
-    END AS avatar_url,
-    CASE WHEN a.profile_id IS NULL THEN a.x_handle ELSE p.x_handle END AS x_handle,
-    -- OA-8: verified means X linked (a member's profile always holds its X subject).
-    CASE WHEN a.profile_id IS NULL THEN a.x_subject IS NOT NULL ELSE p.x_subject IS NOT NULL END AS verified,
-    a.onboarding_shown_at IS NOT NULL AS onboarding_shown,
-    a.onboarded_at IS NOT NULL AS onboarding_completed,
-    a.privacy,
-    floor(extract(epoch FROM a.sharing_since) * 1000)::bigint AS sharing_since_ms
+    ${ACCOUNT_FIELDS}
   FROM (SELECT 1) AS one
   LEFT JOIN mission_control_account_identities member
     ON member.provider = 'privy' AND member.provider_subject = $1
@@ -110,14 +118,7 @@ const ACCOUNT_BY_ID = `
     NULL::uuid AS member_profile_id,
     a.account_id,
     CASE WHEN a.profile_id IS NULL THEN 'new' ELSE 'member' END AS kind,
-    COALESCE(p.callsign, a.callsign) AS callsign,
-    CASE WHEN a.profile_id IS NULL THEN a.display_name ELSE p.display_name END AS display_name,
-    CASE WHEN a.profile_id IS NULL THEN a.x_avatar_url ELSE COALESCE(p.avatar_reference, p.x_avatar_reference) END AS avatar_url,
-    CASE WHEN a.profile_id IS NULL THEN a.x_handle ELSE p.x_handle END AS x_handle,
-    a.onboarding_shown_at IS NOT NULL AS onboarding_shown,
-    a.onboarded_at IS NOT NULL AS onboarding_completed,
-    a.privacy,
-    floor(extract(epoch FROM a.sharing_since) * 1000)::bigint AS sharing_since_ms
+    ${ACCOUNT_FIELDS}
   FROM social_accounts a
   LEFT JOIN mission_control_profiles p ON p.profile_id = a.profile_id
   WHERE a.account_id = $1 AND a.deleted_at IS NULL`;
