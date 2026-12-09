@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { BLAST_V1_COINS, CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
@@ -243,11 +244,18 @@ test("trader stats: held read stats lapse as the board's clock passes the hold, 
 });
 
 test("trader stats: a stat that can never have a figure stays empty with its reason, and sorts as none", () => {
-  const ecosystem = coin("deep", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
+  const ecosystem = coin("external", { venue: "cetus", launch_id: null, trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
   const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
   assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
   assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
   assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");
+  assert.equal(stats.top10?.none, true);
+  // A Blast curve coin, a sale's coin or a Blast V1 coin (pool only, no curve row) with no share yet keeps "yet": its share is coming.
+  const unread = { top10_bps: null, dev: { bps: 100, sold: false }, net_usd: null, net_as_of_ms: null };
+  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: BLAST_V1_COINS[0].coinType, trader_stats: unread });
+  for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread }), v1]) {
+    assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, blast) }).top10?.say, "No Top 10 share for this coin yet");
+  }
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
@@ -276,6 +284,30 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(shownTrendingSort(rows, "net", () => null), "trending", "a header sort over an empty column falls back to Trending");
   assert.equal(shownTrendingSort(rows, "net", (row) => row === "B" ? 5 : null), "net");
   assert.equal(shownTrendingSort([], "net", () => null), "net", "no rows yet: the choice holds");
+});
+
+test("Top 10 explains explicit holder coverage while preserving any measured share", () => {
+  const withMissingShare = { top10_bps: null, dev: null, net_usd: null };
+  const frame = laneStat(homeLaneStatSchema.parse({ k: 7, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {}, t10: 2_500 }));
+  assert.ok(frame);
+  const top10Of = (row: AppHomeCoin, live?: typeof frame) =>
+    coinStatsOf({}, { window: "24h", health: traderHealthOf(live, "24h", NOW, false, row) }).top10;
+  const excluded = CORE_COINS.filter((entry) => "holderCoverage" in entry && entry.holderCoverage === "untracked");
+  assert.deepEqual(excluded.map(({ symbol }) => symbol).sort(), ["BLUB", "BRAT", "CETUS", "DEEP", "LOFI", "NAVX", "WAL", "hashiBTC"]);
+  for (const { coinType, symbol } of excluded) {
+    const row = coin("outside", { coin_type: coinType, venue: "cetus", launch_id: null });
+    assert.equal(top10Of(row)?.say, "Top 10 shows for coins launched on Blast", symbol);
+    assert.equal(top10Of({ ...row, trader_stats: withMissingShare })?.say, "Top 10 shows for coins launched on Blast", symbol);
+    const measured = { ...row, trader_stats: { ...withMissingShare, top10_bps: 1_000 } };
+    assert.equal(top10Of(measured)?.text, "10%", symbol);
+    assert.equal(top10Of(measured, frame)?.text, "25%", symbol);
+  }
+
+  const one = CORE_COINS.find((entry) => entry.symbol === "ONE");
+  assert.ok(one);
+  const community = coin("community", { coin_type: one.coinType, venue: "cetus", launch_id: null, trader_stats: withMissingShare });
+  assert.equal(top10Of(community)?.say, "No Top 10 share for this coin yet");
+  assert.equal(top10Of({ ...community, trader_stats: { ...withMissingShare, top10_bps: 3_000 } })?.text, "30%");
 });
 
 test("trader stats: a row the read sent without trader_stats leaves Top 10, Dev and Net plain empty, with no reason", () => {

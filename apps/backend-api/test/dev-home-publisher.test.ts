@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { BoundedRead, HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
+import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   APP_HOME_LAUNCHES_WINDOW,
   appHomeReadPaths,
@@ -13,6 +15,7 @@ import {
   onePassAtATime,
   PublisherBusyError,
   servesDevHomeSnapshot,
+  trendingSeedRead,
 } from "../src/app/api/dev-home-publisher.ts";
 
 test("a pass that finds the publisher connection busy waits briefly, then is skipped and counted", async (t) => {
@@ -141,6 +144,24 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
   );
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
+});
+
+test("the Trending seed reads trader stats through the holder health hold it is given", () => {
+  const hold = createHolderHealthHold();
+  const boundedRead: BoundedRead = () => Promise.reject(new Error("not read here"));
+  const read = trendingSeedRead(
+    { nowMs: 0, hiddenKinds: [] } as unknown as HomeReadContext,
+    boundedRead,
+    hold,
+  );
+  assert.equal(
+    read.holderHealth,
+    hold,
+    "a seed whose health read misses its budget serves the held Top 10 and Dev",
+  );
+  assert.equal(read.boundedRead, boundedRead);
+  assert.equal(read.includeTraderStats, true);
+  assert.equal(read.includePresales, true);
 });
 
 test("Dev's browser Launches reads take the published board, as the first frame and the lanes do", () => {
