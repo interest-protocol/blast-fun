@@ -272,6 +272,8 @@ test("every desktop card draws the same stat rows, an empty cell where a figure 
   };
   assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map(shown), ["", "", "", "", "", ""]);
   assert.deepEqual([...blank.querySelectorAll(".cell")].map((cell) => Boolean(cell.getAttribute("title"))), [true, true, true, true, true, true]);
+  // With no trade count read, the card cannot claim the coin has no trades.
+  assert.match(blank.querySelectorAll(".cell")[2]!.getAttribute("title")!, /24h trades: no reading yet/);
   const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
   assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
 });

@@ -312,10 +312,13 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const trades = activity?.trades ?? (stats?.tx && !stats.tx.none ? { text: stats.tx.text, label: stats.tx.say } : undefined);
   // The card's link label speaks `activity.trades`; only the stats' fallback count is spoken here.
   const tradesSaid = activity?.trades ? undefined : trades?.label;
+  // A read with any trade count, zero included, fills `activity.trades`; with neither source the count
+  // is unknown unless the coin has never traded (`firstBuy`), so only that case says "No trades yet".
+  const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
     { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, "No 5m volume yet") },
-    { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, `No ${window} trades yet`) },
+    { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
     { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending, "Top 10 share: no reading yet") },
     { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
