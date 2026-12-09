@@ -12,7 +12,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, type WalletAdapter } from "./link-wallet-flow";
+import { LINK_MESSAGES, WalletNotInstalledError, joinWalletRun, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
 import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from "./settings-model";
 import { walletApp } from "./wallet-app";
@@ -63,10 +63,14 @@ function walletFailure(error: unknown): Signed {
 
 /**
  * Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed
- * `attempt` starts no further wallet prompt or request, and leaves the shared connection to whoever holds it now.
+ * `attempt` starts no further wallet prompt or request. It still releases the shared connection if it is the last run
+ * to finish (`joinWalletRun`), so it never cuts off a link or unlink still going.
  */
 async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string, attempt?: UnlinkAttempt): Promise<Signed> {
+  const leave = await joinWalletRun(adapter);
   try {
+    // Joining may have waited for a release, long enough for the trader to dismiss.
+    if (attempt?.cancelled) return { status: "cancelled" };
     const connected = await adapter.connect(app);
     if (attempt?.cancelled) return { status: "cancelled" };
     if (connected.address.toLowerCase() !== address.toLowerCase()) {
@@ -80,7 +84,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
   } catch (error) {
     return walletFailure(error);
   } finally {
-    if (!attempt?.cancelled) await adapter.release?.().catch(() => undefined);
+    await leave();
   }
 }
 

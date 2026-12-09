@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, type WalletAdapter } from "./link-wallet-flow.ts";
+import { LINK_MESSAGES, LINK_WALLETS, WalletNotInstalledError, runWalletLink, type WalletAdapter } from "./link-wallet-flow.ts";
 import { UNLINK_FAILED } from "./settings-model.ts";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
@@ -233,7 +233,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     dismissed,
   );
   assert.deepEqual({ result: late.result, deletes: late.deletes, sending: dismissed.sending, sends }, { result: null, deletes: 0, sending: false, sends: 0 });
-  // Dismissed while the wallet connects: no signature is asked, and a newer flow's connection is not released.
+  // Dismissed while the wallet connects: no signature is asked. As the last wallet run to finish, it still releases.
   const early = { cancelled: false, sending: false };
   const steps: string[] = [];
   const connecting = await attempt(
@@ -248,7 +248,29 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     undefined,
     early,
   );
-  assert.deepEqual({ result: connecting.result, deletes: connecting.deletes, steps }, { result: null, deletes: 0, steps: [] });
+  assert.deepEqual({ result: connecting.result, deletes: connecting.deletes, steps }, { result: null, deletes: 0, steps: ["release"] });
+  // Dismissed while an earlier link's release finishes: the wallet never opens.
+  let finishRelease!: () => void;
+  const releasing = new Promise<void>((resolve) => { finishRelease = resolve; });
+  const earlier = runWalletLink({
+    choice: LINK_WALLETS[0]!,
+    adapter: { connect: async () => { throw new WalletNotInstalledError("Slush"); }, release: () => releasing },
+    getAccessToken: async () => "tok",
+  });
+  const waiting = { cancelled: false, sending: false };
+  const opens: string[] = [];
+  setTimeout(() => { waiting.cancelled = true; finishRelease(); }, 20);
+  const waited = await attempt(
+    "dismissed-waiting",
+    async () => ({ connect: async () => { opens.push("connect"); throw new Error("the wallet must not open"); } }),
+    never,
+    undefined,
+    wallet,
+    undefined,
+    waiting,
+  );
+  await earlier;
+  assert.deepEqual({ result: waited.result, deletes: waited.deletes, opens }, { result: null, deletes: 0, opens: [] });
 
   const other = await attempt("other", walletOn({ address: `0x${"ef".repeat(32)}` }), never);
   assert.ok(other.result?.startsWith("Switch Slush to "), other.result ?? "null");

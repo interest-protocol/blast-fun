@@ -88,12 +88,31 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOut
   return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, result) };
 }
 
+// Link and unlink share one wallet connection. The last run to finish releases it, so a dismissed run that ends while
+// another is still going never disconnects that one, and one that ends last still cleans up. A release clears whatever
+// connection is current, so a run waits for one already in flight before it connects.
+let activeRuns = 0;
+let releasing: Promise<void> = Promise.resolve();
+
+/** Joins the shared wallet connection. Call the returned `leave` once, when the run is done with the wallet. */
+export async function joinWalletRun(adapter: WalletAdapter): Promise<() => Promise<void>> {
+  activeRuns += 1;
+  await releasing;
+  return async () => {
+    activeRuns -= 1;
+    if (activeRuns > 0) return;
+    releasing = adapter.release?.().catch(() => undefined) ?? Promise.resolve();
+    await releasing;
+  };
+}
+
 /** Runs the whole link for `choice`. Never throws: every way out is an outcome. */
 export async function runWalletLink(
   input: Readonly<{ choice: LinkWalletChoice; adapter: WalletAdapter; getAccessToken: TokenSource }>,
 ): Promise<LinkOutcome> {
   const { choice, adapter } = input;
   const api = { getAccessToken: input.getAccessToken };
+  const leave = await joinWalletRun(adapter);
   try {
     let connected: ConnectedWallet;
     try {
@@ -114,6 +133,6 @@ export async function runWalletLink(
     if (linked.status !== "ok") return refusal(linked);
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
-    await adapter.release?.().catch(() => undefined);
+    await leave();
   }
 }

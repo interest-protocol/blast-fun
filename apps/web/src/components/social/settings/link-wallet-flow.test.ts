@@ -141,3 +141,51 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
     message: `${LINK_MESSAGES.failed} Code: service_unavailable.`,
   });
 });
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+test("link and unlink share one connection: the last run to finish releases it, after any release in flight", async () => {
+  const api = server({ status: 201, body: CHALLENGE });
+  const events: string[] = [];
+  let answers = [deferred()];
+  let releaseDone = deferred();
+  const shared: WalletAdapter = {
+    async connect(name) {
+      events.push(`connect ${name}`);
+      await answers.shift()?.promise;
+      return { address: ADDRESS, sign: async (message) => (await keypair.signPersonalMessage(message)).signature };
+    },
+    async release() {
+      events.push("release");
+      await releaseDone.promise;
+      events.push("released");
+    },
+  };
+  // A dismissed run is still waiting on its wallet while a newer one finishes: the newer one leaves the connection.
+  const first = answers[0]!;
+  const dismissed = linkWallet({ choice: SLUSH, adapter: shared, getAccessToken: token, fetch: api.fetch });
+  releaseDone.resolve();
+  await runWalletLink({ choice: SUIET, adapter: shared, getAccessToken: token });
+  assert.deepEqual(events, ["connect Slush", "connect Suiet"]);
+  // The dismissed run ends last, so it cleans up.
+  first.resolve();
+  await dismissed;
+  assert.deepEqual(events, ["connect Slush", "connect Suiet", "release", "released"]);
+
+  // A run that starts while a release is still running connects only after it, so that release cannot clear it.
+  events.length = 0;
+  answers = [];
+  releaseDone = deferred();
+  const ending = runWalletLink({ choice: SLUSH, adapter: shared, getAccessToken: token });
+  while (!events.includes("release")) await new Promise((resolve) => setImmediate(resolve));
+  const next = runWalletLink({ choice: SUIET, adapter: shared, getAccessToken: token });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["connect Slush", "release"]);
+  releaseDone.resolve();
+  await Promise.all([ending, next]);
+  assert.deepEqual(events, ["connect Slush", "release", "released", "connect Suiet", "release", "released"]);
+});

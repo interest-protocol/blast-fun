@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -40,6 +40,10 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<LinkWalletId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Leaving the page mid-attempt dismisses it, so a late wallet reply starts nothing further.
+  useEffect(() => () => {
+    if (attempt.current && !attempt.current.sending) attempt.current.cancelled = true;
+  }, []);
   const close = () => {
     if (attempt.current?.sending) return;
     if (attempt.current) attempt.current.cancelled = true;
@@ -81,7 +85,13 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
           ? `${name} asks for one signature, with no gas.`
           : "Pick the app that holds it."}`}
       />
-      {app ? null : <WalletChoices onPick={(choice) => void confirm(choice)} signing={picked} />}
+      {app ? null : (
+        <WalletChoices
+          busyLabel={sending ? (closesAccount ? "Closing account" : "Unlinking wallet") : undefined}
+          onPick={(choice) => void confirm(choice)}
+          signing={picked}
+        />
+      )}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
