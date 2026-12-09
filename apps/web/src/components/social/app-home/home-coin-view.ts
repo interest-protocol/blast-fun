@@ -73,7 +73,8 @@ export { SPOKEN_WINDOW };
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function tradeSidesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeTrendingWindow): string {
-  return `${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
+  const count = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+  return `${count(buys, "buy", "buys")} and ${count(sells, "sell", "sells")} in the last ${SPOKEN_WINDOW[window]}`;
 }
 
 /** The window's total trades, curve and DEX together, as a sentence. */

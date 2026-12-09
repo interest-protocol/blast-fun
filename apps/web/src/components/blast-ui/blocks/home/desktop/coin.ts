@@ -141,6 +141,11 @@ export function shownCount(text: string | null | undefined): text is string {
   return Boolean(text) && !/^\$?0$/.test(text!);
 }
 
+/** The noun after a shown count, singular for exactly one: "1 buy", "2 buys". */
+export function countNoun(text: string, one: string, many: string): string {
+  return text === "1" ? one : many;
+}
+
 /** Every activity figure the row's gray line shows, in its words. */
 function activityWords(activity: NonNullable<DesktopCoin["activity"]>): string[] {
   const { volume, tradeSides, liquidity } = activity;

@@ -1,6 +1,6 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
-import { rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -605,12 +605,24 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeTrendingWindow, sour
   if (dayVolume) {
     return volumeFigure(window, { usd: dayVolume.usd, usd_complete: dayVolume.complete });
   }
+  // A 1m or 5m window rolls by the screen clock: the stream's roll, newer than the read by `windowFlow`, beats a
+  // read that still counts trades which have since left the window (no rank socket re-orders these windows).
+  const rolling = (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
+  if (!rolling && hasDexRead) return marketVolume(row);
+  if (!rolling && rank) return rankVolume(rank, window);
+  const streamed = streamedVolume(window, currentFlow);
+  if (streamed) return streamed;
   if (hasDexRead) return marketVolume(row);
   if (rank) return rankVolume(rank, window);
-  // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
-  if (currentFlow?.rolled && currentFlow.volumeUsd === "0") return noTradesVolume(window);
-  if (currentFlow?.volumeUsd != null) return volumeFigure(window, { usd: currentFlow.volumeUsd, usd_complete: false }, "pool");
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
+}
+
+/** The stream's figure for a window: none, a known zero once its exact roll emptied it, else its pool sum. */
+function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][HomeTrendingWindow]): MarketVolume | undefined {
+  // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
+  if (flow?.rolled && flow.volumeUsd === "0") return noTradesVolume(window);
+  if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
+  return undefined;
 }
 
 /**

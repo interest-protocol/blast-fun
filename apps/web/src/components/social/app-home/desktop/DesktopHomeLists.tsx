@@ -353,8 +353,6 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
 }
 
-/** Trending's table name: "Trending coins, 1 hour". */
-
 /** The headers that pick a sort, in the table's terms. */
 const SORT_HEADERS = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as HeaderSortColumn[]);
 

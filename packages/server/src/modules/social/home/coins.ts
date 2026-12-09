@@ -817,8 +817,23 @@ function saleTractionOf(facts: FactsRow, commits: WindowCountsRow | undefined, w
     latestCommitMs: commits?.latest_ms == null ? null : Number(commits.latest_ms),
     allCommitters: Number(facts.participants) || 0,
     savers: facts.savers ?? 0,
-    saversGained: (window === "1h" ? facts.savers_1h : facts.savers_24h) ?? 0,
+    saversGained: saversGainedIn(facts, window),
   };
+}
+
+/**
+ * A presale's saver gain over `window`, from the spans the savers view counts (1h, 24h): the widest one
+ * inside the window, so a short window never scores a day's saves. 6h counts the last hour's (a floor);
+ * 1m and 5m have no span inside them and score none.
+ */
+export function saversGainedIn(facts: Pick<FactsRow, "savers_1h" | "savers_24h">, window: HomeTrendingWindow): number {
+  switch (window) {
+    case "24h": return facts.savers_24h ?? 0;
+    case "1h":
+    case "6h": return facts.savers_1h ?? 0;
+    case "1m":
+    case "5m": return 0;
+  }
 }
 
 /**

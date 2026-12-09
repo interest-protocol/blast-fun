@@ -861,3 +861,40 @@ test("a read that retires a rolling window says so in the delta, and a connected
   const later = withRead(stat, { ...read, w: { "5m": ["1.00", null], "1h": ["7.00", null] } }, 10_000, owned);
   assert.deepEqual([later.stat.w["5m"], later.stat.w["1h"]], [["1.00", null], ["7.00", null]]);
 });
+
+test("a window a read took is the stream's again once a frame carries it; one no frame carried stays the reads'", (t) => {
+  const minute = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const last = (window: string) => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w[window]).filter(Boolean).at(-1);
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
+  const read = (revision: number, s: HomeLaneStat): HomeLanesSnapshot => {
+    const snapshot = membership(revision, [1]);
+    return { ...snapshot, lanes: { ...snapshot.lanes, new: { ...snapshot.lanes.new, coins: [{ ...snapshot.lanes.new.coins[0]!, s }] } } };
+  };
+  const traded = (checkpoint: number, atMs: number, usd: string) => ({
+    ...stats(1, checkpoint, "11.00"), timestamp_ms: atMs,
+    windows: { "5m": { volume_usd: usd, trades: 1, change_bps: null, minutes: [{ minute_ms: minute, volume_usd: usd, trades: 1 }] } },
+  });
+  try {
+    lanes.apply(membership(1, [1]));
+    lanes.stats(traded(30, minute + 1_000, "2.00"));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    // Priced later than the stream (its pool stopped streaming): the read takes 5m and 1h.
+    lanes.apply(read(2, { k: 0, t: minute + 1_500, l: "live", m: "11.00", c: null, h: 1, p: 100, w: { "5m": ["1.00", null], "1h": ["7.00", null] } }));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual([last("5m"), last("1h")], [["1.00", null], ["7.00", null]]);
+    // A newer stream frame carries 5m only: 5m is the stream's again, 1h stays the reads'.
+    lanes.stats(traded(40, minute + 1_800, "4.00"));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual(last("5m"), ["4.00", null]);
+    // A later read at the same price time replaces only the window the reads still own.
+    lanes.apply(read(3, { k: 0, t: minute + 1_500, l: "live", m: "11.00", c: null, h: 1, p: 100, w: { "5m": ["0.50", null], "1h": ["6.00", null] } }));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    assert.deepEqual([last("5m"), last("1h")], [["4.00", null], ["6.00", null]], "the stream's 5m stands; the reads' 1h keeps falling");
+  } finally {
+    lanes.stop();
+  }
+});
