@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { HELMET_VIEW_BOX } from "./helmet-art.ts";
 import brandPaths from "@blast/core/modules/mission-control/card-renderer/brand-paths.json" with { type: "json" };
 
 /**
@@ -300,7 +301,6 @@ export const BookIcon = (p: IconProps) => (
   </LineIcon>
 );
 
-const HELMET_VIEW_BOX = "408.5 396.5 436.5 289.5";
 
 /** The Blast helmet (fill `#FF4C98`), from the card renderer's brand paths. */
 export function HelmetMark({ className }: IconProps) {

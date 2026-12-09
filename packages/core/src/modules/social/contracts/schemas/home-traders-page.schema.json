@@ -518,6 +518,10 @@
               "verified_team": {
                 "type": "boolean",
                 "description": "R3-23: Blast checked who is behind the coin (social_sale_trust for a sale, social_coin_trust for a bonding-curve coin); sent only when true."
+              },
+              "post_quantum": {
+                "type": "string",
+                "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
               }
             },
             "required": [

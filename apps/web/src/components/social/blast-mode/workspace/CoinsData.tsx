@@ -4,7 +4,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import {
   useIsFetching,
@@ -403,7 +403,7 @@ export function AssetSearch({ term }: Readonly<{ term: string }>) {
 }
 
 /** One coin outside the ranked list (a search result or a curated ecosystem coin): the whole row is its Add, which opens it in a panel by its coin type (live audit F8). */
-function TradeCoinRow({ coin }: Readonly<{ coin: Pick<SocialTradeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "usd_price" | "presale_id" | "in_presale" | "verified_team"> }>) {
+function TradeCoinRow({ coin }: Readonly<{ coin: Pick<SocialTradeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "usd_price" | "presale_id" | "in_presale" | "verified_team" | "post_quantum"> }>) {
   const { snapshot, dispatch } = useWorkspace();
   const identities = useContext(PanelIdentitiesContext);
   const canonical = canonicalCoinType(coin.coin_type);
@@ -427,7 +427,7 @@ function TradeCoinRow({ coin }: Readonly<{ coin: Pick<SocialTradeCoin, "coin_typ
         <span className={styles.text}>
           <span className={styles.t1}>
             <strong>{coin.symbol}</strong>
-            {coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}
+            <CoinIdentityMarks size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
             {coin.name && coin.name !== coin.symbol ? <span className={styles.name}>{coin.name}</span> : null}
           </span>
           <span className={styles.t2}>

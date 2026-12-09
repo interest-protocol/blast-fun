@@ -1,4 +1,5 @@
 "use client";
+import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ago } from "@blast/core/lib/format.ts";
@@ -9,7 +10,7 @@ import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { ListsLate } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useListsLate } from "#web/components/blast-ui/service-status.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -275,7 +276,7 @@ function BondingRow({ view, row, nowMs, onOpen }: Readonly<{ view: Stage; row: D
         <CoinMark coin={{ key: row.coinType, coinType: row.coinType, symbol: row.symbol ?? undefined, iconUrl: row.iconUrl, round: false }} size={34} />
       </span>
       <span className={styles.text}>
-        <strong>{row.verifiedTeam ? <span className="coinNamed sm"><span className="nm">{title}</span><CoinVerifiedMark size="sm" /></span> : title}</strong>
+        <strong>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed sm"><span className="nm">{title}</span><CoinIdentityMarks size="sm" verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</strong>
         {subtitle && <span>{subtitle}</span>}
       </span>
       <BondingRowFigures progress={progress} detail={detail} detailName={detailName} />
@@ -286,7 +287,7 @@ function BondingRow({ view, row, nowMs, onOpen }: Readonly<{ view: Stage; row: D
   return (
     <li>
       <div className={styles.row} data-open={open || undefined}>
-        <Button variant="ghost" size="sm" aria-current={open ? "true" : undefined} aria-label={`Open ${title}${row.verifiedTeam ? `, ${COIN_VERIFIED_LABEL}` : ""}`} className={styles.open} onClick={() => onOpen.open(row)} type="button" />
+        <Button variant="ghost" size="sm" aria-current={open ? "true" : undefined} aria-label={`Open ${title}${row.verifiedTeam ? `, ${COIN_VERIFIED_LABEL}` : ""}${row.postQuantum ? `, ${COIN_POST_QUANTUM_LABEL}` : ""}`} className={styles.open} onClick={() => onOpen.open(row)} type="button" />
         {body}
       </div>
     </li>

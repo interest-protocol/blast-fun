@@ -4,7 +4,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import {
   compactQuoteAmount,
@@ -66,9 +66,16 @@ export function FeaturedCurve({
   );
   const title = row.name ?? row.symbol ?? shortCoinType(row.coinType);
   const cover = details.data?.cover;
-  return (
-    <IntentLink className={className ? `${styles.featured} ${className}` : styles.featured} data-list-row={`featured:${row.launchId}`} data-has-cover={!!cover || undefined}
-      data-timing-state={timingPending ? "pending" : timingAsOf === undefined ? undefined : "settled"} data-timing-as-of={timingAsOf} href={coinPagePath(row.coinType)}>
+  const postQuantum = row.postQuantum ?? details.data?.postQuantum;
+  const href = coinPagePath(row.coinType);
+  const featuredClass = className ? `${styles.featured} ${className}` : styles.featured;
+  const attributes = {
+    "data-list-row": `featured:${row.launchId}`,
+    "data-has-cover": !!cover || undefined,
+    "data-timing-state": timingPending ? "pending" : timingAsOf === undefined ? undefined : "settled",
+    "data-timing-as-of": timingAsOf,
+  };
+  const content = <>
       {cover ? <span className={styles.cover}>
         {/* Published uploads are sanitized WebP files. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -96,12 +103,12 @@ export function FeaturedCurve({
             </span>
             {/* The last word and the mark wrap as one box, so the mark never takes a line alone. */}
             <b>
-              {row.verifiedTeam ? (
+              {(row.verifiedTeam || postQuantum) ? (
                 <>
                   {title.trimEnd().slice(0, title.trimEnd().lastIndexOf(" ") + 1)}
                   <span className={styles.markTail}>
                     <span>{title.trimEnd().slice(title.trimEnd().lastIndexOf(" ") + 1)}</span>{" "}
-                    <CoinVerifiedMark size="lg" />
+                    <CoinIdentityMarks size="lg" verified={row.verifiedTeam} postQuantum={postQuantum} />
                   </span>
                 </>
               ) : (
@@ -120,8 +127,13 @@ export function FeaturedCurve({
         )}
         <MarketMetrics lifecycle={row.lifecycle} metrics={metrics} />
       </span>
-    </IntentLink>
-  );
+  </>;
+  return postQuantum
+    ? <div {...attributes} className={`${featuredClass} coinActionSurface`}>
+        {content}
+        <IntentLink aria-label={`Open ${title}`} className="coinPrimaryAction" href={href} />
+      </div>
+    : <IntentLink {...attributes} className={featuredClass} href={href}>{content}</IntentLink>;
 }
 
 /** The slide's small title. Bidders still filling an opening round's pot have no curve progress yet. */

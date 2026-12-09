@@ -42,6 +42,7 @@ export type PhoneCoin = Readonly<{
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
+  postQuantum?: string;
   /** Market caps over the card's window, oldest first, the last one now. */
   spark?: readonly number[];
   /** The line's colour: the change's when both cover one window, neutral over another window. */

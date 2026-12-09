@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
+
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -103,6 +105,7 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
       <span className="k-row-main">
         <span className={clsx("lr2-l1", styles.line)}>
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
+          {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
           <CoinLinks className="lr2-so" coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}

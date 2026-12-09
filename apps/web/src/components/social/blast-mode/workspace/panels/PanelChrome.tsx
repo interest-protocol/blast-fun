@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import styles from "./PanelChrome.module.css";
@@ -86,6 +87,7 @@ export function PanelIdentity({
   name,
   icon,
   verified = false,
+  postQuantum,
   stage,
   tabs,
   metrics,
@@ -98,6 +100,7 @@ export function PanelIdentity({
   name?: string;
   icon?: string | null;
   verified?: boolean;
+  postQuantum?: string;
   stage: ReactNode;
   tabs?: ReactNode;
   metrics?: ReactNode;
@@ -112,6 +115,7 @@ export function PanelIdentity({
     <CoinMark coin={{ key: coinType, coinType, symbol, iconUrl: icon ?? null, round: false }} size={34} />
   </span>;
   const symbolLine = <IdentitySymbol label={label} name={name} verified={verified} />;
+  const quantumMark = postQuantum ? <CoinPostQuantumLink digest={postQuantum} /> : null;
   const identity = (
     <>
       {mark}
@@ -124,7 +128,7 @@ export function PanelIdentity({
   );
   const header = (
     <header className={styles.header} data-stable={stable}>
-      {stable ? <CompactPanelIdentity mark={mark} symbolLine={symbolLine} select={select} label={label} name={name} stageId={stageId} stage={stage} network={network} coinType={coinType} socials={socials} /> : select ? (
+      {stable ? <CompactPanelIdentity mark={mark} symbolLine={symbolLine} select={select} label={label} name={name} stageId={stageId} stage={stage} network={network} coinType={coinType} socials={socials} quantumMark={quantumMark} /> : select ? (
         <DisclosureButton variant="ghost" size="sm"
           type="button"
           className={styles.selector}
@@ -138,6 +142,7 @@ export function PanelIdentity({
       ) : (
         <div className={styles.selector}>{identity}</div>
       )}
+      {!stable && quantumMark}
       {metrics && <div className={styles.metrics}>{metrics}</div>}
       {tabs ? <div className={styles.tabsSlot}>{tabs}</div> : null}
     </header>
@@ -148,15 +153,15 @@ export function PanelIdentity({
 function IdentitySymbol({ label, name, verified }: Readonly<{ label: string; name?: string; verified: boolean }>) {
   return <span className={styles.symbolLine}>
     <strong>{label}</strong>
-    {verified ? <CoinVerifiedMark size="md" /> : null}
+    {verified ? <CoinVerifiedMark /> : null}
     {name && name !== label ? <span className={styles.name}>{name}</span> : null}
   </span>;
 }
 
 /** Keep contract inspection independent of the asset selector and its touch target. */
-function CompactPanelIdentity({ mark, symbolLine, select, label, name, stageId, stage, network, coinType, socials }: Readonly<{
+function CompactPanelIdentity({ mark, symbolLine, select, label, name, stageId, stage, network, coinType, socials, quantumMark }: Readonly<{
   mark: ReactNode; symbolLine: ReactNode; select: (() => void) | null; label: string; name?: string;
-  stageId: string; stage: ReactNode; network: string; coinType: string; socials?: ReactNode;
+  stageId: string; stage: ReactNode; network: string; coinType: string; socials?: ReactNode; quantumMark?: ReactNode;
 }>) {
   const address = coinType.split("::")[0]!;
   return <div className={styles.compactIdentity}>
@@ -164,6 +169,7 @@ function CompactPanelIdentity({ mark, symbolLine, select, label, name, stageId, 
     <div className={styles.names}>
       <div className={styles.identityTitle}>
         {select ? <DisclosureButton variant="ghost" size="sm" className={styles.selector} type="button" onClick={select} aria-label={`Select coin for ${label} panel`} aria-describedby={stageId} title={hoverExcerpt(`${label}${name ? ` · ${name}` : ""}`)}>{symbolLine}</DisclosureButton> : symbolLine}
+        {quantumMark}
         {socials}
       </div>
       <div className={styles.identityMeta}>

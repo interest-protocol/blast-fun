@@ -346,6 +346,7 @@ export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number
   return {
     presale_id: null, coin_type: row.coinType, symbol: row.symbol, name: row.name ?? row.symbol, icon_url: row.iconUrl,
     ...(row.verifiedTeam ? { verified_team: true } : {}),
+    ...(row.postQuantum ? { post_quantum: row.postQuantum } : {}),
     // The stream's row has no coin decimals; nothing on Home reads them for a curve (the curve sheet reads its launch).
     decimals: CREATE_TOKEN_DECIMALS,
     lifecycle: "live", venue: "blast_curve", tradable: true, opened_ms: row.createdAtMs, launched_ms: row.createdAtMs, launch_id: row.launchId,

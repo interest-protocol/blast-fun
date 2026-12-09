@@ -71,6 +71,13 @@
 /* The kit's phone card lines sit 2 px in; the shared card lines follow. */
 .card { --card-pad: .125rem; }
 
+.postQuantum {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: .75rem;
+  inset-inline-end: .75rem;
+}
+
 /* The headline and activity lines of a card with a missing reading, outside the link: the link's
    own column (.125rem apart, in ink). */
 .explained { display: flex; flex-direction: column; gap: .125rem; margin-block-start: .125rem; color: var(--c-ink, #F5F5F7); }

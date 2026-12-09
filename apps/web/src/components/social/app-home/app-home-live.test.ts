@@ -354,6 +354,9 @@ test("a New launch from the stream: a live curve under the cut with a real quote
   assert.equal(launch.pool_key, `blast_curve:${ID(7)}`);
   assert.equal(launch.quote.symbol, "SUI");
   assert.equal(launch.launched_ms, NOW);
+  const postQuantum = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  assert.equal(launchRowOf({ ...row, postQuantum }, "1h", NOW)?.post_quantum, postQuantum);
+  assert.equal(launch.post_quantum, undefined);
   assert.equal(launchRowOf({ ...row, quoteType: CREATE_TEST_SUI_QUOTE_TYPE }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, progressBps: 4_000 }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, symbol: null }, "1h", NOW), null);

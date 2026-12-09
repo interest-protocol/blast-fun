@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
+
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { HTMLAttributes, ReactNode, RefCallback } from "react";
@@ -78,6 +80,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
               {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
+              {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
             </span>
             <span className={styles.tickerLine}>

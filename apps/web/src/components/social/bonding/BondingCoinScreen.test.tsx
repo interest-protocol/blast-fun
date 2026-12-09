@@ -19,8 +19,8 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
-function coinScreen(page: CoinPage, verified = false, charted = true) {
-  return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [] }} slots={{
+function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string) {
+  return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
     chart: charted ? <p>Chart fixture</p> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
@@ -52,6 +52,21 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
+});
+
+test("the purple helmet opens the coin publication transaction and keeps the known-deployer mark", () => {
+  const page = coinScreenFixture();
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
+  const selector = 'a[aria-label="Post-quantum publishing. View coin publication transaction"]';
+  const helmet = doc.querySelector<HTMLAnchorElement>(selector);
+  assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
+  assert.equal(helmet?.target, "_blank");
+  assert.ok(helmet?.relList.contains("noopener"));
+  assert.ok(helmet?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
+  assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
+  assert.equal(helmet?.parentElement?.closest("a, button"), null);
+  assert.equal(render(page, true).querySelector(selector), null);
 });
 
 // This fails if a graduated coin's page sends the trader back to the bonding board it left.

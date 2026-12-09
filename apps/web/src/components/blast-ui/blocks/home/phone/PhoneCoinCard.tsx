@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
+
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
@@ -77,6 +79,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
         {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
+      {coin.postQuantum ? <span className={styles.postQuantum}><CoinPostQuantumLink digest={coin.postQuantum} size="sm" /></span> : null}
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
       {explained ? <div className={`${styles.explained}${enter === undefined || !explainedAtEntry ? "" : ` k-new ${styles.enter}`}`} data-enter={explainedAtEntry ? enter : undefined}>{figures}</div> : null}

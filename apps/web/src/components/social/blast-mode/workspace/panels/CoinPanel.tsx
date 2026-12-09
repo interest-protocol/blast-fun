@@ -23,6 +23,7 @@ import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
 import { coinTypeIdentity, usePanelIdentities, useReportPanelIdentity } from "../panel-identities";
 import { FlowCard } from "./FlowCard";
 import { normalizeStructTag } from "@mysten/sui/utils";
@@ -645,6 +646,7 @@ function CoinHeader({
       name={coin?.name}
       icon={coin?.icon_url}
       verified={coin?.verified_team === true}
+      postQuantum={coin?.post_quantum}
       stage={sale ? (coin?.lifecycle ? "Sale" : "Checking") : <TradingStage venue={coin?.venue || null} />}
       tabs={tabs}
       metrics={metrics}
@@ -1145,13 +1147,14 @@ function useCoinIdentity(input: CoinAsset, visible: boolean, reads: CoinReads, o
 function CoinBoardIdentity({ coin, asset, socials }: Readonly<{ coin: CoinRecord | null; asset: CoinAsset; socials?: ReactNode }>) {
   const select = useContext(PanelAssetContext);
   const { label, name, address, sale, icon } = useCoinBoardIdentity(coin, asset);
-  const names = <><strong className="ticker">{label}</strong>{coin?.verified_team ? <CoinVerifiedMark size="md" /> : null}{name && <span className={focusStyles.coinName}>{name}</span>}</>;
+  const names = <><strong className="ticker">{label}</strong>{coin?.verified_team ? <CoinVerifiedMark /> : null}{name && <span className={focusStyles.coinName}>{name}</span>}</>;
   return (
     <div className={focusStyles.coinChip}>
       <span className={focusStyles.coinMark}><CoinMark coin={{ key: asset.coin_type, coinType: asset.coin_type, network: asset.network, symbol: label, iconUrl: icon, round: false }} size={32} /></span>
       <span className={focusStyles.coinNames}>
         <span className={focusStyles.coinTitle}>
           {select ? <DisclosureButton variant="ghost" size="xs" className={focusStyles.changeCoin} type="button" onClick={select} aria-label={`Change coin: ${coin?.name ?? label}`}>{names}</DisclosureButton> : <span className={focusStyles.changeCoin}>{names}</span>}
+          {coin?.post_quantum ? <CoinPostQuantumLink digest={coin.post_quantum} /> : null}
           {socials}
         </span>
         <span className={focusStyles.coinMeta}>

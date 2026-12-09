@@ -1,3 +1,4 @@
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 
 /**
@@ -6,13 +7,12 @@ import type { SocialExplorer } from "@blast/core/modules/social/contracts/settin
  * only. Each returns null for a value that is not a digest or an address,
  * so a caller never links to a malformed path.
  */
-const DIGEST = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const ADDRESS = /^0x[0-9a-fA-F]{1,64}$/;
 
 export const EXPLORER_NAMES: Readonly<Record<SocialExplorer, string>> = { suiscan: "Suiscan", suivision: "SuiVision" };
 
 export function explorerTransactionUrl(explorer: SocialExplorer, digest: string): string | null {
-  if (!DIGEST.test(digest)) return null;
+  if (!SUI_TRANSACTION_DIGEST_PATTERN.test(digest)) return null;
   return explorer === "suivision"
     ? `https://suivision.xyz/txblock/${digest}`
     : `https://suiscan.xyz/mainnet/tx/${digest}`;

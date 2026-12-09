@@ -31,7 +31,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 }
 
 test("view: a bonding coin with a price but no cap yet shows price × live supply; links and change in the board's words", () => {
-  const unpriced = coin("a", { market_cap_usd: null, price_usd: "0.0000094" });
+  const postQuantum = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const unpriced = coin("a", { market_cap_usd: null, price_usd: "0.0000094", post_quantum: postQuantum });
   const view = homeCoinView(unpriced, liveFigures(unpriced), { column: "new", hot: true, nowMs: NOW });
   assert.equal(view.marketCap, "$9.4K", "1B supply × $0.0000094");
   assert.deepEqual(view.change, { text: "+1.8%", dir: "up" });
@@ -39,9 +40,11 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(view.age, "2m");
   assert.equal(view.progress, 50);
   assert.equal(view.address, unpriced.coin_type);
+  assert.equal(view.postQuantum, postQuantum);
   const fresh = coin("b", { market_cap_usd: null, price_usd: null, change_24h_bps: null });
   const blank = homeCoinView(fresh, liveFigures(fresh), { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(blank.marketCap, null, "no price, no cap: never a dash");
+  assert.equal(blank.postQuantum, undefined);
   assert.equal(blank.change, null);
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat" }, "zero is neutral");
