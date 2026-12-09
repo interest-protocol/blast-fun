@@ -246,6 +246,8 @@ export const TABLE_OWNERSHIP = {
     "social_account_search",
     // 0168: how many verified accounts saved each presale (counts only), for Home Trending.
     "social_presale_savers",
+    // 0180: a published launch's public links (site, X, Telegram), for the replica role.
+    "social_launch_draft_links",
   ],
 } as const satisfies Record<MissionControlModule, readonly string[]>;
 
