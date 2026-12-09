@@ -4,11 +4,13 @@ import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { Transaction } from "@mysten/sui/transactions";
 import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -17,7 +19,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { ActiveSessionSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/transaction/ActiveSessionSignerProvider.tsx";
-import { reconcileTransaction, signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
+import { signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
 import { explorerTransactionUrl } from "#web/components/launchpad/transaction/explorer.ts";
 import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
 import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
@@ -28,7 +30,7 @@ import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { Fact } from "./CoinPageParts.tsx";
-import { editHolderShare, feeSplitCompletion, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, sameFeeSplit, splitShare, type FeeSplit, type FeeSplitAction } from "./pool-fee-split.ts";
+import { editHolderShare, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, reconcileFeeSplit, sameFeeSplit, splitShare, type FeeSplit, type FeeSplitAction, type FeeSplitReceipt } from "./pool-fee-split.ts";
 import styles from "./bonding-coin.module.css";
 
 type Props = Readonly<{
@@ -39,24 +41,21 @@ type Props = Readonly<{
   open: boolean;
 }>;
 
-type Receipt = Readonly<{
-  digest: string;
-  kind: FeeSplitAction["kind"];
-}>;
-
-function readReceipt(key: string): Receipt | null {
+function readReceipt(key: string): FeeSplitReceipt | null {
   try {
-    const [kind, digest] = window.sessionStorage.getItem(key)?.split(":") ?? [];
-    if ((kind === "schedule" || kind === "cancel" || kind === "apply") && digest && isValidTransactionDigest(digest)) return { kind, digest };
+    const [kind, digest, epoch] = window.sessionStorage.getItem(key)?.split(":") ?? [];
+    if ((kind === "schedule" || kind === "cancel" || kind === "apply") && digest && isValidTransactionDigest(digest)) {
+      return { kind, digest, maxEpoch: epoch && /^\d+$/.test(epoch) ? epoch : null };
+    }
   } catch {
     // When storage is unavailable, the current panel can still check its receipt.
   }
   return null;
 }
 
-function rememberReceipt(key: string, tx: Receipt | null) {
+function rememberReceipt(key: string, tx: FeeSplitReceipt | null) {
   try {
-    if (tx) window.sessionStorage.setItem(key, `${tx.kind}:${tx.digest}`);
+    if (tx) window.sessionStorage.setItem(key, `${tx.kind}:${tx.digest}:${tx.maxEpoch ?? ""}`);
     else window.sessionStorage.removeItem(key);
   } catch {
     // Keep the receipt in the panel when storage is disabled.
@@ -81,7 +80,9 @@ function SplitRows({ split }: Readonly<{ split: FeeSplit }>) {
     <Fact label="Creator">{bpsPercent(splitShare(split, "Owner"))}</Fact>
     <Fact label="Holder rewards">{bpsPercent(splitShare(split, "HolderRewards"))}</Fact>
     {split.routes.filter(({ destination }) => destination.kind !== "Owner" && destination.kind !== "HolderRewards").map(({ destination, bps }) => (
-      <Fact key={destination.kind === "Address" ? destination.address : destination.kind} label={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
+      destination.kind === "Address"
+        ? <div key={destination.address}><dt><CopyAddress value={destination.address} label="Recipient" copyLabel="Copy fee recipient address" /></dt><dd>{bpsPercent(bps)}</dd></div>
+        : <Fact key={destination.kind} label={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
     ))}
   </dl>;
 }
@@ -121,20 +122,18 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     setBusy(null);
   }
 
-  async function checkReceipt(tx: Receipt) {
-    const result = await reconcileTransaction({
-      client, deployment, digest: tx.digest, completion: feeSplitCompletion(deployment, launchId, tx.kind),
-    });
+  async function checkReceipt(tx: FeeSplitReceipt) {
+    const result = await reconcileFeeSplit(client, deployment, launchId, tx);
+    await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
     if (result.status !== "pending") {
       rememberReceipt(receiptKey, null);
       setReceipt(null);
       if (result.status === "succeeded") setDraft(null);
     }
-    await query.refetch();
   }
 
-  async function checkAgain(tx: Receipt) {
+  async function checkAgain(tx: FeeSplitReceipt) {
     if (running.current) return;
     running.current = true;
     setBusy("Checking transaction");
@@ -163,6 +162,10 @@ function useFeeUpdate({ config, launchId, open }: Props) {
         return;
       }
       if (!prepared.completion || !prepared.deployment) return;
+      const { review } = prepared.outcome;
+      const signedEpoch = Transaction.from(review.transactionBytes).getData().expiration?.ValidDuring?.maxEpoch;
+      if (signedEpoch == null) throw new Error("Missing fee update expiration");
+      const maxEpoch = String(signedEpoch);
       const active = await queries.fetchQuery({ ...walletQuery, staleTime: 0 });
       if (!walletIsCurrent() || !active.address || normalizeSuiAddress(active.address) !== signer.address || active.signer !== signer.kind) {
         setMessage("Your active wallet changed. Review the split and try again.");
@@ -171,7 +174,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
       setBusy("Approve in your wallet");
       const expiresAt = Date.now() + APPROVAL_WINDOW_MS;
       const result = await signAndSubmitOnce({
-        client, signer, review: prepared.outcome.review,
+        client, signer, review,
         async onSigned(digest) {
           setBusy("Rechecking fee update");
           const latest = await readPoolFeeSplit(client, deployment, launchId);
@@ -181,7 +184,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
             approvalProblem = "The fee update is out of date. Review the current split and try again.";
           }
           if (approvalProblem) throw new Error(approvalProblem);
-          const tx = { digest, kind: input.kind };
+          const tx = { digest, kind: input.kind, maxEpoch };
           rememberReceipt(receiptKey, tx);
           setReceipt(tx);
         },
@@ -192,7 +195,7 @@ function useFeeUpdate({ config, launchId, open }: Props) {
         return;
       }
       setBusy("Checking transaction");
-      await checkReceipt({ digest: result.digest, kind: input.kind });
+      await checkReceipt({ digest: result.digest, kind: input.kind, maxEpoch });
     }
   }
 

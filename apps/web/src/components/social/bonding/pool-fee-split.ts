@@ -3,11 +3,12 @@ import { launchpadDeployment, migratorsDeployment, type BlastDeployment } from "
 import { getLaunch, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { MigratorTransactions, venueOf } from "@interest-protocol/blast-sdk/migrators";
 import { decodeVaultDelayedEvent, decodeVaultObject, vaultId, type VaultState } from "@interest-protocol/blast-sdk/vault";
-import { ObjectError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
+import { reconcileTransaction } from "#web/components/launchpad/transaction/execution.ts";
 import type { CompletionExpectation, LaunchpadActionAdapter } from "#web/components/launchpad/transaction/preflight.ts";
 
 export type FeeSplit = VaultState["feeSplit"];
@@ -15,6 +16,12 @@ type PendingSplit = NonNullable<VaultState["pendingFeeSplit"]>;
 export type FeeSplitAction =
   | { kind: "schedule"; current: FeeSplit; next: FeeSplit }
   | { kind: "cancel" | "apply"; pending: PendingSplit };
+
+export type FeeSplitReceipt = Readonly<{
+  digest: string;
+  kind: FeeSplitAction["kind"];
+  maxEpoch: string | null;
+}>;
 
 const EDITABLE_ROUTES = ["Owner", "HolderRewards"] as const;
 type EditableRoute = (typeof EDITABLE_ROUTES)[number];
@@ -130,6 +137,27 @@ export function feeSplitCompletion(deployment: BlastDeployment, launchId: string
   }) };
 }
 
+export async function reconcileFeeSplit(client: ClientWithCoreApi, deployment: BlastDeployment, launchId: string, receipt: FeeSplitReceipt) {
+  const { digest, kind, maxEpoch } = receipt;
+  const result = await reconcileTransaction({ client, deployment, digest, completion: feeSplitCompletion(deployment, launchId, kind) });
+  if (result.status !== "pending") return result;
+  if (result.reason === "evidence-missing") {
+    return { status: "unverified", message: "Sui recorded the transaction, but Blast could not verify the fee update. Review the current split." } as const;
+  }
+  if (maxEpoch === null) return result;
+  const state = await client.core.getCurrentSystemState().catch(() => null);
+  if (!state || BigInt(state.systemState.epoch) <= BigInt(maxEpoch)) return result;
+  try {
+    // Look up the digest again after the signed expiry, in case it landed during the first check.
+    await client.core.getTransaction({ digest });
+  } catch (error) {
+    if (error instanceof TransactionError && error.reason === "notFound") {
+      return { status: "expired", message: "The transaction expired on Sui. Review the current split before trying again." } as const;
+    }
+  }
+  return result;
+}
+
 export function poolFeeSplitAdapter(launchId: string): LaunchpadActionAdapter<FeeSplitAction, FeeState & {
   apply: Awaited<ReturnType<typeof buildApply>>;
 }> {
@@ -172,6 +200,20 @@ export function poolFeeSplitAdapter(launchId: string): LaunchpadActionAdapter<Fe
       return input.kind === "schedule"
         ? transactions.scheduleFeeSplit({ ...options, feeSplit: input.next })
         : transactions.cancelFeeSplit(options);
+    },
+    async prepare(transaction, _fresh, { client }) {
+      const [{ systemState }, { chainIdentifier }] = await Promise.all([
+        client.core.getCurrentSystemState(),
+        client.core.getChainIdentifier(),
+      ]);
+      transaction.setExpiration({
+        ValidDuring: {
+          minEpoch: systemState.epoch, maxEpoch: systemState.epoch,
+          minTimestamp: null, maxTimestamp: null,
+          chain: chainIdentifier, nonce: crypto.getRandomValues(new Uint32Array(1))[0]!,
+        },
+      });
+      return { transaction };
     },
     completion: { kind: "check", check: () => false },
     completionFor: (_fresh, { deployment, input }) => feeSplitCompletion(deployment, launchId, input.kind),

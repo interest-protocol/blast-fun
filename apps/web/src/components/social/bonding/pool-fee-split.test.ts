@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { editHolderShare, isCurrentFeeAction, sameFeeSplit, splitShare, type FeeSplit } from "./pool-fee-split.ts";
+import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+
+import { editHolderShare, isCurrentFeeAction, reconcileFeeSplit, sameFeeSplit, splitShare, type FeeSplit } from "./pool-fee-split.ts";
 
 const launchSplit: FeeSplit = {
   routes: [
@@ -48,4 +51,30 @@ test("approval is stale once the split or scheduled proposal changes", () => {
     assert.equal(isCurrentFeeAction(scheduled, { kind, pending: { ...pending, ready_at_ms: 101n } }), false);
     assert.equal(isCurrentFeeAction(scheduled, { kind, pending: { ...pending, value: launchSplit } }), false);
   }
+});
+
+test("an unconfirmed fee update unlocks only after its signed epoch and a fresh not-found result", async () => {
+  const receipt = { kind: "schedule", digest: "11111111111111111111111111111111", maxEpoch: "70" } as const;
+  const launch = "0xb49cfb587261fcee17b9d3832056fd660adbdf856adda860c0b16ff10248a780";
+  const deployment = BLAST_DEPLOYMENTS.mainnet;
+  assert.ok(deployment);
+  let epoch = "70";
+  let lookups = 0;
+  let lookupError: Error = new TransactionError("notFound", receipt.digest);
+  const client = {
+    core: {
+      async waitForTransaction() { throw new Error("Not confirmed"); },
+      async getCurrentSystemState() { return { systemState: { epoch } }; },
+      async getTransaction() { lookups++; throw lookupError; },
+    },
+  } as unknown as ClientWithCoreApi;
+  const reconcile = () => reconcileFeeSplit(client, deployment, launch, receipt);
+  assert.equal((await reconcile()).status, "pending");
+  assert.equal(lookups, 0);
+  epoch = "71";
+  lookupError = new Error("Node unavailable");
+  assert.equal((await reconcile()).status, "pending");
+  lookupError = new TransactionError("notFound", receipt.digest);
+  assert.equal((await reconcile()).status, "expired");
+  assert.equal(lookups, 2);
 });
