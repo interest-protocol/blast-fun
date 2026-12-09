@@ -3,6 +3,9 @@
 import clsx from "clsx";
 import { useId, useState, type KeyboardEvent } from "react";
 
+import { diagnosticMessage } from "#web/lib/errors.ts";
+
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
@@ -62,7 +65,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
     }
     const change = setHotkey(keys, id, key, event.altKey);
     if ("why" in change) {
-      setError({ id, text: change.why });
+      setError({ id, text: diagnosticMessage(change.why, { code: "invalid_home_hotkey" }) });
       setMessage(change.why);
       return;
     }
@@ -118,7 +121,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
                             setMessage(edit ? "Hotkey unchanged" : `Press a key for ${name}`);
                           }}>{edit ? "Press a key" : key}</Chip>
                       </span>
-                      <span className={clsx("tb-err", styles.hotkeyError)} id={errId}>{error?.id === id ? error.text : ""}</span>
+                      <span className={clsx("tb-err", styles.hotkeyError)} id={errId}>{error?.id === id ? <DiagnosticText message={error.text} /> : null}</span>
                     </li>
                   );
                 })}
