@@ -27,6 +27,10 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "held" }, lane: "new", held: true },
   { coin: { ...EMBER, key: "held-long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new", held: true },
   { coin: { ...RAD, key: "held-busy" }, lane: "new", busy: true, held: true },
+  // Held but unsellable (no decimals yet): touch hides Sell and the bolt keeps its usual place.
+  { coin: { ...MOON, key: "held-off" }, lane: "new", held: "disabled" },
+  // Held with the widest pill: the tightest end of the row.
+  { coin: { ...EMBER, key: "held-usdc" }, lane: "new", held: true, quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
   // A 75% share and a whole USDC wallet: the pill shows them cut short ("105", "1.9K"), clear of the market cap.
   { coin: { ...RAD, key: "share" }, lane: "new", quickBuy: { amount: "105.075", coin: "SUI", enough: true, signs: true } },
