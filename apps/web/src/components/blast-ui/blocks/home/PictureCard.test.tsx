@@ -25,12 +25,13 @@ const ready = { onSell: () => {} };
 test("a card with nothing to say draws no zero line, on both grids", async () => {
   // Long Nap: no trades in the window, zero holders, "$0" volume.
   const quiet = byKey("NAP");
-  for (const node of [
-    <ul key="d"><DesktopCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} /></ul>,
-    <PhoneCoinCard coin={quiet} key="p" onQuickBuy={() => {}} quickBuy={null} />,
-  ]) {
+  // The desktop card labels every stat row ("Vol 24h"), so only its figures must not read zero.
+  for (const [node, zero] of [
+    [<ul key="d"><DesktopCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} /></ul>, /\$0\b|0%/],
+    [<PhoneCoinCard coin={quiet} key="p" onQuickBuy={() => {}} quickBuy={null} />, /Vol|\$0\b|0%/],
+  ] as const) {
     const card = await draw(node);
-    assert.doesNotMatch(card.text, /Vol|\$0\b|0%/, `no volume, zero or 0% line, got "${card.text}"`);
+    assert.doesNotMatch(card.text, zero, `no volume, zero or 0% line, got "${card.text}"`);
     assert.equal(card.container.querySelector("[data-holder-count]"), null, "zero holders are left out");
     assert.match(card.text, /\$5\.2K/, "the market cap headline stays");
     await card.done();
@@ -38,12 +39,12 @@ test("a card with nothing to say draws no zero line, on both grids", async () =>
 });
 
 test("the headline shows the change with its window, and the bar turns gold from 90%", async () => {
-  const card = await draw(<ul><DesktopCoinCard coin={byKey("WHEEL")} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+  const card = await draw(<ul><DesktopCoinCard coin={byKey("WHEEL")} onQuickBuy={() => {}} quickBuy={null} variant="graduating" /></ul>);
   assert.match(card.text, /\$68\.8K\s?\+38\.2%\s?24h/);
   assert.ok(card.container.querySelector("[data-gold] progress"), "94% draws the gold bar");
   assert.match(card.container.querySelector(".gc-a")?.getAttribute("aria-label") ?? "", /\+38\.2% in 24 hours.*bonding 94%/);
   await card.done();
-  const falling = await draw(<ul><DesktopCoinCard coin={byKey("SLIDE")} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+  const falling = await draw(<ul><DesktopCoinCard coin={byKey("SLIDE")} onQuickBuy={() => {}} quickBuy={null} variant="graduating" /></ul>);
   assert.equal(falling.container.querySelector("[data-gold]"), null, "21% stays on the pink ramp");
   assert.equal(falling.container.querySelector(".k-delta")?.getAttribute("data-dir"), "down");
   await falling.done();
@@ -111,15 +112,17 @@ test("a recent holder change is spoken on both cards", async () => {
   }
 });
 
-test("a confirmed 0.0% shows with its window, and a missing change draws no dash but says why", async () => {
+test("a confirmed 0.0% shows with its window, and a missing change says why", async () => {
   const slide = byKey("SLIDE");
   const flat = await draw(<PhoneCoinCard coin={{ ...slide, change: { text: "0.0%", dir: "flat" } }} onQuickBuy={() => {}} quickBuy={null} />);
   assert.match(flat.text, /0\.0%\s?\d+[mhd]/, `flat change shows, got "${flat.text}"`);
   assert.equal(flat.container.querySelector(".k-spark")?.getAttribute("data-trend"), "down", "a flat change leaves the colour to the line");
   await flat.done();
   const missing = await draw(<ul><DesktopCoinCard coin={{ ...slide, change: null, young: false, changeMissing: "no-baseline" }} onQuickBuy={() => {}} quickBuy={null} /></ul>);
-  assert.equal(missing.container.querySelector(".gc-mc")?.textContent?.includes("\u2014"), false, "no dash on Home");
-  assert.match(missing.container.querySelector(".gc-mc")?.textContent ?? "", /Price comparison/, "the missing change says why");
+  // The desktop card's grey pill is a dash (board 2026-12-09) that opens its reason on a press.
+  const pill = missing.container.querySelector(".gc-mc button[data-figure-explanation]");
+  assert.equal(pill?.textContent, "\u2014");
+  assert.match(pill?.getAttribute("aria-label") ?? "", /Price comparison/, "the missing change says why");
   await missing.done();
   const young = await draw(<PhoneCoinCard coin={{ ...slide, change: null, young: true }} onQuickBuy={() => {}} quickBuy={null} />);
   assert.match(young.text, /New/, "a young coin's change reads New");
