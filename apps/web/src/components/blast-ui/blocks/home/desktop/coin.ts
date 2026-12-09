@@ -5,6 +5,7 @@ import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
+import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
 /** The row figures that can stand out in their lane; each one true is drawn pink. */
 export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
@@ -92,6 +93,7 @@ export type TradePop = Readonly<{
  * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
  */
 export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
+  if (!setting.signs) return presaleQuickBuyText(setting, name);
   if (!setting.amount) return "Quick buy: set an amount first";
   const amount = `${setting.amount} ${setting.coin}`;
   if (setting.enough) return `Quick buy ${amount} of ${name}`;
@@ -110,9 +112,9 @@ export const QUICK_BUY_SHIFT_HINT = "Shift-click to set the amount";
  * line where a Shift press opens the buy dialog.
  */
 export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough" | "signs">, shift: boolean): QuickBuyTip {
+  if (!setting.signs) return { say: presaleQuickBuyText(setting) };
   if (!setting.amount) return { say: "Set an amount to buy in one tap" };
   const amount = `${setting.amount} ${setting.coin}`;
-  if (!setting.signs) return { say: setting.enough ? `Join the presale with ${amount}` : `Top up ${setting.coin} to join with ${amount}` };
   const say = setting.enough ? `Buy ${amount} in one tap` : `Top up ${setting.coin} to buy ${amount}`;
   return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }

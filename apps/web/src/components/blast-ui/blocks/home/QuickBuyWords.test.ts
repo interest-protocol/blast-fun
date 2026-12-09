@@ -51,3 +51,19 @@ test("a presale ⚡'s tip says join, not one tap", () => {
   assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: true, signs: false }, true), { say: "Join the presale with 5 SUI" });
   assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false, signs: false }, true), { say: "Top up SUI to join with 5 SUI" });
 });
+
+test("desktop and phone announce the presale, effective amount and wallet currency", () => {
+  const ready = { amount: "2.5", coin: "USDC", enough: true, signs: false } as const;
+  const short = { amount: "5", coin: "SUI", enough: false, signs: false } as const;
+
+  assert.equal(desktopLabel(ready, "Dune"), "Join the Dune presale with 2.5 USDC");
+  assert.equal(phoneLabel(ready, "Dune"), "Join the Dune presale with 2.5 USDC");
+  assert.deepEqual(quickBuyTip(ready, true), { say: "Join the presale with 2.5 USDC" });
+
+  assert.equal(desktopLabel(short, "Stone Cut"), "Top up SUI to join the Stone Cut presale with 5 SUI");
+  assert.equal(phoneLabel(short, "Stone Cut"), "Top up SUI to join the Stone Cut presale with 5 SUI");
+
+  const unset = { ...ready, amount: null };
+  assert.equal(desktopLabel(unset, "Dune"), "Set an amount to join the Dune presale");
+  assert.deepEqual(quickBuyTip(unset, true), { say: "Set an amount to join the presale" });
+});
