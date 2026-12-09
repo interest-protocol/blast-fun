@@ -81,8 +81,8 @@ export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
-  // A graduated coin can keep an old curve pool row that still reads live; it is never a curve to fill,
-  // wherever Graduated ranks it and whatever key its row carries.
+  // The curve bases are cached apart from the whole list, so for a moment a graduated coin can still read as a
+  // filling curve; it is never a curve to fill, wherever Graduated ranks it and whatever key its row carries.
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   const fresh = bases.new.candidates.filter((candidate) =>

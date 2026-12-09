@@ -88,6 +88,18 @@ test("a graduated coin whose cached curve row still reads live (cache skew) is i
   assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
+test("a row in the whole list that is not graduated leaves its filling curve in Graduating", () => {
+  const columns = appHomeColumns({
+    new: base([]),
+    graduating: base([curve("pool", 5_000, 1), curve("sale", 6_000, 2)]),
+    all: base([
+      traded("pool", 1, { tracked_pool_only: true }),
+      traded("sale", 1, { presale_id: "0xsale", lifecycle: "open", curve_lifecycle: null }),
+    ]),
+  }, "1h");
+  assert.deepEqual(names(columns.graduating), ["sale", "pool"]);
+});
+
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=5m")), "5m");
   assert.equal(parseAppHomeWindow(new URLSearchParams("window=6h")), "6h");
