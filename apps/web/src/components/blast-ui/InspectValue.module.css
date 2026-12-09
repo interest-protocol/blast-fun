@@ -3,14 +3,14 @@
   align-items: baseline;
   max-width: 100%;
   min-width: 0;
-  padding: 0.1875rem 0;
+  padding: 0.25rem 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  border-radius: 0.1875rem;
+  border-radius: 0.25rem;
   touch-action: manipulation;
   transition: color var(--t1) var(--ease), transform var(--t1) var(--ease-std);
 }
@@ -37,8 +37,8 @@
   box-sizing: border-box;
   width: max-content;
   max-width: min(25rem, calc(100vw - 2rem));
-  padding: var(--s4);
-  border-radius: var(--r-sm);
+  padding: var(--blast-space-3);
+  border-radius: var(--rd-l);
   transition:
     opacity var(--t1) var(--ease),
     transform var(--t1) var(--ease);
@@ -52,11 +52,11 @@
 .caption {
   display: block;
   margin: 0 0 0.5rem;
-  font: 500 0.75rem/1.4 var(--font);
+  font: 500 0.75rem/1rem var(--font);
 }
 .value {
   display: block;
-  font: 400 0.75rem/1.7 var(--mono);
+  font: 400 0.75rem/1.25rem var(--mono);
   overflow-wrap: anywhere;
   white-space: normal;
   user-select: text;
@@ -64,8 +64,8 @@
 .actions {
   display: flex;
   justify-content: space-between;
-  gap: var(--s3);
-  margin-top: var(--s4);
+  gap: var(--blast-space-2);
+  margin-top: var(--blast-space-3);
 }
 .actions button {
   min-height: max(44px, 2.75rem);
@@ -101,6 +101,6 @@
 .description {
   display: block;
   max-width: 32ch;
-  margin: var(--s2) 0 0;
-  font: 400 .8125rem/1.5 var(--font);
+  margin: var(--blast-space-1) 0 0;
+  font: 400 .8125rem/1.25rem var(--font);
 }

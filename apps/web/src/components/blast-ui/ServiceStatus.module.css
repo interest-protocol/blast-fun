@@ -5,10 +5,10 @@
   gap: 0.5rem;
   min-height: max(44px, 2.75rem);
   width: 100%;
-  padding: 0.5rem 0.8125rem;
-  border-radius: var(--r-sm);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rd-l);
   color: var(--muted);
-  font: 500 0.75rem/1.4 var(--font);
+  font: 500 0.75rem/1rem var(--font);
   text-align: left;
   cursor: pointer;
   transition: transform var(--t1) var(--ease-std);
@@ -22,17 +22,17 @@
 @media (prefers-reduced-motion: reduce) {
   .trigger:active { transform: none; opacity: .7; }
 }
-.navigation .trigger { padding-left: 1.75rem; color: var(--ink-2); font-size: 0.875rem; }
+.navigation .trigger { padding-left: 1.5rem; color: var(--ink-2); font-size: 0.875rem; }
 .desktop .trigger {
   justify-content: var(--rail-footer-justify, flex-start);
-  gap: var(--rail-footer-control-gap, var(--s3));
+  gap: var(--rail-footer-control-gap, var(--blast-space-2));
   min-height: var(--rail-footer-target, max(44px, 2.75rem));
-  padding-inline: var(--rail-footer-padding, var(--s4));
+  padding-inline: var(--rail-footer-padding, var(--blast-space-3));
   font-size: 0.875rem;
 }
 .trigger:focus-visible, .popup :focus-visible { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.125rem; }
 /* The warning's 18px glyph sits in the expanded profile's 34px leading column. */
-.desktop .trigger > :first-child { margin-inline: var(--rail-footer-glyph-inset, var(--s3)); }
+.desktop .trigger > :first-child { margin-inline: var(--rail-footer-glyph-inset, var(--blast-space-2)); }
 :global([data-blast-ui]) .desktop .trigger:focus-visible {
   background: var(--chip);
   outline: 0.125rem solid var(--focus-color,var(--ink));
@@ -82,18 +82,18 @@
   box-sizing: border-box;
   width: 17.5rem;
   max-width: calc(100vw - 2rem);
-  padding: var(--s4);
-  border-radius: var(--r-sm);
+  padding: var(--blast-space-3);
+  border-radius: var(--rd-l);
   color: var(--ink);
 }
-.title { margin: 0; font: 600 0.875rem/1.4 var(--font); }
+.title { margin: 0; font: 600 0.875rem/1.25rem var(--font); }
 .summary { margin: 0.25rem 0 1rem; color: var(--muted); font-size: 0.75rem; }
 .facts { margin: 0; display: grid; gap: 0.75rem; font-size: 0.75rem; }
 .facts > div { display: flex; justify-content: space-between; gap: 0.75rem; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .impact { margin: 0 0 1rem; color: var(--ink); font-size: 0.875rem; }
-.note { margin: 1rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.5; }
+.note { margin: 1rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
 .actions { display: flex; justify-content: space-between; margin-top: 0.75rem; gap: 0.5rem; }
 .actions button { min-height: max(44px, 2.75rem); }
 /* The rail is icons only: the light alone, named by its button. */
@@ -113,7 +113,7 @@
   .mobile { display: block; }
   .mobile .trigger { justify-content: center; width: max(44px, 2.75rem); padding: 0; }
   .mobile .label { display: none; }
-  .navigation .trigger { min-height: max(48px, 3rem); padding: 0.625rem 0.75rem; gap: 0.75rem; font-size: 0.9375rem; border-radius: var(--r-sm); }
+  .navigation .trigger { min-height: max(48px, 3rem); padding: 0.5rem 0.75rem; gap: 0.75rem; font-size: 0.9375rem; border-radius: var(--rd-l); }
   /* Match the 22px destination icon slot without enlarging the status light. */
   .navigation .trigger > :first-child { margin-inline: 0.125rem; }
   .navigation .trigger {
@@ -136,4 +136,4 @@
 .late { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 /* A wrapped Try again lines its label up with the text (the ghost button's 12px inset). */
 .late > button { margin-inline-start: -0.75rem; }
-.lateText { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5; }
+.lateText { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }

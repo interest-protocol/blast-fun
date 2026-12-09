@@ -19,11 +19,11 @@
  * sheet never sends you back to the dock to read them.
  */
 .sum { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.sum > :global(.num) { font-size: 17px; line-height: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
+.sum > :global(.num) { font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .sum > :global(.num) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
-.today { font-size: 13px; line-height: 18px; font-weight: 600; }
+.today { font-size: 13px; line-height: 20px; font-weight: 600; }
 /* The group chips over the list, lined up with the Coin column. */
-.tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 8px 8px 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px 8px 16px; }
 .tabs :global(.k-chip) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
 .tabs :global(.k-chip[aria-checked="true"]) small { color: var(--c-ink-2, #D1D1D6); }
 /* A gain the read cannot give yet: the dash stands in, muted, and the cell's title says why. */

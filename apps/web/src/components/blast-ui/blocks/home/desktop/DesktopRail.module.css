@@ -12,7 +12,7 @@
   width: 4rem;
   height: 100vh;
   height: 100dvh;
-  padding: .625rem .5rem .75rem;
+  padding: .5rem .5rem .75rem;
   display: flex;
   flex-direction: column;
   gap: .25rem;
@@ -36,18 +36,18 @@
   height: 2.75rem;
   /* With the rail's 4px gap, Launch sits where the shell rail's does (66px): no jump at the handoff. */
   margin-bottom: .5rem;
-  padding: 0 .4375rem;
+  padding: 0 .5rem;
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
   align-items: center;
-  gap: .625rem;
+  gap: .5rem;
   color: var(--c-ink, #F5F5F7);
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: -.02em;
   white-space: nowrap;
 }
-.logo { width: 2.125rem; height: 1.4375rem; flex: none; }
+.logo { width: 2rem; height: 1.4375rem; flex: none; }
 
 .navs { display: flex; flex-direction: column; gap: .25rem; }
 .foot { margin-top: auto; display: flex; flex-direction: column; gap: .125rem; }
@@ -56,7 +56,7 @@
 .nav {
   width: 100%;
   height: var(--rail-row, 3rem);
-  padding: 0 .9375rem;
+  padding: 0 1rem;
   border: 0;
   border-radius: var(--rd-m, 0.5rem);
   display: flex;
@@ -71,9 +71,9 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.nav > .ball { margin-inline: -.3125rem; flex: none; }
+.nav > .ball { margin-inline: -.25rem; flex: none; }
 /* Beats the kit's link and button resets (`a:where([data-kit] *)` muted, `button:where(…)` its own padding, size and weight). */
-.rail .nav { padding: 0 .9375rem; color: var(--c-ink, #F5F5F7); font-size: .875rem; font-weight: 500; }
+.rail .nav { padding: 0 1rem; color: var(--c-ink, #F5F5F7); font-size: .875rem; font-weight: 500; }
 .rail .brand { color: var(--c-ink, #F5F5F7); }
 
 /* A name and its key fade in once the rail has started to open, and out at once. */
@@ -89,7 +89,7 @@
 }
 
 .nav > svg { width: 1.125rem; height: 1.125rem; flex: none; }
-.nav > .bolt { width: .75rem; height: 1.125rem; margin-inline: .1875rem; }
+.nav > .bolt { width: .75rem; height: 1.125rem; margin-inline: .25rem; }
 /* The foot's tools are quieter than the places. */
 .rail .nav.muted { color: var(--c-muted, #98989F); }
 

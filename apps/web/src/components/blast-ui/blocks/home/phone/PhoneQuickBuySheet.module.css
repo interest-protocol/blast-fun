@@ -28,7 +28,7 @@
 }
 
 [data-blast-ui] .presets.presets > :global(.k-preset) {
-  gap: 5px;
+  gap: 4px;
 }
 
 /* The coin marks (images) keep their size in a squeezed row. */
@@ -41,7 +41,7 @@
   margin: 0;
   min-height: 18px;
   font-size: 13px;
-  line-height: 18px;
+  line-height: 20px;
   color: var(--c-ink-3, #b4b4bb);
 }
 
