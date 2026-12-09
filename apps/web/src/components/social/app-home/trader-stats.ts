@@ -9,6 +9,8 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { shareText, type CoinCreator, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { holdersText as countText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
+import { TRADER_STATS_HOLD_MS, type HeldTraderStats } from "../coin-home/market-refresh.ts";
+
 import type { LiveStat } from "./app-home-live.ts";
 
 /**
@@ -36,7 +38,7 @@ export type TraderHealth = Readonly<{
   noDev?: true;
   /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
   top10Untracked?: true;
-  /** The read has no net for this window and no frame carries a flow for it: a lapsed frame's quiet window is not this. */
+  /** The read has no net for this window and the frame carries no flow at all: a lapsed frame's quiet window is not this. */
   netUntracked?: true;
   /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
   inSale?: "open" | "ended";
@@ -54,7 +56,7 @@ function usd(cents: string | null | undefined): number | null {
  * whose window has rolled past it, or one older than the read, gives way to the read.
  */
 function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
-  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow?.[window] !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
+  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
@@ -66,11 +68,24 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+
+/**
+ * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
+ * old, checked against the board's clock as it ticks, so they lapse even when no refresh lands. A row that carries
+ * its own stats is as fresh as its page. With no clock they stand.
+ */
+function shownRead(row: ReadTraderStats | undefined, nowMs: number | undefined): ReadTraderStats | undefined {
+  const asOfMs = row?.traderStatsAsOfMs;
+  if (!row?.trader_stats || asOfMs === undefined || nowMs === undefined || nowMs - asOfMs <= TRADER_STATS_HOLD_MS) return row;
+  const lapsed: { -readonly [Key in keyof ReadTraderStats]: ReadTraderStats[Key] } = { ...row };
+  delete lapsed.trader_stats;
+  return lapsed;
+}
 
 /**
  * The read's net for the shown window, marked untracked when the read counted this window and had no net for it, and
- * no frame carries a flow for it. A frame with a flow whose window has rolled past it went quiet: that says nothing.
+ * the frame carries no flow at all. A frame with a flow whose window has rolled past it went quiet: that says nothing.
  */
 function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null, frameFlow = false): TraderHealth {
   const untracked = !frameFlow && readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
@@ -112,7 +127,8 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
  * (`flowAtMs`), since the feed sends no frame for a window that empties. `old` marks figures held
  * from the feed while it is not live.
  */
-export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
+export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, held?: ReadTraderStats): TraderHealth {
+  const row = shownRead(held, nowMs);
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;

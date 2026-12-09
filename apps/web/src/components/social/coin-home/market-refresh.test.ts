@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
-import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS } from "./market-refresh";
+import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS, type HeldTraderStats } from "./market-refresh";
 import { discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -46,62 +46,61 @@ const traded = (key: string, trader_stats?: HomeCoin["trader_stats"], window = "
   activity: { window, to_ms: 5000 }, ...(trader_stats && { trader_stats }),
 }) as unknown as HomeCoin;
 const known = { top10_bps: 2_200, dev: { bps: 300, sold: false }, net_usd: null, net_as_of_ms: null };
+/** A Discover page as the server dates it (`clock_ms`). */
+const at = (clock_ms: number, ...coins: HomeCoin[]) => ({ clock_ms, coins });
+const T0 = 1_000_000;
 
-test("a Trending refresh without trader stats keeps each coin's last-known ones", async () => {
-  // Through the real merge point: the Discover read's structural sharing in the query cache.
+/** The Discover read through its real merge point (structural sharing in the query cache), as the list reads it. */
+function discoverCache() {
   const client = new QueryClient();
-  let page: { coins: HomeCoin[] } = { coins: [traded("a", known), traded("b", { ...known, top10_bps: 4_100 })] };
   const options = discoverQuery(HOME_DEFAULT_QUERY, true);
-  // What the list reads: the cached page after structural sharing (`fetchQuery` resolves with the raw response).
-  const read = async () => {
+  // `fetchQuery` resolves with the raw response; the list reads the cached page after the merge.
+  return async (page: ReturnType<typeof at>) => {
     await client.fetchQuery({ ...options, queryFn: async () => page as never, staleTime: 0 });
     return client.getQueryData(options.queryKey)!;
   };
-  await read();
-  page = { coins: [traded("a"), traded("b"), traded("c")] };
-  const held = (await read()).coins;
+}
+
+test("a Trending refresh without trader stats keeps each coin's last-known ones", async () => {
+  const read = discoverCache();
+  await read(at(T0, traded("a", known), traded("b", { ...known, top10_bps: 4_100 })));
+  const held = (await read(at(T0 + 2_000, traded("a"), traded("b"), traded("c")))).coins;
   assert.deepEqual(held.map((coin) => coin.trader_stats?.top10_bps), [2_200, 4_100, undefined], "dropped stats stay; a coin never seen with them gets none");
   // A server older than `net_as_of_ms` dates the held net by its own read, never the newer row's.
   const legacy = { top10_bps: 1, dev: null, net_usd: "5.00" };
-  assert.equal(keepTraderStats({ coins: [traded("d", legacy)] }, { coins: [{ ...traded("d"), activity: { window: "24h", to_ms: 9000 } } as unknown as HomeCoin] }).coins[0]!.trader_stats?.net_as_of_ms, 5000);
-  assert.equal(keepTraderStats({ coins: [traded("e", known, "1h")] }, { coins: [traded("e")] }).coins[0]!.trader_stats, undefined, "another window's stats are never kept");
+  assert.equal(keepTraderStats(at(T0, traded("d", legacy)), at(T0, { ...traded("d"), activity: { window: "24h", to_ms: 9000 } } as unknown as HomeCoin)).coins[0]!.trader_stats?.net_as_of_ms, 5000);
+  assert.equal(keepTraderStats(at(T0, traded("e", known, "1h")), at(T0, traded("e"))).coins[0]!.trader_stats, undefined, "another window's stats are never kept");
 });
 
-test("held trader stats expire, a coin that re-enters mid-spell stays blank, and price retention composes", () => {
-  const T0 = 1_000_000;
-  const first = keepTraderStats({ coins: [traded("a", known)] }, { coins: [traded("a")] }, T0);
+test("held trader stats expire by the server clock, a coin that re-enters mid-spell stays blank, and price retention composes", () => {
+  const first = keepTraderStats(at(T0, traded("a", known)), at(T0 + 2_000, traded("a")));
   assert.equal(first.coins[0]!.trader_stats?.top10_bps, 2_200, "first degraded refresh: held");
-  // The hold counts from the first degraded refresh, not from each copy forward.
-  const later = keepTraderStats(first, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS);
+  assert.equal((first.coins[0] as HeldTraderStats).traderStatsAsOfMs, T0, "dated by the page they came from");
+  // The age counts from the stats' own page, not from each copy forward.
+  const later = keepTraderStats(first, at(T0 + TRADER_STATS_HOLD_MS, traded("a")));
   assert.equal(later.coins[0]!.trader_stats?.top10_bps, 2_200, "still inside the bound");
-  const expired = keepTraderStats(later, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS + 1);
+  const expired = keepTraderStats(later, at(T0 + TRADER_STATS_HOLD_MS + 1, traded("a")));
   assert.equal("trader_stats" in expired.coins[0]!, false, "past the bound the whole field goes");
-  assert.equal(keepTraderStats(expired, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS + 2).coins[0]!.trader_stats, undefined, "and stays gone");
+  assert.equal(keepTraderStats(expired, at(T0 + TRADER_STATS_HOLD_MS + 2, traded("a"))).coins[0]!.trader_stats, undefined, "and stays gone");
+  // A cached page reopened 25 minutes later gets no extra time: its stats are already old.
+  assert.equal(keepTraderStats(at(T0, traded("a", known)), at(T0 + 25 * 60_000, traded("a"))).coins[0]!.trader_stats, undefined);
 
   // A coin that left the page and comes back during the spell has no last-known stats on the last page: blank.
-  const left = keepTraderStats(first, { coins: [traded("b")] }, T0 + 1);
-  assert.equal(keepTraderStats(left, { coins: [traded("a"), traded("b")] }, T0 + 2).coins[0]!.trader_stats, undefined);
+  const left = keepTraderStats(first, at(T0 + 3_000, traded("b")));
+  assert.equal(keepTraderStats(left, at(T0 + 4_000, traded("a"), traded("b"))).coins[0]!.trader_stats, undefined);
 
   // A row missing both its price and its stats keeps both, as the Discover read composes the merges.
   const unpriced = { ...traded("a"), price_usd: null, price_as_of_ms: null, fdv_usd: null, change_24h_bps: null } as HomeCoin;
-  const both = retainMarketValues({ coins: [traded("a", known)] }, keepTraderStats({ coins: [traded("a", known)] }, { coins: [unpriced] }, T0)).coins[0]!;
+  const both = retainMarketValues(at(T0, traded("a", known)), keepTraderStats(at(T0, traded("a", known)), at(T0 + 2_000, unpriced))).coins[0]!;
   assert.equal(both.price_usd, "1");
   assert.equal(both.trader_stats?.top10_bps, 2_200);
 });
 
 test("a Trending refresh that carries trader stats replaces the last-known ones", async () => {
-  const client = new QueryClient();
-  let page: { coins: HomeCoin[] } = { coins: [traded("a", known)] };
-  const options = discoverQuery(HOME_DEFAULT_QUERY, true);
-  // What the list reads: the cached page after structural sharing (`fetchQuery` resolves with the raw response).
-  const read = async () => {
-    await client.fetchQuery({ ...options, queryFn: async () => page as never, staleTime: 0 });
-    return client.getQueryData(options.queryKey)!;
-  };
-  await read();
+  const read = discoverCache();
+  await read(at(T0, traded("a", known)));
   const fresh = { top10_bps: 1_500, dev: { bps: 0, sold: true }, net_usd: "12.00", net_as_of_ms: 6000 };
-  page = { coins: [traded("a", fresh)] };
-  assert.deepEqual((await read()).coins[0]!.trader_stats, fresh);
+  assert.deepEqual((await read(at(T0 + 2_000, traded("a", fresh)))).coins[0]!.trader_stats, fresh);
 });
 
 test("market retries are bounded, respect Retry-After and refuse auth retries", () => {

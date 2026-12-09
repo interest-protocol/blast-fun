@@ -76,32 +76,41 @@ export function retainMarketValues<T extends Readonly<{ coins: readonly HomeCoin
 }
 
 /**
- * How long a coin's last-known `trader_stats` stand in for refreshes that lack them. Ours, not measured: it covers
- * the edge serving a page that missed the holder-health budget (`s-maxage` up to 10 s plus `stale-while-revalidate`
- * 20 s, so about 30 s) with room for one more refresh. Past it the figures may be wrong (a 5m net beside no trades),
- * or the server stopped sending them on purpose (trades hidden), so the row shows none.
+ * How old a coin's last-known `trader_stats` may get while they stand in for refreshes that lack them. Ours, not
+ * measured: it covers the edge serving a page that missed the holder-health budget (`s-maxage` up to 10 s plus
+ * `stale-while-revalidate` 20 s, so about 30 s) with room for one more refresh. Past it the figures may be wrong
+ * (a 5m net beside no trades), or the server stopped sending them on purpose (trades hidden), so the row shows none.
  */
 export const TRADER_STATS_HOLD_MS = 60_000;
 
+/** The server clock of the page a held row's `trader_stats` came from (`keepTraderStats`); absent on a row that carries its own. */
+export type HeldTraderStats = Readonly<{ traderStatsAsOfMs?: number }>;
+
+const clockOf = (page: unknown): number | null =>
+  page && typeof page === "object" && "clock_ms" in page && typeof page.clock_ms === "number" ? page.clock_ms : null;
+
 /**
- * Keep each coin's last-known `trader_stats` through a refresh that lacks them, for up to `TRADER_STATS_HOLD_MS`
- * from the first refresh that lacked them (`traderStatsHeldFromMs`). The server drops the field from a whole page
- * when its holder-health read misses its budget, and the edge can serve that page for a few seconds; only a row that
- * carries the field replaces it. Same key means same window; a row of another window, or a coin that was not on the
- * last page, is never kept. A net from a server older than `net_as_of_ms` keeps its own read's time, so a newer live
- * frame still wins.
+ * Keep each coin's last-known `trader_stats` through a refresh that lacks them, while they are at most
+ * `TRADER_STATS_HOLD_MS` older than the new page: their age is the server clock (`clock_ms`) of the page they came
+ * from, stamped on the row as `traderStatsAsOfMs`, so a cached page reopened later gets no extra time. The server
+ * drops the field from a whole page when its holder-health read misses its budget, and the edge can serve that page
+ * for a few seconds; only a row that carries the field replaces it. Same key means same window; a row of another
+ * window, or a coin that was not on the last page, is never kept. The display applies the same bound as time passes
+ * (`traderHealthOf`), for when no refresh lands. A net from a server older than `net_as_of_ms` keeps its own read's
+ * time, so a newer live frame still wins.
  */
-export function keepTraderStats<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T, nowMs = Date.now()): T {
-  const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as HomeCoin[] : [];
+export function keepTraderStats<T extends Readonly<{ coins: readonly HomeCoin[] }>>(old: unknown, next: T): T {
+  const previous = old && typeof old === "object" && "coins" in old && Array.isArray(old.coins) ? old.coins as (HomeCoin & HeldTraderStats)[] : [];
   const byId = new Map(previous.flatMap((coin) => coin.trader_stats ? [[homeCoinKey(coin), coin] as const] : []));
-  if (byId.size === 0) return next;
+  const [oldClock, nextClock] = [clockOf(old), clockOf(next)];
+  if (byId.size === 0 || oldClock === null || nextClock === null) return next;
   return { ...next, coins: next.coins.map((coin) => {
     const before = coin.trader_stats ? undefined : byId.get(homeCoinKey(coin));
     if (!before?.trader_stats || before.coin_type !== coin.coin_type || before.activity.window !== coin.activity.window) return coin;
-    const heldFrom = "traderStatsHeldFromMs" in before && typeof before.traderStatsHeldFromMs === "number" ? before.traderStatsHeldFromMs : nowMs;
-    if (nowMs - heldFrom > TRADER_STATS_HOLD_MS) return coin;
+    const asOfMs = before.traderStatsAsOfMs ?? oldClock;
+    if (nextClock - asOfMs > TRADER_STATS_HOLD_MS) return coin;
     const stats = before.trader_stats;
-    return { ...coin, traderStatsHeldFromMs: heldFrom, trader_stats: stats.net_as_of_ms === undefined ? { ...stats, net_as_of_ms: before.activity.to_ms } : stats };
+    return { ...coin, traderStatsAsOfMs: asOfMs, trader_stats: stats.net_as_of_ms === undefined ? { ...stats, net_as_of_ms: before.activity.to_ms } : stats };
   }) };
 }
 

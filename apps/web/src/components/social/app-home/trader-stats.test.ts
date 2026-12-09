@@ -11,6 +11,7 @@ import { rankFigure } from "./desktop/trending-rows.ts";
 import { shownTrendingSort, trendingRows } from "./phone-home-model.ts";
 import { homeCoinView, neverTraded, windowTrades } from "./home-coin-view.ts";
 import { coinStatsOf, traderHealthOf, type TraderHealth } from "./trader-stats.ts";
+import { TRADER_STATS_HOLD_MS } from "../coin-home/market-refresh.ts";
 
 const NOW = 1_800_000_000_000;
 const WALLET = `0x3f2a${"0".repeat(56)}9c1d`;
@@ -215,6 +216,23 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
   const dex = coin("dexy", { venue: "cetus", trader_stats: stats });
   assert.equal(traderHealthOf(frame, "24h", NOW, false, dex).netUsd, -20);
   assert.equal(traderHealthOf(frame, "24h", NOW + 2 * 86_400_000, false, dex).netUsd, 1250, "a lapsed window does not hide the read's net");
+});
+
+test("trader stats: held read stats lapse as the board's clock passes the hold, with no refresh; frame figures stay", () => {
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00", net_as_of_ms: NOW };
+  const held = { ...coin("held", { venue: "cetus", trader_stats: stats }), traderStatsAsOfMs: NOW };
+  assert.deepEqual(shown(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW + TRADER_STATS_HOLD_MS, false, held) })),
+    { net: "+$1.3K", top10: "31%", dev: "4.5%" }, "inside the hold: the held figures");
+  const lapsedAt = NOW + TRADER_STATS_HOLD_MS + 1;
+  assert.deepEqual(traderHealthOf(undefined, "24h", lapsedAt, false, held), {}, "past it, with no refresh: nothing from the read");
+  const frame = laneStat(homeLaneStatSchema.parse({ k: 7, t: lapsedAt, l: "live", m: "1", c: 0, h: 1, p: 1, w: {}, t10: 2_200, fl: { "24h": [3, 1, "-20.00"] }, flt: lapsedAt }));
+  assert.ok(frame);
+  const live = traderHealthOf(frame, "24h", lapsedAt, false, held);
+  assert.equal(live.top10Bps, 2_200, "a frame's figures stand");
+  assert.equal(live.netUsd, -20);
+  assert.equal(live.devBps, undefined, "the lapsed read's dev is gone");
+  // A row that carries its own stats is as fresh as its page: never lapsed by the hold.
+  assert.equal(traderHealthOf(undefined, "24h", lapsedAt, false, coin("own", { venue: "cetus", trader_stats: stats })).top10Bps, 3_100);
 });
 
 test("trader stats: a stat that can never have a figure stays empty with its reason, and sorts as none", () => {
