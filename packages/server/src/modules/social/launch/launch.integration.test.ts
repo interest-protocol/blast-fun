@@ -1679,14 +1679,23 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
         version: bareDraft.version, step, creator: KAI.wallet,
         coin: step === "register_currency" ? { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } } : CREATION_COIN,
       } }), testClient());
-    // Registration still needs its own gas. A saved registration plan is
-    // offered again without any check, so the refusals come first.
+    // `wallet` prices the launch with the charged rules (a creation fee);
+    // `bare` uses the default rules (none). Registration still needs its own
+    // gas. A saved registration plan is offered again without any check, so the
+    // refusals come first.
     const gasShort = await refusal(await later(wallet(1n), "register_currency"), 409, "insufficient_gas");
-    assert.equal(gasShort.funding?.launch_mist, "0");
+    assert.deepEqual(gasShort.funding, { kind: "gas", balance_mist: "1", launch_mist: "0", gas_mist: "200000000" });
     await refusal(await later(bare(budget), "register_currency"), 409, "insufficient_gas");
-    // Registration spends none of the creation fee or the first buy, so a
-    // wallet short of both still registers a coin it already published, and
-    // the launch itself is still refused.
+    // A node that cannot select gas for the registration is a gas shortfall
+    // too, and it still asks for none of the launch's own SUI.
+    const noGasCoins = make({ rules: async () => charged, ownedBalance: async () => budget * 2n, preparePublication: async () => {
+      throw new SimulationError(`Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account ${KAI.wallet} to satisfy required budget ${budget}.`, { cause: rpcError("INVALID_ARGUMENT", "gas selection") });
+    } });
+    const unselectable = await refusal(await later(noGasCoins, "register_currency"), 409, "insufficient_gas");
+    assert.equal(unselectable.funding?.launch_mist, "0");
+    // Registration spends none of the creation fee, so a wallet short of it
+    // still registers a coin it already published, and the launch itself is
+    // still refused.
     const gasOnly = wallet(budget * 2n);
     await ok<LaunchPublishPlan>(await later(gasOnly, "register_currency"));
     await refusal(await later(gasOnly, "create_launch"), 409, "insufficient_gas");

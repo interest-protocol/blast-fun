@@ -266,6 +266,11 @@ function creationFundingRefusal(balance: bigint | null, fee: "wallet" | "sponsor
     : fundingRefusal(balance, null, launch, "creation_fee");
 }
 
+/** Registration spends none of the launch's own SUI, so it reserves only gas. */
+function stepOwnSui(step: (typeof LAUNCH_PUBLISH_STEPS)[number], draft: LaunchDraft, rules: LaunchRules): bigint {
+  return step === "register_currency" ? 0n : launchOwnSui(draft, rules);
+}
+
 /**
  * Refuses a wallet-funded step whose own network fee would leave the steps
  * after it short. Without this a wallet holding just the launch's amounts
@@ -281,8 +286,7 @@ function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: 
   const budget = Transaction.from(pinned).getData().gasData.budget;
   if (balance === null || !budget) return;
   const gas = launchGasReserve(step, BigInt(budget));
-  // Registration spends none of the launch's own SUI, so it reserves only gas.
-  const launch = step === "register_currency" ? 0n : launchOwnSui(draft, rules);
+  const launch = stepOwnSui(step, draft, rules);
   if (balance >= launch + gas) return;
   // Its own outcome, because this one is the deliberate overestimate: an
   // operator can see how often it fires without reading it as the fee check.
@@ -750,7 +754,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, fee, error, (budget) =>
-      fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), launchOwnSui(draft, rules)));
+      fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), stepOwnSui(step, draft, rules)));
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction).catch(refusal);
       assertGasReserved(step, pinned.transaction, held, draft, rules);

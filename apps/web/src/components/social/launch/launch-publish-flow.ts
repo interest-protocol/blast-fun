@@ -204,8 +204,10 @@ export async function assertGasCovered(client: ClientWithCoreApi, creator: strin
   if (budget === null) return;
   const owned = await walletSui(client, creator);
   const gas = launchGasReserve(step, BigInt(budget));
-  if (owned === null || owned >= gas + launch) return;
-  throw new LaunchFundingError(creator, { kind: "gas", balance_mist: String(owned), launch_mist: String(launch), gas_mist: String(gas) });
+  // Registration spends none of the launch's own SUI, so it needs only gas.
+  const own = step === "register_currency" ? 0n : launch;
+  if (owned === null || owned >= gas + own) return;
+  throw new LaunchFundingError(creator, { kind: "gas", balance_mist: String(owned), launch_mist: String(own), gas_mist: String(gas) });
 }
 
 async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<Saved> {
