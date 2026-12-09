@@ -502,7 +502,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-The pink Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
 
 | Example | Title | Frame |
 | --- | --- | --- |
