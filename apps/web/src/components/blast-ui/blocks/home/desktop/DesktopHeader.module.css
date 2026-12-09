@@ -1,21 +1,21 @@
 .bar { position: sticky; top: 0; z-index: 20; }
-.in { max-width: 1180px; height: 64px; margin: 0 auto; padding: 12px 40px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+.in { max-width: 73.75rem; height: 4rem; margin: 0 auto; padding: 0.75rem 2.5rem 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; }
 /*
- * The live buy pill's room: one 36px line. The pill never shrinks; when it no longer fits beside the
+ * The live buy pill's room: one 2.25rem line. The pill never shrinks; when it no longer fits beside the
  * zero-width `.liveLine` it wraps to the second line, which the room clips, so it steps out whole
  * before the money beside it gives up anything.
  */
-/* 2px of padding keeps the 2px focus ring inside the clip; the row gap keeps the second line fully out of it. */
-.live { flex: 1 1 0; min-width: 0; height: 40px; margin: 4px 0 0 -2px; padding: 2px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; overflow: hidden; }
-.liveLine { width: 0; height: 36px; }
+/* 0.125rem of padding keeps the 0.125rem focus ring inside the clip; the row gap keeps the second line fully out of it. */
+.live { flex: 1 1 0; min-width: 0; height: 2.5rem; margin: 0.25rem 0 0 -0.125rem; padding: 0.125rem; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.5rem; overflow: hidden; }
+.liveLine { width: 0; height: 2.25rem; }
 [data-blast-ui] .live .ticker:global(.tk) { flex: none; margin: 0; }
 /* Money (balance, ⚡ Preset) and you (address, avatar): two groups, the gap between them wider than inside. */
 .money { display: flex; align-items: center; gap: var(--header-gap); }
 /* The Shortcuts row's key, in the menu's end slot. */
 [data-blast-ui] :global(.mm-i) :global(.mm-end):has(> .menuKey) { width: auto; flex-basis: auto; height: auto; }
-.menuKey { display: inline-block; min-width: 20px; padding: 0 4px; border-radius: 4px; font: 600 11px/16px var(--font-geist, 'Geist'), ui-sans-serif, system-ui, sans-serif; text-align: center; color: var(--c-muted, #98989F); background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+.menuKey { display: inline-block; min-width: 1.25rem; padding: 0 0.25rem; border-radius: 0.25rem; font: 600 0.6875rem/1rem var(--font-geist, 'Geist'), ui-sans-serif, system-ui, sans-serif; text-align: center; color: var(--c-muted, #98989F); background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 .ticker { position: relative; }
-.ball > svg { width: 16px; height: 16px; }
+.ball > svg { width: 1rem; height: 1rem; }
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
 
 
