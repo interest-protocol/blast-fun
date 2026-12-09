@@ -8,10 +8,17 @@
  *
  * Layout (the Rail, Topbar and page boards, 2026-10-27): a 248px rail, then a
  * column holding the 64px top bar and the page, at most 1180px with 40px
- * gutters (18px on phones); a right column sits 20px from the view. Page
- * titles start 26px under the top bar and keep 20px above the first card.
+ * gutters (16px on phones); a right column sits 24px from the view. Page
+ * titles start 24px under the top bar and keep 16px above the first card.
  * One brand hue.
  */
+
+/*
+ * The corner scale (Jose, 12/8/6/4; 16 for a sheet's top corners), for pages that load this sheet without the kit.
+ * kit.css defines the same five in the board's px on `[data-blast-ui]`; `:where()` has no specificity, so where the
+ * kit is loaded its values win whatever the stylesheet order. Pills and circles use 62.4375rem or 50%.
+ */
+:where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem; }
 
 [data-blast-ui] {
   color-scheme: light;
@@ -77,9 +84,6 @@
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
   /* Retired spacing steps (3/5/8/13/21/34/55px), kept for the pages outside Home V2; Home V2 spaces with --blast-space-*. */
   --s1: 0.1875rem; --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s5: 1.3125rem; --s6: 2.125rem; --s7: 3.4375rem;
-  /* The corner scale (Jose, 12/8/6/4; 16 for a sheet's top corners). The Home V2 board defines the same five, which
-     kit.css repeats; handwritten modules read them from here. Pills and circles use 62.4375rem or 50%. */
-  --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem;
   /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
      still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
   --r-xs: 0.5rem; --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
