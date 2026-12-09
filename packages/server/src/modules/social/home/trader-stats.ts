@@ -145,7 +145,9 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       free();
     }, slotMs);
     stuck.unref();
-    const settled: Promise<HealthRows> = read(startBy).then((answer) => {
+    // Through a resolved promise, so a read that throws synchronously still settles here (and `settled` exists
+    // before the `stuck` timer can call `free`).
+    const settled: Promise<HealthRows> = Promise.resolve().then(() => read(startBy)).then((answer) => {
       const atMs = now();
       for (const [coinType, row] of answer) rows.set(coinType, { row, atMs });
       return answer;
