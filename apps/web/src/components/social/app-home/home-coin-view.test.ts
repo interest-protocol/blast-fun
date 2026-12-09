@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 const NOW = 1_800_000_000_000;
@@ -297,6 +297,34 @@ test("Trending distinguishes an external pool, a Blast presale and an actual cur
   assert.equal(presaleRow.trades, null, "commitments are not trades");
 });
 
+test("Trending and the activity line show one total trade count, never a DEX tag", () => {
+  const row = coin("d", { launch_id: null, presale_id: null, curve: null, progress_bps: null, venue: "cetus", lifecycle: "migrated" });
+  const figures = { ...liveFigures(row), dexTrades: 1_184, dexTradeSides: { buys: 800, sells: 384 } };
+  const card = homeCoinView(row, figures, { column: "graduated", hot: false, nowMs: NOW });
+  const table = trendingRow({ row, coin: card, figures, other: figures, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW });
+  assert.equal(table.trades?.text, "1,184");
+  assert.equal(table.trades?.say, "1,184 trades in the last 24 hours. 800 buys and 384 sells in the last 24 hours");
+  assert.equal(card.activity?.trades?.label, `1,184 trades in the last ${SPOKEN_WINDOW[figures.volume.window]}`);
+  assert.doesNotMatch(JSON.stringify([table.trades, card.activity]), /DEX|Cetus|Bluefin swaps/);
+  // A covered total with no split never borrows the live tape's buys and sells: the two would not add up.
+  const unsplit = { ...figures, dexTradeSides: undefined, tapeTrades: { buys: 3, sells: 1, atMs: NOW } };
+  const unsplitCard = homeCoinView(row, unsplit, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(unsplitCard.activity?.trades?.text, "1.2K");
+  assert.equal(unsplitCard.activity?.tradeSides, undefined);
+  // A filling curve has no DEX count: its fresh tape gives both the count and the split.
+  const curve = coin("e", { launch_id: "curve" });
+  const tape = { ...liveFigures(curve), dexTrades: null, dexTradeSides: undefined, tapeTrades: { buys: 3, sells: 1, atMs: NOW } };
+  const curveCard = homeCoinView(curve, tape, { column: "new", hot: false, nowMs: NOW });
+  assert.equal(curveCard.activity?.trades?.text, "4");
+  assert.deepEqual([curveCard.activity?.tradeSides?.buys, curveCard.activity?.tradeSides?.sells], ["3", "1"]);
+  // A graduated coin with no covered count and no fresh tape shows no total: its tracked events are not all its trades.
+  const uncovered = { ...liveFigures(row), dexTrades: null, dexTradeSides: undefined, tapeTrades: undefined };
+  const uncoveredCard = homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(uncoveredCard.activity?.trades, undefined);
+  assert.equal(trendingRow({ row, coin: uncoveredCard, figures: uncovered, other: uncovered, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW }).trades, null);
+  assert.equal(rowStats(row, uncovered).tx, undefined);
+});
+
 test("Home uses the curated Blast art for the exact coin type", () => {
   const blast = BLAST_V1_COINS.find(coin => coin.symbol === "BLAST")!;
   const metadata = "https://example.test/other-blast.png";
@@ -383,7 +411,9 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.deepEqual(standoutValues(["10", "20", "30", "90", null, "0"]), [false, false, false, true, false, false]);
   assert.deepEqual(standoutValues([5000]), [false]);
   assert.deepEqual(standoutValues([-900, 10, 20, 90]), [false, false, false, true], "a fall never stands out");
+  assert.deepEqual(standoutValues([1, 1, 1, 2, 40], 10), [false, false, false, false, true], "below the minimum stays white");
   assert.equal(fastHolderGrowth(40, { count: 3, expiresAtMs: 0 }), true);
   assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
   assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
+  assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
 });

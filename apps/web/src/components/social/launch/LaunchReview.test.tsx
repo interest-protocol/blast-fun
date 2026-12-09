@@ -68,12 +68,18 @@ test("Launch: the money sentence sits right above Launch; one press starts the l
   assert.equal(screen.sent.launches, 1);
 });
 
+test("Launch: the money sentence names the network fees the creator's wallet pays", async (t) => {
+  const screen = await mountLaunch(t);
+  await screen.render(review({ networkFees: "wallet" }));
+  assert.equal(screen.container.querySelector(".cr-cost")?.textContent, "You pay a 1\u00a0SUI creation fee. Keep 2 SUI for network fees. Launching locks the curve and pool.");
+});
+
 test("Launch: the ticker in the money sentence takes the shared class, so a long one wraps inside the rail", async (t) => {
   const screen = await mountLaunch(t);
   const base = review();
   await screen.render(review({ draft: { ...base.draft, first_buy: 1 } }));
   const cost = screen.container.querySelector(".cr-cost")!;
-  assert.match(cost.textContent!, /and get at least .+\u00a0PIP\. Launching locks the curve and pool\.$/);
+  assert.match(cost.textContent!, /for at least .+\u00a0PIP\. Launching locks the curve and pool\.$/);
   assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["PIP"]);
 });
 

@@ -178,7 +178,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   const activity = {
     volume: { window: "24h", text: "$87", label: "24h volume: $87" },
     recentVolume: { text: "$12", label: "$12 volume in five minutes" },
-    dexSwaps: { text: "4", label: "4 swaps" },
+    trades: { text: "4", label: "4 trades" },
     liquidity: { text: "$9K", label: "Pool liquidity: $9K" },
   } as const;
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 31, age: "3h", activity }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
@@ -188,14 +188,14 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   // Jose, 2026-12-08: the lane header names the window, a 5m volume read as a price, and a swap count is noise.
   const drawn = meta.cloneNode(true) as Element;
   for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
-  for (const gone of ["24h", "5m", "DEX"]) assert.ok(!drawn.textContent!.includes(gone), `${gone} is not drawn on the row, got "${drawn.textContent}"`);
+  for (const gone of ["24h", "5m", "trades"]) assert.ok(!drawn.textContent!.includes(gone), `${gone} is not drawn on the row, got "${drawn.textContent}"`);
   assert.ok(!container.querySelector(".lr2-px"), "no price on the row");
   await act(async () => root.render(<DesktopCoinRow coin={{ ...priced, holders: 0, activity: { volume: { window: "24h", text: null, label: "24h volume unavailable" } } }} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const quiet = (container.querySelector(".k-row-main")?.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(!/\b0 holders?\b|Vol —|—/.test(quiet), `zero holders and an unknown volume are left out, got "${quiet}"`);
   const zeros = {
     volume: { window: "24h", text: "$0", label: "24h volume: $0" },
-    dexSwaps: { text: "0", label: "0 swaps" },
+    trades: { text: "0", label: "0 trades" },
     tradeSides: { buys: "3", sells: "0", label: "3 buys and 0 sells" },
     liquidity: { text: "$0", label: "Pool liquidity: $0" },
   } as const;
@@ -205,7 +205,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   for (const spoken of seen.querySelectorAll(".vh")) spoken.remove();
   const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
-  assert.ok(!/\$0|\b0 (DEX|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
+  assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
@@ -330,6 +330,28 @@ test("desktop Trending keeps its optional columns before their figures arrive, a
   await render([sparse, confirmedZero], false);
   assert.deepEqual(holders(), ["", "0 holders"]);
   assert.equal(container.querySelector(".tr-liq"), null);
+});
+
+test("a Trending volume Home cannot state yet keeps an empty cell that says why, never a dash", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  const reason = "1h volume: trades still being priced";
+  const row = {
+    coin: priced, rank: 1, sub: priced.symbol, blast: false, price: null, c1: null, c2: null, chartSay: "",
+    volume: null, volumeLabel: reason, holders: null, liquidity: null, trades: null, quickBuy: null,
+  };
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" liquidity={false} rows={[row]} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  const cell = container.querySelector('[data-tr] [role="cell"].tr-vol')!;
+  assert.equal(cell.textContent?.includes("\u2014"), false, "no dash for a volume still being priced");
+  assert.equal(cell.getAttribute("title"), reason, "the empty cell itself gives the reason on hover");
+  assert.equal(cell.querySelector(".vh")?.textContent, reason, "and a screen reader hears it");
 });
 
 test("a phone row with no figures shows no dash and keeps its link", async (t) => {

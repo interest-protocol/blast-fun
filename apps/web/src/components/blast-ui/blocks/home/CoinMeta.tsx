@@ -79,7 +79,7 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
  * A list row's gray detail line, after the ticker and before the market cap and change on the
  * right: `3h · 👥 31 · Vol $87 · 3 buys · 1 sells · Liq $9K`. A part with nothing to say is left
  * out (no age, no zero count, no figure without a value), so a row never shows a dash or a zero.
- * The volume carries no window: the lane's header already names it. The DEX swap count and the
+ * The volume carries no window: the lane's header already names it. The trade count and the
  * 5-minute volume are left out: the first is noise beside the volume, and the second read as a
  * price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
  * read at a glance. Pink is signal: any figure at the top of its lane (`laneStandouts`), and holders

@@ -70,6 +70,7 @@ export function useCurvePayment(
   const refresh = () => snapshot.refresh({ cancel: true });
   const { quote } = snapshot;
   const { status, ready, payment } = curveRoutePayment(routed, snapshot, body, payBalance, selected);
+  const heldNotice = useBuyNotice(buy, buyNoticeOf(payingByRoute, ready, status, quote));
   return {
     control: curvePaymentControl({
       visible: connected && buy,
@@ -97,11 +98,47 @@ export function useCurvePayment(
       />
     ),
     ready: !buy || ready,
+    // Buy's notice, unseen, for the Sell side to hold its space (TradeRail places it on desktop only).
+    held: !buy && heldNotice && selected && accepted
+      ? <PaymentNote status={heldNotice.status} quote={heldNotice.quote} selected={selected} accepted={accepted} symbol={curve?.symbol} refresh={noop} />
+      : null,
     payment,
     funding: paymentFunding(routed, status, quote),
     payAsset: paymentAsset(buy ? selected : null),
     payBalance: payingByRoute ? payBalance : undefined,
   };
+}
+
+const noop = () => undefined;
+
+export type BuyNotice = Readonly<{ status: PaymentStatus; quote: SocialTradeQuote | null }>;
+
+/** The notice Buy draws above its button, or null: none when paid directly, ready (it moves into the details) or idle (it draws nothing). */
+export function buyNoticeOf(payingByRoute: boolean, ready: boolean, status: PaymentStatus, quote: SocialTradeQuote | null): BuyNotice | null {
+  return payingByRoute && !ready && status !== "idle" ? { status, quote } : null;
+}
+
+/**
+ * The next notice to hold for Sell: on Buy it follows what Buy draws, updating only when its wording would
+ * change (the status, or why the balance falls short), so a fresh quote object never re-renders it; on
+ * Sell it stays.
+ */
+export function nextBuyNotice(last: BuyNotice | null, buy: boolean, shown: BuyNotice | null): BuyNotice | null {
+  if (!buy || noticeWording(last) === noticeWording(shown)) return last;
+  return shown;
+}
+
+/** What a held (never ready) notice's text depends on. */
+function noticeWording(notice: BuyNotice | null) {
+  return notice && `${notice.status}:${notice.quote?.balance_failure?.reason ?? ""}`;
+}
+
+/** Buy's notice, kept while the trader is on Sell so that side can hold its space. */
+function useBuyNotice(buy: boolean, shown: BuyNotice | null): BuyNotice | null {
+  const [last, setLast] = useState<BuyNotice | null>(null);
+  const next = nextBuyNotice(last, buy, shown);
+  if (next !== last) setLast(next);
+  return next;
 }
 
 function selectedCurvePayment(accepted: WalletCoinView | null, picked: WalletCoinView | null) {

@@ -65,3 +65,67 @@ test("a pass that finds the publisher connection busy waits briefly, then is ski
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
   assert.equal(skips.length, 1);
 });
+
+test("an aborted pass keeps the connection shut until its server statement must have ended", async () => {
+  const settleMs = 80;
+  const onePass = onePassAtATime(10, settleMs);
+  const aborted = AbortSignal.abort(new Error("pass budget"));
+  await assert.rejects(
+    onePass("lanes", () => Promise.reject(aborted.reason), aborted),
+    /pass budget/,
+  );
+  const shutAt = performance.now();
+  let rankRan = false;
+  await assert.rejects(
+    onePass("rank", async () => {
+      rankRan = true;
+    }),
+    PublisherBusyError,
+    "a pass right after an abort would open a second server connection",
+  );
+  assert.equal(rankRan, false);
+  await new Promise((resolve) => setTimeout(resolve, settleMs - (performance.now() - shutAt) + 20));
+  assert.equal(
+    await onePass("rank", async () => "rank"),
+    "rank",
+    "the gate opens once the statement timeout has passed",
+  );
+});
+
+test("a pass that succeeds but owes a wait (an aborted step inside it) returns at once and keeps the gate shut", async () => {
+  const onePass = onePassAtATime(10, 0);
+  let settle!: () => void;
+  const owed = new Promise<void>((resolve) => (settle = resolve));
+  assert.equal(
+    await onePass(
+      "rank",
+      async () => "rank",
+      undefined,
+      () => owed,
+    ),
+    "rank",
+    "the rank already read is not held back",
+  );
+  await assert.rejects(
+    onePass("lanes", async () => "lanes"),
+    PublisherBusyError,
+    "the step's statement may still run",
+  );
+  settle();
+  await owed;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(
+    await onePass("lanes", async () => "lanes"),
+    "lanes",
+    "the gate opens once the step has settled",
+  );
+  // A hold that fails still opens the gate, and no pass fails for it.
+  await onePass(
+    "rank",
+    async () => "rank",
+    undefined,
+    () => Promise.reject(new Error("hold failed")),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
+});

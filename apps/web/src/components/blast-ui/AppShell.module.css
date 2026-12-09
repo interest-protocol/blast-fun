@@ -17,7 +17,7 @@
   --t4: 240ms;
   --lead: 0px;
   --shell-header-height: 4rem;
-  --stick-top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height) + 0.8125rem);
+  --stick-top: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height) + 0.75rem);
   /* The picked place in the rail and the tab bar: a lit chip; the brand colour lives only in its icon. */
   --nav-on: linear-gradient(180deg, color-mix(in srgb, var(--ink) 11%, transparent), color-mix(in srgb, var(--ink) 5%, transparent));
   --nav-on-edge: inset 0 1px 0 var(--card-lit), 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent), 0 0.375rem 0.75rem -0.5rem rgba(0, 0, 0, .4);
@@ -152,7 +152,7 @@
   --rail-open: 12rem;
   --rail-row: 2.5rem;
   --rail-footer-target: var(--rail-row);
-  --rail-footer-padding: 0.9375rem;
+  --rail-footer-padding: calc((3rem - 1.125rem) / 2);
   --rail-footer-justify: flex-start;
   --rail-footer-control-gap: 0.75rem;
   --rail-footer-glyph-inset: 0px;
@@ -161,7 +161,7 @@
   --rail-footer-label-visibility: hidden;
   --rail-footer-label-delay: 0s;
   --rail-footer-label-hide-delay: 160ms;
-  /* The current place is a flat tint with its pink icon; the raised chip stays the phone tab bar's. */
+  /* The current place is a flat tint with its icon in ink (pink is for Launch); the raised chip stays the phone tab bar's. */
   --nav-on: color-mix(in srgb, var(--ink) 10%, transparent);
   --nav-on-edge: none;
   grid-column: 1;
@@ -173,10 +173,11 @@
   box-sizing: border-box;
   width: var(--rail);
   height: 100dvh;
-  padding: calc(env(safe-area-inset-top, 0px) + 0.625rem) 0.5rem 0.75rem;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.5rem) 0.5rem 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  /* 4px between the places, as Home's rail (`.navs`); the foot keeps its own 2px. */
+  gap: 0.25rem;
   background: var(--bg);
   color: var(--ink);
   overflow-x: clip;
@@ -210,11 +211,11 @@
 .railBrand {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.5rem;
   height: 2.75rem;
-  margin-bottom: 0.625rem;
-  padding: 0 0.4375rem;
-  border-radius: var(--r-sm);
+  margin-bottom: 0.5rem;
+  padding: 0 calc((3rem - 2.125rem) / 2);
+  border-radius: var(--rd-l);
   color: var(--ink);
   font-size: 1.125rem;
   font-weight: 700;
@@ -232,9 +233,9 @@
   gap: 0.75rem;
   width: 100%;
   height: var(--rail-row, 3rem);
-  padding: 0 0.9375rem;
+  padding: 0 1rem;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
   background: none;
   color: inherit;
   font: 500 0.875rem/1 var(--font);
@@ -246,8 +247,9 @@
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 .navItem[aria-current="page"] { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
 .navItem[aria-current="page"] > svg { color: var(--pink); stroke-width: 2.2; }
+.rail .navItem[aria-current="page"] > svg { color: var(--ink); }
 /* The rail's actions are the shared nav Button, drawn as the places' rows. */
-.rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--r-sm); --control-pad: 0.9375rem; --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
+.rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--rd-l); --control-pad: calc((3rem - 1.125rem) / 2); --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
 /* The foot's tools are quieter than the places. */
 .railQuiet, .rail .navItem.navItem.railQuiet[data-ui-button] { color: var(--muted); }
 /* The shared Button rows take an attached ring (`Controls.module.css`); the links match it. */
@@ -269,11 +271,11 @@
   transition-delay: 60ms;
 }
 .railKey {
-  padding: 0.0625rem 0.375rem;
+  padding: 0.0625rem 0.25rem;
   border-radius: 0.375rem;
   box-shadow: inset 0 0 0 1px var(--hair-2);
   color: var(--muted);
-  font: 500 0.75rem/1.25 var(--font);
+  font: 500 0.75rem/1rem var(--font);
 }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
@@ -282,19 +284,19 @@
 .rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) > svg,
 .shell:has([data-missing-page]) .navItem[aria-current="page"] > svg { color: inherit; stroke-width: inherit; }
 .rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.rail .navItem:has([data-pending]) > svg { color: var(--pink); }
+.rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
 /*
- * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
- * pink so it calls for attention on every desktop page. Flat, with no glow, so it reads as a row and
- * not a slab once the rail opens. The pink is a layer behind the row, so the current and pending row
- * fills cannot wash it out; its margin puts Home's row where Home's rail does (116px, 124px on touch).
- * Home's rail (`DesktopRail.module.css`) draws the same tile.
+ * Launch (Jose, 2026-12-08): a quiet outlined pill under the helmet whose plus is the rail's one pink,
+ * so pink means an action. Hover lifts it and fades in a faint pink ring instead of looking pressed.
+ * The tokens (`--rail-action-*`, blast-ui.css) follow the theme. The pill is a layer behind the row,
+ * so the current and pending row fills cannot wash it out; its margin puts Home's row where Home's
+ * rail does (120px, 128px on touch). Home's rail (`DesktopRail.module.css`) draws the same pill.
  */
 .rail .railLaunch {
   isolation: isolate;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
   font-weight: 600;
 }
 .rail .railLaunch::before {
@@ -303,24 +305,25 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--action-fill);
-  box-shadow: var(--control-action-inset);
+  background: var(--rail-action-bg);
+  box-shadow: var(--rail-action-edge);
   transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
-.rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
-/* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
+.rail .navItem.railLaunch.railLaunch { color: var(--ink); background: none; box-shadow: none; }
+/* A press settles below rest; two classes beat the hover rule below. */
+.rail .railLaunch.railLaunch:active::before { background: var(--rail-action-bg-press); }
+/* Keyboard focus: the shared ring (`--focus`, blast-ui.css) draws the shell's focus as a box-shadow, which the row's reset above would drop. */
 .rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
-/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
-.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
-/* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
+/* Three classes: the plus keeps its pink and weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--pink-accent); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a stronger edge marks it as the current place (not on a missing page). */
 .shell:not(:has([data-missing-page])) .rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
 .rail .railLaunch:has([data-pending])::before {
-  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6);
+  box-shadow: var(--rail-action-edge), inset 0 0 0 0.125rem rgba(var(--tint-rgb), .6);
 }
-
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
 /* The count sits on the bell's top-right corner, in 40px and 48px rows alike. */
-.rail .badgeDot { top: calc((var(--rail-row) - 1.125rem) / 2 - 0.5rem); right: auto; left: 1.5625rem; }
+.rail .badgeDot { top: calc((var(--rail-row) - 1.125rem) / 2 - 0.5rem); right: auto; left: calc((3rem + 1.125rem) / 2 - 0.5rem); }
 
 /* The theme button shows the theme in use: the sun in light, the moon in dark. */
 .themeMoon { display: none; }
@@ -344,15 +347,15 @@
 :global([data-blast-ui][data-theme="dark"]) .themeSeg > .segMoon { background: var(--card); box-shadow: var(--sh-1); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail, .navLabel, .navEnd { transition: none !important; }
+  .rail, .navLabel, .navEnd, .rail .railLaunch::before { transition: none !important; }
   .navLabel, .navEnd { transform: none; }
 }
 
 /* ---------- account menu (§1.4): the box base-ui's positioner places (`BlastMenu`) ---------- */
 .menu {
   width: 18.75rem;
-  padding: 0.5rem;
-  border-radius: var(--r-md);
+  padding: 0.25rem;
+  border-radius: var(--rd-l);
 }
 
 .accountMenu,
@@ -378,8 +381,8 @@
 
 .menu.accountSubmenu {
   width: min(16.75rem, calc(100vw - 1rem));
-  padding: 0.5rem;
-  border-radius: var(--r-sm);
+  padding: 0.25rem;
+  border-radius: var(--rd-l);
 }
 @media (max-width: 760px) {
   .menu.accountSubmenu { width: min(24rem, calc(100vw - 2rem)); }
@@ -389,12 +392,12 @@
 .audioMenu [role="menuitemcheckbox"][data-highlighted] { background: var(--chip); }
 .audioMenu svg { width: 1rem; height: 1rem; }
 /* The rail's More menu (232px, 40px rows) and the phone's Profile menu (236px, 48px rows): solid, with the item's icon in ink-2. */
-.menu.moreMenu { width: 14.5rem; padding: 0.375rem; }
+.menu.moreMenu { width: 14.5rem; padding: 0.25rem; }
 :is(.moreMenu, .tabMenu) .mitem { gap: 0.75rem; padding: 0 0.75rem; color: var(--ink); font-size: 0.9375rem; font-weight: 500; line-height: 1.25rem; }
-.moreMenu .mitem { min-height: 2.5rem; border-radius: 0.75rem; }
+.moreMenu .mitem { min-height: 2.5rem; border-radius: var(--rd-m); }
 :is(.moreMenu, .tabMenu) .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
 .moreMenu .mitem > svg.outMark { width: 0.875rem; height: 0.875rem; margin-left: auto; color: var(--muted); }
-.menuSep { height: 1px; margin: 0.375rem 0.5rem; background: var(--hair); }
+.menuSep { height: 1px; margin: 0.25rem 0.5rem; background: var(--hair); }
 @media (pointer: coarse) {
   .moreMenu .mitem { min-height: max(44px, 2.75rem); }
 }
@@ -405,8 +408,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: var(--r-sm);
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rd-m);
   text-align: left;
   font-size: 0.875rem;
   font-weight: 500;
@@ -414,7 +417,7 @@
 }
 
 .mitem:focus-visible { background: var(--chip); box-shadow: none !important; }
-.mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25rem; }
 .mtext b { font-weight: 600; display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
 .mtext > span { font-size: 0.8125rem; color: var(--muted); font-weight: 400; }
 /* A focused or hovered row is a tint over glass, so its second line takes the full ink: over a white picture behind dark
@@ -453,7 +456,7 @@
   position: absolute;
   top: 0;
   left: 0;
-  padding: 1.3125rem 0 2.125rem;
+  padding: 1rem 0 2rem;
   transition: opacity var(--t4) var(--ease-io), transform var(--t4) var(--ease-io), visibility 0s linear, position 0s linear;
 }
 
@@ -473,7 +476,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.8125rem;
+  gap: 0.75rem;
   opacity: 0;
   visibility: hidden;
   transform: translateX(-0.5rem);
@@ -536,7 +539,7 @@
   justify-content: flex-end;
   gap: 0.5rem;
   height: var(--shell-header-height);
-  padding: 0 1.75rem;
+  padding: 0 1.5rem;
   background: var(--glass);
   -webkit-backdrop-filter: saturate(180%) blur(1.25rem);
   backdrop-filter: saturate(180%) blur(1.25rem);
@@ -548,7 +551,7 @@
   min-height: max(44px, 2.75rem);
   margin-left: -0.5rem;
   padding: 0 0.5rem;
-  border-radius: var(--r-sm);
+  border-radius: var(--rd-l);
   transition: background var(--t1) var(--ease-std);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -616,23 +619,23 @@
 .balancePositioner { z-index: 70; }
 .balancePopup {
   width: min(20rem, calc(100vw - 1.625rem));
-  padding: 1.3125rem;
-  border-radius: var(--r-lg);
+  padding: 1rem;
+  border-radius: var(--rd-f);
   transform-origin: var(--transform-origin);
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
 .balancePopup[data-starting-style],
 .balancePopup[data-ending-style] { opacity: 0; transform: translateY(-0.25rem) scale(.98); }
 .balanceTitle { margin: 0; font-size: 0.9375rem; font-weight: 600; }
-.balanceDescription { margin: 0.3125rem 0 0; font-size: 0.75rem; color: var(--muted); }
-.balanceTotal { margin: 0.8125rem 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.balanceDescription { margin: 0.25rem 0 0; font-size: 0.75rem; color: var(--muted); }
+.balanceTotal { margin: 0.75rem 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .balanceTitle:has(+ .balanceTotal) { font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 .balanceTitle + .balanceTotal { margin: 0.25rem 0 0; font-size: 1.875rem; font-weight: 700; }
 .walletToday { margin: 0.125rem 0 0; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .walletToday[data-tone="up"] { color: var(--up); }
 .walletToday[data-tone="down"] { color: var(--down); }
 /* SUI and USDC: 48px rows, the coin's mark, its symbol, then coins over dollars on the right. */
-.walletCoins { margin: 0.8125rem 0; padding: 0.25rem 0; list-style: none; border-block: 1px solid var(--hair); }
+.walletCoins { margin: 0.75rem 0; padding: 0.25rem 0; list-style: none; border-block: 1px solid var(--hair); }
 .walletCoins li { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; }
 .walletSymbol { font-size: 0.9375rem; font-weight: 600; }
 .walletAmount { display: flex; flex-direction: column; align-items: flex-end; margin-inline-start: auto; font-size: 0.875rem; line-height: 1.25rem; }
@@ -645,7 +648,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.3125rem;
+  gap: 0.25rem;
   min-height: 4rem;
   border: 0;
   border-radius: 0.75rem;
@@ -690,7 +693,7 @@
 .nb { position: relative; }
 .notificationHalo {
   position: absolute;
-  inset: -0.1875rem;
+  inset: -0.25rem;
   border: 0.125rem solid var(--notification-dot);
   border-radius: inherit;
   opacity: 0;
@@ -727,8 +730,10 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
-  .rail .railLaunch:hover::before { background: var(--action-press); }
+  /* Hover lifts the pill a step and fades in a faint pink ring; it never darkens, so it does not read as pressed. */
+  .rail .railLaunch:hover::before { background: var(--rail-action-bg-hover); }
+  /* The pink ring yields to the stronger loading edge (a click leaves the pointer on Launch). */
+  .rail .railLaunch:not(:has([data-pending])):hover::before { box-shadow: var(--rail-action-ring); }
   .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -804,7 +809,7 @@
     height: 100dvh;
   }
   .shell:has(:global(.presale-discovery)) .topbar { grid-column: 1; grid-row: 1; position: static; }
-  .shell:has(:global(.presale-discovery)) .main { grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 0.8125rem; }
+  .shell:has(:global(.presale-discovery)) .main { grid-column: 1; grid-row: 2; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 0.75rem; }
   .shell:has(:global(.presale-discovery)) .tabbar { grid-column: 1; grid-row: 3; position: relative; inset: auto; margin: 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--page-gutter), env(safe-area-inset-left, 0px))); }
 
   /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
@@ -855,8 +860,8 @@
     bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
     box-sizing: border-box;
     height: 3.75rem;
-    padding: 0.375rem;
-    border-radius: var(--r-md);
+    padding: 0.25rem;
+    border-radius: var(--rd-l);
     grid-template-columns: repeat(5, minmax(0, 1fr));
     align-items: center;
     column-gap: 0.5rem;
@@ -875,7 +880,7 @@
     justify-content: center;
     min-width: 0;
     height: 3rem;
-    border-radius: var(--r-sm);
+    border-radius: var(--rd-m);
     color: var(--ink-2);
     transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
   }
@@ -901,9 +906,9 @@
   .tabbar .tabLaunch:active svg { transform: none; }
   .tabLaunch:active > span { transform: translateY(-0.625rem) scale(.94); transition-duration: 0s; }
   /* Profile: the account ball (30px), the trader's face when there is one. */
-  .tabAvatar { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
+  .tabAvatar { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
   .tabbar .tabAvatar svg { width: 1.0625rem; height: 1.0625rem; }
-  .tabAvatar :global(.av) { width: 1.875rem; height: 1.875rem; }
+  .tabAvatar :global(.av) { width: 2rem; height: 2rem; }
   .tabbar :is(a[aria-current="page"], .tabSwap[data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
   .tabbar a[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
   .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) { background: none; box-shadow: none; color: var(--ink-2); }
@@ -917,12 +922,12 @@
   /* Docked to the bottom edge as an action sheet (`BlastMenu.module.css` places it). */
   .menu {
     width: auto;
-    border-radius: var(--r-lg);
-    padding: 0.8125rem;
+    border-radius: var(--rd-f);
+    padding: 0.75rem;
   }
   /* The Profile tab's menu floats over the bar's right end. */
-  .menu.tabMenu { width: 14.75rem; padding: 0.375rem; border-radius: 1.25rem; }
-  .tabMenu .mitem { min-height: 3rem; border-radius: var(--r-sm); font-size: 1rem; font-weight: 600; }
+  .menu.tabMenu { width: 14.75rem; padding: 0.25rem; border-radius: 1rem; }
+  .tabMenu .mitem { min-height: 3rem; border-radius: var(--rd-l); font-size: 1rem; font-weight: 600; }
   .tabMenu .mitem > svg { width: 1.25rem; height: 1.25rem; }
 }
 
@@ -1044,7 +1049,7 @@
 @media (max-width: 760px) {
   .headerActions { --header-action-height: max(44px, 2.75rem); --header-balance-width: clamp(6.75rem, 37vw, 10.5rem); margin-inline-start: 0.5rem; }
   .topbar .headerAccount .topbarSignin:global(.btn) { grid-column: 1 / -1; }
-  .tabAvatar { --header-action-height: 1.875rem; }
+  .tabAvatar { --header-action-height: 2rem; }
   .topbar .headerAccount .accountBalance { --control-pad-start: 0.5rem; --control-pad-end: 0.5rem; --control-gap: 0.25rem; }
 }
 

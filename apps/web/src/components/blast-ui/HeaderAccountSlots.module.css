@@ -12,7 +12,7 @@
 .wallet {
   display: grid;
   place-items: center;
-  border-radius: var(--r-button);
+  border-radius: var(--rd-m);
   background: var(--chip);
 }
 

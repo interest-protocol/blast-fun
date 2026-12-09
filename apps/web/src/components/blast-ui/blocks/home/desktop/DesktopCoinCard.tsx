@@ -99,7 +99,7 @@ export function cardLabel(coin: DesktopCoin): string {
   if (coin.hot) parts.push("hot");
   const volume = shownVolume(coin.activity);
   if (volume) parts.push(volume.label);
-  if (coin.activity?.dexSwaps) parts.push(coin.activity.dexSwaps.label);
+  if (coin.activity?.trades) parts.push(coin.activity.trades.label);
   return parts.join(", ");
 }
 

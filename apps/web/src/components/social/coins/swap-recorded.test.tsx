@@ -39,10 +39,9 @@ test("R3-33-AC-1: 0.1 SUI → BEE, every figure on screen is the recorded respon
   assert.equal(panels.inUsd, `≈ ${usdText(embedded.amount_in_usd)}`);
   assert.equal(panels.inUsd, "≈ $0.12");
   assert.equal(panels.outUsd, `≈ ${usdText(embedded.amount_out_usd)}`);
-  const summary = txSummary({ inCoin: SUI, outCoin: RECORDED_BEE, quote: embedded, walletFee: "sponsored" });
+  const summary = txSummary({ inCoin: SUI, outCoin: RECORDED_BEE, quote: embedded });
   // Owner (2026-10-06): the gate's line at the response's own exact rate — 332,001,975.262684891 BEE for 0.1 SUI.
   assert.equal(summary.price, "1\u00a0SUI = 3,320,019,752\u00a0BEE");
-  assert.equal(summary.gas, "Free");
   const rows = txRows({ outCoin: RECORDED_BEE, quote: embedded, walletFee: "sponsored" });
   assert.deepEqual(rows.map((row) => [row.label, row.value, row.tone]), [
     // OA-29: mainnet's two dry runs of the same route measure 8,233 bp — red above 10%.
@@ -61,7 +60,6 @@ test("R3-33-AC-1: 0.1 SUI → BEE, every figure on screen is the recorded respon
 test("R3-33-AC-7: the same route for a wallet session reads `Paid by Blast` (owner ruling 2026-11-20), and a visitor's is priced but signs in", async () => {
   const { session, visitor } = await recordedQuotes();
   assert.equal(txRows({ outCoin: RECORDED_BEE, quote: session, walletFee: "sponsored" }).find((row) => row.label === "Network fee")!.value, "Paid by Blast");
-  assert.equal(txSummary({ inCoin: SUI, outCoin: RECORDED_BEE, quote: session, walletFee: "sponsored" }).gas, "Free");
   assert.equal(visitor.network_fee, null);
   assert.equal(visitor.offer_refused, "sign_in");
   const snapshot = answered(visitor, SUI, RECORDED_BEE);

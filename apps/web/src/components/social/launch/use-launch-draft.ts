@@ -278,7 +278,7 @@ export function useReopenLaunchDraft(api: Api): () => void {
   }, [api, toast]);
 }
 
-async function runLaunch(
+export async function runLaunch(
   api: Api,
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,
@@ -303,7 +303,8 @@ async function runLaunch(
     import("../sponsored-transaction.ts"),
   ]);
   const options = api();
-  const signer = await loadPublishSigner(options, current.selfAddress, privy);
+  // The creator pays launch gas (owner ruling 2026-12-05); Create's presale steps stay sponsored.
+  const signer = await loadPublishSigner(options, current.selfAddress, privy, "wallet");
   return navigator.locks.request(launchProgressKey(draftId, signer.address), { ifAvailable: true }, async (lock) => {
     if (!lock) throw new PublicError("This draft is already launching in another tab. Finish there first.", { code: "publish_in_progress" });
     return publishLaunch({

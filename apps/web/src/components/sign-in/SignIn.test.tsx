@@ -55,6 +55,14 @@ test("the sheet places detected Sui wallets between social sign-in and Ethereum 
   assert.doesNotMatch(html, /role="(alert|status)"/);
 });
 
+test("Connect wallet offers every detected Sui wallet under its own title", () => {
+  const html = render(<SignInContent additionalAccount="wallet" state={SIGN_IN_IDLE} suiWallets={wallets} walletAvailable />);
+  const document = new JSDOM(html).window.document;
+  assert.equal(document.querySelector("h2")?.textContent, "Connect a Sui wallet");
+  const sui = document.querySelector('[role="group"][aria-labelledby]');
+  assert.deepEqual([...sui!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")), ["Sign in with OKX Wallet", "Sign in with Slush"]);
+});
+
 test("a long Sui wallet list keeps its first four choices visible and provides a disclosure for the rest", () => {
   const more = [walletChoice("Nightly"), walletChoice("Scallop Wallet"), walletChoice("Suiet")];
   const html = render(<SignInContent state={SIGN_IN_IDLE} suiWallets={[okx, ...more, slush]} walletAvailable />);

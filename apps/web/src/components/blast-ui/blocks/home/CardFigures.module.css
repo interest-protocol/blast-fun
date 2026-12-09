@@ -5,7 +5,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 3.5ch;
   align-items: center;
-  gap: .375rem;
+  gap: .5rem;
   margin-block: -.125rem .125rem;
   padding-inline: var(--card-pad, 0);
   color: var(--ring, var(--c-muted, #98989F));
@@ -43,19 +43,19 @@
 .sub {
   display: flex;
   align-items: center;
-  gap: .375rem;
+  gap: .5rem;
   min-inline-size: 0;
   padding-inline: var(--card-pad, 0);
   color: var(--c-muted, #98989F);
   font-size: .8125rem;
-  line-height: 1.125rem;
+  line-height: 1.25rem;
   white-space: nowrap;
 }
 
 .parts {
   display: flex;
   align-items: center;
-  gap: .375rem;
+  gap: .5rem;
   flex: 0 1 auto;
   min-inline-size: 0;
   overflow: hidden;
@@ -68,7 +68,7 @@
    clipped off the line's end), then the ticker down to 4 characters. */
 .symbol { flex: 0 1 auto; min-inline-size: 4ch; max-inline-size: 10ch; overflow: hidden; text-overflow: ellipsis; }
 
-.holders { display: inline-flex; align-items: center; gap: .1875rem; flex: none; }
+.holders { display: inline-flex; align-items: center; gap: .25rem; flex: none; }
 .holders::before { margin-inline-end: .1875rem; }
 .holders > svg { flex: none; }
 /* A zero count whose change has just expired leaves no lone icon. */
@@ -102,7 +102,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: .375rem;
+  gap: .5rem;
   min-inline-size: 0;
   margin-block-start: .125rem;
   padding-inline: var(--card-pad, 0);

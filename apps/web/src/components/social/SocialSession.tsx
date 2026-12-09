@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import type { PrivySession } from "#web/components/auth/privy-session.ts";
+import { usePrivySession, type PrivySession } from "#web/components/auth/privy-session.ts";
 import { useRestorePrivyWallet } from "#web/components/auth/privy-wallet-picker.ts";
 import type { ActivitySession } from "#web/components/analytics/account-activity.ts";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -15,15 +15,16 @@ import {
   socialViewerProps,
 } from "./social-account-client";
 
-import { SocialViewerProvider } from "./SignInGate";
+import { SocialViewerProvider, type LeaveWallet } from "./SignInGate";
 import {
   SocialAccountContext,
   useSocialAccountRead,
   type PrivyAccountSeed,
 } from "./use-social-account";
 import { useWalletSession, WalletSessionProvider } from "./WalletSession";
-import type { AccountSession } from "./account-selection";
+import { switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
+import { viewerSession } from "./viewer-session";
 
 type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
 
@@ -106,6 +107,7 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
     signOutInFlight.current = attempt;
     return attempt;
   }, [end, keepAccount, privyLogout]);
+  const leaveWallet = useLeaveWallet();
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
     ? settledActivitySession(account, privy, privy.walletActive)
@@ -118,12 +120,29 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
         accountId={account.account?.account_id ?? null}
         {...socialViewerProps(privy, account, privy.walletActive)}
         signOut={logout}
+        leaveWallet={leaveWallet}
       >
         {activityEnabled && <AccountActivity session={activitySession} />}
         {children}
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/**
+ * Leaves a wallet session the server already ended. No DELETE (it clears whichever wallet cookie the browser holds
+ * by then) and no Privy logout (that sign-in can be another account's): the tab reloads into this browser's Privy
+ * session, or signed out without one. A browser holds one wallet cookie, shared by its tabs; if another tab signed a
+ * wallet in meanwhile, the reload opens that sign-in like any other tab would, and nothing here deletes it.
+ */
+function useLeaveWallet(): LeaveWallet {
+  // This browser's Privy sign-in, not the tab's active session (which hides it while a wallet session runs).
+  const browserPrivy = usePrivySession();
+  const privySignedIn = browserPrivy.ready && browserPrivy.authenticated;
+  return useCallback(async (beforeReload) => {
+    beforeReload?.(privySignedIn);
+    if (!switchAccountSession(privySignedIn ? "privy" : null)) throw new Error("The wallet session did not end.");
+  }, [privySignedIn]);
 }
 
 function settledActivitySession(
@@ -154,7 +173,7 @@ function settledActivitySession(
     };
   }
   if (
-    account.sessionIdentity === "wallet" &&
+    viewerSession(account) === "wallet" &&
     walletActive &&
     !privy.authenticated
   ) {

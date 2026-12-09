@@ -288,6 +288,7 @@ function useCurveRail(
       }
       paymentControl={payment.control}
       paymentNote={payment.note}
+      paymentHeld={payment.held}
       payAsset={payment.payAsset}
       payBalance={payment.payBalance}
       paymentReady={payment.ready}

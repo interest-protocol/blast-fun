@@ -289,7 +289,7 @@ export type LiveFigures = Readonly<{
   changeBps: number | null;
   changeWindow: HomeWindow;
   volume: MarketVolume;
-  /** Count of physical Cetus and Bluefin swaps, when coverage exists for the selected window. */
+  /** Every trade in the selected window (curve trades plus Cetus and Bluefin swaps), when DEX coverage exists for it. */
   dexTrades: number | null;
   dexAsOfMs: number | null;
   dexTradeSides?: NonNullable<AppHomeCoin["dex_swaps"]>["sides"];
@@ -388,7 +388,7 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
-  const streamed = windowFlow(live.stat, window, latest)?.changeBps;
+  const streamed = windowFlow(live.stat, window, latest, live.nowMs)?.changeBps;
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
@@ -498,7 +498,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
   const dexRead = sameWindow ? row.dex_swaps : undefined;
   const hasDexRead = sameWindow && row.dex_volume !== undefined;
   const dayVolume = currentDayVolume(row, live, window, dexRead);
-  const currentFlow = windowFlow(live.stat, window, row.activity.to_ms);
+  const currentFlow = windowFlow(live.stat, window, row.activity.to_ms, live.nowMs);
   const newerDexRank = rankHasNewerDexRead(rank, dexRead) ? rank : undefined;
   const dexRank = dexRead ? newerDexRank : rankForLegacyVolume(rank, row, hasDexRead);
   const rankCoversDayVolume = !dayVolume || (dexRank?.dexClockMs != null
@@ -560,9 +560,11 @@ function dexSwapFigures(
   return { dexTrades: read?.count ?? null, dexAsOfMs: read?.to_ms ?? null, dexTradeSides: read?.sides };
 }
 
-function windowFlow(stat: LiveStat | undefined, window: HomeWindow, observedAt: number) {
+function windowFlow(stat: LiveStat | undefined, window: HomeWindow, observedAt: number, nowMs: number | undefined) {
   const flow = stat?.windows[window];
-  return flow && (flow.atMs ?? stat?.atMs ?? -1) >= observedAt ? flow : undefined;
+  if (!flow || (flow.atMs ?? stat?.atMs ?? -1) < observedAt) return undefined;
+  // No frame comes as trades leave a short window: past its last trade's span it traded nothing, pushed or not.
+  return nowMs !== undefined && flow.untilMs !== undefined && nowMs > flow.untilMs ? { ...flow, volumeUsd: "0" } : flow;
 }
 
 function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeWindow, dexRead: AppHomeCoin["dex_swaps"]) {

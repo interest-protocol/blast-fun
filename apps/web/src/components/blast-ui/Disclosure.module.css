@@ -13,7 +13,7 @@
   opacity: 0;
 }
 .content {
-  padding: 0.1875rem 0.1875rem var(--s4);
+  padding: 0.25rem 0.25rem var(--blast-space-3);
 }
 /* Reduced motion: the height lands at once and the contents fade in. */
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -26,3 +27,27 @@ test("a pending line reads exactly its operation's name; a pending status draws 
   assert.equal(renderToStaticMarkup(<SkeletonLine label="Finding coins" status={false} />), '<span class="text">Finding coins</span>');
   assert.equal(renderToStaticMarkup(<PendingStatus label="Loading activity page 2" />), '<span aria-busy="true" aria-label="Loading activity page 2" class="sr-only" role="status">Loading activity page 2</span>');
 });
+
+test("a skeleton's fill waits the loading delay, so a fast answer never flashes one, while its shape holds the space at once", () => {
+  const css = readFileSync(new URL("./Skeleton.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.text,\s*\.box\s*\{\s*animation: skeleton-wait 0s var\(--loading-delay, 300ms\) both;/);
+  assert.match(css, /@keyframes skeleton-wait \{\s*from \{ background-color: transparent; \}\s*\}/, "only the fill waits: never visibility, which would hide a status line's name");
+});
+
+test("reduced motion keeps the skeleton's wait: no theme's catch-all rule cancels animations or their delay", () => {
+  for (const sheet of ["./blast-ui.css", "../launchpad/primitives/LaunchpadTheme.module.css"]) {
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const catchAll = reducedMotionBlocks(css).flatMap((block) => [...block.matchAll(/([^{}]*\*[^{}]*)\{([^{}]*)\}/g)].map((rule) => rule[2]!));
+    assert.ok(catchAll.length > 0, `${sheet}: its catch-all reduced-motion rule is read`);
+    for (const declarations of catchAll) assert.doesNotMatch(declarations, /animation(?:-delay)?:\s*(?:none|0m?s)\b/, `${sheet}: a delay must survive reduced motion`);
+  }
+});
+
+/** Each `@media (prefers-reduced-motion: reduce)` block's body. */
+function reducedMotionBlocks(css: string) {
+  return [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{/g)].map((match) => {
+    let depth = 1, end = match.index + match[0].length;
+    for (; depth > 0; end++) depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0;
+    return css.slice(match.index + match[0].length, end - 1);
+  });
+}

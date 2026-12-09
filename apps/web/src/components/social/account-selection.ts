@@ -57,7 +57,8 @@ export function rememberAccountSession(session: AccountSession | null): boolean 
   }
 }
 
-export function switchAccountSession(session: AccountSession): boolean {
+/** Reloads this tab into `session`; null drops the choice, so the browser's live sessions decide (none: signed out). */
+export function switchAccountSession(session: AccountSession | null): boolean {
   if (withdrawalSwitchBlock() || !rememberAccountSession(session)) {
     return false;
   }

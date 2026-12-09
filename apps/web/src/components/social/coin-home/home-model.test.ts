@@ -330,18 +330,19 @@ test("no indexed turnover is zero; unpriced trades remain unavailable", () => {
   assert.equal(volumeText(activity({ bought: [sui("1000000000")], sold: [], committed: [] })), null);
 });
 
-test("a positive volume under a dollar keeps its cents and never reads $0; a priced zero stays $0", () => {
+test("a positive volume under a dollar reads <$1 and never $0; a priced zero stays $0", () => {
   const priced = (usd: string) => amount({ usd });
   const only = (bought: HomeAmount[], sold: HomeAmount[] = []) => volumeText(activity({ bought, sold, committed: [] }));
-  assert.equal(only([priced("0.05")]), "$0.05");
-  assert.equal(only([priced("0.03")], [priced("0.12")]), "$0.15");
-  assert.equal(only([priced("0.0000001")]), "<$0.01");
-  assert.equal(only([priced("0.05")], [sui("1000000000")]), "$0.05");
+  assert.equal(only([priced("0.05")]), "<$1");
+  assert.equal(only([priced("0.03")], [priced("0.12")]), "<$1");
+  assert.equal(only([priced("0.0000001")]), "<$1");
+  assert.equal(only([priced("0.05")], [sui("1000000000")]), null, "a partial sum under a dollar makes no claim");
   assert.equal(only([amount({ atoms: "0", usd: "0.00" })]), "$0");
   assert.equal(only([priced("1.40")]), "$1");
-  assert.equal(only([priced("0.9999")]), "$0.9999");
-  assert.equal(only([priced("0.005")]), "$0.01");
-  // The same rule holds for a trader's portfolio and P&L; a P&L under half a cent stays flat.
+  assert.equal(only([priced("0.9999")]), "<$1");
+  assert.equal(only([priced("0.005")]), "<$1");
+  // A trader's own money keeps its cents (#193): a portfolio or P&L under a dollar is not a market figure.
+  // A P&L under half a cent stays flat.
   assert.equal(portfolioText("0.30", "1"), "$0.3");
   assert.deepEqual(pnlText("0.30"), { text: "+$0.3", tone: "up" });
   assert.deepEqual(pnlText("-0.05"), { text: "−$0.05", tone: "down" });
@@ -353,8 +354,17 @@ test("an amount served as 0.00 with raw units is under a cent, and a partial one
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00" })), "<$0.01");
   assert.equal(usdText(amount({ atoms: "4000", usd: "0.00", usd_complete: false })), null);
   assert.equal(usdText(amount({ atoms: "0", usd: "0.00" })), "$0");
-  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [], committed: [] })), "<$0.01");
+  assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [], committed: [] })), "<$1");
   assert.equal(volumeText(activity({ bought: [amount({ atoms: "4000", usd: "0.00" })], sold: [sui("1000000000")], committed: [] })), null);
+});
+
+// Fails if a volume under a dollar reads in cents (ANS-7), or a partial one claims to be under a dollar.
+test("a volume under a dollar reads <$1, and a partial one stays quiet", () => {
+  assert.deepEqual(["0.2652", "0.0118", "0.999"].map((usd) => usdVolumeText({ usd, usd_complete: true })), ["<$1", "<$1", "<$1"]);
+  assert.equal(usdVolumeText({ usd: "0", usd_complete: true }), "$0");
+  assert.equal(usdVolumeText({ usd: "1", usd_complete: true }), "$1");
+  assert.equal(usdVolumeText({ usd: "0.2652", usd_complete: false }), null);
+  assert.equal(volumeFigure("1h", { usd: "0.2652", usd_complete: true }).label, "1h volume: <$1");
 });
 
 // Fails if a partial figure rounds up, and so claims more than was priced, or float noise in a sum drops it a step.
@@ -362,14 +372,14 @@ test("a partial total rounds down and shows no plus", () => {
   const partial = (usd: string) => usdVolumeText({ usd, usd_complete: false });
   assert.deepEqual(
     ["0.00", "0.005", "0.019999", "1.95", "1199.99", "999999", "1005000000"].map(partial),
-    [null, null, "$0.0199", "$1", "$1.1K", "$999K", "$1B"],
+    [null, null, null, "$1", "$1.1K", "$999K", "$1B"],
   );
   assert.equal(usdText(amount({ usd: "0.00", atoms: "0", usd_complete: false })), null);
   assert.equal(usdText(amount({ usd: "100.60", usd_complete: false })), "$100");
   assert.equal(usdText(amount({ usd: "0.02", usd_complete: false })), "$0.02");
   const total = (...bought: string[]) => volumeText(activity({ bought: bought.map((usd) => amount({ usd })), sold: [sui("1000000000")], committed: [] }));
   assert.equal(total("1999.99"), "$1.9K");
-  assert.equal(total("0.70", "0.10"), "$0.8");
+  assert.equal(total("0.70", "0.10"), null, "a partial sum under a dollar makes no claim");
 });
 
 // Fails if a live buy reads long, loses its dollars, or a small buy lands as loud as a large one.

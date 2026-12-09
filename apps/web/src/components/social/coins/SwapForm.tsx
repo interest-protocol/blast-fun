@@ -9,7 +9,7 @@ import { EASE_OUT_ARRAY, T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
+import { SkeletonLine, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
@@ -19,7 +19,6 @@ import clsx from "clsx";
 import { useAnimate } from "motion/react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -28,13 +27,13 @@ import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { FlipIcon, KnowCheckIcon } from "./icons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary } from "./swap-model";
+import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary, type SwapWalletFee, type TxRow } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
 import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-client.ts";
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
-import { tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
+import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
@@ -185,7 +184,7 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   inLine: ShownBalance; outLine: ShownBalance;
   inCoin: WalletCoinView; outCoin: WalletCoinView; snapshot: TradeQuoteSnapshot; hidden: boolean;
   key: string | null; fee: Readonly<{ key: string | null; mist: string }> | null; failure: Failure | null;
-  walletFee: SocialTransferFee; focus: string | null; atoms: bigint | null;
+  walletFee: SwapWalletFee; focus: string | null; atoms: bigint | null;
 }>) {
   const quoteError = quoteDiagnostic(snapshot);
   const panels = swapPanels({ inCoin: inLine.coin, outCoin: outLine.coin, snapshot, hidden, balanceKnown: inLine.known, outBalanceKnown: outLine.known });
@@ -194,7 +193,7 @@ function swapDisplay({ inLine, outLine, inCoin, outCoin, snapshot, hidden, key, 
   const effectiveWalletFee = effectiveFee === null ? walletFee : "wallet";
   const shownFailure = failure?.key === key ? failure : null;
   // While a new amount is asked, the line keeps the last answer's rate for this pair (the panels keep it, faint).
-  const summary = txSummary({ inCoin, outCoin, quote, shown: quote === null && snapshot.loading ? snapshot.shown : null, walletFee: effectiveWalletFee });
+  const summary = txSummary({ inCoin, outCoin, quote, shown: quote === null && snapshot.loading ? snapshot.shown : null });
   const rows = txRows({ outCoin, quote, walletFee: effectiveWalletFee });
   const rateState: "failed" | "asking" | "live" = quoteError !== null ? "failed" : quote === null && snapshot.loading ? "asking" : "live";
   // If sponsorship is unavailable the money sentence names the fee the wallet pays (the quote carries it); the button keeps its verb.
@@ -347,7 +346,8 @@ export function useSwapFormControls({
   onFlip: (field: TradeAmount) => void;
   onPick: (side: "in" | "out") => void;
   trading: CoinSheetTrading;
-  walletFee: SocialTransferFee;
+  /** Who pays the network fee; see `SwapWalletFee`. */
+  walletFee: SwapWalletFee;
   hidden: boolean;
   focusAmount?: boolean;
   draftSurface?: string;
@@ -551,7 +551,7 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
   const pickPreset = (value: string) => {
     const preset = sellPresetAmount(value, inCoin);
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
-    onField({ ...preset, typed: groupDigits(exactText({ n: inCoin.atoms, scale: inCoin.decimals })), fixedAtoms: inCoin.atoms });
+    onField(exactMaxAmount(inCoin));
   };
   const payLabel = !props.persistent ? "Pay" : tradeAction(inCoin, outCoin, props.focus ?? null) === "buy" ? "You pay" : "You sell";
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
@@ -565,6 +565,11 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
       {hasQuote ? <SwapDetails id={`${id}-detail`} open={detail} onDetail={onDetail} rows={rows} rate={summary.price} rateState={rateState} showRate={showSwapRate(field, inCoin, outCoin)} /> : props.walletFee === "wallet" ? <dl className={styles.terms}><div><dt>Network fee</dt><dd>Paid from your SUI</dd></div></dl> : null}
     </div>
   );
+}
+
+/** A row's value, or a same-size placeholder while it is not known yet. */
+function RowValue({ row }: Readonly<{ row: TxRow }>) {
+  return row.placeholder ? <SkeletonText>{row.value}</SkeletonText> : row.value;
 }
 
 function swapDescription({ id, balancePending, warning, review, quoteError, cost }: Pick<ReturnType<typeof useSwapFormControls>, "id" | "balancePending" | "warning" | "review" | "quoteError" | "cost">) {
@@ -654,7 +659,7 @@ function showSwapRate(field: TradeAmount, inCoin: WalletCoinView, outCoin: Walle
  * The collapsed line: the rate, faint while a new amount is asked (it is the last
  * answer's, kept), and none after a failed read (no figure without its quote).
  */
-function SwapDetails({ id, open, onDetail, rows, rate, rateState, showRate }: Readonly<{
+export function SwapDetails({ id, open, onDetail, rows, rate, rateState, showRate }: Readonly<{
   id: string;
   open: boolean;
   onDetail: (open: boolean) => void;
@@ -671,7 +676,7 @@ function SwapDetails({ id, open, onDetail, rows, rate, rateState, showRate }: Re
       {rows.map((row) => (
         <div key={row.label}>
           <dt>{row.label}</dt>
-          <dd className={clsx(row.numeric && "num", row.tone === "warn" && styles.warnT, row.tone === "down" && styles.down) || undefined}>{row.value}</dd>
+          <dd className={clsx(row.numeric && "num", row.tone === "warn" && styles.warnT, row.tone === "down" && styles.down) || undefined}><RowValue row={row} /></dd>
         </div>
       ))}
     </dl></div></Collapse>

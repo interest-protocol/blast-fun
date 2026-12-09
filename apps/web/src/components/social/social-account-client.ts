@@ -1,6 +1,6 @@
 import { diagnosticMessage, responseError, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
-import { SOCIAL_ME_PATH, socialXHandleRefreshSchema, socialMeResponseSchema, type SocialMeAccount } from "@blast/core/web/contracts/me.ts";
+import { SOCIAL_ME_PATH, SOCIAL_ME_SIGN_IN_FIELD_HEADER, socialXHandleRefreshSchema, socialMeResponseSchema, type SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
 import { socialRequestAuth, type SocialRequestAuth } from "./social-fetch";
 import { postCreateAccount } from "./create-account-client";
@@ -76,7 +76,7 @@ async function readSocialAccount(input: AccountRequest): Promise<SocialAccountSt
   const send = (using: SocialRequestAuth) => request(SOCIAL_ME_URL, {
     cache: "no-store",
     credentials: using.credentials,
-    headers: using.headers,
+    headers: { ...using.headers, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" },
     signal: input.signal,
   });
   let response: Response;

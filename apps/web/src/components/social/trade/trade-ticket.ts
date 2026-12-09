@@ -29,13 +29,20 @@ export function parseAtoms(text: string, decimals: number): bigint | null {
   return BigInt(parsed[1] || "0") * 10n ** BigInt(decimals) + BigInt(fraction || "0");
 }
 
+/** The field reads at typing precision; dust below it keeps every place, so a positive balance never reads "0". */
 export function atomsToField(atoms: bigint, decimals: number): string {
   const places = typedPlaces(decimals);
-  return fmtLive(exactText({ n: unitsAt({ n: atoms, scale: decimals }, places, "floor"), scale: places }), places);
+  const floored = unitsAt({ n: atoms, scale: decimals }, places, "floor");
+  if (floored === 0n && atoms > 0n) return fmtLive(exactText({ n: atoms, scale: decimals }), decimals);
+  return fmtLive(exactText({ n: floored, scale: places }), places);
 }
 
+/** Typing stops at six places, except inside the zero run before dust: while the six-place text is all zeros and finer places were typed, every coin place stays, so editing a dust Max (delete the last digit, type another) never disables the trade or shifts its value. */
 export function typedAmount(raw: string, decimals: number): TradeAmount {
-  return { typed: fmtLive(raw, typedPlaces(decimals)), mode: "typed", unit: "token" };
+  const short = fmtLive(raw, typedPlaces(decimals));
+  const full = fmtLive(raw, decimals);
+  const inZeroRun = /^[0.,]*$/.test(short) && full !== short;
+  return { typed: inZeroRun ? full : short, mode: "typed", unit: "token" };
 }
 
 /** Percentages floor only fractional atoms; a preset never loses coin precision in its text field. */
@@ -49,6 +56,14 @@ export function sellPresetAtoms(value: string, coin: SpendCoin): bigint {
 export function sellPresetAmount(value: string, coin: SpendCoin): TradeAmount {
   const atoms = sellPresetAtoms(value, coin);
   return { typed: value === "max" ? atomsToField(atoms, coin.decimals) : groupDigits(exactText({ n: atoms, scale: coin.decimals })), mode: value === "max" ? "all" : "typed", unit: "token" };
+}
+
+/**
+ * Max of an exact balance: the field shows it at typing precision, as every Max does, and the trade sells
+ * every atom. Its full precision ("4,583.904703412") ran past a narrow field.
+ */
+export function exactMaxAmount(coin: SpendCoin): TradeAmount {
+  return { ...sellPresetAmount("max", coin), fixedAtoms: coin.atoms };
 }
 
 export function balanceModeAtoms(mode: Exclude<TradeAmount["mode"], "typed">, balance: bigint | null): bigint | null {

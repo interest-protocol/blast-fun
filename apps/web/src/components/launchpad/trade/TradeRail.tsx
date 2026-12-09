@@ -211,12 +211,14 @@ export function TradeRail<Input extends TradeInput>({
   price,
   estimate,
   receipt,
-  paymentControl, paymentNote, payAsset, paymentReady = true, payBalance,
+  paymentControl, paymentNote, paymentHeld, payAsset, paymentReady = true, payBalance,
   coin,
 }: Readonly<{
   /** The traded coin as the page knows it, so its mark and ticker show before the route read. */
   coin?: KnownCoin | null;
   paymentControl?: ReactNode; paymentNote?: ReactNode; payAsset?: Asset | null; paymentReady?: boolean; payBalance?: WalletCoinBalance;
+  /** On Sell, the notice Buy shows above its button: held unseen on desktop, so switching sides moves nothing. */
+  paymentHeld?: ReactNode;
   session: Session<Input>;
   asset: Asset | null;
   ready: boolean;
@@ -251,7 +253,8 @@ export function TradeRail<Input extends TradeInput>({
   const amount = amountView(session, state, amountAsset, payBalance);
   const phone = usePhoneLayout();
   const compactSell = phone && direction === "sell";
-  const dockedSell = compactSell && dockTradePhase(state.phase);
+  // On a phone both sides dock the action on the sheet's bottom edge, so switching sides never moves it.
+  const docked = phone && dockTradePhase(state.phase);
   const preview = estimate?.(state.input, direction);
   const shownEstimate = reviewedEstimate(state, venue) ?? preview;
   const received = receiveAmount(shownEstimate, asset, direction);
@@ -278,7 +281,7 @@ export function TradeRail<Input extends TradeInput>({
     sellHint={compactSell ? sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved: unresolved !== null }) : undefined}
   />;
   return (
-    <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-sell-dock={dockedSell || undefined}>
+    <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-trade-dock={docked || undefined}>
       <Segmented
         label="Trade direction"
         options={[
@@ -327,7 +330,8 @@ export function TradeRail<Input extends TradeInput>({
           setSlippage={(slippageBps) => controller.edit({ ...state.input, slippageBps })}
         />
         {payment.notice}
-        <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={dockedSell}>
+        <HeldNotice hold={!phone}>{paymentHeld}</HeldNotice>
+        <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={docked}>
           {action}
         </TradeFooter>
       </div>
@@ -368,6 +372,12 @@ function TradeOptions({ compactSell, holdSellNote, direction, venue, estimate, b
     <TradeEstimate {...estimate} />
     <CurveSellNote direction={direction} hold={holdSellNote} venue={venue} asset={estimate.asset} />
   </>;
+}
+
+/** Space kept for the other side's notice: unseen, unread and unreachable, so it only holds the button still. */
+function HeldNotice({ hold, children }: Readonly<{ hold: boolean; children?: ReactNode }>) {
+  if (!hold || children == null) return null;
+  return <div aria-hidden="true" className={styles.held} inert>{children}</div>;
 }
 
 function dockTradePhase(phase: ActionState<unknown>["phase"]) {

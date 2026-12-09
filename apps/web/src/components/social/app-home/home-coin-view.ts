@@ -72,12 +72,13 @@ const KIND: Readonly<Record<AppHomeColumn, HomeCoinView["kind"]>> = { new: "bond
 export const SPOKEN_WINDOW: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-export function tapeTradesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
-  return `Tracked trades: ${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
+export function tradeSidesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
+  return `${buys.toLocaleString("en-US")} buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
 }
 
-export function dexTradeSidesLabel({ buys, sells }: Pick<TapeTrades, "buys" | "sells">, window: HomeWindow): string {
-  return `${buys.toLocaleString("en-US")} Cetus and Bluefin buys and ${sells.toLocaleString("en-US")} sells in the last ${SPOKEN_WINDOW[window]}`;
+/** The window's total trades, curve and DEX together, as a sentence. */
+export function tradeCountLabel(count: number, window: HomeWindow): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"} in the last ${SPOKEN_WINDOW[window]}`;
 }
 
 export function isNewInWindow(launchedMs: number | null, nowMs: number, window: HomeWindow): boolean {
@@ -116,7 +117,7 @@ export function windowHasTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "li
 
 /**
  * A day read's count over the last hour (Trending's hour column beside the day): a positive count proves
- * the hour; a fresh zero on a DEX market says nobody swapped in it (its curve's last trade is checked first).
+ * the hour; a fresh zero on a DEX market says nobody traded in it (its curve's last trade is checked first).
  */
 function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: number | undefined): boolean | null {
   const hour = row.dex_swaps_1h;
@@ -209,31 +210,38 @@ export type HomeCoinViewContext = Readonly<{
 /**
  * Which values stand out in one lane: at least twice the median of the lane's positive values. The
  * median, not the mean, so one whale coin does not make every other coin look ordinary. Two values
- * cannot clear twice their own median, so a lane needs three to compare. Pink stays rare, so it
- * keeps meaning something.
+ * cannot clear twice their own median, so a lane needs three to compare. A value below `floor`
+ * never stands out, so a quiet lane does not paint 2 holders pink beside coins with 1. Pink stays
+ * rare, so it keeps meaning something.
  */
-export function standoutValues(values: readonly (number | string | null | undefined)[]): boolean[] {
+export function standoutValues(values: readonly (number | string | null | undefined)[], floor = 0): boolean[] {
   const numbers = values.map(Number);
   const positive = numbers.filter((value) => value > 0).sort((a, b) => a - b);
   if (positive.length < 2) return values.map(() => false);
   const middle = positive.length >> 1;
   const median = positive.length % 2 ? positive[middle]! : (positive[middle - 1]! + positive[middle]!) / 2;
-  return numbers.map((value) => value >= 2 * median);
+  const bar = Math.max(2 * median, floor);
+  return numbers.map((value) => value > 0 && value >= bar);
 }
 
 /**
  * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
  * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
+const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
+
 export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
-  const of = (pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
-    standoutValues(rows.map((row, index) => pick(row, figures[index]!)));
-  const marketCap = of((row, figure) => marketCapOf(row, figure));
-  const change = of((_, figure) => figure.changeBps);
-  const holders = of((_, figure) => figure.holders);
-  const volume = of((_, figure) => figure.volume.usd);
-  const buys = of((_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
-  const liquidity = of((row) => currentPoolLiquidity(row)?.usd);
+  const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
+    standoutValues(rows.map((row, index) => pick(row, figures[index]!)), STANDOUT_FLOOR[key]);
+  const marketCap = of("marketCap", (row, figure) => marketCapOf(row, figure));
+  // Basis points: a rise of at least 10%.
+  const change = of("change", (_, figure) => figure.changeBps);
+  const holders = of("holders", (_, figure) => figure.holders);
+  const volume = of("volume", (_, figure) => figure.volume.usd);
+  // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
+  const buys = of("buys", (row, figure) => windowTrades(row, figure, figure.volume.window)?.buys);
+  const liquidity = of("liquidity", (row) => currentPoolLiquidity(row)?.usd);
   return rows.map((_, index) => ({
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],
@@ -298,14 +306,13 @@ function poolLiquidityView(row: AppHomeCoin) {
   return { text, label: `${venue} pool liquidity: ${text}` };
 }
 
-function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
-  const sides = figures.dexTradeSides ?? figures.tapeTrades;
-  if (!sides) return undefined;
+/** Buys and sells, shown only when they come from the trade count's own observation (`windowTrades`). */
+function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityView["tradeSides"] {
   const { window } = figures.volume;
-  return {
-    buys: shortQty(sides.buys), sells: shortQty(sides.sells),
-    label: figures.dexTradeSides ? dexTradeSidesLabel(sides, window) : tapeTradesLabel(sides, window),
-  };
+  const trades = windowTrades(row, figures, window);
+  if (trades?.buys === undefined || trades.sells === undefined) return undefined;
+  const sides = { buys: trades.buys, sells: trades.sells };
+  return { buys: shortQty(sides.buys), sells: shortQty(sides.sells), label: tradeSidesLabel(sides, window) };
 }
 
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
@@ -323,14 +330,18 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
 
 /** Activity events give the scoped tape count when the physical swap count is unknown. */
 export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | null {
+  // A DEX market's tracked events are not its total: without the read's covered count it stays unknown.
+  if (isDexMarket(row)) return null;
   const { events, backers, claimers } = row.activity;
   return row.activity.window === window && events > 0 && backers === 0 && claimers === 0 ? events : null;
 }
 
 /**
- * Trades in the window, one count for the card's TX and the List's Trades column: the DEX swap
- * count, else the live tape while it is fresh, else the read's tracked count. The read is the
- * fallback when the tape lapses after a quiet minute, so the figure holds instead of vanishing.
+ * Trades in the window, one count for the card's TX and the List's Trades column: the read's total
+ * (curve trades plus Cetus and Bluefin swaps), else the live tape while it is fresh, else the
+ * read's tracked count. The read is the fallback when the tape lapses after a quiet minute, so the
+ * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
+ * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
  */
 export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {
@@ -368,12 +379,10 @@ export function rowStats(row: AppHomeCoin, figures: LiveFigures): CoinStats {
   });
 }
 
-function dexSwapsView(figures: LiveFigures): CoinActivityView["dexSwaps"] {
-  if (figures.dexTrades === null) return undefined;
-  return {
-    text: shortQty(figures.dexTrades),
-    label: `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[figures.volume.window]}`,
-  };
+/** The window's one trade count (`windowTrades`): the read's total, else a curve's live tape or tracked count. */
+function tradeCountView(row: AppHomeCoin, figures: LiveFigures): CoinActivityView["trades"] {
+  const trades = windowTrades(row, figures, figures.volume.window);
+  return trades ? { text: shortQty(trades.total), label: tradeCountLabel(trades.total, figures.volume.window) } : undefined;
 }
 
 /** The activity line. A coin nobody has ever traded has only the `First buy` cue: no zero volume, swaps or sides. */
@@ -383,8 +392,8 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
     volume: figures.volume,
     recentVolume: recentVolumeView(figures.recentVolume, nowMs),
     liquidity: poolLiquidityView(row),
-    tradeSides: tradeSidesView(figures),
-    dexSwaps: dexSwapsView(figures),
+    tradeSides: tradeSidesView(row, figures),
+    trades: tradeCountView(row, figures),
   };
 }
 
@@ -482,14 +491,11 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     activity: {
       volume: rankVolume(row.metrics, window),
       recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
-      dexSwaps: trades === null ? undefined : {
-        text: shortQty(trades),
-        label: `${trades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${SPOKEN_WINDOW[window]}`,
-      },
+      trades: trades === null ? undefined : { text: shortQty(trades), label: tradeCountLabel(trades, window) },
       tradeSides: sides && {
         buys: shortQty(sides.buys),
         sells: shortQty(sides.sells),
-        label: dexTradeSidesLabel(sides, window),
+        label: tradeSidesLabel(sides, window),
       },
     },
     stats: coinStatsOf({}, { window, trades: trades === null ? null : { total: trades, ...(sides && { buys: sides.buys, sells: sides.sells }) } }),

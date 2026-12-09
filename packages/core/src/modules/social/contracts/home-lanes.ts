@@ -87,7 +87,14 @@ export const homeLaneStatSchema = z.object({
   c: bps.nullable(),
   h: z.number().int().nonnegative().nullable(),
   p: z.number().int().min(0).max(10_000).nullable(),
-  w: z.object({ "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  w: z.object({ "1m": flow, "5m": flow, "1h": flow, "6h": flow, "24h": flow }).partial(),
+  /**
+   * The last ms each rolling window (`HOME_ROLLING_WINDOWS`) still holds a trade by the stream's buckets. The
+   * reader sends no frame as trades leave a short window, so once the clock passes this the window is empty:
+   * hints pushes the rolled number, and a tab that missed the push shows none past it. `1m` is the last
+   * 60 s to within one 10 s slice, and only trader-stats clients get it.
+   */
+  wu: z.object({ "1m": ms, "5m": ms }).partial().optional(),
   a: ms.optional(),
   /** Checkpoint time at which this holder count was observed. */
   ht: ms.optional(),
@@ -373,12 +380,107 @@ function traderStatsOf(frame: CoinStatsFrame): Pick<HomeLaneStat, "t10" | "sn" |
   };
 }
 
-/** A `coin_stats` frame as lane numbers. */
+/** The short windows hints rolls with the clock between frames, from the frame's `minutes` and `slices`. */
+export const HOME_ROLLING_WINDOWS = ["1m", "5m"] as const;
+export type HomeRollingWindow = (typeof HOME_ROLLING_WINDOWS)[number];
+const ROLLING_MS: Readonly<Record<HomeRollingWindow, number>> = { "1m": 60_000, "5m": 300_000 };
+/** One bucket with a trade: the last ms it counts in its window, and its USD (null when none of it is priced). */
+export type HomeLaneBucket = readonly [until: number, usd: string | null];
+/** A coin's buckets from its newest `coin_stats` (`k`, `t`): per rolling window, empty when it has no trade. */
+export type HomeLaneBuckets = Readonly<{ k: number; t: number; w: Readonly<Partial<Record<HomeRollingWindow, readonly HomeLaneBucket[]>>> }>;
+const unsignedDecimal = /^[0-9]+(?:\.[0-9]+)?$/;
+
+/**
+ * The frame's buckets (blast-infra docs/api.md `coin_stats`). A `5m` minute counts through `minute_ms + 300000`
+ * and a `1m` slice while `slice_ms + 60000` is after the clock. A frame without the list (an older indexer) holds
+ * the window's total in one bucket through the end the docs give a quiet window: its minute `m` plus the length.
+ * A window that counts no trade has none; one that says nothing of its trades is left out.
+ */
+export function homeLaneBucketsOf(frame: CoinStatsFrame): HomeLaneBuckets {
+  const w: Partial<Record<HomeRollingWindow, HomeLaneBucket[]>> = {};
+  const traded = (trades: number | null | undefined) => trades == null || trades > 0;
+  const usdOf = (value: string | null | undefined) => (value != null && unsignedDecimal.test(value) ? value : null);
+  for (const window of HOME_ROLLING_WINDOWS) {
+    const each = frame.windows?.[window];
+    if (!each) continue;
+    const listed = window === "5m"
+      ? each.minutes?.map((minute) => ({ until: minute.minute_ms + ROLLING_MS["5m"], ...minute }))
+      : each.slices?.map((slice) => ({ until: slice.slice_ms + ROLLING_MS["1m"] - 1, ...slice }));
+    if (listed) {
+      w[window] = listed.filter((bucket) => traded(bucket.trades)).map((bucket) => [bucket.until, usdOf(bucket.volume_usd)]);
+    } else if (each.trades === 0) {
+      w[window] = [];
+    } else if (each.trades != null || each.volume_usd != null) {
+      const minute = frame.timestamp_ms - (frame.timestamp_ms % 60_000);
+      w[window] = traded(each.trades) ? [[minute + ROLLING_MS[window], usdOf(each.volume_usd)]] : [];
+    }
+  }
+  return { k: frame.checkpoint, t: frame.timestamp_ms, w };
+}
+
+/**
+ * Each rolling window at `nowMs`: the USD of the buckets still in it, cut to the cent after an exact sum ("0" once
+ * none is left; null when none left is priced), and its last bucket's `until` (none for a window without one).
+ */
+function rolledVolumes(buckets: HomeLaneBuckets, nowMs: number): Partial<Record<HomeRollingWindow, Readonly<{ usd: string | null; until?: number }>>> {
+  const out: Partial<Record<HomeRollingWindow, { usd: string | null; until?: number }>> = {};
+  for (const window of HOME_ROLLING_WINDOWS) {
+    const all = buckets.w[window];
+    if (!all) continue;
+    const left = all.filter(([until]) => until >= nowMs);
+    const priced = left.flatMap(([, usd]) => (usd === null ? [] : [usd]));
+    const usd = !left.length ? "0" : priced.length ? usdOrNull(decimalSum(priced)) : null;
+    out[window] = all.length ? { usd, until: Math.max(...all.map(([until]) => until)) } : { usd };
+  }
+  return out;
+}
+
+/** The exact sum of unsigned decimal strings. */
+function decimalSum(values: readonly string[]): string {
+  const scale = Math.max(0, ...values.map((value) => value.split(".")[1]?.length ?? 0));
+  let total = 0n;
+  for (const value of values) {
+    const [whole, fraction = ""] = value.split(".");
+    total += BigInt(`${whole}${fraction.padEnd(scale, "0")}`);
+  }
+  const digits = total.toString().padStart(scale + 1, "0");
+  return scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
+}
+
+/**
+ * The stat with each rolling window it owns rolled to `nowMs`. It owns a window when its `wu` is the buckets' own:
+ * a window another source set (a read, an older frame) is left alone. The same stat when nothing moves.
+ */
+export function rollHomeLaneStat(stat: HomeLaneStat, buckets: HomeLaneBuckets, nowMs: number): HomeLaneStat {
+  let w: HomeLaneStat["w"] | undefined;
+  for (const [window, rolled] of Object.entries(rolledVolumes(buckets, nowMs)) as [HomeRollingWindow, { usd: string | null; until?: number }][]) {
+    const held = stat.w[window];
+    if (rolled.until === undefined || stat.wu?.[window] !== rolled.until || held?.[0] === rolled.usd) continue;
+    w = { ...(w ?? stat.w), [window]: [rolled.usd, held?.[1] ?? null] };
+  }
+  return w ? { ...stat, w } : stat;
+}
+
+/** When a bucket next leaves its window after `nowMs`; undefined when none is left to leave. */
+export function homeLaneRollAt(buckets: HomeLaneBuckets, nowMs: number): number | undefined {
+  let next: number | undefined;
+  for (const window of HOME_ROLLING_WINDOWS) {
+    for (const [until] of buckets.w[window] ?? []) if (until >= nowMs && (next === undefined || until + 1 < next)) next = until + 1;
+  }
+  return next;
+}
+
+/** A `coin_stats` frame as lane numbers, its rolling windows as of the frame's own time. */
 export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
-  const w: Partial<Record<HomeWindow, [string | null, number | null]>> = {};
+  const w: Partial<Record<HomeWindow | HomeRollingWindow, [string | null, number | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
     if (each) w[window] = [usdOrNull(each.volume_usd), bpsOrNull(each.change_bps)];
+  }
+  const wu: Partial<Record<HomeRollingWindow, number>> = {};
+  for (const [window, rolled] of Object.entries(rolledVolumes(homeLaneBucketsOf(frame), frame.timestamp_ms)) as [HomeRollingWindow, { usd: string | null; until?: number }][]) {
+    w[window] = [rolled.usd, bpsOrNull(frame.windows?.[window]?.change_bps)];
+    if (rolled.until !== undefined) wu[window] = rolled.until;
   }
   const holders = frame.health?.holders ?? frame.holders ?? null;
   const hasHolderObservation = holders !== null || frame.holders_unavailable === true;
@@ -397,6 +499,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame): HomeLaneStat {
     ...(recentUsd.success ? { rv: [recentUsd.data, frame.volume_5m?.usd_complete ?? false, frame.checkpoint, frame.timestamp_ms] } : {}),
     ...(Object.keys(n).length ? { n, nt: frame.timestamp_ms } : {}),
     ...(hasDev ? { dw: [dev?.dev_bps ?? null, dev?.dev_sold ?? null] } : {}),
+    ...(Object.keys(wu).length ? { wu } : {}),
     ...traderStatsOf(frame),
   };
 }
@@ -451,14 +554,12 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
   if (!current) return ringed(next);
   if (current.k > next.k || (current.k === next.k && current.t > next.t)) return ringed(withHomeLaneObservations(current, next));
   const l = later(current.l, next.l);
-  const w = { ...current.w };
-  for (const window of HOME_WINDOWS) {
-    const [volume, change] = next.w[window] ?? [null, null];
-    const known = current.w[window];
-    if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
-  }
+  const { w, wu } = mergedWindows(current, next);
+  const newer = { ...withHomeLaneObservations(next, current) };
+  delete newer.wu;
   return {
-    ...withHomeLaneObservations(next, current),
+    ...newer,
+    ...(Object.keys(wu).length ? { wu } : {}),
     dv: newestVolumeObservation(current.dv, next.dv),
     rv: newestVolumeObservation(current.rv, next.rv),
     l,
@@ -471,6 +572,30 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     ...(next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };
+}
+
+const LANE_WINDOWS = ["1m", ...HOME_WINDOWS] as const;
+const isRolling = (window: string): window is HomeRollingWindow => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
+
+/**
+ * Each window of the newer stat over the held one: a window it lacks stays, and a volume or move it leaves
+ * unknown keeps the last known. A rolled window (one with a `wu`) is exact, empty or unpriced included; any
+ * other newer volume for it ends the roll.
+ */
+function mergedWindows(current: HomeLaneStat, next: HomeLaneStat): Pick<HomeLaneStat, "w"> & Readonly<{ wu: NonNullable<HomeLaneStat["wu"]> }> {
+  const w: Partial<Record<HomeWindow | HomeRollingWindow, [string | null, number | null]>> = { ...current.w };
+  const wu: Partial<Record<HomeRollingWindow, number>> = { ...current.wu };
+  for (const window of LANE_WINDOWS) {
+    const [volume, change] = next.w[window] ?? [null, null];
+    const known = current.w[window];
+    const until = isRolling(window) ? next.wu?.[window] : undefined;
+    if (until !== undefined) w[window] = [volume, change ?? known?.[1] ?? null];
+    else if (volume != null || change != null) w[window] = [volume ?? known?.[0] ?? null, change ?? known?.[1] ?? null];
+    if (!isRolling(window)) continue;
+    if (until !== undefined) wu[window] = until;
+    else if (volume != null) delete wu[window];
+  }
+  return { w, wu };
 }
 
 const TRADER_KEYS = ["t10", "sn", "ib", "bb", "lq", "fe", "fl", "flt"] as const;
@@ -534,9 +659,10 @@ export type HomeLaneFrames = Readonly<Record<HomeLaneFormat, readonly Uint8Array
 export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: HomeLaneBody): HomeLaneFrames {
   const frames = frameHomeLane(lane, seq, body, HOME_LANE_MAX_FRAME_BYTES);
   const traderStats = frames.map(encodeLaneFrame);
-  // `rowStats` and every older format are built from frames without the trader stats.
-  const rows = frames.map((frame) => withLaneStats(frame, withoutTraderStats));
-  const rowStats = rows.map((frame, index) => TRADER_KEYS.some((key) => hasLaneField(frames[index]!, key)) ? encodeLaneFrame(frame) : traderStats[index]!);
+  // `rowStats` and every older format are built from frames without the trader stats and the rolling windows.
+  const rows = frames.map((frame) => withLaneStats(frame, (stat) => withoutTraderStats(withoutRollingWindows(stat))));
+  const rowStats = rows.map((frame, index) => TRADER_KEYS.some((key) => hasLaneField(frames[index]!, key)) || hasRollingWindows(frames[index]!)
+    ? encodeLaneFrame(frame) : traderStats[index]!);
   // Every format before `rowStats` is built from frames without the row-stats fields.
   const older = rows.map((frame) => withoutFlame(withLaneStats(frame, withoutRowStats)));
   const recentVolume = rows.map((frame, index) => hasLaneField(frame, "n") || hasLaneField(frame, "nt") || hasLaneField(frame, "dw") || frame.add?.some((coin) => coin.f !== undefined)
@@ -549,6 +675,20 @@ export function encodeHomeLaneVariants(lane: AppHomeColumn, seq: number, body: H
       ? encodeLaneFrame(withLaneStats(frame, withoutHolderBaselineAndRecentVolume)) : holderBaseline[index]!),
     legacy: older.map((frame) => encodeLaneFrame(withLaneStats(frame, withoutLaneMetrics))),
   };
+}
+
+/** Clients before `traderStats` parse strictly: a `1m` volume or a `wu` would fail their whole frame. */
+function withoutRollingWindows(stat: HomeLaneStat): HomeLaneStat {
+  if (stat.wu === undefined && stat.w["1m"] === undefined) return stat;
+  const compatible = { ...stat, w: { ...stat.w } };
+  delete compatible.wu;
+  delete compatible.w["1m"];
+  return compatible;
+}
+
+function hasRollingWindows(frame: WireLaneFrame): boolean {
+  const rolling = (stat: HomeLaneStat) => stat.wu !== undefined || stat.w["1m"] !== undefined;
+  return frame.add?.some((coin) => rolling(coin.s)) === true || frame.stat?.some(rolling) === true;
 }
 
 function hasLaneField(frame: WireLaneFrame, field: "hb" | "rv" | "n" | "nt" | "dw" | TraderKey): boolean {
