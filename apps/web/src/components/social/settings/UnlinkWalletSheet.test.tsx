@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { LinkWalletChoice } from "./link-wallet-flow";
+import type { UnlinkAttempt } from "./use-unlink-wallet";
 
 const { document } = installTestDom();
 
@@ -15,7 +16,7 @@ const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" }
 
 type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "onConfirm">>;
 
-async function mount(t: TestContext, props: Shown): Promise<(next: Shown) => Promise<void>> {
+async function mount(t: TestContext, props: Shown) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -26,11 +27,15 @@ async function mount(t: TestContext, props: Shown): Promise<(next: Shown) => Pro
       root.render(<UnlinkWalletSheet {...base} onConfirm={async () => null} {...next} onClose={() => undefined} onRetry={() => undefined} />),
     );
   await render(props);
-  t.after(async () => {
+  let mounted = true;
+  const unmount = async () => {
+    if (!mounted) return;
+    mounted = false;
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
-  });
-  return render;
+  };
+  t.after(unmount);
+  return { render, unmount };
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -43,7 +48,7 @@ test("unlink with the linked app installed: one button signs with it", async (t)
 });
 
 test("unlink explains wallet discovery and enables the same button when the wallet is found", async (t) => {
-  const render = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
+  const { render } = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
   const unlink = button("Unlink wallet");
   assert.equal(unlink?.disabled, true);
   assert.equal(dialog()?.querySelector('[role="status"]')?.textContent, "Finding Sui wallets…");
@@ -70,7 +75,7 @@ test("unlink when the wallet list failed: retry instead of a button that cannot 
 });
 
 test("unlink when the picker reloads: it keeps its place instead of flipping back to the button", async (t) => {
-  const render = await mount(t, { app: "Phantom", known: undefined, name: "Phantom", wallets: [SUIET] });
+  const { render } = await mount(t, { app: "Phantom", known: undefined, name: "Phantom", wallets: [SUIET] });
   await render({ app: "Phantom", known: undefined, name: "Phantom", wallets: null });
   assert.equal(button("Unlink wallet"), undefined);
   assert.ok(document.querySelector('[aria-label="Finding Sui wallets"]'));
@@ -82,4 +87,43 @@ test("unlink when the linked app no longer holds the address: every wallet is of
   assert.ok(dialog()?.textContent.includes("Switch Suiet"));
   assert.equal(button("Unlink wallet"), undefined);
   assert.ok(button("Suiet"));
+});
+
+test("the picked wallet announces the unlink request in flight", async (t) => {
+  let finish: ((result: string | null) => void) | undefined;
+  await mount(t, {
+    app: null,
+    known: undefined,
+    name: "External wallet",
+    wallets: [SUIET],
+    onConfirm(_choice, attempt) {
+      attempt.sending = true;
+      attempt.onSend?.();
+      return new Promise((resolve) => { finish = resolve; });
+    },
+  });
+  await act(async () => button("Suiet")?.click());
+  assert.equal(button("Cancel")?.disabled, true);
+  assert.ok(dialog()?.querySelector('button[aria-busy="true"] [aria-label="Unlinking wallet"]'));
+  await act(async () => finish?.(null));
+});
+
+test("leaving Settings cancels an unlink before sending", async (t) => {
+  let attempt: UnlinkAttempt | undefined;
+  let finish: ((result: string | null) => void) | undefined;
+  const { unmount } = await mount(t, {
+    app: "Suiet",
+    known: SUIET,
+    name: "Suiet",
+    wallets: [SUIET],
+    onConfirm(_choice, started) {
+      attempt = started;
+      return new Promise((resolve) => { finish = resolve; });
+    },
+  });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.equal(attempt?.cancelled, false);
+  await unmount();
+  assert.equal(attempt?.cancelled, true);
+  await act(async () => finish?.(null));
 });

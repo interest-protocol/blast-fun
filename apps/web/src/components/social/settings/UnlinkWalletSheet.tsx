@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -54,6 +54,10 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const wantsPicker = !app || (!pending && wallets !== null && !known);
   if (wantsPicker && !picking) setPicking(true);
   const pickApp = picking || wantsPicker;
+  const busyLabel = sending ? sendingLabel(closesAccount) : undefined;
+  useEffect(() => () => {
+    if (attempt.current && !attempt.current.sending) attempt.current.cancelled = true;
+  }, []);
   const close = () => {
     if (attempt.current?.sending) return;
     if (attempt.current) attempt.current.cancelled = true;
@@ -101,7 +105,16 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
         titleId={titleId}
         wallets={wallets}
       />
-      {pickApp ? <WalletChoices emptyTitle="Install the app that holds it" onPick={(choice) => void confirm(choice)} onRetry={onRetry} signing={picked} wallets={wallets} /> : null}
+      {pickApp ? (
+        <WalletChoices
+          busyLabel={busyLabel}
+          emptyTitle="Install the app that holds it"
+          onPick={(choice) => void confirm(choice)}
+          onRetry={onRetry}
+          signing={picked}
+          wallets={wallets}
+        />
+      ) : null}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
@@ -110,7 +123,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
           <Button
             disabled={wallets === null}
             loading={pending}
-            loadingLabel={closesAccount ? "Closing account" : `Confirm in ${name}`}
+            loadingLabel={busyLabel ?? `Confirm in ${name}`}
             onClick={() => void confirm()}
             size="lg"
             variant="danger"
@@ -141,6 +154,10 @@ function UnlinkWalletHeading({
     ? `${wallet} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
     : `Remove ${wallet} from @${callsign}. You can then link it to another Blast account.`;
   return <SheetHeading id={titleId} leadId={leadId} title={title} lead={`${lead} ${leadAction(pickApp, wallets, name)}`.trimEnd()} />;
+}
+
+function sendingLabel(closesAccount: boolean): string {
+  return closesAccount ? "Closing account" : "Unlinking wallet";
 }
 
 /** The lead's last sentence: what the trader does next, or nothing when the picker shows an alert or install link. */

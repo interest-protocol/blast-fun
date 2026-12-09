@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 
@@ -56,12 +57,14 @@ export type LinkWalletSheetProps = Readonly<{
  * "Sign in <wallet>" with a spinner and every choice is disabled.
  */
 export function WalletChoices({
+  busyLabel,
   emptyTitle = "Install a Sui wallet to link it",
   wallets,
   onPick,
   onRetry,
   signing,
 }: Readonly<{
+  busyLabel?: string;
   /** The install prompt's title when no Sui wallet is installed. */
   emptyTitle?: string;
   wallets: LinkWallets;
@@ -108,10 +111,7 @@ export function WalletChoices({
           type="button"
         >
           {signing === choice.id ? (
-            <>
-              <span aria-hidden="true" className={styles.spin} />
-              {LINK_COPY.signing(choice.name)}
-            </>
+            <BusyWalletChoice label={busyLabel ?? LINK_COPY.signing(choice.name)} />
           ) : (
             <>
               <WalletMark choice={choice} />
@@ -121,6 +121,15 @@ export function WalletChoices({
         </button>
       ))}
     </div>
+  );
+}
+
+function BusyWalletChoice({ label }: Readonly<{ label: string }>) {
+  return (
+    <>
+      <LoadingIndicator label={label} />
+      <span aria-hidden="true">{label}</span>
+    </>
   );
 }
 
