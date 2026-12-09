@@ -35,7 +35,7 @@ import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/soc
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
-import { saveLaunchPublication, saveWorkerDelivery, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
+import { saveLaunchPublication, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
@@ -1391,11 +1391,18 @@ test("post-quantum retries reserve once, survive Reset and return persisted deli
       coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST },
         currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } },
     };
-    await withTransaction(admin, (tx) => saveWorkerDelivery(tx.forModule("social"), { ...saved, handoffDigest: handoff.digest, delivery }));
-    const retry = await routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+    let chainReads = 0;
+    const recover = make({ publicationCoin: async () => {
+      chainReads += 1;
+      assert.equal(chainReads, 1, "the validated delivery survives historical RPC pruning");
+      return delivery.coin;
+    } });
+    const retry = (routes: Routes) => routes.publish.POST(request(KAI.did, path(id, "/publish"), {
       method: "POST", json: { version: draft.version, step: "post_quantum", creator: KAI.wallet, post_quantum: terms },
     }), testClient());
-    assert.deepEqual(await ok(retry), delivery);
+    assert.deepEqual(await ok(await retry(recover)), delivery);
+    assert.equal(chainReads, 1);
+    assert.deepEqual(await ok(await retry(routes)), delivery);
   }));
 
 test("post-quantum publishing charges the worker fee only in the user launch and exposes only its confirmed digest", { skip }, () =>

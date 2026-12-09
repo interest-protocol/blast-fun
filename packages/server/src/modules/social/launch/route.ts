@@ -852,9 +852,13 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const delivered = row.publication?.postQuantum?.delivery;
     if (delivered) return launchPostQuantumDeliverySchema.parse(delivered);
     if (!publisher || agreed.worker !== publisher.terms.worker) {
-      if (!row.publication?.postQuantum?.handoff) throw new SocialRouteError("publish_unavailable");
+      const handoff = row.publication?.postQuantum?.handoff;
+      if (!prior || !handoff || !row.publication) throw new SocialRouteError("publish_unavailable");
       const coin = await dependencies.publicationCoin(row.publication);
-      return launchPostQuantumDeliverySchema.parse({ launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId, coin });
+      const delivery = launchPostQuantumDeliverySchema.parse({ launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId, coin });
+      return context.transaction((social) => saveWorkerDelivery(social, {
+        accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: prior.digest, handoffDigest: handoff.digest, delivery,
+      }), { label: "social.launch_post_quantum_delivery" });
     }
     if (!template) throw new SocialRouteError("publish_unavailable");
     const signal = context.request.signal;
