@@ -299,14 +299,13 @@ function poolLiquidityView(row: AppHomeCoin) {
   return { text, label: `${venue} pool liquidity: ${text}` };
 }
 
-function tradeSidesView(figures: LiveFigures): CoinActivityView["tradeSides"] {
-  const sides = figures.dexTradeSides ?? figures.tapeTrades;
-  if (!sides) return undefined;
+/** Buys and sells from the same observation as the trade count (`windowTrades`), so the two always add up. */
+function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityView["tradeSides"] {
   const { window } = figures.volume;
-  return {
-    buys: shortQty(sides.buys), sells: shortQty(sides.sells),
-    label: tradeSidesLabel(sides, window),
-  };
+  const trades = windowTrades(row, figures, window);
+  if (trades?.buys === undefined || trades.sells === undefined) return undefined;
+  const sides = { buys: trades.buys, sells: trades.sells };
+  return { buys: shortQty(sides.buys), sells: shortQty(sides.sells), label: tradeSidesLabel(sides, window) };
 }
 
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
@@ -383,7 +382,7 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
     volume: figures.volume,
     recentVolume: recentVolumeView(figures.recentVolume, nowMs),
     liquidity: poolLiquidityView(row),
-    tradeSides: tradeSidesView(figures),
+    tradeSides: tradeSidesView(row, figures),
     trades: tradeCountView(row, figures),
   };
 }

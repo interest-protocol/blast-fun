@@ -306,6 +306,11 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   assert.equal(table.trades?.say, "1,184 trades in the last 24 hours. 800 buys and 384 sells in the last 24 hours");
   assert.equal(card.activity?.trades?.label, `1,184 trades in the last ${SPOKEN_WINDOW[figures.volume.window]}`);
   assert.doesNotMatch(JSON.stringify([table.trades, card.activity]), /DEX|Cetus|Bluefin swaps/);
+  // A covered total with no split never borrows the live tape's buys and sells: the two would not add up.
+  const unsplit = { ...figures, dexTradeSides: undefined, tapeTrades: { buys: 3, sells: 1, atMs: NOW } };
+  const unsplitCard = homeCoinView(row, unsplit, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(unsplitCard.activity?.trades?.text, "1.2K");
+  assert.equal(unsplitCard.activity?.tradeSides, undefined);
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {
