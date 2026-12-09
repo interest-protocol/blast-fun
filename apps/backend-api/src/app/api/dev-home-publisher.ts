@@ -84,10 +84,9 @@ export function withDevHomeSnapshot(
 }
 
 /**
- * Whether a read gets the published board rather than Dev's own database. Server renders get both
- * boards. The browser's Launches reads get the board too: the first frame and the live lanes come
- * from it, and Dev's own database can answer differently (it listed no Graduating curve while the
- * lanes listed 13), so the lane emptied on every read until the lanes filled it again.
+ * Whether a read gets the published board rather than this API's own read. Server renders get both
+ * boards. The web relay also sends the browser's Launches reads here first (`relay.ts`), so a refresh
+ * shows the board the first frame and the live lanes show; a miss falls back in the relay.
  */
 export function servesDevHomeSnapshot(
   board: "launches" | "trending",

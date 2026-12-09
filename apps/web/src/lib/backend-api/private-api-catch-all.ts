@@ -32,11 +32,13 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "GET" && pathname === SOCIAL_LAUNCH_DRAFTS_PATH && searchParams.get(LAUNCH_DRAFT_RESUME_PARAMETER) === "true") {
       return readLatestLaunchDraft(request, backendPrivateRequest);
     }
+    const config = pathname === APP_HOME_PATH ? webConfig() : null;
     return readDevLaunchFilters(
       request,
       backendPrivateRequest,
       () => webConfig().legacyDevLaunchFilters,
-      pathname === APP_HOME_PATH && webConfig().legacyDevHomeBoard,
+      // With the Dev publisher, the relay reads its board first and owns the one legacy fallback.
+      config !== null && config.legacyDevHomeBoard && !config.relay.devHomeBoard,
     );
   };
 }

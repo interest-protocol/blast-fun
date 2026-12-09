@@ -151,8 +151,12 @@ export function privateBackendRelay(
       });
       const sharedTimeoutMs = (contract.workBudgetMs ?? 30_000) + 5_000;
       const { devHomeBoard } = config;
-      const boardType = purpose === "ssr-read" && devHomeBoard && publishedHomeBoard(source);
-      if (boardType) {
+      // The browser's Launches reads take the published board too: the first frame and the live lanes
+      // come from it, and the shared API's board can list other coins (it listed no Graduating curve
+      // while the lanes listed 13), which emptied the lane on every read until the lanes filled it.
+      const published = devHomeBoard ? publishedHomeBoard(source) : null;
+      const boardType = purpose === "ssr-read" || published === "launches" ? published : null;
+      if (boardType && devHomeBoard) {
         const board = await readDevHomeFirst(
           boardType,
           devHomeBoard,
